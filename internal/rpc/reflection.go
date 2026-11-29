@@ -59,7 +59,7 @@ func (c *Client) discoverReflection(ctx context.Context, spec core.GRPCSpec) (*C
 	defer cancel()
 	conn, err := c.dial(spec)
 	if err != nil {
-		return nil, fmt.Errorf("connect to %s: %w", spec.Target, err)
+		return nil, err
 	}
 	defer func() { _ = conn.Close() }()
 	ctx = metadata.NewOutgoingContext(ctx, outgoingMetadata(spec.Metadata))

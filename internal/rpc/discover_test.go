@@ -299,3 +299,18 @@ func abs(t *testing.T, path string) string {
 	require.NoError(t, err)
 	return p
 }
+
+func TestDiscoverRejectsUnknownTLSMode(t *testing.T) {
+	dialled := false
+	c := rpc.Client{Dial: func(string, ...grpc.DialOption) (*grpc.ClientConn, error) {
+		dialled = true
+		return nil, errors.New("dialled")
+	}}
+	for _, mode := range []core.TLSMode{"", "tsl"} {
+		spec := reflectionSpec("orders:443")
+		spec.TLS = mode
+		_, err := c.Discover(t.Context(), spec)
+		require.EqualError(t, err, `unknown tls mode "`+string(mode)+`"`)
+	}
+	require.False(t, dialled)
+}

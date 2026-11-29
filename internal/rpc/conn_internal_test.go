@@ -9,11 +9,7 @@ import (
 )
 
 func TestTLSConfig(t *testing.T) {
-	require.Nil(t, tlsConfig(core.TLSPlaintext))
-	require.Nil(t, tlsConfig(""))
-
 	on := tlsConfig(core.TLSOn)
-	require.NotNil(t, on)
 	require.False(t, on.InsecureSkipVerify)
 	require.Nil(t, on.RootCAs, "nil RootCAs uses the system roots")
 
@@ -21,7 +17,17 @@ func TestTLSConfig(t *testing.T) {
 }
 
 func TestTransportCredentials(t *testing.T) {
-	require.Equal(t, "insecure", transportCredentials(core.TLSPlaintext).Info().SecurityProtocol)
-	require.Equal(t, "tls", transportCredentials(core.TLSOn).Info().SecurityProtocol)
-	require.Equal(t, "tls", transportCredentials(core.TLSInsecure).Info().SecurityProtocol)
+	for mode, want := range map[core.TLSMode]string{
+		core.TLSPlaintext: "insecure",
+		core.TLSOn:        "tls",
+		core.TLSInsecure:  "tls",
+	} {
+		creds, err := transportCredentials(mode)
+		require.NoError(t, err)
+		require.Equal(t, want, creds.Info().SecurityProtocol, mode)
+	}
+	for _, mode := range []core.TLSMode{"", "tsl"} {
+		_, err := transportCredentials(mode)
+		require.EqualError(t, err, `unknown tls mode "`+string(mode)+`"`)
+	}
 }
