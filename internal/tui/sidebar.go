@@ -67,22 +67,24 @@ func methodLabel(label string) string {
 	return pad(ansi.Truncate(label, 4, ""), 4)
 }
 
-// text is how r reads in the sidebar, without the selection marker.
-func (r row) text() string {
+// text is how r reads in the sidebar, without the selection marker: a
+// request's label in its method's colour, and the marker of a broken file
+// in the error style.
+func (r row) text(st styles) string {
 	indent := strings.Repeat("  ", r.depth)
 	if !r.container() {
-		label := r.label
+		label := st.method(r.label).Render(methodLabel(r.label))
 		if r.err != nil {
-			label = "!"
+			label = st.err.Render(methodLabel("!"))
 		}
-		return indent + methodLabel(label) + " " + r.name
+		return indent + label + " " + r.name
 	}
 	arrow, bang := "▾ ", ""
 	if !r.expanded {
 		arrow = "▸ "
 	}
 	if r.err != nil {
-		bang = "! "
+		bang = st.err.Render("!") + " "
 	}
 	return indent + arrow + bang + r.name
 }
@@ -358,7 +360,7 @@ func (m Model) sidebarBody(w int) []string {
 func (m Model) rowLine(i, w int) string {
 	r := m.rows[i]
 	if i != m.cursor {
-		return fit("  "+r.text(), w)
+		return fit("  "+r.text(m.st), w)
 	}
-	return m.st.selected.Render(fit("> "+r.text(), w))
+	return m.st.paint(m.st.selection, fit("> "+r.text(m.st), w))
 }

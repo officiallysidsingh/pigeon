@@ -167,11 +167,11 @@ func exitFor(o core.Outcome) int {
 }
 
 // DefaultTUI returns the function that runs the terminal interface on d's
-// standard input and output, without colour when NO_COLOR is set. It
-// starts with the dark palette until the terminal reports its background.
+// standard input and output, in the Catppuccin Mocha theme, or without
+// colour when NO_COLOR is set.
 func DefaultTUI(d Deps) func(ctx context.Context, e *engine.Engine) error {
 	return func(ctx context.Context, e *engine.Engine) error {
-		o := tui.Options{Backend: tui.NewBackend(e), NoColor: d.Getenv("NO_COLOR") != "", DarkBackground: true}
+		o := tui.Options{Backend: tui.NewBackend(e), NoColor: d.Getenv("NO_COLOR") != ""}
 		return tui.Run(ctx, o, d.Stdin, d.Stdout)
 	}
 }

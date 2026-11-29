@@ -16,9 +16,6 @@ type Options struct {
 	Backend Backend
 	// NoColor draws without any colour or text attribute.
 	NoColor bool
-	// DarkBackground picks the palette used until the terminal says what its
-	// background is.
-	DarkBackground bool
 }
 
 // Model is the interface's state. It implements tea.Model.
@@ -58,16 +55,15 @@ func New(o Options) Model {
 	return Model{
 		backend:   o.Backend,
 		noColor:   o.NoColor,
-		st:        newStyles(o.NoColor, o.DarkBackground),
+		st:        newStyles(o.NoColor),
 		layout:    ComputeLayout(0, 0, false),
 		collapsed: map[store.Ref]bool{},
 	}
 }
 
-// Init reads the tree and the configuration, and asks the terminal for its
-// background colour.
+// Init reads the tree and the configuration.
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(loadTree(m.backend), loadConfig(m.backend), tea.RequestBackgroundColor)
+	return tea.Batch(loadTree(m.backend), loadConfig(m.backend))
 }
 
 // Update handles one message.
@@ -82,8 +78,6 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		m.layout = ComputeLayout(msg.Width, msg.Height, false)
-	case tea.BackgroundColorMsg:
-		m.st = newStyles(m.noColor, msg.IsDark())
 	case tea.KeyPressMsg:
 		return m.key(msg)
 	case tea.PasteMsg:
@@ -179,10 +173,12 @@ func (m Model) cycle(n int) Model {
 	return m
 }
 
-// View draws the interface in the alternate screen.
+// View draws the interface in the alternate screen. With colour, the
+// terminal's own background is set to the theme's too, under every cell.
 func (m Model) View() tea.View {
 	v := tea.NewView(m.render())
 	v.AltScreen = true
+	v.BackgroundColor = m.st.background
 	return v
 }
 
@@ -193,9 +189,9 @@ func (m Model) render() string {
 	frame := m.frame()
 	switch {
 	case m.dlg != nil:
-		frame = overlay(frame, m.width, m.dialogBox())
+		frame = overlay(m.st, frame, m.width, m.dialogBox())
 	case m.help:
-		frame = overlay(frame, m.width, m.helpBox())
+		frame = overlay(m.st, frame, m.width, m.helpBox())
 	}
 	return frame
 }
@@ -209,7 +205,7 @@ func (m Model) frame() string {
 	right := slices.Concat(req, resp)
 	rows := []string{headerLine(m.st, m.width, m.env)}
 	for i := range side {
-		rows = append(rows, side[i]+right[i])
+		rows = append(rows, m.st.paint(m.st.window, side[i]+right[i]))
 	}
 	message := m.message
 	if message == "" && m.busy {
@@ -240,7 +236,11 @@ func (m Model) pane(r Rect, p Pane, body []string) []string {
 	if focused && m.st.plain {
 		title = "▶ " + title
 	}
-	return box(m.st, r.W, r.H, title, focused, body)
+	l := lookPane
+	if focused {
+		l = lookFocused
+	}
+	return box(m.st, r.W, r.H, title, l, body)
 }
 
 // opened is a request loaded for the request pane.
@@ -262,7 +262,7 @@ func (m Model) requestBody(w int) []string {
 	case m.open.err != nil:
 		return m.errorLines(m.open.err, w)
 	}
-	return summary(m.open.req)
+	return summary(m.st, m.open.req)
 }
 
 // errorLines shows err wrapped to w cells in the error style.
@@ -274,17 +274,18 @@ func (m Model) errorLines(err error, w int) []string {
 	return out
 }
 
-// summary describes a request in two lines: its name, then where it goes.
-func summary(r core.Request) []string {
-	where := ""
+// summary describes a request in two lines: its name, then where it goes,
+// with the method in its label's colour.
+func summary(st styles, r core.Request) []string {
+	var where string
 	if r.Kind == core.KindGRPC {
 		method := "pick a method"
 		if r.GRPC.Service != "" && r.GRPC.Method != "" {
 			method = r.GRPC.Service + "/" + r.GRPC.Method
 		}
-		where = r.GRPC.Target + "  " + method
+		where = clean(r.GRPC.Target) + "  " + st.method("gRPC").Render(clean(method))
 	} else {
-		where = r.REST.Method + "  " + r.REST.URL
+		where = st.method(r.REST.Method).Render(clean(r.REST.Method)) + "  " + clean(r.REST.URL)
 	}
-	return []string{" " + clean(r.Name), " " + clean(where)}
+	return []string{" " + clean(r.Name), " " + where}
 }

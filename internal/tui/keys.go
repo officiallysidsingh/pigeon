@@ -149,17 +149,17 @@ func keyColumn(p Pane) int {
 	return w
 }
 
-// helpLine is b's row in the help overlay.
-func helpLine(b KeyBinding, width int) string {
-	return pad(strings.Join(b.Keys, " / "), width) + "  " + b.Action
+// helpLine is b's row in the help overlay, with the keys in the key style.
+func helpLine(st styles, b KeyBinding, width int) string {
+	return st.key.Render(pad(strings.Join(b.Keys, " / "), width)) + "  " + b.Action
 }
 
 // helpLines is the help overlay's content for p.
-func helpLines(p Pane) []string {
+func helpLines(st styles, p Pane) []string {
 	w := keyColumn(p)
 	var out []string
 	for _, b := range bindingsFor(p) {
-		out = append(out, helpLine(b, w))
+		out = append(out, helpLine(st, b, w))
 	}
 	return out
 }

@@ -10,58 +10,99 @@ import (
 	"github.com/officiallysidsingh/pigeon/internal/rest"
 )
 
-// palette is the set of colours for one kind of terminal background.
-type palette struct {
-	accent, border, dim, err, selection color.Color
-}
-
-// The two palettes.
-var (
-	darkPalette = palette{
-		accent:    lipgloss.Color("#B48EFF"),
-		border:    lipgloss.Color("#5F5F5F"),
-		dim:       lipgloss.Color("#8A8A8A"),
-		err:       lipgloss.Color("#FF6B81"),
-		selection: lipgloss.Color("#3A3A4A"),
-	}
-	lightPalette = palette{
-		accent:    lipgloss.Color("#6236D6"),
-		border:    lipgloss.Color("#A8A8A8"),
-		dim:       lipgloss.Color("#6C6C6C"),
-		err:       lipgloss.Color("#C4002B"),
-		selection: lipgloss.Color("#E2DCF5"),
-	}
-)
-
-// styles is how each part of the interface is drawn. With plain set no
-// colour or attribute is ever applied, and focus is shown with a marker.
+// styles is how each part of the interface is drawn, by role, from one
+// Theme. With plain set no colour or attribute is ever applied, and focus is
+// shown with a marker.
 type styles struct {
 	plain bool
-	pal   palette
+	theme Theme
+	// background is what the terminal's own background is set to; nil when
+	// plain.
+	background color.Color
 
-	accent, title, border, dim, err, selected lipgloss.Style
+	// The grounds a line is painted on: the window, the header and footer
+	// bar, a dialog, the selected sidebar row and the choice in a dialog. Each
+	// is the SGR sequence paint applies; empty when plain.
+	window, bar, dialog, selection, choice string
+
+	text, dim, key, app, env, err, busy lipgloss.Style
+	// The border and title of a pane without focus, of the pane with focus,
+	// and of a dialog.
+	border, title, focusBorder, focusTitle, dialogBorder, dialogTitle lipgloss.Style
 }
 
 // newStyles returns the styles for a terminal: plain ones when noColor is
-// set, otherwise the dark or light palette.
-func newStyles(noColor, dark bool) styles {
+// set, otherwise those of the Mocha theme.
+func newStyles(noColor bool) styles {
 	none := lipgloss.NewStyle()
 	if noColor {
-		return styles{plain: true, accent: none, title: none, border: none, dim: none, err: none, selected: none}
+		return styles{plain: true, text: none, dim: none, key: none, app: none, env: none, err: none, busy: none,
+			border: none, title: none, focusBorder: none, focusTitle: none, dialogBorder: none, dialogTitle: none}
 	}
-	p := lightPalette
-	if dark {
-		p = darkPalette
-	}
+	t := Mocha
+	fg := none.Foreground
+	ground := func(bg color.Color) ansi.Style { return ansi.NewStyle().BackgroundColor(bg).ForegroundColor(t.Text) }
 	return styles{
-		pal:      p,
-		accent:   none.Foreground(p.accent),
-		title:    none.Foreground(p.accent).Bold(true),
-		border:   none.Foreground(p.border),
-		dim:      none.Foreground(p.dim),
-		err:      none.Foreground(p.err).Bold(true),
-		selected: none.Background(p.selection).Bold(true),
+		theme:        t,
+		background:   t.Base,
+		window:       ground(t.Base).String(),
+		bar:          ground(t.Mantle).String(),
+		dialog:       ground(t.Surface0).String(),
+		selection:    ground(t.Surface0).Bold().String(),
+		choice:       ground(t.Surface1).Bold().String(),
+		text:         fg(t.Text),
+		dim:          fg(t.Overlay1),
+		key:          fg(t.Lavender),
+		app:          fg(t.Mauve).Bold(true),
+		env:          fg(t.Green),
+		err:          fg(t.Red).Bold(true),
+		busy:         fg(t.Peach),
+		border:       fg(t.Surface2),
+		title:        fg(t.Surface2),
+		focusBorder:  fg(t.Mauve),
+		focusTitle:   fg(t.Mauve).Bold(true),
+		dialogBorder: fg(t.Lavender),
+		dialogTitle:  fg(t.Lavender).Bold(true),
 	}
+}
+
+// paint puts s on ground, one of the grounds in st: every cell of s that
+// its own styles leave without a background gets the ground's background,
+// and text without a colour gets the text colour. Without colour s is
+// returned as it is.
+func (st styles) paint(ground, s string) string {
+	if st.plain {
+		return s
+	}
+	return ground + strings.ReplaceAll(s, ansi.ResetStyle, ansi.ResetStyle+ground) + ansi.ResetStyle
+}
+
+// method is the style of a request's label.
+func (st styles) method(label string) lipgloss.Style {
+	if st.plain {
+		return st.text
+	}
+	return st.text.Foreground(MethodColor(st.theme, label))
+}
+
+// hint draws one hint of the footer or a dialog: its keys in the key style
+// and what they do dimmed. A hint is its keys, a space and a one-word
+// action, except "type to filter", which names no key.
+func (st styles) hint(h string) string {
+	i := strings.LastIndex(h, " ")
+	if i < 0 || strings.HasPrefix(h, "type ") {
+		return st.dim.Render(h)
+	}
+	return st.key.Render(h[:i]) + st.dim.Render(h[i:])
+}
+
+// hints draws hints separated by sep.
+func (st styles) hints(hints []string, sep string) string {
+	out := make([]string, len(hints))
+	for i, h := range hints {
+		out[i] = st.hint(h)
+	}
+	return strings.Join(out, st.dim.Render(sep))
 }
 
 // displayWidth is how many cells s takes on screen.

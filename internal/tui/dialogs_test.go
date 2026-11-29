@@ -361,7 +361,7 @@ func countBoxRows(rows []string, y, col int) int {
 }
 
 func TestDialogsInColour(t *testing.T) {
-	m := selectRef(t, start(t, Options{Backend: sampleFake(), DarkBackground: true}, 100, 30), "orders-api/list-orders")
+	m := selectRef(t, start(t, Options{Backend: sampleFake()}, 100, 30), "orders-api/list-orders")
 	for _, keys := range [][]string{{"n"}, {"n", "enter"}, {"m"}, {"d"}} {
 		v := view(press(t, m, keys...))
 		assert.Contains(t, v, "\x1b[", "%v", keys)

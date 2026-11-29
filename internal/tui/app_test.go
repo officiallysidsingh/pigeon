@@ -2,7 +2,6 @@ package tui
 
 import (
 	"errors"
-	"image/color"
 	"strings"
 	"testing"
 
@@ -114,7 +113,7 @@ func TestHelpListsKeysForPane(t *testing.T) {
 		v := view(m)
 		assert.Contains(t, v, "Help")
 		for _, b := range Keys {
-			line := helpLine(b, keyColumn(p))
+			line := helpLine(newStyles(true), b, keyColumn(p))
 			if b.Pane == paneAnywhere || b.Pane == paneName(p) {
 				assert.Contains(t, v, line, "pane %d", p)
 			} else {
@@ -155,7 +154,7 @@ func TestFooterShowsHintsForPane(t *testing.T) {
 }
 
 func TestFooterTruncates(t *testing.T) {
-	st := newStyles(true, true)
+	st := newStyles(true)
 	got := footerLine(st, 20, "", false, []string{"enter open", "n new", "q quit"})
 	assert.Equal(t, " enter open  n new …", got)
 	assert.Equal(t, 20, displayWidth(got))
@@ -164,8 +163,8 @@ func TestFooterTruncates(t *testing.T) {
 }
 
 func TestNoColorEmitsNoEscapes(t *testing.T) {
-	m := plain(t, sampleFake())
-	for _, keys := range [][]string{nil, {"tab"}, {"?"}} {
+	m := selectRef(t, plain(t, sampleFake()), "orders-api/list-orders")
+	for _, keys := range [][]string{nil, {"tab"}, {"?"}, {"N"}, {"r"}, {"n"}, {"n", "enter"}, {"m"}, {"d"}, {"/", "x"}} {
 		m := press(t, m, keys...)
 		assert.NotContains(t, view(m), "\x1b", "after %v", keys)
 	}
@@ -173,38 +172,9 @@ func TestNoColorEmitsNoEscapes(t *testing.T) {
 	m = send(t, m, errMsg{err: errors.New("boom")}).m
 	assert.NotContains(t, view(m), "\x1b")
 
-	colour := start(t, Options{Backend: sampleFake(), DarkBackground: true}, 100, 30)
+	colour := start(t, Options{Backend: sampleFake()}, 100, 30)
 	assert.Contains(t, view(colour), "\x1b[")
 	assert.NotContains(t, view(colour), "▶")
-}
-
-func TestPaletteFollowsBackground(t *testing.T) {
-	m := New(Options{Backend: newFake()})
-	assert.Equal(t, lightPalette, m.st.pal)
-	m = send(t, m, tea.BackgroundColorMsg{Color: color.Black}).m
-	assert.Equal(t, darkPalette, m.st.pal)
-	m = send(t, m, tea.BackgroundColorMsg{Color: color.White}).m
-	assert.Equal(t, lightPalette, m.st.pal)
-
-	assert.Equal(t, darkPalette, New(Options{Backend: newFake(), DarkBackground: true}).st.pal)
-
-	nc := New(Options{Backend: newFake(), NoColor: true})
-	nc = send(t, nc, tea.BackgroundColorMsg{Color: color.White}).m
-	assert.Equal(t, palette{}, nc.st.pal)
-}
-
-func TestInitAsksForBackground(t *testing.T) {
-	cmd := New(Options{Backend: newFake()}).Init()
-	batch, ok := cmd().(tea.BatchMsg)
-	require.True(t, ok)
-	var found bool
-	for _, c := range batch {
-		if _, ok := c().(tea.BackgroundColorMsg); ok {
-			t.Fatal("background answered without a terminal")
-		}
-		found = found || isBackgroundRequest(c)
-	}
-	assert.True(t, found)
 }
 
 func TestQuit(t *testing.T) {

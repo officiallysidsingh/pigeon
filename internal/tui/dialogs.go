@@ -6,19 +6,39 @@ import (
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
 	"github.com/officiallysidsingh/pigeon/internal/store"
 )
 
-// box draws a bordered box w by h cells with title in its top border, in
-// the accent style when focused. The body is cut and padded to fit inside.
-func box(st styles, w, h int, title string, focused bool, body []string) []string {
-	border, heading := st.border, st.dim
-	if focused {
-		border, heading = st.accent, st.title
+// look is how a box is drawn: as a pane without focus, the pane with focus,
+// or a dialog.
+type look int
+
+// The looks of a box.
+const (
+	lookPane look = iota
+	lookFocused
+	lookDialog
+)
+
+// frameStyles are the border and title styles of a box drawn with l.
+func (st styles) frameStyles(l look) (border, heading lipgloss.Style) {
+	switch l {
+	case lookFocused:
+		return st.focusBorder, st.focusTitle
+	case lookDialog:
+		return st.dialogBorder, st.dialogTitle
 	}
+	return st.border, st.title
+}
+
+// box draws a bordered box w by h cells with title in its top border, as l
+// says. The body is cut and padded to fit inside.
+func box(st styles, w, h int, title string, l look, body []string) []string {
+	border, heading := st.frameStyles(l)
 	title = truncate(title, w-6)
 	top := border.Render("┌─ ") + heading.Render(title) +
 		border.Render(" "+strings.Repeat("─", w-5-displayWidth(title))+"┐")
@@ -34,22 +54,34 @@ func box(st styles, w, h int, title string, focused bool, body []string) []strin
 	return append(out, border.Render("└"+strings.Repeat("─", w-2)+"┘"))
 }
 
+// dialogFrame draws a dialog's box, on the dialog's own background.
+func dialogFrame(st styles, w, h int, title string, body []string) []string {
+	out := box(st, w, h, title, lookDialog, body)
+	for i, l := range out {
+		out[i] = st.paint(st.dialog, l)
+	}
+	return out
+}
+
+// origin is where a box bw by bh cells goes to be centred in a window w by
+// h cells.
+func origin(w, h, bw, bh int) (x, y int) { return (w - bw) / 2, (h - bh) / 2 }
+
 // overlay draws box centred on frame, a window width cells wide.
-func overlay(frame string, width int, box []string) string {
+func overlay(st styles, frame string, width int, box []string) string {
 	rows := strings.Split(frame, "\n")
 	bw := displayWidth(box[0])
-	x := (width - bw) / 2
-	y := (len(rows) - len(box)) / 2
+	x, y := origin(width, len(rows), bw, len(box))
 	for i, b := range box {
 		r := rows[y+i]
-		rows[y+i] = ansi.Truncate(r, x, "") + b + ansi.TruncateLeft(r, x+bw, "")
+		rows[y+i] = st.paint(st.window, ansi.Truncate(r, x, "")+b+ansi.TruncateLeft(r, x+bw, ""))
 	}
 	return strings.Join(rows, "\n")
 }
 
 // helpBox is the help overlay for the focused pane.
 func (m Model) helpBox() []string {
-	body := append(helpLines(m.focus), "", strings.Join(dialogHints("help"), " · "))
+	body := append(helpLines(m.st, m.focus), "", m.st.hints(dialogHints("help"), " · "))
 	w := 0
 	for _, l := range body {
 		w = max(w, displayWidth(l))
@@ -60,7 +92,7 @@ func (m Model) helpBox() []string {
 	for i, l := range body {
 		padded[i] = " " + l
 	}
-	return box(m.st, w, h, "Help · "+paneTitle(m.focus), true, padded)
+	return dialogFrame(m.st, w, h, "Help · "+paneTitle(m.focus), padded)
 }
 
 // paneTitle is the title shown on p.
@@ -94,7 +126,7 @@ type dialog interface {
 
 // hintLine is the keys a dialog takes, for showing inside it.
 func hintLine(st styles, context, sep string) string {
-	return st.dim.Render(" " + strings.Join(dialogHints(context), sep))
+	return " " + st.hints(dialogHints(context), sep)
 }
 
 // dialogWidth is the width of a dialog box.
@@ -104,7 +136,7 @@ const dialogWidth = 56
 func (m Model) dialogBox() []string {
 	w := min(dialogWidth, m.width-4)
 	title, body := m.dlg.view(m.st, w-2)
-	return box(m.st, w, len(body)+2, title, true, body)
+	return dialogFrame(m.st, w, len(body)+2, title, body)
 }
 
 // changeSpec is a change to the workspace: run makes it and returns the
@@ -172,9 +204,9 @@ func (d kindDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 }
 
 func (d kindDialog) view(st styles, _ int) (string, []string) {
-	rest, grpc := st.selected.Render("[ REST ]"), "  gRPC  "
+	rest, grpc := st.paint(st.choice, "[ REST ]"), "  gRPC  "
 	if d.grpc {
-		rest, grpc = "  REST  ", st.selected.Render("[ gRPC ]")
+		rest, grpc = "  REST  ", st.paint(st.choice, "[ gRPC ]")
 	}
 	return "New request", []string{"", "   " + rest + "   " + grpc, "", hintLine(st, "kind", " · ")}
 }
@@ -327,7 +359,7 @@ func (d moveDialog) view(st styles, _ int) (string, []string) {
 	start := scroll(0, d.cursor, len(d.dests), moveDialogRows)
 	for i := start; i < min(start+moveDialogRows, len(d.dests)); i++ {
 		if i == d.cursor {
-			body = append(body, st.selected.Render(" > "+d.dests[i].label))
+			body = append(body, st.paint(st.choice, " > "+d.dests[i].label))
 		} else {
 			body = append(body, "   "+d.dests[i].label)
 		}

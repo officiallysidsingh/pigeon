@@ -338,7 +338,7 @@ func TestTreeLoadError(t *testing.T) {
 }
 
 func TestSelectionColoured(t *testing.T) {
-	m := start(t, Options{Backend: sampleFake(), DarkBackground: true}, 100, 30)
+	m := start(t, Options{Backend: sampleFake()}, 100, 30)
 	row := lines(m)[2]
 	assert.Contains(t, row, "\x1b[")
 	assert.Contains(t, row, ">")
