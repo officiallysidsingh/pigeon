@@ -30,21 +30,22 @@ type Model struct {
 	help          bool
 	env           string
 
-	nodes     []store.Node
-	rows      []row
-	collapsed map[store.Ref]bool // kept across reloads
-	sel       store.Ref
-	cursor    int // index of sel in rows
-	offset    int // first row shown
-	filter    string
-	filtering bool      // the filter is being typed
-	open      *opened   // the request shown in the request pane
-	opening   store.Ref // the request last asked to be opened
-	openGen   int       // the load of opening
-	gen       int       // the number given to the last load or change issued
-	treeGen   int       // the number of the tree shown
-	busy      bool      // a change is in flight
-	dlg       dialog
+	nodes       []store.Node
+	rows        []row
+	collapsed   map[store.Ref]bool // kept across reloads
+	sel         store.Ref
+	cursor      int // index of sel in rows
+	offset      int // first row shown
+	filter      string
+	filtering   bool      // the filter is being typed
+	filterField field     // where it is typed
+	open        *opened   // the request shown in the request pane
+	opening     store.Ref // the request last asked to be opened
+	openGen     int       // the load of opening
+	gen         int       // the number given to the last load or change issued
+	treeGen     int       // the number of the tree shown
+	busy        bool      // a change is in flight
+	dlg         dialog
 
 	message string // shown in the footer until the next key
 	failed  bool   // message is an error
@@ -76,12 +77,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		m.width, m.height = msg.Width, msg.Height
-		m.layout = ComputeLayout(msg.Width, msg.Height, false)
+		m = m.resize(msg.Width, msg.Height)
 	case tea.KeyPressMsg:
 		return m.key(msg)
 	case tea.PasteMsg:
-		m = m.paste(msg.Content)
+		m = m.paste(msg)
 	case treeMsg:
 		return m.gotTree(msg)
 	case openedMsg:
@@ -93,6 +93,21 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		m.fail(msg.err)
 	}
 	return m, nil
+}
+
+// resize lays the interface out in a window w by h cells, and fits the
+// field being edited to it.
+func (m Model) resize(w, h int) Model {
+	m.width, m.height = w, h
+	m.layout = ComputeLayout(w, h, false)
+	if m.filtering {
+		m.filterField = m.filterField.resize(m.filterWidth())
+	}
+	if d, ok := m.dlg.(promptDialog); ok {
+		d.field = d.field.resize(m.promptWidth())
+		m.dlg = d
+	}
+	return m
 }
 
 // gotConfig shows the environment config.yaml names.
@@ -175,11 +190,37 @@ func (m Model) cycle(n int) Model {
 
 // View draws the interface in the alternate screen. With colour, the
 // terminal's own background is set to the theme's too, under every cell.
+// While a field is being edited the terminal's cursor is shown in it.
 func (m Model) View() tea.View {
 	v := tea.NewView(m.render())
 	v.AltScreen = true
 	v.BackgroundColor = m.st.background
+	v.Cursor = m.terminalCursor()
 	return v
+}
+
+// terminalCursor is where the terminal's cursor goes in the window: in the field
+// being edited, or nowhere.
+func (m Model) terminalCursor() *tea.Cursor {
+	var c *tea.Cursor
+	var x, y int
+	switch {
+	case m.layout.TooSmall:
+	case m.dlg != nil:
+		c = m.dlg.caret()
+		box := m.dialogBox()
+		x, y = origin(m.width, m.height, displayWidth(box[0]), len(box))
+		x, y = x+1, y+1 // the border
+	case m.filtering:
+		c = m.filterField.Cursor()
+		x, y = m.filterRow()
+	}
+	if c == nil {
+		return nil
+	}
+	c.X += x
+	c.Y += y
+	return c
 }
 
 func (m Model) render() string {

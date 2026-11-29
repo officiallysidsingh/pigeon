@@ -27,17 +27,17 @@ func TestPasteIntoNamePrompts(t *testing.T) {
 	m := press(t, plain(t, f), "N")
 	m = paste(t, m, "My\r\nAPI\x07\u009b\x1b")
 	require.IsType(t, promptDialog{}, m.dlg)
-	assert.Equal(t, "My API", m.dlg.(promptDialog).text)
+	assert.Equal(t, "My API", m.dlg.(promptDialog).field.Value())
 	m = press(t, m, "enter")
 	assert.Contains(t, f.calls, "CreateFolder go-notify My API")
 
 	m = press(t, selectRef(t, m, "orders-api/list-orders"), "r")
 	m = paste(t, m, " (v2)\n")
-	assert.Equal(t, "List orders (v2) ", m.dlg.(promptDialog).text)
+	assert.Equal(t, "List orders (v2) ", m.dlg.(promptDialog).field.Value())
 
 	m = press(t, m, "esc", "n", "enter")
 	m = paste(t, m, "Ping\tme")
-	assert.Equal(t, "Ping me", m.dlg.(promptDialog).text)
+	assert.Equal(t, "Ping me", m.dlg.(promptDialog).field.Value())
 }
 
 func TestPasteIgnoredWithoutAField(t *testing.T) {

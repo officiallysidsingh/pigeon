@@ -235,6 +235,20 @@ func (m Model) gotOpened(msg openedMsg) Model {
 	return m
 }
 
+// startFilter opens the filter for editing, holding the filter there is.
+func (m Model) startFilter() (Model, tea.Cmd) {
+	m.filtering = true
+	m.filterField = newField(m.st, "/", m.filter, m.filterWidth())
+	return m, nil
+}
+
+// filterWidth is how wide the filter's field is: the sidebar's inside, less
+// the space before it.
+func (m Model) filterWidth() int { return m.layout.Sidebar.W - 3 }
+
+// filterRow is where the filter's field is drawn.
+func (m Model) filterRow() (x, y int) { return m.layout.Sidebar.X + 2, m.layout.Sidebar.Y + 1 }
+
 // filterKey edits the filter: enter keeps it, esc clears it.
 func (m Model) filterKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	switch msg.String() {
@@ -243,7 +257,10 @@ func (m Model) filterKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	case "esc":
 		m.filtering, m.filter = false, ""
 	default:
-		m.filter = edit(m.filter, msg)
+		var cmd tea.Cmd
+		m.filterField, cmd = m.filterField.Update(msg)
+		m.filter = m.filterField.Value()
+		return m, cmd
 	}
 	return m, nil
 }
@@ -332,12 +349,11 @@ func ancestors(nodes []store.Node, ref store.Ref) []store.Ref {
 // sidebarBody is what the sidebar shows inside its border, w cells wide.
 func (m Model) sidebarBody(w int) []string {
 	var out []string
-	if m.showFilter() {
-		cursor := ""
-		if m.filtering {
-			cursor = "█"
-		}
-		out = append(out, " /"+clean(m.filter)+cursor)
+	switch {
+	case m.filtering:
+		out = append(out, " "+m.filterField.View())
+	case m.filter != "":
+		out = append(out, " /"+clean(m.filter))
 	}
 	if len(m.rows) == 0 {
 		text := "No collections yet. Press N to create one."

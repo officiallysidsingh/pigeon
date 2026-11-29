@@ -1,0 +1,111 @@
+package tui
+
+import (
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+)
+
+// FieldKey is one row of FieldKeys: the keys, what they do, and the short
+// hint the help overlay shows for them.
+type FieldKey struct {
+	Keys   []string
+	Action string
+	Hint   string
+}
+
+// FieldKeys is every editing key of a text field: the name prompts and the
+// sidebar filter. Any other key types its text, if it has any; esc, enter
+// and ctrl+c keep their meaning in each prompt.
+var FieldKeys = []FieldKey{
+	{Keys: []string{"left", "right"}, Action: "move the cursor one character", Hint: "move"},
+	{Keys: []string{"home", "ctrl+a"}, Action: "go to the start", Hint: "start"},
+	{Keys: []string{"end", "ctrl+e"}, Action: "go to the end", Hint: "end"},
+	{Keys: []string{"backspace", "delete"}, Action: "delete the character before or under the cursor", Hint: "delete"},
+	{Keys: []string{"ctrl+w"}, Action: "delete the word before the cursor", Hint: "delete word"},
+	{Keys: []string{"ctrl+u"}, Action: "delete everything before the cursor", Hint: "delete to start"},
+	{Keys: []string{"ctrl+k"}, Action: "delete everything after the cursor", Hint: "delete to end"},
+}
+
+// fieldKeyMap binds the keys FieldKeys lists and nothing else: the
+// component's other default bindings, such as suggestions, word motion and
+// reading the clipboard, are left unbound.
+func fieldKeyMap() textinput.KeyMap {
+	bind := func(keys ...string) key.Binding { return key.NewBinding(key.WithKeys(keys...)) }
+	return textinput.KeyMap{
+		CharacterForward:        bind("right"),
+		CharacterBackward:       bind("left"),
+		LineStart:               bind("home", "ctrl+a"),
+		LineEnd:                 bind("end", "ctrl+e"),
+		DeleteCharacterBackward: bind("backspace"),
+		DeleteCharacterForward:  bind("delete"),
+		DeleteWordBackward:      bind("ctrl+w"),
+		DeleteBeforeCursor:      bind("ctrl+u"),
+		DeleteAfterCursor:       bind("ctrl+k"),
+	}
+}
+
+// field is a one-line text field, drawn width cells wide with its prompt.
+// It wraps the Bubbles text input, so that nothing else depends on the
+// component. Its cursor is the terminal's own, placed by the view.
+type field struct {
+	in    textinput.Model
+	width int
+}
+
+// newField returns a focused field showing prompt, holding value, cleaned
+// for drawing, with the cursor at its end.
+func newField(st styles, prompt, value string, width int) field {
+	in := textinput.New()
+	in.Prompt = prompt
+	in.KeyMap = fieldKeyMap()
+	in.SetVirtualCursor(false)
+	state := textinput.StyleState{Text: st.text, Placeholder: st.dim, Suggestion: st.dim, Prompt: st.text}
+	in.SetStyles(textinput.Styles{Focused: state, Blurred: state, Cursor: textinput.CursorStyle{Shape: tea.CursorBlock, Blink: true}})
+	in.SetValue(clean(value))
+	// With the terminal's cursor there is no blink to run; the terminal
+	// blinks it.
+	_ = in.Focus()
+	return field{in: in}.resize(width)
+}
+
+// resize makes f width cells wide, keeping the cursor where it is in the
+// text and in view.
+func (f field) resize(width int) field {
+	width = max(width, displayWidth(f.in.Prompt)+2)
+	if width == f.width {
+		return f
+	}
+	f.width = width
+	f.in.SetWidth(width - displayWidth(f.in.Prompt) - 1)
+	pos := f.in.Position()
+	f.in.CursorEnd()
+	f.in.SetCursor(pos)
+	return f
+}
+
+// Update handles a key or a paste. Typed and pasted text is made to fit
+// one line first: line breaks and tabs become spaces and other control
+// characters are dropped.
+func (f field) Update(msg tea.Msg) (field, tea.Cmd) {
+	switch m := msg.(type) {
+	case tea.KeyPressMsg:
+		m.Text = pasted(m.Text)
+		msg = m
+	case tea.PasteMsg:
+		msg = tea.PasteMsg{Content: pasted(m.Content)}
+	}
+	var cmd tea.Cmd
+	f.in, cmd = f.in.Update(msg)
+	return f, cmd
+}
+
+// Value is the text in the field.
+func (f field) Value() string { return f.in.Value() }
+
+// View draws the field, exactly its width; a longer value scrolls inside it.
+func (f field) View() string { return fit(f.in.View(), f.width) }
+
+// Cursor is where the terminal's cursor goes, relative to the field's first
+// cell.
+func (f field) Cursor() *tea.Cursor { return f.in.Cursor() }

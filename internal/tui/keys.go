@@ -81,7 +81,7 @@ var actions = map[string]handler{
 	actCollapse: func(m Model) (Model, tea.Cmd) { return m.collapse(), nil },
 	actExpand:   func(m Model) (Model, tea.Cmd) { return m.expand(), nil },
 	actEnter:    Model.enter,
-	actFilter:   func(m Model) (Model, tea.Cmd) { m.filtering = true; return m, nil },
+	actFilter:   Model.startFilter,
 	actNew:      Model.newRequest,
 	actFolder:   Model.newFolder,
 	actRename:   Model.rename,
@@ -172,6 +172,7 @@ type HintSet struct {
 
 // DialogHints lists, for the filter, each prompt and the help overlay, the
 // keys that work there. The footer shows them instead of the pane's keys.
+// The filter and the name prompts also take the editing keys of FieldKeys.
 var DialogHints = []HintSet{
 	{Context: "filter", Hints: []string{"type to filter", "enter keep", "esc clear"}},
 	{Context: "name", Hints: []string{"enter confirm", "esc cancel"}},
@@ -189,4 +190,30 @@ func dialogHints(context string) []string {
 		}
 	}
 	return nil
+}
+
+// helpWrap is the widest the help overlay's lines on text fields get.
+const helpWrap = 72
+
+// fieldHelp is the help overlay's lines on the keys of text fields: each
+// row of FieldKeys as its keys and hint, packed into lines at most width
+// cells wide after an "In text fields:" heading.
+func fieldHelp(st styles, width int) []string {
+	items := []string{"In text fields:"}
+	for _, k := range FieldKeys {
+		items = append(items, st.key.Render(strings.Join(k.Keys, "/"))+" "+st.dim.Render(k.Hint))
+	}
+	var out []string
+	line := ""
+	for _, it := range items {
+		switch {
+		case line == "":
+			line = it
+		case displayWidth(line)+2+displayWidth(it) <= width:
+			line += "  " + it
+		default:
+			out, line = append(out, line), it
+		}
+	}
+	return append(out, line)
 }

@@ -25,14 +25,32 @@ func keyMsg(k string) tea.KeyPressMsg {
 		"ctrl+c":    {Code: 'c', Mod: tea.ModCtrl},
 		"ctrl+s":    {Code: 's', Mod: tea.ModCtrl},
 		"home":      {Code: tea.KeyHome},
+		"end":       {Code: tea.KeyEnd},
+		"delete":    {Code: tea.KeyDelete},
 		"pgdown":    {Code: tea.KeyPgDown},
 		"f1":        {Code: tea.KeyF1},
 	}
 	if m, ok := special[k]; ok {
 		return m
 	}
+	if mod, name, ok := strings.Cut(k, "+"); ok && len(k) > 1 {
+		return modified(mod, name)
+	}
 	r := []rune(k)
 	return tea.KeyPressMsg{Code: r[0], Text: k}
+}
+
+// modified is the message for a key name with ctrl+ or alt+ in front.
+func modified(mod, name string) tea.KeyPressMsg {
+	codes := map[string]rune{"left": tea.KeyLeft, "right": tea.KeyRight, "backspace": tea.KeyBackspace,
+		"delete": tea.KeyDelete}
+	m := tea.KeyPressMsg{Mod: map[string]tea.KeyMod{"ctrl": tea.ModCtrl, "alt": tea.ModAlt}[mod]}
+	if c, ok := codes[name]; ok {
+		m.Code = c
+	} else {
+		m.Code = []rune(name)[0]
+	}
+	return m
 }
 
 // result is a model after some input, with the commands it asked for run
@@ -118,4 +136,11 @@ func typeText(t *testing.T, m Model, s string) Model {
 		m = press(t, m, string(r))
 	}
 	return m
+}
+
+func TestKeyMsgNames(t *testing.T) {
+	for _, k := range append(candidateKeys(), "end", "delete", "ctrl+a", "ctrl+e", "ctrl+w", "ctrl+u", "ctrl+k",
+		"alt+left", "ctrl+left", "alt+backspace", "ctrl+delete", "alt+b") {
+		require.Equal(t, k, keyMsg(k).String())
+	}
 }
