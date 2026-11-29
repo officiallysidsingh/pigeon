@@ -92,21 +92,42 @@ func writeYAML(path string, v any) error {
 	return writeAtomic(path, b)
 }
 
-func tempName(path string) string {
-	return filepath.Join(filepath.Dir(path), "."+filepath.Base(path)+".tmp")
+// tempFile is the part of *os.File that writeAtomic uses.
+type tempFile interface {
+	Write(p []byte) (int, error)
+	Sync() error
+	Close() error
+	Name() string
 }
 
-// writeAtomic writes a temp file next to path, then renames it into place.
+// createTemp makes the temporary file (exclusive, mode 0600). Tests replace
+// it to make individual steps fail.
+var createTemp = func(dir, pattern string) (tempFile, error) { return os.CreateTemp(dir, pattern) }
+
+// writeAtomic writes data to a new temporary file next to path, syncs it, and
+// renames it into place. The temporary file is removed on any failure.
 func writeAtomic(path string, data []byte) error {
-	tmp := tempName(path)
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+	f, err := createTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*.tmp")
+	if err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, path); err != nil {
-		_ = os.Remove(tmp)
+	if err := errors.Join(fill(f, data), f.Close()); err != nil {
+		_ = os.Remove(f.Name())
+		return err
+	}
+	if err := os.Rename(f.Name(), path); err != nil {
+		_ = os.Remove(f.Name())
 		return err
 	}
 	return nil
+}
+
+// fill writes data to f and flushes it to disk.
+func fill(f tempFile, data []byte) error {
+	if _, err := f.Write(data); err != nil {
+		return err
+	}
+	return f.Sync()
 }
 
 // exists reports whether something is on disk at path.
