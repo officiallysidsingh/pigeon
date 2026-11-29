@@ -188,13 +188,12 @@ func (m Model) cycle(n int) Model {
 	return m
 }
 
-// View draws the interface in the alternate screen. With colour, the
-// terminal's own background is set to the theme's too, under every cell.
-// While a field is being edited the terminal's cursor is shown in it.
+// View draws the interface in the alternate screen. Every cell carries its
+// own colours; the terminal's settings are left alone. While a field is
+// being edited the terminal's cursor is shown in it.
 func (m Model) View() tea.View {
 	v := tea.NewView(m.render())
 	v.AltScreen = true
-	v.BackgroundColor = m.st.background
 	v.Cursor = m.terminalCursor()
 	return v
 }

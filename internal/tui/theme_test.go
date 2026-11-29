@@ -250,10 +250,20 @@ func rgb(c color.Color) string {
 	return fmt.Sprintf("2;%d;%d;%d", r>>8, g>>8, b>>8)
 }
 
-func TestViewPaintsTheTerminalBackground(t *testing.T) {
-	m := start(t, Options{Backend: sampleFake()}, 100, 30)
-	assert.Equal(t, "#1e1e2e", hex(m.View().BackgroundColor))
-	assert.Nil(t, plain(t, sampleFake()).View().BackgroundColor)
+// TestViewDoesNotRecolourTheTerminal checks that the view never sets the
+// terminal's own colours: the cells carry the background themselves.
+func TestViewDoesNotRecolourTheTerminal(t *testing.T) {
+	for _, noColor := range []bool{false, true} {
+		base := start(t, Options{Backend: sampleFake(), NoColor: noColor}, 100, 30)
+		for _, keys := range [][]string{nil, {"tab"}, {"?"}, {"N"}, {"r"}, {"n"}, {"n", "enter"}, {"m"}, {"d"},
+			{"/", "o"}, {"down", "enter"}} {
+			v := press(t, base, keys...).View()
+			assert.Nil(t, v.BackgroundColor, "%v %v", noColor, keys)
+			assert.Nil(t, v.ForegroundColor, "%v %v", noColor, keys)
+		}
+		small := send(t, base, tea.WindowSizeMsg{Width: 60, Height: 20}).m
+		assert.Nil(t, small.View().BackgroundColor)
+	}
 }
 
 func TestBackgroundColourMessageIgnored(t *testing.T) {

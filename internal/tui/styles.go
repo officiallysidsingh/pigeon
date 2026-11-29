@@ -16,9 +16,6 @@ import (
 type styles struct {
 	plain bool
 	theme Theme
-	// background is what the terminal's own background is set to; nil when
-	// plain.
-	background color.Color
 
 	// The grounds a line is painted on: the window, the header and footer
 	// bar, a dialog, the selected sidebar row and the choice in a dialog. Each
@@ -44,7 +41,6 @@ func newStyles(noColor bool) styles {
 	ground := func(bg color.Color) ansi.Style { return ansi.NewStyle().BackgroundColor(bg).ForegroundColor(t.Text) }
 	return styles{
 		theme:        t,
-		background:   t.Base,
 		window:       ground(t.Base).String(),
 		bar:          ground(t.Mantle).String(),
 		dialog:       ground(t.Surface0).String(),
