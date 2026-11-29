@@ -15,8 +15,11 @@ var (
 )
 
 // Session is an open stream. Its events and their delivery are those of
-// rpc.Stream.Events: a consumer must read Events until it is closed. Send,
-// CloseSend and Cancel may be called from another goroutine.
+// rpc.Stream.Events: a sent event comes before the message is sent, nothing
+// is dropped unless the consumer cancels, and a consumer must read Events
+// until it is closed. Cancel may be called from any goroutine. Send and
+// CloseSend wait while the event channel is full, so they must not be
+// called from the goroutine reading Events.
 type Session interface {
 	Events() <-chan rpc.Event
 	Send(messageJSON string) error

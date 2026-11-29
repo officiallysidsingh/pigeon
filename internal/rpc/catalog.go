@@ -57,6 +57,11 @@ type Client struct {
 
 	mu    sync.Mutex
 	cache map[string]*Catalog
+
+	// Hooks for tests: afterSendMsg runs after each successful SendMsg of a
+	// stream, beforeClose once a stream has stopped receiving, before it is
+	// closed.
+	afterSendMsg, beforeClose func(*Stream)
 }
 
 // Discover returns the services spec's discovery source describes: by server

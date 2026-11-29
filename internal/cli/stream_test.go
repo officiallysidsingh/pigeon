@@ -189,7 +189,7 @@ func TestRunStreamDoesNotWaitForBlockedInput(t *testing.T) {
 	}
 	require.Equal(t, "pigeon: ABORTED: enough\n", h.err.String())
 	// A line rejected after the end is not reported.
-	_, err := pw.Write([]byte("{\"nope\":1}\n"))
+	_, err := pw.Write([]byte(strings.Repeat("y", 1<<20+1) + "\n"))
 	require.NoError(t, err)
 	require.NoError(t, pw.Close())
 	select {

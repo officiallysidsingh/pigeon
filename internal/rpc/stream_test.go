@@ -442,3 +442,138 @@ service Fake { rpc Watch(google.protobuf.FileDescriptorProto) returns (stream go
 	require.Regexp(t, `^render response: `, done.Err)
 	require.Nil(t, done.GRPC)
 }
+
+// TestBidiSentAlwaysPrecedesItsReply sends from another goroutine while the
+// test reads, with no gate: a reply never comes before its own sent event.
+func TestBidiSentAlwaysPrecedesItsReply(t *testing.T) {
+	const messages = 30
+	c, target := unaryClient(t)
+	for iter := range 200 {
+		s := openStream(t, c, callSpec(target, "Chat", ""))
+		sendErr := make(chan error, 1)
+		go func() {
+			for n := range messages {
+				if err := s.Send(fmt.Sprintf(`{"text":"%d"}`, n)); err != nil {
+					sendErr <- err
+					return
+				}
+			}
+			sendErr <- s.CloseSend()
+		}()
+		msgs, done := drain(t, s)
+		require.NoError(t, <-sendErr)
+		require.Equal(t, "OK", done.GRPC.Code)
+		require.Len(t, msgs, 2*messages, "iteration %d", iter)
+		sentAt := map[string]int{}
+		for i, m := range msgs {
+			var text string
+			if m.Direction == core.DirectionSent {
+				_, err := fmt.Sscanf(m.JSON, "{\n  \"text\": %q\n}", &text)
+				require.NoError(t, err)
+				sentAt[text] = i
+				continue
+			}
+			_, err := fmt.Sscanf(m.JSON, "{\n  \"text\": %q,", &text)
+			require.NoError(t, err)
+			at, ok := sentAt[text]
+			require.True(t, ok, "iteration %d: the reply to %s came before its sent event", iter, text)
+			require.Less(t, at, i)
+		}
+		require.Len(t, sentAt, messages)
+	}
+}
+
+// TestSentEventSurvivesServerEndingTheStream has the server end the stream
+// as soon as it has read the message: its sent event is still delivered.
+func TestSentEventSurvivesServerEndingTheStream(t *testing.T) {
+	c, target := unaryClient(t, rpctest.WithChatEndAfterFirst())
+	// Hold the sender until the stream has stopped receiving, the latest a
+	// sent event can still be on its way.
+	rpc.SetAfterSendMsg(c, func(s *rpc.Stream) {
+		select {
+		case <-rpc.StreamReceiveEnded(s):
+		case <-time.After(guard):
+		}
+	})
+	for iter := range 200 {
+		s := openStream(t, c, callSpec(target, "Chat", ""))
+		require.NoError(t, s.Send(`{"text":"x"}`))
+		msgs, done := drain(t, s)
+		require.Equal(t, []core.StreamMessage{sent("{\n  \"text\": \"x\"\n}")}, withoutTimes(msgs), "iteration %d", iter)
+		require.Equal(t, "OK", done.GRPC.Code)
+	}
+}
+
+func TestStreamSendAfterTheEnd(t *testing.T) {
+	c, target := unaryClient(t, rpctest.WithCallHook(func(context.Context, string) error {
+		return status.Error(codes.Aborted, "enough")
+	}))
+	s := openStream(t, c, callSpec(target, "Chat", ""))
+	_, done := drain(t, s)
+	require.Equal(t, "ABORTED", done.GRPC.Code)
+	require.NotPanics(t, func() {
+		require.ErrorIs(t, s.Send(`{"text":"late"}`), rpc.ErrStreamClosed)
+		require.ErrorIs(t, s.Send(`{bad`), rpc.ErrStreamClosed, "closed is checked before the message")
+		require.NoError(t, s.CloseSend())
+	})
+}
+
+// TestReplyNeverOvertakesItsSentEvent holds the sender right after SendMsg
+// until the test has read the first event, the widest window a fast server
+// can open: the sent event must already be ahead of the reply.
+func TestReplyNeverOvertakesItsSentEvent(t *testing.T) {
+	c, target := unaryClient(t)
+	replied := make(chan struct{})
+	rpc.SetAfterSendMsg(c, func(*rpc.Stream) {
+		select {
+		case <-replied:
+		case <-time.After(guard):
+		}
+	})
+	s := openStream(t, c, callSpec(target, "Chat", ""))
+	sendErr := make(chan error, 1)
+	go func() { sendErr <- s.Send(`{"text":"a"}`) }()
+	first := nextMessage(t, s)
+	close(replied)
+	second := nextMessage(t, s)
+	require.NoError(t, <-sendErr)
+	require.Equal(t, core.DirectionSent, first.Direction, "the reply came first")
+	require.Equal(t, core.DirectionReceived, second.Direction)
+	require.NoError(t, s.CloseSend())
+	drain(t, s)
+}
+
+// TestSendBetweenTheEndAndClosing sends after grpc-go has finished the call
+// but before the stream is closed: each sent event stays and is delivered
+// before Done, and once the consumer cancels with the channel full nothing
+// more is accepted.
+func TestSendBetweenTheEndAndClosing(t *testing.T) {
+	c, target := unaryClient(t, rpctest.WithChatEndAfterFirst())
+	var errs []error
+	hooked := make(chan struct{})
+	rpc.SetBeforeClose(c, func(s *rpc.Stream) {
+		defer close(hooked)
+		for range 63 { // fills the channel, which the test does not read yet
+			errs = append(errs, s.Send(`{"text":"late"}`))
+		}
+		s.Cancel()
+		errs = append(errs, s.Send(`{"text":"dropped"}`))
+	})
+	s := openStream(t, c, callSpec(target, "Chat", ""))
+	require.NoError(t, s.Send(`{"text":"x"}`))
+	select {
+	case <-hooked:
+	case <-time.After(guard):
+		t.Fatal("the stream did not end")
+	}
+	msgs, done := drain(t, s)
+	require.Len(t, errs, 64)
+	for _, err := range errs {
+		require.ErrorIs(t, err, rpc.ErrStreamClosed)
+	}
+	require.Len(t, msgs, 64, "the first and the 63 late sent events")
+	for _, m := range msgs[1:] {
+		require.Equal(t, sent("{\n  \"text\": \"late\"\n}"), withoutTimes([]core.StreamMessage{m})[0])
+	}
+	require.Equal(t, "OK", done.GRPC.Code)
+}

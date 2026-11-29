@@ -166,3 +166,11 @@ func TestEchoGateStopsOnCancel(t *testing.T) {
 	_, err = chat.Recv()
 	require.Equal(t, codes.Canceled, status.Code(err))
 }
+
+func TestChatEndAfterFirst(t *testing.T) {
+	chat, err := client(t, rpctest.WithChatEndAfterFirst()).Chat(t.Context())
+	require.NoError(t, err)
+	require.NoError(t, chat.Send(&testv1.EchoRequest{Text: "x"}))
+	_, err = chat.Recv()
+	require.ErrorIs(t, err, io.EOF)
+}

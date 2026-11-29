@@ -31,31 +31,43 @@ type Event struct {
 }
 
 // Stream is an open server-streaming, client-streaming or bidirectional
-// call. Send, CloseSend and Cancel may be called from any goroutine,
-// including one other than the goroutine reading Events.
+// call. Cancel may be called from any goroutine. Send and CloseSend may be
+// called from any goroutine but the one reading Events: they can wait for
+// the consumer to make room on the channel.
 type Stream struct {
-	c       *Client
-	spec    core.GRPCSpec
-	method  Method
-	r       resolver
-	conn    *grpc.ClientConn
+	c      *Client
+	spec   core.GRPCSpec
+	method Method
+	r      resolver
+	conn   *grpc.ClientConn
+	// ctx is the call's context, with its deadline; abort ends the call
+	// alone. cancel is the consumer's: Cancel, or the caller's context
+	// ending, closes stopped, and only then may events be discarded.
 	ctx     context.Context
+	abort   context.CancelFunc
 	cancel  context.CancelFunc
+	stopped <-chan struct{}
 	started time.Time
 	events  chan Event
 	exited  chan struct{}
+	// recvEnded is closed once the receive loop has returned.
+	recvEnded chan struct{}
 
 	// header and trailer are filled in by grpc-go by the time the stream
 	// has finished.
 	header, trailer metadata.MD
 
-	// sendMu serialises SendMsg and CloseSend, which grpc-go forbids
-	// calling concurrently, and keeps sends off the channel once it closes.
+	// sendMu is held by a Send from its sent event through SendMsg, and by
+	// CloseSend. It serialises SendMsg and CloseSend, which grpc-go forbids
+	// calling concurrently, and run takes it to set closed before Done, so
+	// no event follows Done.
 	sendMu sync.Mutex
 	cs     grpc.ClientStream
-	closed bool // the sending side is closed; guarded by sendMu
+	closed bool // the sending side is closed or the stream ended; guarded by sendMu
 
-	// emitMu orders events on the channel and their timestamps.
+	// emitMu is held only while one event is put on the channel; it keeps
+	// the timestamps in channel order. It is never held across SendMsg, so
+	// receiving never waits for a send.
 	emitMu sync.Mutex
 }
 
@@ -91,7 +103,7 @@ func (c *Client) Stream(ctx context.Context, spec core.GRPCSpec) (*Stream, error
 		return nil, err
 	}
 	s := &Stream{c: c, spec: spec, method: m, r: r, conn: conn,
-		events: make(chan Event, eventBuffer), exited: make(chan struct{})}
+		events: make(chan Event, eventBuffer), exited: make(chan struct{}), recvEnded: make(chan struct{})}
 	s.open(ctx, first, firstJSON)
 	return s, nil
 }
@@ -117,8 +129,10 @@ func encodeMessage(md protoreflect.MessageDescriptor, text string, r resolver) (
 // open starts the call on a context derived from ctx, sends the single
 // request of a server stream, and starts the goroutine that receives.
 func (s *Stream) open(ctx context.Context, first proto.Message, firstJSON string) {
-	ctx, cancel := streamContext(ctx, s.spec.Timeout)
-	s.ctx, s.cancel = ctx, cancel
+	ctx, cancel := context.WithCancel(ctx)
+	s.cancel, s.stopped = cancel, ctx.Done()
+	ctx, abort := streamContext(ctx, s.spec.Timeout)
+	s.ctx, s.abort = ctx, abort
 	desc := &grpc.StreamDesc{
 		ServerStreams: s.method.Kind != ClientStream,
 		ClientStreams: s.method.Kind != ServerStream,
@@ -141,14 +155,18 @@ func (s *Stream) open(ctx context.Context, first proto.Message, firstJSON string
 // message sent and received, then one event with Done set, after which the
 // channel is closed.
 //
-// Delivery of a message event blocks until the consumer reads it or the
-// stream's context is cancelled, so a slow consumer slows the stream and
-// nothing is dropped while it is live. Once the context is cancelled (by
-// Cancel, by the context passed to Client.Stream, or by the deadline),
-// message events not yet delivered may be discarded; the Done event is
-// still delivered, with a blocking send, so a consumer must keep reading
-// until the channel is closed. By then the connection is closed and every
-// goroutine the stream started has returned.
+// A message is sent only after its sent event is on the channel, so a
+// reply never comes before the message it answers.
+//
+// Delivery of a message event blocks until the consumer reads it, so a slow
+// consumer slows the stream and nothing is dropped: not while the stream is
+// live, and not when it ends by itself (with a status, a deadline or a
+// failure), when every event already accepted is delivered before Done.
+// Only once the consumer cancels (Cancel, or the context passed to
+// Client.Stream ends) may message events not yet delivered be discarded.
+// The Done event is always delivered, with a blocking send, so a consumer
+// must keep reading until the channel is closed. By then the connection is
+// closed and every goroutine the stream started has returned.
 //
 // Done.GRPC holds the status, headers and trailers when the server ended
 // the stream with a status, OK included, and its Messages is empty: the
@@ -157,40 +175,51 @@ func (s *Stream) open(ctx context.Context, first proto.Message, firstJSON string
 // and Done.GRPC is nil.
 func (s *Stream) Events() <-chan Event { return s.events }
 
-// Send sends one message, the JSON form of the method's input type, and
-// emits its sent event. Invalid JSON is an error and leaves the stream open.
-// A server-streaming method takes no message but its first. Once CloseSend
-// was called or the stream has ended, Send returns ErrStreamClosed. Send
-// may block while the event channel is full.
+// Send emits the sent event of one message, the JSON form of the method's
+// input type, then sends it. Once CloseSend was called or the stream has
+// ended, Send returns ErrStreamClosed, whatever the message. Invalid JSON is
+// an error and leaves the stream open. A server-streaming method takes no
+// message but its first. If the consumer has cancelled, nothing is sent and
+// Send returns ErrStreamClosed. If sending fails after the event was
+// emitted, the event stays, Send returns ErrStreamClosed and the Done event
+// says why the stream ended. Send waits while the event channel is full, so
+// it must not be called from the goroutine reading Events.
 func (s *Stream) Send(messageJSON string) error {
 	if s.method.Kind == ServerStream {
 		return fmt.Errorf("%s/%s takes a single request message", s.method.Service, s.method.Name)
-	}
-	msg, rendered, err := encodeMessage(s.method.Input, messageJSON, s.r)
-	if err != nil {
-		return err
 	}
 	s.sendMu.Lock()
 	defer s.sendMu.Unlock()
 	if s.closed {
 		return ErrStreamClosed
 	}
+	msg, rendered, err := encodeMessage(s.method.Input, messageJSON, s.r)
+	if err != nil {
+		return err
+	}
 	return s.sendLocked(msg, rendered)
 }
 
-// sendLocked sends msg and emits its event. The caller holds sendMu, or no
-// other goroutine can see the stream yet.
+// sendLocked emits msg's sent event and then sends it. The caller holds
+// sendMu, or no other goroutine can see the stream yet.
 func (s *Stream) sendLocked(msg proto.Message, rendered string) error {
+	if !s.emit(core.DirectionSent, rendered) {
+		return ErrStreamClosed
+	}
 	if err := s.cs.SendMsg(msg); err != nil {
 		// grpc-go reports why through RecvMsg; the Done event has it.
 		return ErrStreamClosed
 	}
-	s.emit(core.DirectionSent, rendered)
+	if s.c.afterSendMsg != nil {
+		s.c.afterSendMsg(s)
+	}
 	return nil
 }
 
 // CloseSend closes the sending side; the server sees the end of its input.
-// It is idempotent, and a no-op for a server-streaming method.
+// It is idempotent, and a no-op for a server-streaming method or after the
+// end. It waits for a Send in progress, so like Send it must not be called
+// from the goroutine reading Events.
 func (s *Stream) CloseSend() error {
 	s.sendMu.Lock()
 	defer s.sendMu.Unlock()
@@ -205,14 +234,17 @@ func (s *Stream) CloseSend() error {
 // had already ended. It is idempotent and safe after the end.
 func (s *Stream) Cancel() { s.cancel() }
 
-// emit delivers a message event unless the stream's context ends first.
-func (s *Stream) emit(dir core.Direction, text string) {
+// emit delivers a message event, unless the consumer cancels first; it
+// reports whether the event was delivered.
+func (s *Stream) emit(dir core.Direction, text string) bool {
 	s.emitMu.Lock()
 	defer s.emitMu.Unlock()
 	ev := Event{Message: &core.StreamMessage{Direction: dir, At: s.c.now(), JSON: text}}
 	select {
 	case s.events <- ev:
-	case <-s.ctx.Done():
+		return true
+	case <-s.stopped:
+		return false
 	}
 }
 
@@ -224,15 +256,20 @@ func (s *Stream) run(openErr error) {
 	if err == nil {
 		err = s.receive()
 	}
+	close(s.recvEnded)
+	if s.c.beforeClose != nil {
+		s.c.beforeClose(s)
+	}
 	res := s.result(err)
-	s.cancel()
 	_ = s.conn.Close()
-	// Wait for a Send in progress, so no event follows Done. Any later
-	// SendMsg fails, because the stream has finished.
+	// Wait for a Send in progress, whose event is delivered, then close
+	// the stream so no later Send touches the channel.
 	s.sendMu.Lock()
-	defer s.sendMu.Unlock()
+	s.closed = true
 	s.events <- Event{Done: &res}
 	close(s.events)
+	s.sendMu.Unlock()
+	s.cancel()
 }
 
 // receive emits every received message and returns how the stream ended:
@@ -252,9 +289,10 @@ func (s *Stream) receive() error {
 	}
 }
 
-// abandon cancels the stream and waits for grpc-go to finish it.
+// abandon ends the call and waits for grpc-go to finish it. Events already
+// accepted are still delivered.
 func (s *Stream) abandon(err error) error {
-	s.cancel()
+	s.abort()
 	for {
 		if s.cs.RecvMsg(dynamicpb.NewMessage(s.method.Output)) != nil {
 			return err

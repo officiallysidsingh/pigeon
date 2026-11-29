@@ -46,6 +46,7 @@ type config struct {
 	hook           CallHook
 	streamEnd      func(fullMethod string)
 	echoGate       <-chan struct{}
+	endAfterFirst  bool
 }
 
 // CallHook runs at the start of every call that passed authentication,
@@ -64,6 +65,10 @@ func WithStreamEnd(f func(fullMethod string)) Option { return func(c *config) { 
 // WithEchoGate makes Chat wait for a value from gate before it echoes each
 // message, so a test can order what the client sees.
 func WithEchoGate(gate <-chan struct{}) Option { return func(c *config) { c.echoGate = gate } }
+
+// WithChatEndAfterFirst makes Chat end the stream with OK right after it has
+// read its first message, without echoing it.
+func WithChatEndAfterFirst() Option { return func(c *config) { c.endAfterFirst = true } }
 
 // WithReflection registers the v1 and v1alpha reflection services.
 func WithReflection() Option { return func(c *config) { c.reflection = true } }
@@ -114,7 +119,7 @@ func StartServer(t testing.TB, opts ...Option) (*Server, string, rpc.DialFunc) {
 		// unregistered reflection service are counted too.
 		grpc.UnknownServiceHandler(unknown),
 	)
-	testv1.RegisterEchoServiceServer(gs, echoServer{gate: cfg.echoGate})
+	testv1.RegisterEchoServiceServer(gs, echoServer{gate: cfg.echoGate, endAfterFirst: cfg.endAfterFirst})
 	switch {
 	case cfg.fakeReflection != nil:
 		reflectionv1.RegisterServerReflectionServer(gs, fakeReflection{h: cfg.fakeReflection})
@@ -214,7 +219,8 @@ func (f fakeReflection) ServerReflectionInfo(st reflectionv1.ServerReflection_Se
 
 type echoServer struct {
 	testv1.UnimplementedEchoServiceServer
-	gate <-chan struct{}
+	gate          <-chan struct{}
+	endAfterFirst bool
 }
 
 // Echo returns the text and the received metadata, and copies the metadata
@@ -280,6 +286,9 @@ func (e echoServer) Chat(st testv1.EchoService_ChatServer) error {
 		}
 		if err != nil {
 			return err
+		}
+		if e.endAfterFirst {
+			return nil
 		}
 		if e.gate != nil {
 			select {
