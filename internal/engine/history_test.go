@@ -3,12 +3,15 @@ package engine_test
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -269,4 +272,84 @@ func TestPruneHistoryFailuresAreLogged(t *testing.T) {
 	put(t, "history", "x")
 	e.PruneHistory()
 	require.Contains(t, logs.String(), "level=WARN")
+}
+
+// trickySecret has characters that JSON escapes and a non-ASCII one.
+const trickySecret = `p"a\s<s&wörd`
+
+func TestHistoryFileNeverContainsUsedSecret(t *testing.T) {
+	s := newStore(t)
+	col := seed(t, s, core.Collection{Variables: []core.Variable{{Name: "k", Value: trickySecret, Secret: true}}})
+	r := restReq("get", "https://x/{{k}}")
+	r.REST.Headers = []core.Pair{{Name: "X-Key", Value: "{{k}}", Enabled: true}}
+	r.Auth = core.Auth{Type: core.AuthBearer, Token: trickySecret}
+	rest := create(t, s, col, r)
+	g := core.NewGRPC("rpc")
+	g.GRPC.Target, g.GRPC.Service, g.GRPC.Method = "x:1", "pkg.Svc", "Get"
+	g.GRPC.Message = `{"id":"{{k}}"}`
+	g.GRPC.Metadata = []core.Pair{{Name: "x-key", Value: "{{k}}", Enabled: true}}
+	rpcRef := create(t, s, col, g)
+
+	sec := []byte(trickySecret)
+	binary := append(append([]byte{0xff, 0xfe}, sec...), 0x80)
+	resp := echoResult()
+	resp.REST.Headers = []core.Pair{{Name: "X-Echo", Value: trickySecret, Enabled: true}}
+	resp.REST.Body = []byte(`{"echo":` + jsonString(t, trickySecret) + `}`)
+	fake := &fakeSender{res: resp}
+	caller := &fakeCaller{res: core.Result{Kind: core.KindGRPC, GRPC: &core.GRPCResult{
+		Code: "NOT_FOUND", Message: "no " + trickySecret, Details: []string{`{"d":` + jsonString(t, trickySecret) + `}`},
+		Headers:  []core.Pair{{Name: "h", Value: trickySecret}},
+		Trailers: []core.Pair{{Name: "t-bin", Value: base64.StdEncoding.EncodeToString(append([]byte{0xff}, sec...))}},
+		Messages: []core.StreamMessage{{Direction: core.DirectionReceived, JSON: `{"m":` + jsonString(t, trickySecret) + `}`}},
+	}}}
+	e := newRecorder(s, fake, nil)
+	e.RPC = caller
+
+	_, _, err := e.Send(context.Background(), engine.SendOptions{Ref: rest})
+	require.NoError(t, err)
+	fake.res.REST = &core.RESTResult{Status: 200, Body: binary, Headers: resp.REST.Headers}
+	_, _, err = e.Send(context.Background(), engine.SendOptions{Ref: rest})
+	require.NoError(t, err)
+	_, _, err = e.Send(context.Background(), engine.SendOptions{Ref: rpcRef})
+	require.NoError(t, err)
+	p, err := e.Prepare(engine.SendOptions{Ref: rpcRef})
+	require.NoError(t, err)
+	require.NoError(t, e.Record(p, caller.res, []core.StreamMessage{{JSON: `{"s":` + jsonString(t, trickySecret) + `}`}}))
+
+	files, err := filepath.Glob(filepath.Join(root, "history", "*.jsonl"))
+	require.NoError(t, err)
+	var all []byte
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		require.NoError(t, err)
+		all = append(all, b...)
+	}
+	require.Equal(t, 4, bytes.Count(all, []byte("\n")))
+	quoted, err := json.Marshal(trickySecret)
+	require.NoError(t, err)
+	forms := map[string]string{
+		"raw":     trickySecret,
+		"escaped": string(quoted[1 : len(quoted)-1]),
+		"base64":  base64.StdEncoding.EncodeToString(sec),
+		"quoted":  strconv.Quote(trickySecret),
+	}
+	for name, form := range forms {
+		require.NotContains(t, string(all), form, name)
+	}
+	require.Contains(t, string(all), "***")
+
+	got, err := s.History(0)
+	require.NoError(t, err)
+	require.Equal(t, `{"echo":"***"}`, string(got[3].Result.REST.Body))
+	require.Equal(t, `{"d":"***"}`, got[1].Result.GRPC.Details[0])
+	require.Equal(t, `{"m":"***"}`, got[1].Result.GRPC.Messages[0].JSON)
+	require.Equal(t, `{"s":"***"}`, got[0].Result.GRPC.Messages[0].JSON)
+}
+
+// jsonString is s as a JSON string literal.
+func jsonString(t *testing.T, s string) string {
+	t.Helper()
+	b, err := json.Marshal(s)
+	require.NoError(t, err)
+	return string(b)
 }
