@@ -231,7 +231,8 @@ is empty and `history_days` is 30.
 `history/` holds one file per day, named `<YYYY-MM-DD>.jsonl` after the local
 date of the send. Each line is one JSON object: a request that was sent, with
 the version `"v": 1` first. New entries are appended to the end of the file
-with a single write, so two pigeon processes cannot interleave a line. Files
+with a single write, so two pigeon processes cannot interleave a line; a
+file that ends in a torn line first gets a newline. Files
 are created with mode `0600`. A line that cannot be read, or that has a newer
 `v`, is skipped when history is read; other files in the directory are
 ignored.
@@ -244,12 +245,15 @@ ignored.
 ```
 
 - `saved` is the request as saved, with `{{variables}}` unresolved; `sent` is
-  the resolved request.
+  the resolved request. A credential typed literally into the request is `***`
+  in both, so a request re-opened from history needs it typed again; using a
+  variable avoids this.
 - Durations are integers: nanoseconds (`duration_ns`, `timeout_ns`). Times are
   RFC 3339 with nanoseconds.
 - A REST body is a string with `"body_encoding":"utf8"` when it is valid
   UTF-8, and base64 with `"body_encoding":"base64"` otherwise.
-- Secret values are written as `***`, and a body or a stream's messages are
+- Secret values are written as `***` (also inside binary bodies and `-bin`
+  metadata), and a body or a stream's messages are
   cut at 1 MB; see [usage](usage.md#history).
 - Files dated more than `history_days` days before today are deleted when
   `pigeon run` or `pigeon list` starts.

@@ -224,12 +224,17 @@ reference is wrong, is not. A stream is recorded once, when it ends. Pass
 An entry holds the request as saved (variables unresolved), the request as
 sent, the response, the environment and the time. Every secret value used by
 the request (secret variables and the credentials that auth added) is
-replaced by `***` everywhere in the entry: in the sent request, and in the
-response headers, trailers, status message, body and stream messages. What
-`pigeon run` prints is never changed. A binary response body is kept as it
-is, because it cannot be searched safely. A response body, or the messages of
-a stream together, longer than 1 MB (1048576 bytes) are cut at that size and
-marked truncated.
+replaced by `***` everywhere in the entry: in the saved and the sent request,
+and in the response headers, trailers, status message, body and stream
+messages, including a binary body and the decoded value of a gRPC `-bin`
+header or trailer. What `pigeon run` prints is never changed. A response body,
+or the messages of a stream together, longer than 1 MB (1048576 bytes) are cut
+at that size and marked truncated.
+
+The saved request keeps its `{{variables}}` as written, so use a variable for
+a credential. A credential typed literally into a request (a bearer token, a
+password, an API key value) is replaced by `***` in history, so a request
+re-opened from history needs it typed again.
 
 History is kept for 30 days, or for `history_days` days when
 [`config.yaml`](workspace.md#configyaml) sets it (0 keeps everything). Every
