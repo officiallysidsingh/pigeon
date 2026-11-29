@@ -62,10 +62,11 @@ opens a full-screen interface in the terminal. Quitting with `q` or
   `r`, `c`, `m`, `d`) do nothing; moving around, filtering and help still
   work.
 
-The interface is drawn in the Catppuccin Mocha theme, on its own dark
-background whatever the terminal's, and the pane with focus has a mauve
-border. With `NO_COLOR` set no colour is used and the focused pane's title
-starts with `▶`.
+The interface is drawn in the Catppuccin Mocha theme and the pane with
+focus has a mauve border. pigeon paints its own dark background on every
+cell it draws and does not change the terminal's settings or colours.
+With `NO_COLOR` set no colour is used and the focused pane's title starts
+with `▶`.
 
 The window must be at least 80 columns by 24 rows; a smaller one shows only
 a message asking for a larger window, and every key except `q` and
@@ -100,8 +101,9 @@ Prompts take their own keys, which they and the bottom line show:
   name of something inside them, contains the text, ignoring case. `enter`
   keeps the filter and gives the keys back to the tree; `esc` clears it.
 - **Names** (`n`, `N`, `r`): type the name, `enter` to confirm, `esc` to
-  cancel. Renaming starts with the current name. A folder name that starts with `/` (for example `/My API`)
-  creates a collection instead.
+  cancel. Renaming starts with the current name; confirming it unchanged
+  changes nothing. A folder name that starts with `/` (for example
+  `/My API`) creates a collection instead.
 - **REST or gRPC** (`n`): `left`/`right` or `r`/`g` to choose, `enter` to
   go on, `esc` to cancel.
 - **Move** (`m`): `up`/`down` (or `k`/`j`) to choose the collection or
