@@ -233,17 +233,20 @@ func (m Model) newRequestPrompt(parent store.Ref, grpc bool) promptDialog {
 	})
 }
 
-// promptDialog asks for a name.
+// promptDialog asks for a name. Confirming the text it started with, as
+// drawn in the field, changes nothing.
 type promptDialog struct {
 	title, hint string
 	field       field
+	initial     string
 	submit      func(text string) changeSpec
 }
 
 // newPrompt is a prompt titled title, with hint under its field when set,
 // and value in the field to start with.
 func (m Model) newPrompt(title, hint, value string, submit func(string) changeSpec) promptDialog {
-	return promptDialog{title: title, hint: hint, field: newField(m.st, "> ", value, m.promptWidth()), submit: submit}
+	f := newField(m.st, "> ", value, m.promptWidth())
+	return promptDialog{title: title, hint: hint, field: f, initial: f.Value(), submit: submit}
 }
 
 func (d promptDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
@@ -251,10 +254,14 @@ func (d promptDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	case "esc":
 		m.dlg = nil
 	case "enter":
-		if strings.TrimSpace(d.field.Value()) == "" {
+		v := d.field.Value()
+		if strings.TrimSpace(v) == "" {
 			return m, nil
 		}
 		m.dlg = nil
+		if v == d.initial {
+			return m, nil
+		}
 		return m.startChange(d.submit(d.field.Value()))
 	default:
 		var cmd tea.Cmd

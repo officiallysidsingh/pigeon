@@ -401,3 +401,30 @@ func TestDeleteChoiceVisibleForLongNames(t *testing.T) {
 		}
 	}
 }
+
+func TestRenameConfirmedUnchangedDoesNothing(t *testing.T) {
+	for _, name := range []string{"c\x1b]0;pwned\x07", "Plain name"} {
+		f := newFake()
+		must(f.CreateCollection(name))
+		m := selectRef(t, plain(t, f), store.Ref(fakeSlug(name)))
+		f.calls = nil
+		before := view(m)
+		next, cmd := press(t, m, "r").Update(keyMsg("enter"))
+		m = next.(Model)
+		assert.Nil(t, cmd, "%q", name)
+		assert.Nil(t, m.dlg, "%q", name)
+		assert.False(t, m.busy, "%q", name)
+		assert.Empty(t, f.calls, "%q", name)
+		assert.Equal(t, store.Ref(fakeSlug(name)), m.sel, "%q", name)
+		assert.Equal(t, before, view(m), "%q", name)
+	}
+}
+
+func TestRenameSubmitsTheEditedText(t *testing.T) {
+	f := newFake()
+	must(f.CreateCollection("c\x1b]0;pwned\x07"))
+	m := selectRef(t, plain(t, f), "c\x1b]0;pwned\x07")
+	f.calls = nil
+	press(t, m, "r", "backspace", "enter")
+	assert.Equal(t, []string{`Rename c` + "\x1b" + `]0;pwned` + "\x07" + ` c\x1b]0;pwned\x0`, "Tree"}, f.calls)
+}
