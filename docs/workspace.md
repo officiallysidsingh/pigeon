@@ -120,6 +120,9 @@ auth:
   one file in `proto_files` (search directories go in `import_paths`).
 - Defaults when absent: `tls` plaintext, `discovery.source` reflection,
   `timeout` unset.
+- An empty or blank `message` is sent as `{}`. The message is the JSON form of
+  the method's input type (protobuf JSON mapping).
+- An unset `timeout` means 30 seconds for a unary call.
 
 ## Collection and folder files
 
