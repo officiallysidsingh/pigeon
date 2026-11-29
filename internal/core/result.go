@@ -33,12 +33,44 @@ type RESTResult struct {
 	Truncated bool
 }
 
+// Direction says whether a message was sent or received.
+type Direction string
+
+// The directions.
+const (
+	DirectionSent     Direction = "sent"
+	DirectionReceived Direction = "received"
+)
+
+// StreamMessage is one message of a gRPC call, rendered as JSON.
+type StreamMessage struct {
+	Direction Direction
+	At        time.Time
+	JSON      string
+}
+
+// GRPCResult is the response to a gRPC call. Code is the canonical upper
+// snake case status name (OK, NOT_FOUND, ...) and CodeNumber its number.
+// Message and Details come from the server's status; each detail is one JSON
+// string. Headers and Trailers hold one pair per value, binary values base64
+// encoded.
+type GRPCResult struct {
+	Code       string
+	CodeNumber int
+	Message    string
+	Details    []string
+	Headers    []Pair
+	Trailers   []Pair
+	Messages   []StreamMessage
+}
+
 // Result is what came back from sending a request.
 type Result struct {
 	Kind     Kind
 	Started  time.Time
 	Duration time.Duration
-	REST     *RESTResult // Task 7 adds the field GRPC *GRPCResult
+	REST     *RESTResult
+	GRPC     *GRPCResult
 	// Err is non-empty when the call did not complete.
 	Err string
 }
@@ -49,6 +81,9 @@ func (r Result) Outcome() Outcome {
 		return OutcomeTransport
 	}
 	if r.REST != nil && r.REST.Status >= 400 {
+		return OutcomeErrorStatus
+	}
+	if r.GRPC != nil && r.GRPC.Code != "OK" {
 		return OutcomeErrorStatus
 	}
 	return OutcomeOK
