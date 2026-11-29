@@ -14,6 +14,7 @@ import (
 	"github.com/officiallysidsingh/pigeon/internal/buildinfo"
 	"github.com/officiallysidsingh/pigeon/internal/cli"
 	"github.com/officiallysidsingh/pigeon/internal/core"
+	"github.com/officiallysidsingh/pigeon/internal/rpc"
 	"github.com/officiallysidsingh/pigeon/internal/store"
 )
 
@@ -52,6 +53,13 @@ func TestDefaultEngine(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, string(logged), "ref=demo/ping")
 	require.NotContains(t, string(logged), srv.URL)
+}
+
+func TestDefaultEngineSendsGRPC(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "ws")
+	e, err := cli.DefaultEngine(root, false)
+	require.NoError(t, err)
+	require.IsType(t, &rpc.Client{}, e.RPC)
 }
 
 func TestDefaultEngineErrors(t *testing.T) {
