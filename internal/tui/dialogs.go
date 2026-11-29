@@ -2,7 +2,9 @@ package tui
 
 import (
 	"strings"
+	"unicode/utf8"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -63,4 +65,14 @@ func (m Model) helpBox() []string {
 // paneTitle is the title shown on p.
 func paneTitle(p Pane) string {
 	return [...]string{"Collections", "Request", "Response"}[p]
+}
+
+// edit applies a key to the text of a field: backspace removes the last
+// character, and a printable key adds its text.
+func edit(s string, msg tea.KeyPressMsg) string {
+	if msg.String() == "backspace" {
+		_, size := utf8.DecodeLastRuneInString(s)
+		return s[:len(s)-size]
+	}
+	return s + msg.Text
 }

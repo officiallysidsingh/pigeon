@@ -6,6 +6,9 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/officiallysidsingh/pigeon/internal/core"
+	"github.com/officiallysidsingh/pigeon/internal/store"
 )
 
 // Options configures the interface.
@@ -30,6 +33,16 @@ type Model struct {
 	help          bool
 	env           string
 
+	nodes     []store.Node
+	rows      []row
+	collapsed map[store.Ref]bool // kept across reloads
+	sel       store.Ref
+	cursor    int // index of sel in rows
+	offset    int // first row shown
+	filter    string
+	filtering bool    // the filter is being typed
+	open      *opened // the request shown in the request pane
+
 	message string // shown in the footer until the next key
 	failed  bool   // message is an error
 }
@@ -37,20 +50,27 @@ type Model struct {
 // New returns the interface for o, before it has a window.
 func New(o Options) Model {
 	return Model{
-		backend: o.Backend,
-		noColor: o.NoColor,
-		st:      newStyles(o.NoColor, o.DarkBackground),
-		layout:  ComputeLayout(0, 0, false),
+		backend:   o.Backend,
+		noColor:   o.NoColor,
+		st:        newStyles(o.NoColor, o.DarkBackground),
+		layout:    ComputeLayout(0, 0, false),
+		collapsed: map[store.Ref]bool{},
 	}
 }
 
 // Init reads the configuration and asks the terminal for its background.
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(loadConfig(m.backend), tea.RequestBackgroundColor)
+	return tea.Batch(loadTree(m.backend), loadConfig(m.backend), tea.RequestBackgroundColor)
 }
 
 // Update handles one message.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	m, cmd := m.update(msg)
+	m.sync()
+	return m, cmd
+}
+
+func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
@@ -59,6 +79,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.st = newStyles(m.noColor, msg.IsDark())
 	case tea.KeyPressMsg:
 		return m.key(msg)
+	case treeMsg:
+		return m.gotTree(msg)
+	case openedMsg:
+		m.open = &opened{ref: msg.ref, req: msg.req, err: msg.err}
 	case configMsg:
 		m.gotConfig(msg)
 	case errMsg:
@@ -95,6 +119,8 @@ func (m Model) key(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		return m.tooSmallKey(k)
 	case m.help:
 		return m.helpKey(k)
+	case m.filtering:
+		return m.filterKey(msg)
 	}
 	if h, ok := lookup(m.focus, k); ok {
 		return h(m)
@@ -148,9 +174,9 @@ func (m Model) render() string {
 // frame is the header, the three panes and the footer.
 func (m Model) frame() string {
 	l := m.layout
-	side := m.pane(l.Sidebar, PaneSidebar, "Collections", nil)
-	req := m.pane(l.Request, PaneRequest, "Request", nil)
-	resp := m.pane(l.Response, PaneResponse, "Response", nil)
+	side := m.pane(l.Sidebar, PaneSidebar, m.sidebarBody(l.Sidebar.W-2))
+	req := m.pane(l.Request, PaneRequest, m.requestBody(l.Request.W-2))
+	resp := m.pane(l.Response, PaneResponse, []string{" " + m.st.dim.Render("No response yet.")})
 	right := slices.Concat(req, resp)
 	rows := []string{headerLine(m.st, m.width, m.env)}
 	for i := range side {
@@ -161,6 +187,52 @@ func (m Model) frame() string {
 }
 
 // pane draws one pane, marking it when it has focus.
-func (m Model) pane(r Rect, p Pane, title string, body []string) []string {
-	return box(m.st, r.W, r.H, title, m.focus == p, body)
+func (m Model) pane(r Rect, p Pane, body []string) []string {
+	return box(m.st, r.W, r.H, paneTitle(p), m.focus == p, body)
+}
+
+// opened is a request loaded for the request pane.
+type opened struct {
+	ref store.Ref
+	req core.Request
+	err error
+}
+
+// requestBody is what the request pane shows, w cells wide: the problem
+// with a broken selected file, the open request, or how to open one.
+func (m Model) requestBody(w int) []string {
+	if r, ok := m.selected(); ok && r.err != nil {
+		return m.errorLines(r.err, w)
+	}
+	switch {
+	case m.open == nil:
+		return []string{" " + m.st.dim.Render("Press enter on a request to open it.")}
+	case m.open.err != nil:
+		return m.errorLines(m.open.err, w)
+	}
+	return summary(m.open.req)
+}
+
+// errorLines shows err wrapped to w cells in the error style.
+func (m Model) errorLines(err error, w int) []string {
+	var out []string
+	for _, l := range wrapWords(friendly(err), w-1) {
+		out = append(out, " "+m.st.err.Render(l))
+	}
+	return out
+}
+
+// summary describes a request in two lines: its name, then where it goes.
+func summary(r core.Request) []string {
+	where := ""
+	if r.Kind == core.KindGRPC {
+		method := "pick a method"
+		if r.GRPC.Service != "" && r.GRPC.Method != "" {
+			method = r.GRPC.Service + "/" + r.GRPC.Method
+		}
+		where = r.GRPC.Target + "  " + method
+	} else {
+		where = r.REST.Method + "  " + r.REST.URL
+	}
+	return []string{" " + clean(r.Name), " " + clean(where)}
 }

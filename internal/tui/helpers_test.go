@@ -110,3 +110,12 @@ func footer(m Model) string {
 	l := lines(m)
 	return l[len(l)-1]
 }
+
+// typeText types s one character at a time.
+func typeText(t *testing.T, m Model, s string) Model {
+	t.Helper()
+	for _, r := range s {
+		m = press(t, m, string(r))
+	}
+	return m
+}

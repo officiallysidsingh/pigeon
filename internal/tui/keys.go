@@ -31,6 +31,12 @@ const (
 	actPrevPane = "previous pane"
 	actQuit     = "quit"
 	actHelp     = "toggle help"
+	actUp       = "move the selection up"
+	actDown     = "move the selection down"
+	actCollapse = "collapse, or go to the container"
+	actExpand   = "expand"
+	actEnter    = "open the request, or toggle a folder"
+	actFilter   = "filter by name; esc clears"
 )
 
 // Keys is every key the interface responds to outside a prompt. The footer
@@ -41,6 +47,12 @@ var Keys = []KeyBinding{
 	{Keys: []string{"shift+tab"}, Pane: paneAnywhere, Action: actPrevPane},
 	{Keys: []string{"q", "ctrl+c"}, Pane: paneAnywhere, Action: actQuit, Hint: "quit"},
 	{Keys: []string{"?"}, Pane: paneAnywhere, Action: actHelp, Hint: "help"},
+	{Keys: []string{"up", "k"}, Pane: paneSidebar, Action: actUp},
+	{Keys: []string{"down", "j"}, Pane: paneSidebar, Action: actDown},
+	{Keys: []string{"left", "h"}, Pane: paneSidebar, Action: actCollapse},
+	{Keys: []string{"right", "l"}, Pane: paneSidebar, Action: actExpand},
+	{Keys: []string{"enter"}, Pane: paneSidebar, Action: actEnter, Hint: "open"},
+	{Keys: []string{"/"}, Pane: paneSidebar, Action: actFilter, Hint: "filter"},
 }
 
 // handler carries out an action.
@@ -52,6 +64,12 @@ var actions = map[string]handler{
 	actPrevPane: func(m Model) (Model, tea.Cmd) { return m.cycle(paneCount - 1), nil },
 	actQuit:     func(m Model) (Model, tea.Cmd) { return m, tea.Quit },
 	actHelp:     func(m Model) (Model, tea.Cmd) { m.help = true; return m, nil },
+	actUp:       func(m Model) (Model, tea.Cmd) { return m.moveBy(-1), nil },
+	actDown:     func(m Model) (Model, tea.Cmd) { return m.moveBy(1), nil },
+	actCollapse: func(m Model) (Model, tea.Cmd) { return m.collapse(), nil },
+	actExpand:   func(m Model) (Model, tea.Cmd) { return m.expand(), nil },
+	actEnter:    Model.enter,
+	actFilter:   func(m Model) (Model, tea.Cmd) { m.filtering = true; return m, nil },
 }
 
 // paneName is the name Keys uses for p.
