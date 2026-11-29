@@ -59,7 +59,14 @@ func fileProto(fd protoreflect.FileDescriptor) *descriptorpb.FileDescriptorProto
 // imports to be fetched by name, which byName answers.
 func testFileOnly(t *testing.T, byName func(string) *response) rpctest.ReflectionHandler {
 	t.Helper()
-	testFile := marshal(t, fileProto(testv1.File_pigeon_test_v1_test_proto))
+	return serveOnly(t, fileProto(testv1.File_pigeon_test_v1_test_proto), byName)
+}
+
+// serveOnly answers the symbol query with fdp alone and file-name queries
+// with byName.
+func serveOnly(t *testing.T, fdp *descriptorpb.FileDescriptorProto, byName func(string) *response) rpctest.ReflectionHandler {
+	t.Helper()
+	testFile := marshal(t, fdp)
 	return func(req *request) *response {
 		switch {
 		case req.GetListServices() != "":
@@ -96,11 +103,33 @@ func TestDiscoverFetchesMissingImportsByName(t *testing.T) {
 	}, asked)
 }
 
+func TestDiscoverFallsBackToBuiltInWellKnownTypes(t *testing.T) {
+	for name, byName := range map[string]func(string) *response{
+		"not found":    func(string) *response { return errorResponse(codes.NotFound, "no such file") },
+		"another file": func(string) *response { return filesResponse() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			cat, err := discoverFake(t, testFileOnly(t, byName))
+			require.NoError(t, err)
+			require.Equal(t, wantSummary, summary(cat))
+			_, err = cat.Types().FindMessageByName("google.protobuf.Timestamp")
+			require.NoError(t, err)
+		})
+	}
+}
+
 func TestDiscoverReflectionFailures(t *testing.T) {
 	testFile := fileProto(testv1.File_pigeon_test_v1_test_proto)
 	unlinked := proto.CloneOf(testFile)
 	unlinked.Dependency = nil
 	unlinkedRaw := marshal(t, unlinked)
+	// withImport is test.proto importing one more file.
+	withImport := func(dep string) *descriptorpb.FileDescriptorProto {
+		fdp := proto.CloneOf(testFile)
+		fdp.Dependency = append(fdp.Dependency, dep)
+		return fdp
+	}
+	notFound := func(string) *response { return errorResponse(codes.NotFound, "no such file") }
 
 	for name, tc := range map[string]struct {
 		h    rpctest.ReflectionHandler
@@ -132,12 +161,24 @@ func TestDiscoverReflectionFailures(t *testing.T) {
 			want: "reflection: decode file descriptor: ",
 		},
 		"import not found": {
-			h:    testFileOnly(t, func(string) *response { return errorResponse(codes.NotFound, "no such file") }),
+			h:    serveOnly(t, withImport("other/missing.proto"), notFound),
+			want: "reflection: rpc error: code = NotFound desc = no such file",
+		},
+		"unknown google/protobuf import not found": {
+			h:    serveOnly(t, withImport("google/protobuf/nope.proto"), notFound),
 			want: "reflection: rpc error: code = NotFound desc = no such file",
 		},
 		"import answered with another file": {
-			h:    testFileOnly(t, func(string) *response { return filesResponse(unlinkedRaw) }),
-			want: `reflection: server did not return "google/protobuf/`,
+			h:    serveOnly(t, withImport("other/missing.proto"), func(string) *response { return filesResponse() }),
+			want: `reflection: server did not return "other/missing.proto"`,
+		},
+		"well-known import refused": {
+			h:    testFileOnly(t, func(string) *response { return errorResponse(codes.Unauthenticated, "who are you") }),
+			want: "reflection: rpc error: code = Unauthenticated desc = who are you",
+		},
+		"well-known import answered badly": {
+			h:    testFileOnly(t, func(string) *response { return listed() }),
+			want: "reflection: unexpected response",
 		},
 		"files do not link": {
 			h: func(req *request) *response {

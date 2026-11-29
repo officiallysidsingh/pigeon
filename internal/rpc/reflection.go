@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"google.golang.org/grpc"
@@ -13,8 +14,23 @@ import (
 	reflectionv1alpha "google.golang.org/grpc/reflection/grpc_reflection_v1alpha"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protodesc"
 	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/reflect/protoregistry"
 	"google.golang.org/protobuf/types/descriptorpb"
+
+	// Link the well-known types into GlobalFiles for servers that do not
+	// serve them over reflection.
+	_ "google.golang.org/protobuf/types/known/anypb"
+	_ "google.golang.org/protobuf/types/known/apipb"
+	_ "google.golang.org/protobuf/types/known/durationpb"
+	_ "google.golang.org/protobuf/types/known/emptypb"
+	_ "google.golang.org/protobuf/types/known/fieldmaskpb"
+	_ "google.golang.org/protobuf/types/known/sourcecontextpb"
+	_ "google.golang.org/protobuf/types/known/structpb"
+	_ "google.golang.org/protobuf/types/known/timestamppb"
+	_ "google.golang.org/protobuf/types/known/typepb"
+	_ "google.golang.org/protobuf/types/known/wrapperspb"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
 )
@@ -169,13 +185,30 @@ func (r *reflector) files(req *reflectionRequest, set fileSet) error {
 // fetchMissing fetches imports by file name until every import is present.
 func (r *reflector) fetchMissing(set fileSet) error {
 	for name := set.missing(); name != ""; name = set.missing() {
-		req := &reflectionRequest{MessageRequest: &reflectionv1.ServerReflectionRequest_FileByFilename{FileByFilename: name}}
-		if err := r.files(req, set); err != nil {
+		if err := r.fetchFile(name, set); err != nil {
 			return err
-		}
-		if set[name] == nil {
-			return fmt.Errorf("server did not return %q", name)
 		}
 	}
 	return nil
+}
+
+// fetchFile asks the server for the file name. A well-known-type file the
+// server does not know, or leaves out of its answer, is taken from the
+// descriptors built into this binary.
+func (r *reflector) fetchFile(name string, set fileSet) error {
+	req := &reflectionRequest{MessageRequest: &reflectionv1.ServerReflectionRequest_FileByFilename{FileByFilename: name}}
+	err := r.files(req, set)
+	if err == nil && set[name] != nil {
+		return nil
+	}
+	if strings.HasPrefix(name, "google/protobuf/") && (err == nil || status.Code(err) == codes.NotFound) {
+		if fd, ferr := protoregistry.GlobalFiles.FindFileByPath(name); ferr == nil {
+			set[name] = protodesc.ToFileDescriptorProto(fd)
+			return nil
+		}
+	}
+	if err != nil {
+		return err
+	}
+	return fmt.Errorf("server did not return %q", name)
 }
