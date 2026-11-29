@@ -1,0 +1,404 @@
+package cli_test
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/officiallysidsingh/pigeon/internal/buildinfo"
+	"github.com/officiallysidsingh/pigeon/internal/cli"
+	"github.com/officiallysidsingh/pigeon/internal/core"
+	"github.com/officiallysidsingh/pigeon/internal/engine"
+	"github.com/officiallysidsingh/pigeon/internal/store"
+)
+
+type fakeSender struct {
+	res   core.Result
+	got   core.Request
+	calls int
+}
+
+func (f *fakeSender) Send(_ context.Context, r core.Request) core.Result {
+	f.calls++
+	f.got = r
+	return f.res
+}
+
+type harness struct {
+	t        *testing.T
+	root     string
+	st       *store.Store
+	sender   *fakeSender
+	out, err bytes.Buffer
+	env      map[string]string
+	homeErr  error
+	newErr   error
+	engines  int
+	gotRoot  string
+	gotDebug bool
+}
+
+func newHarness(t *testing.T) *harness {
+	t.Helper()
+	h := &harness{t: t, sender: &fakeSender{}, env: map[string]string{}}
+	h.root = filepath.Join(t.TempDir(), "ws")
+	st, err := store.Open(h.root)
+	require.NoError(t, err)
+	h.st = st
+	_, err = st.CreateCollection("demo")
+	require.NoError(t, err)
+	h.addRequest("get", "https://example.test/{{path}}")
+	h.sender.res = ok(200, "OK", "hello")
+	return h
+}
+
+func (h *harness) addRequest(name, url string) {
+	h.t.Helper()
+	r := core.NewREST(name)
+	r.REST.URL = url
+	_, err := h.st.CreateRequest("demo", r)
+	require.NoError(h.t, err)
+}
+
+func (h *harness) deps() cli.Deps {
+	return cli.Deps{
+		Stdout: &h.out, Stderr: &h.err,
+		Getenv:  func(k string) string { return h.env[k] },
+		HomeDir: func() (string, error) { return "/nonexistent-home", h.homeErr },
+		Build:   buildinfo.Info{Version: "1.2.3", Commit: "abc", Date: "today"},
+		NewEngine: func(root string, debug bool) (*engine.Engine, error) {
+			h.engines++
+			h.gotRoot, h.gotDebug = root, debug
+			if h.newErr != nil {
+				return nil, h.newErr
+			}
+			return &engine.Engine{Store: h.st, REST: h.sender}, nil
+		},
+	}
+}
+
+func (h *harness) run(args ...string) int {
+	h.t.Helper()
+	return cli.Execute(context.Background(), h.deps(), args)
+}
+
+func ok(status int, text, body string) core.Result {
+	return core.Result{Kind: core.KindREST, Duration: 48 * time.Millisecond, REST: &core.RESTResult{
+		Status: status, StatusText: text, Proto: "HTTP/1.1", Body: []byte(body), Size: int64(len(body)),
+	}}
+}
+
+func TestRunBody(t *testing.T) {
+	h := newHarness(t)
+	require.Equal(t, cli.ExitOK, h.run("run", "demo/get", "--var", "path=x"))
+	require.Equal(t, "hello", h.out.String())
+	require.Empty(t, h.err.String())
+}
+
+func TestRunFull(t *testing.T) {
+	h := newHarness(t)
+	h.sender.res = core.Result{Kind: core.KindREST, Duration: 48*time.Millisecond + 400*time.Microsecond,
+		REST: &core.RESTResult{
+			Status: 201, StatusText: "Created", Proto: "HTTP/1.1", Size: 212,
+			Headers: []core.Pair{{Name: "Content-Type", Value: "application/json"}, {Name: "X-A", Value: "1"}},
+			Body:    []byte("{\"a\":1}\n"),
+		}}
+	require.Equal(t, cli.ExitOK, h.run("run", "demo/get", "--var", "path=x", "--output", "full"))
+	require.Equal(t, "HTTP/1.1 201 Created\nContent-Type: application/json\nX-A: 1\n\n{\"a\":1}\n", h.out.String())
+	require.Equal(t, "48ms  212 B\n", h.err.String())
+}
+
+func TestRunFullSizes(t *testing.T) {
+	for size, want := range map[int64]string{
+		0: "0 B", 1023: "1023 B", 1024: "1.0 kB", 1536: "1.5 kB",
+		1<<20 - 1: "1024.0 kB", 5 << 20: "5.0 MB",
+	} {
+		h := newHarness(t)
+		h.sender.res.REST.Size = size
+		require.Equal(t, cli.ExitOK, h.run("run", "demo/get", "--var", "path=x", "-o", "full"))
+		require.Equal(t, "48ms  "+want+"\n", h.err.String())
+	}
+}
+
+func TestRunJSON(t *testing.T) {
+	h := newHarness(t)
+	h.sender.res = core.Result{Kind: core.KindREST, Duration: 48 * time.Millisecond, REST: &core.RESTResult{
+		Status: 201, StatusText: "Created", Proto: "HTTP/1.1", Size: 212, Truncated: true,
+		Headers: []core.Pair{{Name: "Content-Type", Value: "application/json"}},
+		Body:    []byte(`{"a":"<&>"}`),
+	}}
+	require.Equal(t, cli.ExitOK, h.run("run", "demo/get", "--var", "path=x", "--output", "json"))
+	require.Equal(t, `{"kind":"rest","status":201,"status_text":"Created",`+
+		`"headers":[{"name":"Content-Type","value":"application/json"}],`+
+		`"body":"{\"a\":\"<&>\"}","size":212,"truncated":true,"duration_ms":48,"error":""}`+"\n", h.out.String())
+	require.Empty(t, h.err.String())
+}
+
+func TestRunJSONBinaryBody(t *testing.T) {
+	h := newHarness(t)
+	h.sender.res.REST.Body = []byte{0xff, 0xfe, 0x00}
+	h.sender.res.REST.Size = 3
+	require.Equal(t, cli.ExitOK, h.run("run", "demo/get", "--var", "path=x", "--output", "json"))
+	require.Equal(t, `{"kind":"rest","status":200,"status_text":"OK","headers":[],`+
+		`"body":"//4A","body_encoding":"base64","size":3,"truncated":false,"duration_ms":48,"error":""}`+"\n",
+		h.out.String())
+}
+
+func TestRunTransportFailure(t *testing.T) {
+	transport := core.Result{Kind: core.KindREST, Duration: 3 * time.Millisecond, Err: "refused"}
+	for _, mode := range []string{"body", "full"} {
+		h := newHarness(t)
+		h.sender.res = transport
+		require.Equal(t, cli.ExitTransport, h.run("run", "demo/get", "--var", "path=x", "-o", mode))
+		require.Empty(t, h.out.String())
+		require.Equal(t, "pigeon: refused\n", h.err.String())
+	}
+	h := newHarness(t)
+	h.sender.res = transport
+	require.Equal(t, cli.ExitTransport, h.run("run", "demo/get", "--var", "path=x", "-o", "json"))
+	require.Equal(t, `{"kind":"rest","status":0,"status_text":"","headers":[],"body":"",`+
+		`"size":0,"truncated":false,"duration_ms":3,"error":"refused"}`+"\n", h.out.String())
+	require.Empty(t, h.err.String())
+}
+
+func TestRunNoResponseIsTransport(t *testing.T) {
+	h := newHarness(t)
+	h.sender.res = core.Result{Kind: core.KindREST}
+	require.Equal(t, cli.ExitTransport, h.run("run", "demo/get", "--var", "path=x"))
+	require.Equal(t, "pigeon: no response\n", h.err.String())
+}
+
+func TestRunExitCodes(t *testing.T) {
+	cases := []struct {
+		name string
+		res  core.Result
+		args []string
+		want int
+	}{
+		{"ok", ok(200, "OK", ""), []string{"run", "demo/get", "--var", "path=x"}, cli.ExitOK},
+		{"redirect is ok", ok(302, "Found", ""), []string{"run", "demo/get", "--var", "path=x"}, cli.ExitOK},
+		{"error status", ok(404, "Not Found", "no"), []string{"run", "demo/get", "--var", "path=x"}, cli.ExitFailed},
+		{"transport", core.Result{Kind: core.KindREST, Err: "refused"}, []string{"run", "demo/get", "--var", "path=x"}, cli.ExitTransport},
+		{"missing request", ok(200, "OK", ""), []string{"run", "demo/nope"}, cli.ExitUsage},
+		{"missing variable", ok(200, "OK", ""), []string{"run", "demo/get"}, cli.ExitUsage},
+		{"unknown environment", ok(200, "OK", ""), []string{"run", "demo/get", "--env", "nope", "--var", "path=x"}, cli.ExitUsage},
+		{"bad output", ok(200, "OK", ""), []string{"run", "demo/get", "--var", "path=x", "-o", "xml"}, cli.ExitUsage},
+		{"unknown flag", ok(200, "OK", ""), []string{"run", "demo/get", "--nope"}, cli.ExitUsage},
+		{"no ref", ok(200, "OK", ""), []string{"run"}, cli.ExitUsage},
+		{"two refs", ok(200, "OK", ""), []string{"run", "a", "b"}, cli.ExitUsage},
+		{"unknown command", ok(200, "OK", ""), []string{"frobnicate"}, cli.ExitUsage},
+		{"unknown root flag", ok(200, "OK", ""), []string{"--nope"}, cli.ExitUsage},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHarness(t)
+			h.sender.res = c.res
+			require.Equal(t, c.want, h.run(c.args...))
+			if c.want == cli.ExitUsage {
+				require.Empty(t, h.out.String())
+				require.Regexp(t, `^pigeon: .+\n$`, h.err.String())
+			}
+		})
+	}
+}
+
+func TestRunUsageMessages(t *testing.T) {
+	h := newHarness(t)
+	require.Equal(t, cli.ExitUsage, h.run("frobnicate"))
+	require.Contains(t, h.err.String(), `pigeon: unknown command "frobnicate"`)
+
+	h = newHarness(t)
+	require.Equal(t, cli.ExitUsage, h.run("run", "demo/get"))
+	require.Equal(t, "pigeon: missing variables: path\n", h.err.String())
+	require.Zero(t, h.sender.calls)
+
+	h = newHarness(t)
+	require.Equal(t, cli.ExitUsage, h.run("run", "demo/get", "--env", "nope", "--var", "path=x"))
+	require.Equal(t, "pigeon: environment \"nope\" not found\n", h.err.String())
+
+	h = newHarness(t)
+	require.Equal(t, cli.ExitUsage, h.run("run", "demo/get", "-o", "xml"))
+	require.Equal(t, "pigeon: invalid --output \"xml\": use body, full or json\n", h.err.String())
+	require.Zero(t, h.engines)
+}
+
+func TestRunVarOverride(t *testing.T) {
+	h := newHarness(t)
+	require.Equal(t, cli.ExitOK, h.run("run", "demo/get", "--var", "path=first", "--var", "path=a=b,c"))
+	require.Equal(t, "https://example.test/a=b,c", h.sender.got.REST.URL)
+}
+
+func TestRunEnvFlag(t *testing.T) {
+	h := newHarness(t)
+	require.NoError(t, h.st.SaveEnvironment(core.Environment{Name: "dev",
+		Variables: []core.Variable{{Name: "path", Value: "from-env"}}}))
+	require.Equal(t, cli.ExitOK, h.run("run", "demo/get", "--env", "dev"))
+	require.Equal(t, "https://example.test/from-env", h.sender.got.REST.URL)
+}
+
+func TestRunBadVar(t *testing.T) {
+	for _, v := range []string{"novalue", "=x"} {
+		h := newHarness(t)
+		require.Equal(t, cli.ExitUsage, h.run("run", "demo/get", "--var", v))
+		require.Equal(t, "pigeon: invalid --var \""+v+"\": use name=value\n", h.err.String())
+		require.Zero(t, h.sender.calls)
+		require.Zero(t, h.engines)
+	}
+}
+
+func TestRunEscapingRefIsUsageError(t *testing.T) {
+	h := newHarness(t)
+	require.Equal(t, cli.ExitUsage, h.run("run", "../x"))
+	require.Zero(t, h.sender.calls)
+	require.Contains(t, h.err.String(), "pigeon: ")
+}
+
+func TestRunGRPCNotSupportedYet(t *testing.T) {
+	h := newHarness(t)
+	g := core.NewGRPC("rpc")
+	g.GRPC.Target = "localhost:1"
+	_, err := h.st.CreateRequest("demo", g)
+	require.NoError(t, err)
+	require.Equal(t, cli.ExitUsage, h.run("run", "demo/rpc"))
+	require.Equal(t, "pigeon: gRPC requests are not supported yet\n", h.err.String())
+}
+
+func TestList(t *testing.T) {
+	h := newHarness(t)
+	h.addRequest("alpha", "https://x/")
+	_, err := h.st.CreateCollection("other")
+	require.NoError(t, err)
+	folder, err := h.st.CreateFolder("demo", "admin")
+	require.NoError(t, err)
+	_, err = h.st.CreateRequest(folder, core.NewREST("cancel"))
+	require.NoError(t, err)
+	r := core.NewREST("zed")
+	r.REST.URL = "https://x/"
+	_, err = h.st.CreateRequest("other", r)
+	require.NoError(t, err)
+
+	require.Equal(t, cli.ExitOK, h.run("list"))
+	require.Equal(t, "demo/admin/cancel\ndemo/alpha\ndemo/get\nother/zed\n", h.out.String())
+	require.Empty(t, h.err.String())
+}
+
+func TestListReportsBrokenFiles(t *testing.T) {
+	h := newHarness(t)
+	bad := filepath.Join(h.root, "collections", "demo", "broken.yaml")
+	require.NoError(t, os.WriteFile(bad, []byte("not: [valid"), 0o600))
+	badCol := filepath.Join(h.root, "collections", "demo", "collection.yaml")
+	require.NoError(t, os.WriteFile(badCol, []byte("not: [valid"), 0o600))
+
+	require.Equal(t, cli.ExitOK, h.run("list"))
+	require.Equal(t, "demo/get\n", h.out.String())
+	require.Contains(t, h.err.String(), "pigeon: "+bad+": ")
+	require.Contains(t, h.err.String(), "pigeon: "+badCol+": ")
+}
+
+func TestListTreeError(t *testing.T) {
+	h := newHarness(t)
+	require.NoError(t, os.RemoveAll(filepath.Join(h.root, "collections")))
+	require.Equal(t, cli.ExitUsage, h.run("list"))
+	require.Contains(t, h.err.String(), "pigeon: ")
+	require.Empty(t, h.out.String())
+}
+
+func TestVersion(t *testing.T) {
+	h := newHarness(t)
+	require.Equal(t, cli.ExitOK, h.run("version"))
+	require.Equal(t, "pigeon 1.2.3 (commit abc, built today)\n", h.out.String())
+	require.Zero(t, h.engines)
+}
+
+func TestHomeFlagBeatsEnv(t *testing.T) {
+	h := newHarness(t)
+	h.env["PIGEON_HOME"] = "/from/env"
+	require.Equal(t, cli.ExitOK, h.run("--home", "/from/flag", "list"))
+	require.Equal(t, "/from/flag", h.gotRoot)
+	require.Equal(t, cli.ExitOK, h.run("list"))
+	require.Equal(t, "/from/env", h.gotRoot)
+}
+
+func TestHomeDefault(t *testing.T) {
+	h := newHarness(t)
+	require.Equal(t, cli.ExitOK, h.run("list"))
+	require.Equal(t, filepath.Join("/nonexistent-home", "pigeon"), h.gotRoot)
+}
+
+func TestHomeDirError(t *testing.T) {
+	h := newHarness(t)
+	h.homeErr = errors.New("no home")
+	require.Equal(t, cli.ExitUsage, h.run("list"))
+	require.Equal(t, "pigeon: no home\n", h.err.String())
+	require.Zero(t, h.engines)
+}
+
+func TestNewEngineError(t *testing.T) {
+	h := newHarness(t)
+	h.newErr = errors.New("cannot open")
+	require.Equal(t, cli.ExitUsage, h.run("run", "demo/get"))
+	require.Equal(t, "pigeon: cannot open\n", h.err.String())
+}
+
+func TestDebugFlagReachesNewEngine(t *testing.T) {
+	h := newHarness(t)
+	require.Equal(t, cli.ExitOK, h.run("list"))
+	require.False(t, h.gotDebug)
+	require.Equal(t, cli.ExitOK, h.run("--debug", "list"))
+	require.True(t, h.gotDebug)
+	require.Equal(t, cli.ExitOK, h.run("run", "demo/get", "--var", "path=x", "--debug"))
+	require.True(t, h.gotDebug)
+}
+
+func TestNoArgsWithoutTUIPrintsHelp(t *testing.T) {
+	h := newHarness(t)
+	require.Equal(t, cli.ExitOK, h.run())
+	require.Contains(t, h.out.String(), "Usage:")
+	require.Contains(t, h.out.String(), "run")
+	require.Contains(t, h.out.String(), "list")
+	require.Contains(t, h.out.String(), "version")
+	require.Empty(t, h.err.String())
+	require.Zero(t, h.engines)
+}
+
+func TestHelpFlag(t *testing.T) {
+	h := newHarness(t)
+	require.Equal(t, cli.ExitOK, h.run("run", "--help"))
+	require.Contains(t, h.out.String(), "--output")
+}
+
+func TestNoArgsRunsTUI(t *testing.T) {
+	h := newHarness(t)
+	d := h.deps()
+	var got *engine.Engine
+	d.RunTUI = func(_ context.Context, e *engine.Engine) error { got = e; return nil }
+	require.Equal(t, cli.ExitOK, cli.Execute(context.Background(), d, nil))
+	require.NotNil(t, got)
+	require.Empty(t, h.out.String())
+
+	d.RunTUI = func(context.Context, *engine.Engine) error { return errors.New("boom") }
+	require.Equal(t, cli.ExitFailed, cli.Execute(context.Background(), d, nil))
+	require.Equal(t, "pigeon: boom\n", h.err.String())
+
+	h.newErr = errors.New("cannot open")
+	require.Equal(t, cli.ExitUsage, cli.Execute(context.Background(), d, nil))
+}
+
+type failWriter struct{}
+
+func (failWriter) Write([]byte) (int, error) { return 0, errors.New("disk full") }
+
+func TestRunJSONWriteError(t *testing.T) {
+	h := newHarness(t)
+	d := h.deps()
+	d.Stdout = failWriter{}
+	code := cli.Execute(context.Background(), d, []string{"run", "demo/get", "--var", "path=x", "-o", "json"})
+	require.Equal(t, cli.ExitUsage, code)
+	require.Equal(t, "pigeon: disk full\n", h.err.String())
+}
