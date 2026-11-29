@@ -30,9 +30,11 @@ type tally map[core.Direction]int
 // another goroutine, which Execute never waits for.
 func (a *app) runStream(e *engine.Engine, o engine.SendOptions, kind rpc.MethodKind, output string) error {
 	rep := &lineReporter{w: a.d.Stderr}
-	_, sess, err := e.OpenStream(a.ctx, o)
+	p, sess, err := e.OpenStream(a.ctx, o)
 	if err != nil {
-		return a.endStream(output, core.Result{Kind: core.KindGRPC, Err: err.Error()}, &engine.Window{}, tally{}, rep.stop())
+		res := core.Result{Kind: core.KindGRPC, Err: err.Error()}
+		a.record(e, o, p, res, nil)
+		return a.endStream(output, res, &engine.Window{}, tally{}, rep.stop())
 	}
 	if kind != rpc.ServerStream {
 		go a.feed(sess, rep)
@@ -40,25 +42,28 @@ func (a *app) runStream(e *engine.Engine, o engine.SendOptions, kind rpc.MethodK
 	var w engine.Window
 	n := tally{}
 	var done core.Result
+	keep := output == "json" || !o.NoHistory
 	for ev := range sess.Events() {
 		if ev.Done != nil {
 			done = *ev.Done
 			continue
 		}
-		a.show(output, *ev.Message, &w)
+		a.show(output, *ev.Message, &w, keep)
 		n[ev.Message.Direction]++
 	}
-	return a.endStream(output, done, &w, n, rep.stop())
+	rejected := rep.stop()
+	a.record(e, o, p, done, w.Messages())
+	return a.endStream(output, done, &w, n, rejected)
 }
 
-// show prints a received message as one compact line as it arrives, or in
-// json mode keeps the message for the end.
-func (a *app) show(output string, m core.StreamMessage, w *engine.Window) {
-	if output == "json" {
+// show keeps a message in w when keep is set, and prints a received one as
+// one compact line as it arrives, except in json mode, which prints at the
+// end.
+func (a *app) show(output string, m core.StreamMessage, w *engine.Window, keep bool) {
+	if keep {
 		w.Add(m)
-		return
 	}
-	if m.Direction != core.DirectionReceived {
+	if output == "json" || m.Direction != core.DirectionReceived {
 		return
 	}
 	var b bytes.Buffer

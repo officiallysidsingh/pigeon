@@ -125,6 +125,7 @@ func (a *app) engine() (*engine.Engine, error) {
 	if err != nil {
 		return nil, &codeError{code: ExitUsage, err: err}
 	}
+	e.PruneHistory()
 	return e, nil
 }
 
