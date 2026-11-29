@@ -11,8 +11,8 @@ import (
 func inherit() core.Auth { return core.Auth{Type: core.AuthInherit} }
 
 // collectionRef validates a reference to a collection: exactly one segment.
-func collectionRef(r Ref) error {
-	if err := r.validate(); err != nil {
+func (s *Store) collectionRef(r Ref) error {
+	if err := s.guard(r); err != nil {
 		return err
 	}
 	if r.depth() != 1 {
@@ -22,8 +22,8 @@ func collectionRef(r Ref) error {
 }
 
 // folderRef validates a reference to a folder: below a collection.
-func folderRef(r Ref) error {
-	if err := r.validate(); err != nil {
+func (s *Store) folderRef(r Ref) error {
+	if err := s.guard(r); err != nil {
 		return err
 	}
 	if r.depth() < 2 {
@@ -46,7 +46,7 @@ func (s *Store) CreateCollection(name string) (Ref, error) {
 
 // CreateFolder makes a new, empty folder under a collection or another folder.
 func (s *Store) CreateFolder(parent Ref, name string) (Ref, error) {
-	if err := parent.validate(); err != nil {
+	if err := s.guard(parent); err != nil {
 		return "", err
 	}
 	if !isDirectory(s.dirPath(parent)) {
@@ -65,7 +65,7 @@ func (s *Store) CreateFolder(parent Ref, name string) (Ref, error) {
 // LoadCollection reads collection.yaml. A collection directory without one is
 // still a collection, named after its directory.
 func (s *Store) LoadCollection(ref Ref) (core.Collection, error) {
-	if err := collectionRef(ref); err != nil {
+	if err := s.collectionRef(ref); err != nil {
 		return core.Collection{}, err
 	}
 	dir := s.dirPath(ref)
@@ -85,7 +85,7 @@ func (s *Store) LoadCollection(ref Ref) (core.Collection, error) {
 
 // SaveCollection writes collection.yaml for an existing collection.
 func (s *Store) SaveCollection(ref Ref, c core.Collection) error {
-	if err := collectionRef(ref); err != nil {
+	if err := s.collectionRef(ref); err != nil {
 		return err
 	}
 	return s.writeMeta(ref, collectionMeta, collectionToFile(c))
@@ -94,7 +94,7 @@ func (s *Store) SaveCollection(ref Ref, c core.Collection) error {
 // LoadFolder reads folder.yaml. A directory without one is still a folder,
 // named after its directory.
 func (s *Store) LoadFolder(ref Ref) (core.Folder, error) {
-	if err := folderRef(ref); err != nil {
+	if err := s.folderRef(ref); err != nil {
 		return core.Folder{}, err
 	}
 	dir := s.dirPath(ref)
@@ -114,7 +114,7 @@ func (s *Store) LoadFolder(ref Ref) (core.Folder, error) {
 
 // SaveFolder writes folder.yaml for an existing folder.
 func (s *Store) SaveFolder(ref Ref, f core.Folder) error {
-	if err := folderRef(ref); err != nil {
+	if err := s.folderRef(ref); err != nil {
 		return err
 	}
 	return s.writeMeta(ref, folderMeta, folderToFile(f))

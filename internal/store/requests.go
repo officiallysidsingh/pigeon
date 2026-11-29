@@ -9,7 +9,7 @@ import (
 
 // LoadRequest reads the request at ref. Every failure is a *FileError.
 func (s *Store) LoadRequest(ref Ref) (core.Request, error) {
-	if err := requestRef(ref); err != nil {
+	if err := s.requestRef(ref); err != nil {
 		return core.Request{}, err
 	}
 	return loadRequestFile(s.filePath(ref))
@@ -30,7 +30,7 @@ func loadRequestFile(path string) (core.Request, error) {
 // SaveRequest writes r to ref atomically. The collection or folder holding it
 // must exist. The request is not validated: drafts can be saved.
 func (s *Store) SaveRequest(ref Ref, r core.Request) error {
-	if err := requestRef(ref); err != nil {
+	if err := s.requestRef(ref); err != nil {
 		return err
 	}
 	f, err := requestToFile(r)
@@ -43,11 +43,11 @@ func (s *Store) SaveRequest(ref Ref, r core.Request) error {
 // CreateRequest saves r under parent, named after its slug, and returns its
 // reference. It fails with ErrExists when the name is taken.
 func (s *Store) CreateRequest(parent Ref, r core.Request) (Ref, error) {
-	if err := parent.validate(); err != nil {
+	if err := s.guard(parent); err != nil {
 		return "", err
 	}
 	ref := parent.join(Slug(r.Name))
-	if err := requestRef(ref); err != nil {
+	if err := s.requestRef(ref); err != nil {
 		return "", err
 	}
 	if taken(s.dirPath(ref)) {
@@ -94,7 +94,7 @@ func (s *Store) renameRequest(ref Ref, newName string) (Ref, error) {
 		return "", err
 	}
 	newRef := ref.sibling(Slug(newName))
-	if err := requestRef(newRef); err != nil {
+	if err := s.requestRef(newRef); err != nil {
 		return "", err
 	}
 	if newRef != ref {
@@ -142,7 +142,7 @@ func (s *Store) renamer(ref Ref, name string) (func(Ref) error, error) {
 // Move puts a request or folder under newParent, a collection or folder, and
 // returns its new reference. Collections cannot be moved.
 func (s *Store) Move(ref, newParent Ref) (Ref, error) {
-	if err := newParent.validate(); err != nil {
+	if err := s.guard(newParent); err != nil {
 		return "", err
 	}
 	from, isDir, err := s.locate(ref)

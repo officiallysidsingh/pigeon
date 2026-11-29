@@ -23,15 +23,45 @@ type Store struct {
 // collections/, without extension, such as "orders-api/admin/cancel-order".
 type Ref string
 
-// validate rejects references that are empty, absolute, contain "..", an empty
-// segment or a backslash. Every method calls it before touching the disk.
+// validate rejects references that are empty, absolute, contain a backslash,
+// or have an empty, "." or ".." segment. It looks at the text only; guard also
+// looks at the disk.
 func (r Ref) validate() error {
 	s := string(r)
-	if s == "" || strings.HasPrefix(s, "/") || strings.Contains(s, "..") ||
-		strings.Contains(s, `\`) || strings.Contains(s, "//") || strings.HasSuffix(s, "/") {
+	if s == "" || strings.Contains(s, `\`) || strings.HasPrefix(s, "/") {
+		return ErrInvalidRef
+	}
+	for _, seg := range strings.Split(s, "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return ErrInvalidRef
+		}
+	}
+	return nil
+}
+
+// guard validates r and refuses any reference that passes through a symbolic
+// link below collections/, including the last component (as a directory or
+// as a request file). Every method that takes a Ref calls it before using it.
+func (s *Store) guard(r Ref) error {
+	if err := r.validate(); err != nil {
+		return err
+	}
+	prefix := ""
+	for _, seg := range strings.Split(string(r), "/") {
+		prefix = path.Join(prefix, seg)
+		if isSymlink(s.dirPath(Ref(prefix))) {
+			return ErrInvalidRef
+		}
+	}
+	if isSymlink(s.filePath(r)) {
 		return ErrInvalidRef
 	}
 	return nil
+}
+
+func isSymlink(p string) bool {
+	fi, err := os.Lstat(p)
+	return err == nil && fi.Mode()&os.ModeSymlink != 0
 }
 
 func (r Ref) depth() int { return strings.Count(string(r), "/") + 1 }
@@ -65,8 +95,8 @@ func reserved(name string) bool { return name == "collection" || name == "folder
 
 // requestRef validates a reference to a request: it needs a collection, and
 // may not be named like a metadata file.
-func requestRef(r Ref) error {
-	if err := r.validate(); err != nil {
+func (s *Store) requestRef(r Ref) error {
+	if err := s.guard(r); err != nil {
 		return err
 	}
 	if r.depth() < 2 {
@@ -81,7 +111,7 @@ func requestRef(r Ref) error {
 // locate finds what a reference points at on disk: a directory (collection
 // or folder) or a request file.
 func (s *Store) locate(r Ref) (p string, isDir bool, err error) {
-	if err := r.validate(); err != nil {
+	if err := s.guard(r); err != nil {
 		return "", false, err
 	}
 	if d := s.dirPath(r); isDirectory(d) {

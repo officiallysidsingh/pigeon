@@ -482,7 +482,8 @@ func TestRefCannotEscapeWorkspace(t *testing.T) {
 
 func TestEveryMethodValidatesRefs(t *testing.T) {
 	s := open(t)
-	bad := []store.Ref{"../x", "a/../../x", "/etc/passwd", "a//b", "", `a\b`, "a/"}
+	bad := []store.Ref{"../x", "a/../../x", "/etc/passwd", "a//b", "", `a\b`, "a/",
+		".", "a/./b", "./a", "a/."}
 	for _, ref := range bad {
 		name := string(ref)
 		r := core.NewREST("x")
@@ -530,4 +531,70 @@ func TestEmptyListsAreWrittenForGRPCDiscovery(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, string(b), "    proto_files: []\n    import_paths: []\n")
 	require.NotContains(t, string(b), "timeout")
+}
+
+// outside makes a directory outside the workspace holding things that must
+// never be read, written or removed, and a symlink to it inside collections/.
+func outside(t *testing.T, root string) string {
+	t.Helper()
+	out := t.TempDir()
+	put(t, out, "sub/keep.txt", "keep")
+	put(t, out, "secret.yaml", "version: 1\nname: Secret\nkind: rest\n")
+	require.NoError(t, os.Symlink(out, filepath.Join(root, "collections", "link")))
+	return out
+}
+
+func TestSymlinkedDirectoryComponentIsRefused(t *testing.T) {
+	s, root := openAt(t)
+	out := outside(t, root)
+
+	_, err := s.LoadRequest("link/secret")
+	require.ErrorIs(t, err, store.ErrInvalidRef)
+	require.ErrorIs(t, s.SaveRequest("link/x", core.NewREST("x")), store.ErrInvalidRef)
+	require.ErrorIs(t, s.Delete("link/sub"), store.ErrInvalidRef)
+	require.ErrorIs(t, s.Delete("link"), store.ErrInvalidRef)
+	_, err = s.CreateFolder("link", "f")
+	require.ErrorIs(t, err, store.ErrInvalidRef)
+	_, err = s.CreateRequest("link", core.NewREST("x"))
+	require.ErrorIs(t, err, store.ErrInvalidRef)
+	_, err = s.Rename("link/sub", "y")
+	require.ErrorIs(t, err, store.ErrInvalidRef)
+	_, err = s.LoadCollection("link")
+	require.ErrorIs(t, err, store.ErrInvalidRef)
+	require.ErrorIs(t, s.SaveCollection("link", core.Collection{Name: "x"}), store.ErrInvalidRef)
+	_, err = s.LoadFolder("link/sub")
+	require.ErrorIs(t, err, store.ErrInvalidRef)
+
+	coll, req := seed(t, s)
+	_, err = s.Move(req, "link")
+	require.ErrorIs(t, err, store.ErrInvalidRef)
+	_ = coll
+
+	require.FileExists(t, filepath.Join(out, "sub", "keep.txt"))
+	require.NoFileExists(t, filepath.Join(out, "x.yaml"))
+	require.NoFileExists(t, filepath.Join(out, "collection.yaml"))
+	require.NoDirExists(t, filepath.Join(out, "f"))
+	require.FileExists(t, filepath.Join(root, "collections", "c", "get-x.yaml"))
+}
+
+func TestSymlinkedRequestFileIsRefused(t *testing.T) {
+	s, root := openAt(t)
+	out := outside(t, root)
+	coll, _ := seed(t, s)
+	require.NoError(t, os.Symlink(filepath.Join(out, "secret.yaml"),
+		filepath.Join(root, "collections", "c", "x.yaml")))
+
+	_, err := s.LoadRequest("c/x")
+	require.ErrorIs(t, err, store.ErrInvalidRef)
+	require.ErrorIs(t, s.SaveRequest("c/x", core.NewREST("x")), store.ErrInvalidRef)
+	require.ErrorIs(t, s.Delete("c/x"), store.ErrInvalidRef)
+	_, err = s.Rename("c/x", "z")
+	require.ErrorIs(t, err, store.ErrInvalidRef)
+	_, err = s.Duplicate("c/x")
+	require.ErrorIs(t, err, store.ErrInvalidRef)
+	_ = coll
+
+	b, err := os.ReadFile(filepath.Join(out, "secret.yaml"))
+	require.NoError(t, err)
+	require.Equal(t, "version: 1\nname: Secret\nkind: rest\n", string(b))
 }
