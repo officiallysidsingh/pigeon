@@ -1,0 +1,192 @@
+package tui
+
+import (
+	"slices"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+)
+
+// KeyBinding is one row of the key table: the keys, the pane they work in
+// (anywhere, sidebar, request or response), what they do, and the short
+// hint the footer shows for them (empty to leave them out of the footer).
+type KeyBinding struct {
+	Keys   []string
+	Pane   string
+	Action string
+	Hint   string
+}
+
+// The pane names a KeyBinding uses.
+const (
+	paneAnywhere = "anywhere"
+	paneSidebar  = "sidebar"
+	paneRequest  = "request"
+	paneResponse = "response"
+)
+
+// The actions, as help shows them.
+const (
+	actNextPane = "next pane"
+	actPrevPane = "previous pane"
+	actQuit     = "quit"
+	actHelp     = "toggle help"
+	actUp       = "move the selection up"
+	actDown     = "move the selection down"
+	actCollapse = "collapse, or go to the container"
+	actExpand   = "expand"
+	actEnter    = "open the request, or toggle a folder"
+	actFilter   = "filter by name; esc clears"
+	actNew      = "new request (asks REST or gRPC, then the name)"
+	actFolder   = "new folder; with nothing selected, new collection"
+	actRename   = "rename"
+	actCopy     = "duplicate"
+	actMove     = "move (pick a destination folder)"
+	actDelete   = "delete, after a confirmation naming the item"
+)
+
+// Keys is every key the interface responds to outside a prompt. The footer
+// and the help overlay are generated from it, and a key does something only
+// if it is listed here.
+var Keys = []KeyBinding{
+	{Keys: []string{"tab"}, Pane: paneAnywhere, Action: actNextPane, Hint: "pane"},
+	{Keys: []string{"shift+tab"}, Pane: paneAnywhere, Action: actPrevPane},
+	{Keys: []string{"q", "ctrl+c"}, Pane: paneAnywhere, Action: actQuit, Hint: "quit"},
+	{Keys: []string{"?"}, Pane: paneAnywhere, Action: actHelp, Hint: "help"},
+	{Keys: []string{"up", "k"}, Pane: paneSidebar, Action: actUp},
+	{Keys: []string{"down", "j"}, Pane: paneSidebar, Action: actDown},
+	{Keys: []string{"left", "h"}, Pane: paneSidebar, Action: actCollapse},
+	{Keys: []string{"right", "l"}, Pane: paneSidebar, Action: actExpand},
+	{Keys: []string{"enter"}, Pane: paneSidebar, Action: actEnter, Hint: "open"},
+	{Keys: []string{"/"}, Pane: paneSidebar, Action: actFilter, Hint: "filter"},
+	{Keys: []string{"n"}, Pane: paneSidebar, Action: actNew, Hint: "new"},
+	{Keys: []string{"N"}, Pane: paneSidebar, Action: actFolder, Hint: "folder"},
+	{Keys: []string{"r"}, Pane: paneSidebar, Action: actRename, Hint: "rename"},
+	{Keys: []string{"c"}, Pane: paneSidebar, Action: actCopy, Hint: "copy"},
+	{Keys: []string{"m"}, Pane: paneSidebar, Action: actMove, Hint: "move"},
+	{Keys: []string{"d"}, Pane: paneSidebar, Action: actDelete, Hint: "delete"},
+}
+
+// handler carries out an action.
+type handler func(Model) (Model, tea.Cmd)
+
+// actions maps every action in Keys to its handler.
+var actions = map[string]handler{
+	actNextPane: func(m Model) (Model, tea.Cmd) { return m.cycle(1), nil },
+	actPrevPane: func(m Model) (Model, tea.Cmd) { return m.cycle(paneCount - 1), nil },
+	actQuit:     func(m Model) (Model, tea.Cmd) { return m, tea.Quit },
+	actHelp:     func(m Model) (Model, tea.Cmd) { m.help = true; return m, nil },
+	actUp:       func(m Model) (Model, tea.Cmd) { return m.moveBy(-1), nil },
+	actDown:     func(m Model) (Model, tea.Cmd) { return m.moveBy(1), nil },
+	actCollapse: func(m Model) (Model, tea.Cmd) { return m.collapse(), nil },
+	actExpand:   func(m Model) (Model, tea.Cmd) { return m.expand(), nil },
+	actEnter:    Model.enter,
+	actFilter:   func(m Model) (Model, tea.Cmd) { m.filtering = true; return m, nil },
+	actNew:      Model.newRequest,
+	actFolder:   Model.newFolder,
+	actRename:   Model.rename,
+	actCopy:     Model.duplicate,
+	actMove:     Model.move,
+	actDelete:   Model.remove,
+}
+
+// paneName is the name Keys uses for p.
+func paneName(p Pane) string {
+	return [...]string{paneSidebar, paneRequest, paneResponse}[p]
+}
+
+// applies reports whether b works while p has focus.
+func applies(b KeyBinding, p Pane) bool {
+	return b.Pane == paneAnywhere || b.Pane == paneName(p)
+}
+
+// bindingsFor lists the rows of Keys that work in p: the pane's own first,
+// then those that work anywhere.
+func bindingsFor(p Pane) []KeyBinding {
+	var own, common []KeyBinding
+	for _, b := range Keys {
+		switch {
+		case b.Pane == paneName(p):
+			own = append(own, b)
+		case b.Pane == paneAnywhere:
+			common = append(common, b)
+		}
+	}
+	return append(own, common...)
+}
+
+// changes are the actions that change the workspace, or open a dialog
+// that does. Only one change runs at a time.
+var changes = map[string]bool{actNew: true, actFolder: true, actRename: true, actCopy: true, actMove: true, actDelete: true}
+
+// lookup finds the action key k does while p has focus.
+func lookup(p Pane, k string) (string, bool) {
+	for _, b := range Keys {
+		if applies(b, p) && slices.Contains(b.Keys, k) {
+			return b.Action, true
+		}
+	}
+	return "", false
+}
+
+// hintsFor is what the footer shows for p.
+func hintsFor(p Pane) []string {
+	var hints []string
+	for _, b := range bindingsFor(p) {
+		if b.Hint != "" {
+			hints = append(hints, b.Keys[0]+" "+b.Hint)
+		}
+	}
+	return hints
+}
+
+// keyColumn is the width of the keys column in p's help.
+func keyColumn(p Pane) int {
+	w := 0
+	for _, b := range bindingsFor(p) {
+		w = max(w, displayWidth(strings.Join(b.Keys, " / ")))
+	}
+	return w
+}
+
+// helpLine is b's row in the help overlay.
+func helpLine(b KeyBinding, width int) string {
+	return pad(strings.Join(b.Keys, " / "), width) + "  " + b.Action
+}
+
+// helpLines is the help overlay's content for p.
+func helpLines(p Pane) []string {
+	w := keyColumn(p)
+	var out []string
+	for _, b := range bindingsFor(p) {
+		out = append(out, helpLine(b, w))
+	}
+	return out
+}
+
+// HintSet is what the footer shows while a prompt or overlay has the keys.
+type HintSet struct {
+	Context string
+	Hints   []string
+}
+
+// DialogHints lists, for the filter, each prompt and the help overlay, the
+// keys that work there. The footer shows them instead of the pane's keys.
+var DialogHints = []HintSet{
+	{Context: "filter", Hints: []string{"type to filter", "enter keep", "esc clear"}},
+	{Context: "name", Hints: []string{"enter confirm", "esc cancel"}},
+	{Context: "kind", Hints: []string{"←/→ or r/g choose", "enter confirm", "esc cancel"}},
+	{Context: "move", Hints: []string{"↑/↓ choose", "enter move", "esc cancel"}},
+	{Context: "delete", Hints: []string{"y delete", "n cancel"}},
+	{Context: "help", Hints: []string{"esc or ? close"}},
+}
+
+// dialogHints is the hints DialogHints lists for context.
+func dialogHints(context string) []string {
+	for _, h := range DialogHints {
+		if h.Context == context {
+			return h.Hints
+		}
+	}
+	return nil
+}

@@ -1,0 +1,290 @@
+package tui
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/officiallysidsingh/pigeon/internal/core"
+	"github.com/officiallysidsingh/pigeon/internal/store"
+)
+
+// Options configures the interface.
+type Options struct {
+	Backend Backend
+	// NoColor draws without any colour or text attribute.
+	NoColor bool
+	// DarkBackground picks the palette used until the terminal says what its
+	// background is.
+	DarkBackground bool
+}
+
+// Model is the interface's state. It implements tea.Model.
+type Model struct {
+	backend Backend
+	noColor bool
+	st      styles
+
+	width, height int
+	layout        Layout
+	focus         Pane
+	help          bool
+	env           string
+
+	nodes     []store.Node
+	rows      []row
+	collapsed map[store.Ref]bool // kept across reloads
+	sel       store.Ref
+	cursor    int // index of sel in rows
+	offset    int // first row shown
+	filter    string
+	filtering bool      // the filter is being typed
+	open      *opened   // the request shown in the request pane
+	opening   store.Ref // the request last asked to be opened
+	openGen   int       // the load of opening
+	gen       int       // the number given to the last load or change issued
+	treeGen   int       // the number of the tree shown
+	busy      bool      // a change is in flight
+	dlg       dialog
+
+	message string // shown in the footer until the next key
+	failed  bool   // message is an error
+}
+
+// New returns the interface for o, before it has a window.
+func New(o Options) Model {
+	return Model{
+		backend:   o.Backend,
+		noColor:   o.NoColor,
+		st:        newStyles(o.NoColor, o.DarkBackground),
+		layout:    ComputeLayout(0, 0, false),
+		collapsed: map[store.Ref]bool{},
+	}
+}
+
+// Init reads the tree and the configuration, and asks the terminal for its
+// background colour.
+func (m Model) Init() tea.Cmd {
+	return tea.Batch(loadTree(m.backend), loadConfig(m.backend), tea.RequestBackgroundColor)
+}
+
+// Update handles one message.
+func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	m, cmd := m.update(msg)
+	m.sync()
+	return m, cmd
+}
+
+func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width, m.height = msg.Width, msg.Height
+		m.layout = ComputeLayout(msg.Width, msg.Height, false)
+	case tea.BackgroundColorMsg:
+		m.st = newStyles(m.noColor, msg.IsDark())
+	case tea.KeyPressMsg:
+		return m.key(msg)
+	case tea.PasteMsg:
+		m = m.paste(msg.Content)
+	case treeMsg:
+		return m.gotTree(msg)
+	case openedMsg:
+		m = m.gotOpened(msg)
+	case configMsg:
+		m.gotConfig(msg)
+	case errMsg:
+		m.busy = m.busy && !msg.change
+		m.fail(msg.err)
+	}
+	return m, nil
+}
+
+// gotConfig shows the environment config.yaml names.
+func (m *Model) gotConfig(msg configMsg) {
+	if msg.err != nil {
+		m.fail(msg.err)
+		return
+	}
+	m.env = msg.cfg.Environment
+}
+
+// fail shows err in the footer, when there is one.
+func (m *Model) fail(err error) {
+	if err != nil {
+		m.message, m.failed = friendly(err), true
+	}
+}
+
+// key handles a key press: the message goes, then whatever is open gets
+// the key.
+func (m Model) key(msg tea.KeyPressMsg) (Model, tea.Cmd) {
+	m.message, m.failed = "", false
+	k := msg.String()
+	switch {
+	case k == "ctrl+c":
+		return m, tea.Quit
+	case m.layout.TooSmall:
+		return m.tooSmallKey(k)
+	case m.dlg != nil:
+		return m.dlg.key(m, msg)
+	case m.help:
+		return m.helpKey(k)
+	case m.filtering:
+		return m.filterKey(msg)
+	}
+	return m.bound(k)
+}
+
+// bound does what Keys says k does in the focused pane. While a change is
+// in flight, keys that would start another do nothing; the footer says
+// the change is still working.
+func (m Model) bound(k string) (Model, tea.Cmd) {
+	a, ok := lookup(m.focus, k)
+	if !ok || (m.busy && changes[a]) {
+		return m, nil
+	}
+	return actions[a](m)
+}
+
+// working is what the footer says while a change is in flight.
+const working = "working…"
+
+// tooSmallKey ignores every key but quit.
+func (m Model) tooSmallKey(k string) (Model, tea.Cmd) {
+	if k == "q" && !m.typing() {
+		return m, tea.Quit
+	}
+	return m, nil
+}
+
+// typing reports whether keys are going into a text field.
+func (m Model) typing() bool { return m.filtering || (m.dlg != nil && m.dlg.typing()) }
+
+// helpKey closes help with ? or esc, and quits with q.
+func (m Model) helpKey(k string) (Model, tea.Cmd) {
+	switch k {
+	case "?", "esc":
+		m.help = false
+	case "q":
+		return m, tea.Quit
+	}
+	return m, nil
+}
+
+// cycle moves focus by n panes.
+func (m Model) cycle(n int) Model {
+	m.focus = (m.focus + Pane(n)) % paneCount
+	return m
+}
+
+// View draws the interface in the alternate screen.
+func (m Model) View() tea.View {
+	v := tea.NewView(m.render())
+	v.AltScreen = true
+	return v
+}
+
+func (m Model) render() string {
+	if m.layout.TooSmall {
+		return fmt.Sprintf("pigeon needs a window of at least %d×%d (now %d×%d)", minWidth, minHeight, m.width, m.height)
+	}
+	frame := m.frame()
+	switch {
+	case m.dlg != nil:
+		frame = overlay(frame, m.width, m.dialogBox())
+	case m.help:
+		frame = overlay(frame, m.width, m.helpBox())
+	}
+	return frame
+}
+
+// frame is the header, the three panes and the footer.
+func (m Model) frame() string {
+	l := m.layout
+	side := m.pane(l.Sidebar, PaneSidebar, m.sidebarBody(l.Sidebar.W-2))
+	req := m.pane(l.Request, PaneRequest, m.requestBody(l.Request.W-2))
+	resp := m.pane(l.Response, PaneResponse, []string{" " + m.st.dim.Render("No response yet.")})
+	right := slices.Concat(req, resp)
+	rows := []string{headerLine(m.st, m.width, m.env)}
+	for i := range side {
+		rows = append(rows, side[i]+right[i])
+	}
+	message := m.message
+	if message == "" && m.busy {
+		message = working
+	}
+	rows = append(rows, footerLine(m.st, m.width, message, m.failed, m.footerHints()))
+	return strings.Join(rows, "\n")
+}
+
+// footerHints is the keys that work now: those of the open prompt or
+// overlay, or else those of the focused pane.
+func (m Model) footerHints() []string {
+	switch {
+	case m.dlg != nil:
+		return dialogHints(m.dlg.context())
+	case m.help:
+		return dialogHints("help")
+	case m.filtering:
+		return dialogHints("filter")
+	}
+	return hintsFor(m.focus)
+}
+
+// pane draws one pane, marking it when it has focus.
+// Without colour, focus is a ▶ before the title.
+func (m Model) pane(r Rect, p Pane, body []string) []string {
+	title, focused := paneTitle(p), m.focus == p
+	if focused && m.st.plain {
+		title = "▶ " + title
+	}
+	return box(m.st, r.W, r.H, title, focused, body)
+}
+
+// opened is a request loaded for the request pane.
+type opened struct {
+	ref store.Ref
+	req core.Request
+	err error
+}
+
+// requestBody is what the request pane shows, w cells wide: the problem
+// with a broken selected file, the open request, or how to open one.
+func (m Model) requestBody(w int) []string {
+	if r, ok := m.selected(); ok && r.err != nil {
+		return m.errorLines(r.err, w)
+	}
+	switch {
+	case m.open == nil:
+		return []string{" " + m.st.dim.Render("Press enter on a request to open it.")}
+	case m.open.err != nil:
+		return m.errorLines(m.open.err, w)
+	}
+	return summary(m.open.req)
+}
+
+// errorLines shows err wrapped to w cells in the error style.
+func (m Model) errorLines(err error, w int) []string {
+	var out []string
+	for _, l := range wrapWords(friendly(err), w-1) {
+		out = append(out, " "+m.st.err.Render(l))
+	}
+	return out
+}
+
+// summary describes a request in two lines: its name, then where it goes.
+func summary(r core.Request) []string {
+	where := ""
+	if r.Kind == core.KindGRPC {
+		method := "pick a method"
+		if r.GRPC.Service != "" && r.GRPC.Method != "" {
+			method = r.GRPC.Service + "/" + r.GRPC.Method
+		}
+		where = r.GRPC.Target + "  " + method
+	} else {
+		where = r.REST.Method + "  " + r.REST.URL
+	}
+	return []string{" " + clean(r.Name), " " + clean(where)}
+}

@@ -35,6 +35,9 @@ pigeon supports Linux and macOS.
 
 - `cmd/pigeon`: the binary entry point.
 - `internal/buildinfo`: version, commit and build date reporting.
+- `internal/tui`: the terminal interface (Bubble Tea). It reaches the
+  workspace only through its `Backend` interface; the tests use an in-memory
+  fake.
 - `internal/rpc`: gRPC discovery by server reflection or from `.proto` files.
 - `internal/rpc/rpctest`: an in-memory test gRPC server (`EchoService`) used by
   the gRPC tests.
@@ -62,6 +65,18 @@ and commit the regenerated `*.pb.go` files with the change. CI runs
 `buf.yaml` exempts `test.proto` from three request/response naming rules,
 because the test service deliberately reuses messages across methods (for
 example `Shape(Everything) returns (Everything)`).
+
+## Golden files
+
+Two interface tests, `TestGoldenEmptyWorkspace` and
+`TestGoldenTreeWithSelection`, compare the screen drawn at 100×30 without
+colour with `internal/tui/testdata/*.golden`. After changing how the
+interface looks, regenerate them and review the diff before committing:
+
+```sh
+go test ./internal/tui -run Golden -update
+git diff internal/tui/testdata
+```
 
 ## Time zones
 

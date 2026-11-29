@@ -139,3 +139,19 @@ func refOr(ref Ref, err error) (Ref, error) {
 	}
 	return ref, nil
 }
+
+// Rebase moves r from under oldPrefix to under newPrefix: when r is
+// oldPrefix, or lies beneath it, it returns r with that prefix replaced and
+// true. Otherwise it returns r and false.
+func (r Ref) Rebase(oldPrefix, newPrefix Ref) (Ref, bool) {
+	switch {
+	case oldPrefix == "":
+		return r, false
+	case r == oldPrefix:
+		return newPrefix, true
+	}
+	if rest, ok := strings.CutPrefix(string(r), string(oldPrefix)+"/"); ok {
+		return newPrefix.join(rest), true
+	}
+	return r, false
+}

@@ -2,8 +2,8 @@
 
 pigeon has three commands of its own, `run`, `list` and `version`, plus the
 `help` and `completion` commands that come with the command line library
-(see [Help](#help) and [Shell completion](#shell-completion)). Running `pigeon` with no arguments prints the help
-text (the terminal UI arrives in a later release).
+(see [Help](#help) and [Shell completion](#shell-completion)). Running
+`pigeon` with no arguments opens [the interface](#the-interface).
 
 ```
 pigeon run <ref> [--env name] [--var name=value]... [--output body|full|json] [--no-history]
@@ -17,6 +17,104 @@ Two flags work with every command:
 | --- | --- |
 | `--home <dir>` | The workspace directory. Overrides `PIGEON_HOME`; see [the workspace](workspace.md). |
 | `--debug` | Write one line per request (reference, environment, outcome, duration; never URLs, headers or bodies) to `<workspace>/pigeon.log`, which is created with mode `0600`. |
+
+## The interface
+
+`pigeon` with no arguments (and optionally `--home <dir>` or `--debug`)
+opens a full-screen interface in the terminal. Quitting with `q` or
+`ctrl+c` puts the terminal back as it was, and so does a crash.
+
+```
+ pigeon                                               env: none  ? help
+┌─ Collections ─────────┐┌─ Request ──────────────────────────────────┐
+│  ▾ go-notify          ││ Get order                                  │
+│    gRPC Notify        ││ GET  https://example.test/orders/1         │
+│  ▾ orders-api         ││                                            │
+│    ▾ v1               │└────────────────────────────────────────────┘
+│>     GET  Get order   │┌─ Response ─────────────────────────────────┐
+│    GET  List orders   ││ No response yet.                           │
+│    POST Create order  ││                                            │
+└───────────────────────┘└────────────────────────────────────────────┘
+ enter open  / filter  n new  N folder  r rename  c copy  m move  …
+```
+
+- The top line shows the environment named in `config.yaml` (or `none`).
+- **Collections**, on the left, is the workspace tree: collections, then
+  their folders and requests. `▾` marks an open collection or folder and
+  `▸` a closed one; requests show their method (or `gRPC`). The selected
+  row starts with `>`. A file that cannot be read is marked `!`, and
+  selecting it shows the problem in the request pane.
+- **Request**, top right, shows the request opened with `enter`: its name,
+  then the method and URL, or for gRPC the target and `service/method`.
+  Editing and sending come in a later release.
+- **Response**, bottom right, will show the response.
+- The bottom line lists the keys that work right now: those of the pane
+  with focus, or, while the filter, a prompt or help is open, that
+  prompt's own keys. A message takes its place until the next key.
+  Errors (for example a name that is already taken) appear there and
+  change nothing.
+- After a change the item created, renamed, moved or copied is selected:
+  the folders above it are expanded, and a filter that would hide it is
+  cleared. Renaming or moving a folder keeps the request inside it open,
+  and collapsed folders stay collapsed.
+- One change runs at a time. While it runs the bottom line says
+  `working…` and the keys that would start another change (`n`, `N`,
+  `r`, `c`, `m`, `d`) do nothing; moving around, filtering and help still
+  work.
+
+The pane with focus has a highlighted border. Colours follow the
+terminal's light or dark background; with `NO_COLOR` set no colour is used
+and the focused pane's title starts with `▶`.
+
+The window must be at least 80 columns by 24 rows; a smaller one shows only
+a message asking for a larger window, and every key except `q` and
+`ctrl+c` is ignored until it is resized.
+
+### Keys
+
+| Key | Where | Action |
+| --- | --- | --- |
+| `tab` | anywhere | next pane |
+| `shift+tab` | anywhere | previous pane |
+| `q`, `ctrl+c` | anywhere | quit (`q` does nothing while typing in a field) |
+| `?` | anywhere | toggle help |
+| `up` / `k` | sidebar | move the selection up |
+| `down` / `j` | sidebar | move the selection down |
+| `left` / `h` | sidebar | collapse, or go to the container |
+| `right` / `l` | sidebar | expand |
+| `enter` | sidebar | open the request, or toggle a folder |
+| `/` | sidebar | filter by name; esc clears |
+| `n` | sidebar | new request (asks REST or gRPC, then the name) |
+| `N` | sidebar | new folder; with nothing selected, new collection |
+| `r` | sidebar | rename |
+| `c` | sidebar | duplicate |
+| `m` | sidebar | move (pick a destination folder) |
+| `d` | sidebar | delete, after a confirmation naming the item |
+
+`?` shows the same list for the pane with focus.
+
+Prompts take their own keys, which they and the bottom line show:
+
+- **Filter** (`/`): typing filters the tree to the items whose name, or the
+  name of something inside them, contains the text, ignoring case. `enter`
+  keeps the filter and gives the keys back to the tree; `esc` clears it.
+- **Names** (`n`, `N`, `r`): type the name, `enter` to confirm, `esc` to
+  cancel. A folder name that starts with `/` (for example `/My API`)
+  creates a collection instead.
+- **REST or gRPC** (`n`): `left`/`right` or `r`/`g` to choose, `enter` to
+  go on, `esc` to cancel.
+- **Move** (`m`): `up`/`down` (or `k`/`j`) to choose the collection or
+  folder, `enter` to move, `esc` to cancel. Collections cannot be moved.
+- **Delete** (`d`): the question names the item (a very long name is
+  shortened with `…`), and the last line reads `y delete   n cancel`.
+  `y` deletes; any other key cancels. Deleting a collection or folder
+  deletes everything in it.
+
+While a prompt or the filter is open, letters go into it: `q` types a `q`.
+Pasted text goes into the name prompts and the filter too, on one line:
+line breaks and tabs become spaces and other control characters are
+dropped. A paste with no prompt or filter open is ignored. `ctrl+c` always
+quits.
 
 ## pigeon run
 

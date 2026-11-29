@@ -1,0 +1,443 @@
+package tui
+
+import (
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/officiallysidsingh/pigeon/internal/core"
+	"github.com/officiallysidsingh/pigeon/internal/store"
+)
+
+// box draws a bordered box w by h cells with title in its top border, in
+// the accent style when focused. The body is cut and padded to fit inside.
+func box(st styles, w, h int, title string, focused bool, body []string) []string {
+	border, heading := st.border, st.dim
+	if focused {
+		border, heading = st.accent, st.title
+	}
+	title = truncate(title, w-6)
+	top := border.Render("┌─ ") + heading.Render(title) +
+		border.Render(" "+strings.Repeat("─", w-5-displayWidth(title))+"┐")
+	out := []string{top}
+	side := border.Render("│")
+	for i := range h - 2 {
+		line := ""
+		if i < len(body) {
+			line = body[i]
+		}
+		out = append(out, side+fit(line, w-2)+side)
+	}
+	return append(out, border.Render("└"+strings.Repeat("─", w-2)+"┘"))
+}
+
+// overlay draws box centred on frame, a window width cells wide.
+func overlay(frame string, width int, box []string) string {
+	rows := strings.Split(frame, "\n")
+	bw := displayWidth(box[0])
+	x := (width - bw) / 2
+	y := (len(rows) - len(box)) / 2
+	for i, b := range box {
+		r := rows[y+i]
+		rows[y+i] = ansi.Truncate(r, x, "") + b + ansi.TruncateLeft(r, x+bw, "")
+	}
+	return strings.Join(rows, "\n")
+}
+
+// helpBox is the help overlay for the focused pane.
+func (m Model) helpBox() []string {
+	body := append(helpLines(m.focus), "", strings.Join(dialogHints("help"), " · "))
+	w := 0
+	for _, l := range body {
+		w = max(w, displayWidth(l))
+	}
+	w = min(w+4, m.width-4)
+	h := min(len(body)+2, m.height-2)
+	padded := make([]string, len(body))
+	for i, l := range body {
+		padded[i] = " " + l
+	}
+	return box(m.st, w, h, "Help · "+paneTitle(m.focus), true, padded)
+}
+
+// paneTitle is the title shown on p.
+func paneTitle(p Pane) string {
+	return [...]string{"Collections", "Request", "Response"}[p]
+}
+
+// edit applies a key to the text of a field: backspace removes the last
+// character, and a printable key adds its text.
+func edit(s string, msg tea.KeyPressMsg) string {
+	if msg.String() == "backspace" {
+		_, size := utf8.DecodeLastRuneInString(s)
+		return s[:len(s)-size]
+	}
+	return s + msg.Text
+}
+
+// dialog is a prompt drawn over the frame that takes every key until it
+// closes.
+type dialog interface {
+	// key handles a key; the dialog stays open only if it puts itself back
+	// in m.dlg.
+	key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd)
+	// view is the dialog's title and its content, w cells wide.
+	view(st styles, w int) (string, []string)
+	// typing reports whether keys are going into a text field.
+	typing() bool
+	// context names the dialog's entry in DialogHints.
+	context() string
+}
+
+// hintLine is the keys a dialog takes, for showing inside it.
+func hintLine(st styles, context, sep string) string {
+	return st.dim.Render(" " + strings.Join(dialogHints(context), sep))
+}
+
+// dialogWidth is the width of a dialog box.
+const dialogWidth = 56
+
+// dialogBox draws the open dialog.
+func (m Model) dialogBox() []string {
+	w := min(dialogWidth, m.width-4)
+	title, body := m.dlg.view(m.st, w-2)
+	return box(m.st, w, len(body)+2, title, true, body)
+}
+
+// changeSpec is a change to the workspace: run makes it and returns the
+// reference to select afterwards, which is opened when open is set. A
+// rename or move sets from to the reference it changes.
+type changeSpec struct {
+	run  func() (store.Ref, error)
+	open bool
+	from store.Ref
+}
+
+// change runs c, then reads the tree again, as tree number gen. A failure
+// changes nothing and is shown in the footer.
+func change(b Backend, c changeSpec, gen int) tea.Cmd {
+	return func() tea.Msg {
+		ref, err := c.run()
+		if err != nil {
+			return errMsg{err: err, change: true}
+		}
+		t := reload(b, ref, c.open, gen)
+		t.change, t.from = true, c.from
+		return t
+	}
+}
+
+// startChange issues c. Until its result arrives no other change starts.
+func (m Model) startChange(c changeSpec) (Model, tea.Cmd) {
+	m.busy = true
+	m.gen++
+	return m, change(m.backend, c, m.gen)
+}
+
+// containerOf is the collection or folder r is, or is in.
+func containerOf(r row) store.Ref {
+	if r.container() {
+		return r.ref
+	}
+	return r.parent
+}
+
+// isOpen reports whether ref is the open request.
+func (m Model) isOpen(ref store.Ref) bool { return m.open != nil && m.open.ref == ref }
+
+// kindDialog asks whether a new request is REST or gRPC.
+type kindDialog struct {
+	parent store.Ref
+	grpc   bool
+}
+
+func (d kindDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
+	m.dlg = d
+	switch msg.String() {
+	case "left", "r":
+		d.grpc = false
+		m.dlg = d
+	case "right", "g":
+		d.grpc = true
+		m.dlg = d
+	case "enter":
+		m.dlg = newRequestPrompt(m.backend, d.parent, d.grpc)
+	case "esc":
+		m.dlg = nil
+	}
+	return m, nil
+}
+
+func (d kindDialog) view(st styles, _ int) (string, []string) {
+	rest, grpc := st.selected.Render("[ REST ]"), "  gRPC  "
+	if d.grpc {
+		rest, grpc = "  REST  ", st.selected.Render("[ gRPC ]")
+	}
+	return "New request", []string{"", "   " + rest + "   " + grpc, "", hintLine(st, "kind", " · ")}
+}
+
+func (kindDialog) typing() bool { return false }
+
+func (kindDialog) context() string { return "kind" }
+
+// newRequestPrompt asks for the name of a new request under parent.
+func newRequestPrompt(b Backend, parent store.Ref, grpc bool) promptDialog {
+	kind, newReq := "REST", core.NewREST
+	if grpc {
+		kind, newReq = "gRPC", core.NewGRPC
+	}
+	return promptDialog{title: "New " + kind + " request", submit: func(name string) changeSpec {
+		return changeSpec{run: func() (store.Ref, error) { return b.CreateRequest(parent, newReq(name)) }, open: true}
+	}}
+}
+
+// promptDialog asks for a name.
+type promptDialog struct {
+	title, hint string
+	text        string
+	submit      func(text string) changeSpec
+}
+
+func (d promptDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
+	switch msg.String() {
+	case "esc":
+		m.dlg = nil
+	case "enter":
+		if strings.TrimSpace(d.text) == "" {
+			return m, nil
+		}
+		m.dlg = nil
+		return m.startChange(d.submit(d.text))
+	default:
+		d.text = edit(d.text, msg)
+		m.dlg = d
+	}
+	return m, nil
+}
+
+func (d promptDialog) view(st styles, w int) (string, []string) {
+	body := []string{"", " > " + tail(clean(d.text), w-4) + "█", ""}
+	if d.hint != "" {
+		body = append(body, st.dim.Render(" "+d.hint))
+	}
+	return d.title, append(body, hintLine(st, "name", " · "))
+}
+
+func (promptDialog) typing() bool { return true }
+
+func (promptDialog) context() string { return "name" }
+
+// tail is the end of s that fits in width cells, after … when cut.
+func tail(s string, width int) string {
+	over := displayWidth(s) - width
+	if over <= 0 {
+		return s
+	}
+	return "…" + ansi.TruncateLeft(s, over+1, "")
+}
+
+// confirmDialog asks before deleting.
+type confirmDialog struct {
+	ref       store.Ref
+	name      string // cleaned
+	container bool
+}
+
+func (d confirmDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
+	m.dlg = nil
+	if msg.String() != "y" {
+		return m, nil
+	}
+	b, ref := m.backend, d.ref
+	return m.startChange(changeSpec{run: func() (store.Ref, error) { return "", b.Delete(ref) }})
+}
+
+// view asks the question on one line, cutting the name to make it fit,
+// and gives the choice on a line of its own.
+func (d confirmDialog) view(st styles, w int) (string, []string) {
+	before, after := ` Delete "`, `"? y/n`
+	if d.container {
+		after = `" and everything in it? y/n`
+	}
+	name := truncate(d.name, w-displayWidth(before)-displayWidth(after))
+	return "Delete", []string{"", before + name + after, "", hintLine(st, "delete", "   ")}
+}
+
+func (confirmDialog) typing() bool { return false }
+
+func (confirmDialog) context() string { return "delete" }
+
+// dest is a collection or folder something can be moved into.
+type dest struct {
+	ref   store.Ref
+	label string
+}
+
+// destinations lists every collection and folder in nodes, leaving out skip
+// and everything inside it. Each is labelled with its path.
+func destinations(nodes []store.Node, skip store.Ref, prefix string) []dest {
+	var out []dest
+	for _, n := range nodes {
+		if n.Type == store.NodeRequest || n.Ref == skip {
+			continue
+		}
+		label := prefix + clean(n.Name)
+		out = append(out, dest{ref: n.Ref, label: label})
+		out = append(out, destinations(n.Children, skip, label+" / ")...)
+	}
+	return out
+}
+
+// moveDialogRows is how many destinations the move dialog shows at once.
+const moveDialogRows = 10
+
+// moveDialog picks where to move a request or folder.
+type moveDialog struct {
+	ref    store.Ref
+	name   string
+	dests  []dest
+	cursor int
+	reopen bool
+}
+
+func (d moveDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
+	m.dlg = d
+	switch msg.String() {
+	case "up", "k":
+		d.cursor = max(d.cursor-1, 0)
+		m.dlg = d
+	case "down", "j":
+		d.cursor = min(d.cursor+1, len(d.dests)-1)
+		m.dlg = d
+	case "esc":
+		m.dlg = nil
+	case "enter":
+		m.dlg = nil
+		b, ref, to := m.backend, d.ref, d.dests[d.cursor].ref
+		return m.startChange(changeSpec{run: func() (store.Ref, error) { return b.Move(ref, to) }, open: d.reopen, from: ref})
+	}
+	return m, nil
+}
+
+func (d moveDialog) view(st styles, _ int) (string, []string) {
+	body := []string{""}
+	start := scroll(0, d.cursor, len(d.dests), moveDialogRows)
+	for i := start; i < min(start+moveDialogRows, len(d.dests)); i++ {
+		if i == d.cursor {
+			body = append(body, st.selected.Render(" > "+d.dests[i].label))
+		} else {
+			body = append(body, "   "+d.dests[i].label)
+		}
+	}
+	return `Move "` + d.name + `" to`, append(body, "", hintLine(st, "move", " · "))
+}
+
+func (moveDialog) typing() bool { return false }
+
+func (moveDialog) context() string { return "move" }
+
+// newRequest asks for the kind and name of a request to create in the
+// selected container.
+func (m Model) newRequest() (Model, tea.Cmd) {
+	r, ok := m.selected()
+	if !ok {
+		m.message = "create a collection first (N)"
+		return m, nil
+	}
+	m.dlg = kindDialog{parent: containerOf(r)}
+	return m, nil
+}
+
+// newFolder asks for the name of a folder to create in the selected
+// container, or of a collection when the name starts with / or nothing is
+// selected.
+func (m Model) newFolder() (Model, tea.Cmd) {
+	b := m.backend
+	r, ok := m.selected()
+	parent := containerOf(r)
+	d := promptDialog{title: "New collection"}
+	if ok {
+		d.title, d.hint = "New folder", "start with / for a collection"
+	}
+	d.submit = func(name string) changeSpec {
+		if col, slash := strings.CutPrefix(name, "/"); slash || !ok {
+			return changeSpec{run: func() (store.Ref, error) { return b.CreateCollection(col) }}
+		}
+		return changeSpec{run: func() (store.Ref, error) { return b.CreateFolder(parent, name) }}
+	}
+	m.dlg = d
+	return m, nil
+}
+
+// rename asks for a new name for the selected item.
+func (m Model) rename() (Model, tea.Cmd) {
+	if r, ok := m.selected(); ok {
+		b, reopen := m.backend, m.isOpen(r.ref)
+		m.dlg = promptDialog{title: "Rename", text: r.raw, submit: func(name string) changeSpec {
+			return changeSpec{run: func() (store.Ref, error) { return b.Rename(r.ref, name) }, open: reopen, from: r.ref}
+		}}
+	}
+	return m, nil
+}
+
+// duplicate copies the selected request.
+func (m Model) duplicate() (Model, tea.Cmd) {
+	r, ok := m.selected()
+	switch {
+	case !ok:
+		return m, nil
+	case r.container():
+		m.message = "only requests can be duplicated"
+		return m, nil
+	}
+	b := m.backend
+	return m.startChange(changeSpec{run: func() (store.Ref, error) { return b.Duplicate(r.ref) }})
+}
+
+// move asks where to move the selected request or folder.
+func (m Model) move() (Model, tea.Cmd) {
+	r, ok := m.selected()
+	switch {
+	case !ok:
+	case r.typ == store.NodeCollection:
+		m.message = "collections cannot be moved"
+	default:
+		m.dlg = moveDialog{ref: r.ref, name: r.name, dests: destinations(m.nodes, r.ref, ""), reopen: m.isOpen(r.ref)}
+	}
+	return m, nil
+}
+
+// remove asks before deleting the selected item.
+func (m Model) remove() (Model, tea.Cmd) {
+	if r, ok := m.selected(); ok {
+		m.dlg = confirmDialog{ref: r.ref, name: r.name, container: r.container()}
+	}
+	return m, nil
+}
+
+// paste puts pasted text into the text field being edited, if any.
+func (m Model) paste(s string) Model {
+	s = pasted(s)
+	if d, ok := m.dlg.(promptDialog); ok {
+		d.text += s
+		m.dlg = d
+	} else if m.filtering {
+		m.filter += s
+	}
+	return m
+}
+
+// pasted makes pasted text fit a one-line field: line breaks and tabs
+// become single spaces and other control characters are dropped.
+func pasted(s string) string {
+	s = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ", "\t", " ").Replace(s)
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, s)
+}

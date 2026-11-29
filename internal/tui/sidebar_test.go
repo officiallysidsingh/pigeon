@@ -1,0 +1,400 @@
+package tui
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/charmbracelet/x/exp/teatest/v2"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/officiallysidsingh/pigeon/internal/store"
+)
+
+// sidebar is the text inside the sidebar's border, one entry per row, with
+// trailing spaces removed.
+func sidebar(m Model) []string {
+	var out []string
+	l := m.layout.Sidebar
+	for _, r := range lines(m)[l.Y+1 : l.Y+l.H-1] {
+		out = append(out, strings.TrimRight(cut(r, 1, l.W-1), " "))
+	}
+	for len(out) > 0 && out[len(out)-1] == "" {
+		out = out[:len(out)-1]
+	}
+	return out
+}
+
+// requestPane is the text inside the request pane's border.
+func requestPane(m Model) string {
+	var out []string
+	l := m.layout.Request
+	for _, r := range lines(m)[l.Y+1 : l.Y+l.H-1] {
+		out = append(out, strings.TrimRight(cut(r, l.X+1, l.X+l.W-1), " "))
+	}
+	return strings.TrimRight(strings.Join(out, "\n"), "\n")
+}
+
+// cut is the part of s between two screen columns.
+func cut(s string, from, to int) string { return ansi.Cut(s, from, to) }
+
+func selectedRef(m Model) store.Ref { return m.sel }
+
+func TestSidebarShowsTree(t *testing.T) {
+	m := plain(t, sampleFake())
+	assert.Equal(t, []string{
+		"> ▾ go-notify",
+		"    gRPC Notify",
+		"  ▾ orders-api",
+		"    ▾ v1",
+		"      GET  Get order",
+		"    GET  List orders",
+		"    POST Create order",
+	}, sidebar(m))
+	assert.Equal(t, store.Ref("go-notify"), selectedRef(m))
+}
+
+func TestMethodLabels(t *testing.T) {
+	for in, want := range map[string]string{
+		"GET": "GET ", "DELETE": "DEL ", "OPTIONS": "OPT ", "PATCH": "PTCH", "PROPFIND": "PROP", "gRPC": "gRPC", "": "    ",
+	} {
+		assert.Equal(t, want, methodLabel(in), in)
+	}
+}
+
+func TestEmptyWorkspace(t *testing.T) {
+	m := plain(t, newFake())
+	assert.Equal(t, "No collections yet. Press N to create one.", strings.Join(trimAll(sidebar(m)), " "))
+	m = press(t, m, "down", "up", "left", "right", "enter")
+	assert.Equal(t, store.Ref(""), m.sel)
+}
+
+func trimAll(s []string) []string {
+	out := make([]string, len(s))
+	for i, l := range s {
+		out[i] = strings.TrimSpace(l)
+	}
+	return out
+}
+
+func TestWrapWords(t *testing.T) {
+	assert.Equal(t, []string{"one two", "three", "abcdefghij", "klm"}, wrapWords("one two three abcdefghijklm", 10))
+	assert.Equal(t, []string{""}, wrapWords("", 10))
+	assert.Equal(t, []string{"abc"}, wrapWords("abc", 0))
+	assert.Equal(t, []string{"長"}, wrapWords("長", 1))
+	assert.Equal(t, []string{"ab", "長長", "長"}, wrapWords("ab 長長長", 4))
+}
+
+func TestSidebarNavigation(t *testing.T) {
+	m := plain(t, sampleFake())
+	m = press(t, m, "down")
+	assert.Equal(t, store.Ref("go-notify/notify"), m.sel)
+	m = press(t, m, "j", "j", "j")
+	assert.Equal(t, store.Ref("orders-api/v1/get-order"), m.sel)
+	assert.Equal(t, "> ", sidebar(m)[4][:2])
+	m = press(t, m, "k")
+	assert.Equal(t, store.Ref("orders-api/v1"), m.sel)
+	m = press(t, m, "up", "up", "up", "up")
+	assert.Equal(t, store.Ref("go-notify"), m.sel)
+	m = press(t, m, "j", "j", "j", "j", "j", "j", "j", "j", "j")
+	assert.Equal(t, store.Ref("orders-api/create-order"), m.sel)
+
+	// sidebar keys do nothing while another pane has focus
+	m = press(t, m, "tab", "k")
+	assert.Equal(t, store.Ref("orders-api/create-order"), m.sel)
+}
+
+func TestSidebarCollapseExpand(t *testing.T) {
+	m := plain(t, sampleFake())
+	m = press(t, m, "left")
+	assert.Equal(t, []string{"> ▸ go-notify", "  ▾ orders-api", "    ▾ v1", "      GET  Get order",
+		"    GET  List orders", "    POST Create order"}, sidebar(m))
+	m = press(t, m, "h") // nothing above a collection
+	assert.Equal(t, store.Ref("go-notify"), m.sel)
+	m = press(t, m, "l")
+	assert.Equal(t, "> ▾ go-notify", sidebar(m)[0])
+	m = press(t, m, "right") // already open
+	assert.Equal(t, "> ▾ go-notify", sidebar(m)[0])
+
+	// left on a request, or on a closed folder, goes to its container
+	m = press(t, m, "j", "j", "j", "j")
+	assert.Equal(t, store.Ref("orders-api/v1/get-order"), m.sel)
+	m = press(t, m, "left")
+	assert.Equal(t, store.Ref("orders-api/v1"), m.sel)
+	m = press(t, m, "left")
+	assert.Equal(t, ">   ▸ v1", sidebar(m)[3])
+	m = press(t, m, "left")
+	assert.Equal(t, store.Ref("orders-api"), m.sel)
+	m = press(t, m, "l") // right on a request does nothing
+	assert.Equal(t, store.Ref("orders-api"), m.sel)
+
+	// enter toggles a container
+	m = press(t, m, "enter")
+	assert.Equal(t, "> ▸ orders-api", sidebar(m)[2])
+	assert.Len(t, sidebar(m), 3)
+	m = press(t, m, "enter")
+	assert.Len(t, sidebar(m), 6)
+
+	// collapse state survives a reload
+	m = send(t, m, treeMsg{nodes: sampleFake().nodes}).m
+	assert.Equal(t, "    ▸ v1", sidebar(m)[3])
+	assert.Equal(t, store.Ref("orders-api"), m.sel)
+}
+
+func TestSidebarFilter(t *testing.T) {
+	m := plain(t, sampleFake())
+	m = press(t, m, "/")
+	assert.True(t, m.filtering)
+	m = typeText(t, m, "ORDER")
+	assert.Equal(t, []string{" /ORDER█", "> ▾ orders-api", "    ▾ v1", "      GET  Get order",
+		"    GET  List orders", "    POST Create order"}, sidebar(m))
+
+	m = press(t, m, "backspace", "backspace", "backspace", "backspace", "backspace")
+	m = typeText(t, m, "v1")
+	assert.Equal(t, []string{" /v1█", "> ▾ orders-api", "    ▾ v1"}, sidebar(m))
+
+	// enter keeps the filter and gives the keys back to the sidebar
+	m = press(t, m, "enter", "j")
+	assert.False(t, m.filtering)
+	assert.Equal(t, []string{" /v1", "  ▾ orders-api", ">   ▾ v1"}, sidebar(m))
+
+	// a collapsed container still shows its matches
+	m = press(t, m, "/", "backspace", "backspace")
+	m = typeText(t, m, "notify")
+	m = press(t, m, "enter", "k", "left")
+	assert.Equal(t, []string{" /notify", "> ▾ go-notify", "    gRPC Notify"}, sidebar(m))
+
+	m = press(t, m, "/")
+	m = typeText(t, m, "zzz")
+	assert.Equal(t, []string{" /notifyzzz█", " No matches."}, sidebar(m))
+
+	// esc clears it
+	m = press(t, m, "esc")
+	assert.False(t, m.filtering)
+	assert.Equal(t, "> ▸ go-notify", sidebar(m)[0])
+	assert.Len(t, sidebar(m), 6)
+}
+
+func TestFilterIsATextField(t *testing.T) {
+	m := press(t, plain(t, sampleFake()), "/")
+	m = typeText(t, m, "q?jN")
+	m = press(t, m, "tab", "space")
+	assert.True(t, m.filtering)
+	assert.Equal(t, "q?jN ", m.filter)
+	assert.Equal(t, PaneSidebar, m.focus)
+	assert.False(t, m.help)
+	assert.True(t, send(t, m, keyMsg("ctrl+c")).quit)
+}
+
+func TestBrokenFileMarker(t *testing.T) {
+	f := sampleFake()
+	bad := &store.FileError{Path: "/ws/orders-api/broken.yaml", Err: errors.New("yaml: line 3: \x1b[31mbad")}
+	f.node("orders-api").Children = append(f.node("orders-api").Children,
+		store.Node{Ref: "orders-api/broken", Name: "broken", Type: store.NodeRequest, Err: bad})
+	f.node("go-notify").Err = &store.FileError{Path: "/ws/go-notify/collection.yaml", Err: errors.New("bad")}
+	m := plain(t, f)
+	assert.Equal(t, "> ▾ ! go-notify", sidebar(m)[0])
+	assert.Contains(t, requestPane(m), "/ws/go-notify/collection.yaml: bad")
+	m = press(t, m, "j", "j", "j", "j", "j", "j", "j")
+	assert.Equal(t, ">   !    broken", sidebar(m)[7])
+	assert.Contains(t, requestPane(m), `/ws/orders-api/broken.yaml: yaml: line 3: \x1b[31mbad`)
+	assert.NotContains(t, view(m), "\x1b")
+
+	// opening it shows what loading it says
+	f.fail["LoadRequest"] = bad
+	m = press(t, m, "enter")
+	assert.Contains(t, requestPane(m), "broken.yaml")
+}
+
+func TestOpenRequest(t *testing.T) {
+	f := sampleFake()
+	must(f.CreateRequest("go-notify", grpcReq("Pick", "dns:///api:443", "", "")))
+	m := plain(t, f)
+	assert.Equal(t, "Press enter on a request to open it.", strings.TrimSpace(requestPane(m)))
+	assert.Contains(t, view(m), "No response yet.")
+
+	m = press(t, m, "j", "j", "j", "j", "j", "j", "enter")
+	require.NotNil(t, m.open)
+	assert.Equal(t, store.Ref("orders-api/list-orders"), m.open.ref)
+	assert.Equal(t, "List orders", m.open.req.Name)
+	assert.Equal(t, " List orders\n GET  https://example.test/orders", requestPane(m))
+
+	m = press(t, m, "k", "k", "k", "k", "k", "enter")
+	assert.Equal(t, " Notify\n localhost:50051  notify.v1.Notifier/Send", requestPane(m))
+	m = press(t, m, "j", "enter")
+	assert.Equal(t, " Pick\n dns:///api:443  pick a method", requestPane(m))
+
+	// a request that fails to load shows why
+	f.fail["LoadRequest"] = errors.New("gone")
+	m = press(t, m, "k", "enter")
+	assert.Equal(t, " gone", requestPane(m))
+	assert.Equal(t, store.Ref("go-notify/notify"), m.open.ref)
+}
+
+func TestOpenRequestClosedWhenItGoes(t *testing.T) {
+	f := sampleFake()
+	m := press(t, plain(t, f), "j", "enter")
+	require.NotNil(t, m.open)
+	require.NoError(t, f.Delete("go-notify/notify"))
+	m = send(t, m, reload(f, "", false, m.gen)).m
+	assert.Nil(t, m.open)
+	assert.Equal(t, "Press enter on a request to open it.", strings.TrimSpace(requestPane(m)))
+}
+
+func TestSanitisesNames(t *testing.T) {
+	f := newFake()
+	must(f.CreateCollection("c\x1b]0;pwned\x07"))
+	must(f.CreateRequest("c\x1b]0;pwned\x07", restReq("e\x1b[2J\nn", "GE\x1bT", "https://x.test/\x1b[1m")))
+	m := plain(t, f)
+	v := view(m)
+	assert.NotContains(t, v, "\x1b")
+	assert.NotContains(t, v, "\x07")
+	assert.Contains(t, v, `c\x1b]0;pwned\x07`)
+	assert.Contains(t, v, `GE\x e\x1b[2J\nn`)
+	m = press(t, m, "j", "enter")
+	assert.Contains(t, requestPane(m), `e\x1b[2J\nn`)
+	assert.Contains(t, requestPane(m), `GE\x1bT  https://x.test/\x1b[1m`)
+	assert.NotContains(t, view(m), "\x1b")
+}
+
+func TestSidebarScrollsToSelection(t *testing.T) {
+	f := newFake()
+	must(f.CreateCollection("big"))
+	for i := range 40 {
+		must(f.CreateRequest("big", restReq(fmt.Sprintf("req %02d", i), "GET", "")))
+	}
+	m := plain(t, f)
+	assert.Len(t, sidebar(m), 26) // 28 rows less the border
+	for range 30 {
+		m = press(t, m, "j")
+	}
+	rows := sidebar(m)
+	assert.Equal(t, ">   GET  req 29", rows[len(rows)-1])
+	assert.NotContains(t, rows[0], "big")
+	for range 28 {
+		m = press(t, m, "k")
+	}
+	assert.Equal(t, ">   GET  req 01", sidebar(m)[0])
+	m = press(t, m, "k", "k")
+	assert.Equal(t, "> ▾ big", sidebar(m)[0])
+
+	// a smaller window keeps the selection in view
+	m = press(t, m, "j", "j", "j", "j", "j", "j", "j", "j", "j", "j", "j", "j", "j", "j", "j", "j", "j", "j", "j", "j")
+	m = send(t, m, tea.WindowSizeMsg{Width: 100, Height: 24}).m
+	rows = sidebar(m)
+	assert.Equal(t, ">   GET  req 19", rows[len(rows)-1])
+	assert.Len(t, rows, 20)
+}
+
+func TestScroll(t *testing.T) {
+	for _, tt := range []struct{ offset, cursor, n, h, want int }{
+		{0, 0, 10, 5, 0},
+		{0, 7, 10, 5, 3},
+		{4, 2, 10, 5, 2},
+		{8, 9, 10, 5, 5},
+		{3, 0, 2, 5, 0},
+		{3, 3, 10, 0, 0},
+	} {
+		assert.Equal(t, tt.want, scroll(tt.offset, tt.cursor, tt.n, tt.h), "%+v", tt)
+	}
+}
+
+func TestLongNamesTruncated(t *testing.T) {
+	f := newFake()
+	must(f.CreateCollection("c"))
+	must(f.CreateRequest("c", restReq(strings.Repeat("長い名前", 10), "GET", "")))
+	must(f.CreateRequest("c", restReq(strings.Repeat("x", 60), "GET", "")))
+	m := plain(t, f)
+	rows := sidebar(m)
+	for _, r := range rows[1:] {
+		assert.True(t, strings.HasSuffix(r, "…"), r)
+		assert.LessOrEqual(t, displayWidth(r), m.layout.Sidebar.W-2)
+	}
+	for i, r := range lines(m) {
+		assert.Equal(t, 100, displayWidth(r), "row %d", i)
+	}
+}
+
+func TestTreeLoadError(t *testing.T) {
+	f := sampleFake()
+	f.fail["Tree"] = errors.New("cannot read /ws")
+	m := plain(t, f)
+	assert.Contains(t, footer(m), "cannot read /ws")
+	assert.Contains(t, strings.Join(sidebar(m), " "), "No collections yet.")
+
+	// a failed reload keeps what was there
+	delete(f.fail, "Tree")
+	m = plain(t, f)
+	f.fail["Tree"] = errors.New("again")
+	m = send(t, m, reload(f, "", false, m.gen)).m
+	assert.Len(t, sidebar(m), 7)
+	assert.Contains(t, footer(m), "again")
+}
+
+func TestSelectionColoured(t *testing.T) {
+	m := start(t, Options{Backend: sampleFake(), DarkBackground: true}, 100, 30)
+	row := lines(m)[2]
+	assert.Contains(t, row, "\x1b[")
+	assert.Contains(t, row, ">")
+}
+
+// waitFor waits until the program has drawn want.
+func waitFor(t *testing.T, tm *teatest.TestModel, want string) {
+	t.Helper()
+	teatest.WaitFor(t, tm.Output(), func(b []byte) bool { return bytes.Contains(b, []byte(want)) },
+		teatest.WithDuration(10*time.Second), teatest.WithCheckInterval(5*time.Millisecond))
+}
+
+// finalView quits the program and returns its last view.
+func finalView(t *testing.T, tm *teatest.TestModel) []byte {
+	t.Helper()
+	require.NoError(t, tm.Quit())
+	m := tm.FinalModel(t, teatest.WithFinalTimeout(10*time.Second))
+	return []byte(m.(Model).View().Content)
+}
+
+func TestGoldenEmptyWorkspace(t *testing.T) {
+	tm := teatest.NewTestModel(t, New(Options{Backend: newFake(), NoColor: true}), teatest.WithInitialTermSize(100, 30))
+	waitFor(t, tm, "collections")
+	teatest.RequireEqualOutput(t, finalView(t, tm))
+}
+
+func TestGoldenTreeWithSelection(t *testing.T) {
+	f := sampleFake()
+	f.cfg.Environment = "local"
+	tm := teatest.NewTestModel(t, New(Options{Backend: f, NoColor: true}), teatest.WithInitialTermSize(100, 30))
+	waitFor(t, tm, "orders-api")
+	tm.Type("jjjj")
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
+	waitFor(t, tm, "https://example.test/orders/1")
+	teatest.RequireEqualOutput(t, finalView(t, tm))
+}
+
+func TestReloadSelects(t *testing.T) {
+	f := sampleFake()
+	m := plain(t, f)
+	m = send(t, m, reload(f, "orders-api/v1", false, m.gen)).m
+	assert.Equal(t, store.Ref("orders-api/v1"), m.sel)
+	assert.Nil(t, m.open)
+	m = send(t, m, reload(f, "orders-api/list-orders", true, m.gen)).m
+	assert.Equal(t, store.Ref("orders-api/list-orders"), m.sel)
+	require.NotNil(t, m.open)
+	assert.Equal(t, "List orders", m.open.req.Name)
+}
+
+func TestStaleOpenIgnored(t *testing.T) {
+	f := sampleFake()
+	m := selectRef(t, plain(t, f), "go-notify/notify")
+	next, first := m.Update(keyMsg("enter"))
+	m = press(t, next.(Model), "down", "down", "down", "down", "enter")
+	require.Equal(t, store.Ref("orders-api/list-orders"), m.open.ref)
+	// the first load finishes last
+	m = settle(t, m, first).m
+	assert.Equal(t, store.Ref("orders-api/list-orders"), m.open.ref)
+}

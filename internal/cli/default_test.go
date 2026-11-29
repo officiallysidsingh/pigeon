@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -73,4 +74,18 @@ func TestDefaultEngineErrors(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Join(root, "pigeon.log"), 0o700))
 	_, err = cli.DefaultEngine(root, true)
 	require.Error(t, err)
+}
+
+func TestDefaultTUI(t *testing.T) {
+	for _, noColor := range []string{"", "1"} {
+		h := newHarness(t)
+		h.in = strings.NewReader("q")
+		h.env["NO_COLOR"] = noColor
+		d := h.deps()
+		d.RunTUI = cli.DefaultTUI(d)
+		require.Equal(t, cli.ExitOK, cli.Execute(context.Background(), d, nil), h.err.String())
+		require.Contains(t, h.out.String(), "\x1b[?1049h", "the interface used the alternate screen")
+		require.Contains(t, h.out.String(), "\x1b[?1049l", "and left it")
+		require.Empty(t, h.err.String())
+	}
 }

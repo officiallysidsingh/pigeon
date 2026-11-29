@@ -1,0 +1,364 @@
+package tui
+
+import (
+	"slices"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/officiallysidsingh/pigeon/internal/store"
+)
+
+// row is one visible line of the sidebar.
+type row struct {
+	ref      store.Ref
+	parent   store.Ref // the container; empty for a collection
+	name     string    // cleaned for drawing
+	raw      string    // as stored
+	typ      store.NodeType
+	label    string // requests only, cleaned
+	err      error
+	depth    int
+	expanded bool
+}
+
+func (r row) container() bool { return r.typ != store.NodeRequest }
+
+// flatten lists the rows to show: every node whose container is expanded,
+// or, with a filter, every node whose name or a descendant's name contains
+// it, ignoring case. A filter shows matches inside collapsed containers.
+func flatten(nodes []store.Node, collapsed map[store.Ref]bool, filter string) []row {
+	var out []row
+	walk(&out, nodes, "", 0, collapsed, strings.ToLower(filter))
+	return out
+}
+
+func walk(out *[]row, nodes []store.Node, parent store.Ref, depth int, collapsed map[store.Ref]bool, filter string) {
+	for _, n := range nodes {
+		if filter != "" && !matches(n, filter) {
+			continue
+		}
+		r := row{ref: n.Ref, parent: parent, name: clean(n.Name), raw: n.Name, typ: n.Type, label: clean(n.Label),
+			err: n.Err, depth: depth, expanded: filter != "" || !collapsed[n.Ref]}
+		*out = append(*out, r)
+		if r.container() && r.expanded {
+			walk(out, n.Children, n.Ref, depth+1, collapsed, filter)
+		}
+	}
+}
+
+func matches(n store.Node, filter string) bool {
+	return strings.Contains(strings.ToLower(n.Name), filter) ||
+		slices.ContainsFunc(n.Children, func(c store.Node) bool { return matches(c, filter) })
+}
+
+// contains reports whether ref is anywhere in nodes.
+func contains(nodes []store.Node, ref store.Ref) bool {
+	return slices.ContainsFunc(nodes, func(n store.Node) bool { return n.Ref == ref || contains(n.Children, ref) })
+}
+
+// methodLabel fits a request's label into its four-cell column.
+func methodLabel(label string) string {
+	short := map[string]string{"DELETE": "DEL", "OPTIONS": "OPT", "PATCH": "PTCH"}
+	if s, ok := short[label]; ok {
+		label = s
+	}
+	return pad(ansi.Truncate(label, 4, ""), 4)
+}
+
+// text is how r reads in the sidebar, without the selection marker.
+func (r row) text() string {
+	indent := strings.Repeat("  ", r.depth)
+	if !r.container() {
+		label := r.label
+		if r.err != nil {
+			label = "!"
+		}
+		return indent + methodLabel(label) + " " + r.name
+	}
+	arrow, bang := "▾ ", ""
+	if !r.expanded {
+		arrow = "▸ "
+	}
+	if r.err != nil {
+		bang = "! "
+	}
+	return indent + arrow + bang + r.name
+}
+
+// scroll is the first row to show so that cursor stays among the h rows
+// shown out of n.
+func scroll(offset, cursor, n, h int) int {
+	if h <= 0 {
+		return 0
+	}
+	offset = min(offset, cursor)
+	offset = max(offset, cursor-h+1)
+	return max(min(offset, n-h), 0)
+}
+
+// wrapWords breaks s into lines of at most width cells, at spaces where it
+// can and inside words longer than a line.
+func wrapWords(s string, width int) []string {
+	var out []string
+	line := ""
+	for _, w := range strings.Fields(s) {
+		var long []string
+		long, w = splitLong(w, width)
+		if len(long) > 0 && line != "" {
+			out, line = append(out, line), ""
+		}
+		out = append(out, long...)
+		switch {
+		case line == "":
+			line = w
+		case displayWidth(line+" "+w) <= width:
+			line += " " + w
+		default:
+			out, line = append(out, line), w
+		}
+	}
+	return append(out, line)
+}
+
+// splitLong cuts whole lines of width cells off the front of w while it is
+// too long, and returns them with what is left.
+func splitLong(w string, width int) ([]string, string) {
+	var out []string
+	for width > 0 && displayWidth(w) > width {
+		head := ansi.Truncate(w, width, "")
+		if head == "" {
+			break
+		}
+		out = append(out, head)
+		w = w[len(head):]
+	}
+	return out, w
+}
+
+// selected is the selected row, if any.
+func (m Model) selected() (row, bool) {
+	if len(m.rows) == 0 {
+		return row{}, false
+	}
+	return m.rows[m.cursor], true
+}
+
+// sync recomputes the rows after any change and keeps the selection on the
+// same item, or on the row now where it was, and in view.
+func (m *Model) sync() {
+	m.rows = flatten(m.nodes, m.collapsed, m.filter)
+	if i := slices.IndexFunc(m.rows, func(r row) bool { return r.ref == m.sel }); i >= 0 {
+		m.cursor = i
+	}
+	m.cursor = max(min(m.cursor, len(m.rows)-1), 0)
+	if r, ok := m.selected(); ok {
+		m.sel = r.ref
+	}
+	m.offset = scroll(m.offset, m.cursor, len(m.rows), m.listHeight())
+}
+
+// listHeight is how many rows the sidebar shows.
+func (m Model) listHeight() int {
+	h := m.layout.Sidebar.H - 2
+	if m.showFilter() {
+		h--
+	}
+	return h
+}
+
+func (m Model) showFilter() bool { return m.filtering || m.filter != "" }
+
+// moveBy moves the selection n rows.
+func (m Model) moveBy(n int) Model {
+	if i := m.cursor + n; i >= 0 && i < len(m.rows) {
+		m.sel = m.rows[i].ref
+	}
+	return m
+}
+
+// collapse closes the selected container, or selects the container of
+// anything else.
+func (m Model) collapse() Model {
+	r, ok := m.selected()
+	switch {
+	case !ok:
+	case r.container() && r.expanded:
+		m.collapsed[r.ref] = true
+	case r.parent != "":
+		m.sel = r.parent
+	}
+	return m
+}
+
+// expand opens the selected container.
+func (m Model) expand() Model {
+	if r, ok := m.selected(); ok && r.container() {
+		delete(m.collapsed, r.ref)
+	}
+	return m
+}
+
+// enter opens the selected request, or opens or closes the selected
+// container.
+func (m Model) enter() (Model, tea.Cmd) {
+	r, ok := m.selected()
+	switch {
+	case !ok:
+		return m, nil
+	case !r.container():
+		return m.load(r.ref)
+	case r.expanded:
+		return m.collapse(), nil
+	}
+	return m.expand(), nil
+}
+
+// load starts loading the request at ref to open it. Only the latest load
+// is shown, however the loads finish.
+func (m Model) load(ref store.Ref) (Model, tea.Cmd) {
+	m.gen++
+	m.opening, m.openGen = ref, m.gen
+	return m, openRequest(m.backend, ref, m.gen)
+}
+
+// gotOpened shows a loaded request, unless another load was asked for
+// since or the request has gone.
+func (m Model) gotOpened(msg openedMsg) Model {
+	if m.opening != "" && msg.gen == m.openGen {
+		m.open = &opened{ref: m.opening, req: msg.req, err: msg.err}
+		m.opening = ""
+	}
+	return m
+}
+
+// filterKey edits the filter: enter keeps it, esc clears it.
+func (m Model) filterKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
+	switch msg.String() {
+	case "enter":
+		m.filtering = false
+	case "esc":
+		m.filtering, m.filter = false, ""
+	default:
+		m.filter = edit(m.filter, msg)
+	}
+	return m, nil
+}
+
+// gotTree shows a newly read tree.
+func (m Model) gotTree(msg treeMsg) (Model, tea.Cmd) {
+	m.busy = m.busy && !msg.change
+	switch {
+	case msg.gen < m.treeGen:
+		return m, nil
+	case msg.err != nil:
+		m.fail(msg.err)
+		return m, nil
+	}
+	m.nodes, m.treeGen = msg.nodes, msg.gen
+	if msg.from != "" {
+		m.rebase(msg.from, msg.sel)
+	}
+	m.forgetGone()
+	if msg.sel == "" {
+		return m, nil
+	}
+	m.reveal(msg.sel)
+	if msg.open {
+		return m.load(msg.sel)
+	}
+	return m, nil
+}
+
+// rebase follows a rename or move from one reference to another: the open
+// request, the one being opened and collapsed containers keep their state
+// at their new references.
+func (m *Model) rebase(from, to store.Ref) {
+	if m.open != nil {
+		o := *m.open
+		o.ref, _ = o.ref.Rebase(from, to)
+		m.open = &o
+	}
+	m.opening, _ = m.opening.Rebase(from, to)
+	collapsed := make(map[store.Ref]bool, len(m.collapsed))
+	for ref := range m.collapsed {
+		ref, _ = ref.Rebase(from, to)
+		collapsed[ref] = true
+	}
+	m.collapsed = collapsed
+}
+
+// forgetGone closes the open request, and stops opening one, when it is no
+// longer in the tree.
+func (m *Model) forgetGone() {
+	if m.open != nil && !contains(m.nodes, m.open.ref) {
+		m.open = nil
+	}
+	if !contains(m.nodes, m.opening) {
+		m.opening = ""
+	}
+}
+
+// reveal selects ref and makes sure it is shown: every container above it
+// is expanded, and a filter that hides it is cleared.
+func (m *Model) reveal(ref store.Ref) {
+	m.sel = ref
+	for _, a := range ancestors(m.nodes, ref) {
+		delete(m.collapsed, a)
+	}
+	shown := slices.ContainsFunc(flatten(m.nodes, m.collapsed, m.filter), func(r row) bool { return r.ref == ref })
+	if !shown {
+		m.filter, m.filtering = "", false
+	}
+}
+
+// ancestors lists the containers above ref, outermost first, or nil when
+// ref is not in nodes.
+func ancestors(nodes []store.Node, ref store.Ref) []store.Ref {
+	for _, n := range nodes {
+		if n.Ref == ref {
+			return []store.Ref{}
+		}
+		if above := ancestors(n.Children, ref); above != nil {
+			return append([]store.Ref{n.Ref}, above...)
+		}
+	}
+	return nil
+}
+
+// sidebarBody is what the sidebar shows inside its border, w cells wide.
+func (m Model) sidebarBody(w int) []string {
+	var out []string
+	if m.showFilter() {
+		cursor := ""
+		if m.filtering {
+			cursor = "█"
+		}
+		out = append(out, " /"+clean(m.filter)+cursor)
+	}
+	if len(m.rows) == 0 {
+		text := "No collections yet. Press N to create one."
+		if m.filter != "" {
+			text = "No matches."
+		}
+		for _, l := range wrapWords(text, w-1) {
+			out = append(out, " "+l)
+		}
+		return out
+	}
+	end := min(m.offset+m.listHeight(), len(m.rows))
+	for i := m.offset; i < end; i++ {
+		out = append(out, m.rowLine(i, w))
+	}
+	return out
+}
+
+// rowLine draws row i, marking it when selected.
+func (m Model) rowLine(i, w int) string {
+	r := m.rows[i]
+	if i != m.cursor {
+		return fit("  "+r.text(), w)
+	}
+	return m.st.selected.Render(fit("> "+r.text(), w))
+}
