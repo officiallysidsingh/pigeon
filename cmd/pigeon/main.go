@@ -24,6 +24,7 @@ func main() {
 		Build:     buildinfo.Info{Version: version, Commit: commit, Date: date},
 		NewEngine: cli.DefaultEngine,
 	}
+	deps.RunTUI = cli.DefaultTUI(deps)
 	code := cli.Execute(ctx, deps, os.Args[1:])
 	stop()
 	os.Exit(code)

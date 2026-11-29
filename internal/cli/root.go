@@ -17,6 +17,7 @@ import (
 	"github.com/officiallysidsingh/pigeon/internal/rest"
 	"github.com/officiallysidsingh/pigeon/internal/rpc"
 	"github.com/officiallysidsingh/pigeon/internal/store"
+	"github.com/officiallysidsingh/pigeon/internal/tui"
 )
 
 // Deps is everything the command line takes from the outside world.
@@ -27,7 +28,7 @@ type Deps struct {
 	HomeDir        func() (string, error)
 	Build          buildinfo.Info
 	NewEngine      func(root string, debug bool) (*engine.Engine, error)
-	RunTUI         func(ctx context.Context, e *engine.Engine) error // set in Task 10
+	RunTUI         func(ctx context.Context, e *engine.Engine) error // nil prints the help
 
 	feedDone func() // called when a stream's input goroutine returns; for tests
 }
@@ -163,4 +164,14 @@ func exitFor(o core.Outcome) int {
 		return ExitFailed
 	}
 	return ExitTransport
+}
+
+// DefaultTUI returns the function that runs the terminal interface on d's
+// standard input and output, without colour when NO_COLOR is set. It
+// starts with the dark palette until the terminal reports its background.
+func DefaultTUI(d Deps) func(ctx context.Context, e *engine.Engine) error {
+	return func(ctx context.Context, e *engine.Engine) error {
+		o := tui.Options{Backend: tui.NewBackend(e), NoColor: d.Getenv("NO_COLOR") != "", DarkBackground: true}
+		return tui.Run(ctx, o, d.Stdin, d.Stdout)
+	}
 }
