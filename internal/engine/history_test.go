@@ -218,3 +218,22 @@ func TestRandomID(t *testing.T) {
 	id := engine.RandomID(iotest.ErrReader(errors.New("no entropy")), at)
 	require.Equal(t, fmt.Sprintf("t%x", at.UnixNano()), id, "timestamp based")
 }
+
+func TestRecordDatesAResultWithoutStart(t *testing.T) {
+	s := newStore(t)
+	ref := secretRequest(t, s)
+	e := newRecorder(s, &fakeSender{}, nil)
+	p, err := e.Prepare(engine.SendOptions{Ref: ref})
+	require.NoError(t, err)
+	started := recordedAt.Add(-time.Hour)
+
+	live := core.Result{Kind: core.KindGRPC, Err: "no route"}
+	require.NoError(t, e.Record(p, live, nil))
+	require.NoError(t, e.Record(p, core.Result{Kind: core.KindGRPC, Started: started}, nil))
+	require.True(t, live.Started.IsZero(), "the result is not changed")
+
+	got, err := s.History(0)
+	require.NoError(t, err)
+	require.True(t, started.Equal(got[0].Result.Started))
+	require.True(t, recordedAt.Equal(got[1].Result.Started))
+}

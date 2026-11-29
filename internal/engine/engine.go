@@ -180,14 +180,18 @@ func outcomeName(o core.Outcome) string {
 }
 
 // Record appends the send p and its result to the history, with every
-// secret replaced by ***. For a stream, messages are the ones to keep and
+// secret replaced by ***, dated now when the result has no start time. For a stream, messages are the ones to keep and
 // replace those of the result; nil keeps the result's own. The result is not
 // changed.
 func (e *Engine) Record(p Prepared, result core.Result, messages []core.StreamMessage) error {
 	if messages != nil {
 		result = withMessages(result, messages)
 	}
-	entry := core.NewHistoryEntry(e.newID(), e.now(), string(p.Ref), p.Env, p.Saved, p.Resolved, result)
+	at := e.now()
+	if result.Started.IsZero() {
+		result.Started = at
+	}
+	entry := core.NewHistoryEntry(e.newID(), at, string(p.Ref), p.Env, p.Saved, p.Resolved, result)
 	return e.Store.AppendHistory(entry)
 }
 
