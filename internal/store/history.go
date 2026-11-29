@@ -188,7 +188,10 @@ func (s *Store) dayFiles() ([]dayFile, error) {
 }
 
 // History returns up to limit entries, newest first; limit 0 (or less)
-// returns them all. A line that cannot be read is skipped, and so is a line
+// returns them all. Every time in an entry (At, Result.Started and the At of
+// each stream message) is returned in the local time zone with no monotonic
+// reading, however it was written; a time that was never set is the zero
+// time. A line that cannot be read is skipped, and so is a line
 // of a newer format version.
 func (s *Store) History(limit int) ([]core.HistoryEntry, error) {
 	files, err := s.dayFiles()
@@ -222,7 +225,28 @@ func parseHistoryLine(b []byte) (core.HistoryEntry, bool) {
 		return core.HistoryEntry{}, false
 	}
 	e, err := l.entry()
-	return e, err == nil
+	return localTimes(e), err == nil
+}
+
+// localTimes puts every time of e in the local zone, whatever offset it was
+// written with. A time that was never set stays the zero time.
+func localTimes(e core.HistoryEntry) core.HistoryEntry {
+	e.At = local(e.At)
+	e.Result.Started = local(e.Result.Started)
+	if e.Result.GRPC != nil {
+		for i := range e.Result.GRPC.Messages {
+			m := &e.Result.GRPC.Messages[i]
+			m.At = local(m.At)
+		}
+	}
+	return e
+}
+
+func local(t time.Time) time.Time {
+	if t.IsZero() {
+		return t
+	}
+	return t.Local()
 }
 
 // readLines reads every line of a file, however long.

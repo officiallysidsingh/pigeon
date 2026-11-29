@@ -81,18 +81,18 @@ func TestHistoryRoundTripsEveryShape(t *testing.T) {
 	failed := restEntry("failed", noon.Add(3*time.Second))
 	failed.Result = core.Result{Kind: core.KindREST, Started: noon, Err: "dial failed"}
 	zero := core.HistoryEntry{ID: "zero", At: noon.Add(4 * time.Second)}
-	utc := restEntry("utc", time.Date(2026, 11, 20, 12, 0, 0, 5, time.UTC))
+	// Written in UTC, read back as the same instant in the local zone.
+	utc := restEntry("utc", noon.Add(6*time.Second).UTC())
 	utc.Result.Started = utc.At
 	es := []core.HistoryEntry{bin, empty, nobody, failed, zero, utc, grpcEntry("g", noon.Add(5*time.Second))}
 	appendAll(t, s, es...)
+	es[5].At, es[5].Result.Started = utc.At.Local(), utc.At.Local()
 
 	got, err := s.History(0)
 	require.NoError(t, err)
 	require.Len(t, got, len(es))
 	for i, e := range es {
-		want := got[len(es)-1-i]
-		require.True(t, e.At.Equal(want.At), e.ID)
-		require.Equal(t, e, want, e.ID)
+		require.Equal(t, e, got[len(es)-1-i], e.ID)
 	}
 }
 
@@ -337,4 +337,85 @@ func fileMode(t *testing.T, p string) os.FileMode {
 	fi, err := os.Stat(p)
 	require.NoError(t, err)
 	return fi.Mode().Perm()
+}
+
+// inZone makes zone the local time zone until the test ends.
+func inZone(t *testing.T, name string) *time.Location {
+	t.Helper()
+	loc, err := time.LoadLocation(name)
+	require.NoError(t, err)
+	old := time.Local
+	time.Local = loc
+	t.Cleanup(func() { time.Local = old })
+	return loc
+}
+
+func TestHistoryReturnsLocalTimes(t *testing.T) {
+	s, root := openAt(t)
+	zone := inZone(t, "Asia/Kolkata")
+	line := `{"v":1,"id":"x","at":"2026-11-20T23:30:00.5Z","result":{"started":"2026-11-21T01:00:00+01:00",` +
+		`"grpc":{"messages":[{"at":"2026-11-20T12:00:00-08:00","json":"{}"}]}}}` + "\n"
+	put(t, root, "history/2026-11-21.jsonl", line)
+
+	got, err := s.History(0)
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	at, started, msg := got[0].At, got[0].Result.Started, got[0].Result.GRPC.Messages[0].At
+	for _, tm := range []time.Time{at, started, msg} {
+		require.Same(t, time.Local, tm.Location())
+	}
+	require.True(t, time.Date(2026, 11, 20, 23, 30, 0, 5e8, time.UTC).Equal(at))
+	require.Equal(t, "2026-11-21 05:00:00.5 +0530 IST", at.String())
+	require.True(t, time.Date(2026, 11, 21, 0, 0, 0, 0, time.UTC).Equal(started))
+	require.True(t, time.Date(2026, 11, 20, 20, 0, 0, 0, time.UTC).Equal(msg))
+	require.Equal(t, zone.String(), at.Location().String())
+
+	// A time that was never set stays the zero time.
+	put(t, root, "history/2026-11-22.jsonl", `{"v":1,"id":"z"}`+"\n")
+	got, err = s.History(1)
+	require.NoError(t, err)
+	require.Equal(t, time.Time{}, got[0].Result.Started)
+}
+
+func TestDayFileFollowsTheLocalZone(t *testing.T) {
+	instant := time.Date(2026, 11, 20, 23, 30, 0, 0, time.UTC)
+	for zone, day := range map[string]string{
+		"UTC":                 "2026-11-20",
+		"Asia/Kolkata":        "2026-11-21",
+		"America/Los_Angeles": "2026-11-20",
+		"Pacific/Auckland":    "2026-11-21",
+	} {
+		s, root := openAt(t)
+		inZone(t, zone)
+		e := restEntry("1", instant)
+		appendAll(t, s, e)
+		require.FileExists(t, filepath.Join(root, "history", day+".jsonl"), zone)
+		got, err := s.History(0)
+		require.NoError(t, err)
+		require.Len(t, got, 1, zone)
+		require.True(t, instant.Equal(got[0].At), zone)
+	}
+}
+
+func TestPruneUsesTheLocalDate(t *testing.T) {
+	now := time.Date(2026, 11, 20, 23, 30, 0, 0, time.UTC)
+	for zone, kept := range map[string][]string{
+		// It is already the 21st in Kolkata: with one day kept, the 20th stays and the 19th goes.
+		"Asia/Kolkata": {"2026-11-20.jsonl"},
+		// It is still the 20th in Los Angeles: the 19th stays.
+		"America/Los_Angeles": {"2026-11-19.jsonl", "2026-11-20.jsonl"},
+	} {
+		s, root := openAt(t)
+		inZone(t, zone)
+		put(t, root, "history/2026-11-19.jsonl", "{}\n")
+		put(t, root, "history/2026-11-20.jsonl", "{}\n")
+		require.NoError(t, s.PruneHistory(now, 1))
+		var left []string
+		es, err := os.ReadDir(filepath.Join(root, "history"))
+		require.NoError(t, err)
+		for _, e := range es {
+			left = append(left, e.Name())
+		}
+		require.Equal(t, kept, left, zone)
+	}
 }
