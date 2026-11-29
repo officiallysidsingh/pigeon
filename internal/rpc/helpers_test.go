@@ -2,6 +2,9 @@ package rpc_test
 
 import (
 	"fmt"
+	"testing"
+
+	"github.com/stretchr/testify/require"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
 	"github.com/officiallysidsingh/pigeon/internal/rpc"
@@ -32,6 +35,17 @@ func protoSpec(files []string, importPaths ...string) core.GRPCSpec {
 			ImportPaths: importPaths,
 		},
 	}
+}
+
+// method returns a method of the test service, discovered from test.proto.
+func method(t *testing.T, name string) rpc.Method {
+	t.Helper()
+	var c rpc.Client
+	cat, err := c.Discover(t.Context(), protoSpec([]string{testProto}))
+	require.NoError(t, err)
+	m, err := cat.Method(echoService, name)
+	require.NoError(t, err)
+	return m
 }
 
 // summary flattens a catalog into comparable lines.
