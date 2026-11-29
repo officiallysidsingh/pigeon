@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"encoding/base64"
 	"strings"
 	"testing"
 	"time"
@@ -83,14 +84,48 @@ func TestNewHistoryEntryDoesNotMutateInputs(t *testing.T) {
 	require.Equal(t, "s3cr3t", res.GRPC.Messages[0].JSON)
 }
 
-func TestNewHistoryEntryKeepsBinaryBody(t *testing.T) {
+func TestNewHistoryEntryKeepsBinaryBodyWithoutSecret(t *testing.T) {
 	saved, resolved, res := secretSend()
-	bin := append([]byte{0xff, 0xfe}, "s3cr3t"...)
+	bin := []byte{0xff, 0xfe, 0x00, 'a'}
 	res.REST.Body = bin
 	e := core.NewHistoryEntry("id", histAt, "r", "", saved, resolved, res)
 	require.Equal(t, bin, e.Result.REST.Body)
 	e.Result.REST.Body[0] = 0
 	require.Equal(t, byte(0xff), res.REST.Body[0], "the body is copied")
+}
+
+func TestNewHistoryEntryRedactsBinaryBody(t *testing.T) {
+	saved, resolved, res := secretSend()
+	bin := append([]byte{0xff, 0xfe}, "s3cr3t"...)
+	bin = append(bin, 0xc3, 's', '3', 'c', 'r', '3', 't', 0x80)
+	keep := append([]byte(nil), bin...)
+	res.REST.Body = bin
+	e := core.NewHistoryEntry("id", histAt, "r", "", saved, resolved, res)
+	require.Equal(t, []byte{0xff, 0xfe, '*', '*', '*', 0xc3, '*', '*', '*', 0x80}, e.Result.REST.Body)
+	require.NotContains(t, string(e.Result.REST.Body), "s3cr3t")
+	require.Equal(t, keep, res.REST.Body, "the live body is not changed")
+}
+
+func TestNewHistoryEntryRedactsBinaryMetadata(t *testing.T) {
+	saved, resolved, res := secretSend()
+	raw := append([]byte{0xff, 0x00}, "s3cr3t"...)
+	enc := base64.StdEncoding.EncodeToString(raw)
+	clean := base64.StdEncoding.EncodeToString([]byte{0xff, 0x00, 1})
+	res.GRPC = &core.GRPCResult{
+		Headers: []core.Pair{{Name: "h-bin", Value: enc}, {Name: "ok-bin", Value: clean},
+			{Name: "Odd-BIN", Value: "not base64 s3cr3t"}, {Name: "plain", Value: enc}},
+		Trailers: []core.Pair{{Name: "t-bin", Value: enc}},
+	}
+	e := core.NewHistoryEntry("id", histAt, "r", "", saved, resolved, res)
+
+	want := base64.StdEncoding.EncodeToString(append([]byte{0xff, 0x00}, "***"...))
+	g := e.Result.GRPC
+	require.Equal(t, want, g.Headers[0].Value)
+	require.Equal(t, clean, g.Headers[1].Value, "unchanged when nothing matched")
+	require.Equal(t, "not base64 ***", g.Headers[2].Value)
+	require.Equal(t, enc, g.Headers[3].Value, "only -bin keys are decoded")
+	require.Equal(t, want, g.Trailers[0].Value)
+	require.Equal(t, enc, res.GRPC.Trailers[0].Value, "the live result is not changed")
 }
 
 func TestNewHistoryEntryCapsBody(t *testing.T) {

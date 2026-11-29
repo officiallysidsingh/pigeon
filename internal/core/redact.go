@@ -47,3 +47,7 @@ func (r Redactor) Request(req Request) Request {
 	out.Auth = mapAuth(req.Auth, r.String)
 	return out
 }
+
+// Bytes returns a new slice holding b with every secret replaced, in any
+// bytes, valid UTF-8 or not. b is not changed.
+func (r Redactor) Bytes(b []byte) []byte { return []byte(r.String(string(b))) }

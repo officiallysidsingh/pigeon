@@ -1,6 +1,9 @@
 package core
 
 import (
+	"bytes"
+	"encoding/base64"
+	"strings"
 	"time"
 	"unicode/utf8"
 )
@@ -51,10 +54,7 @@ func historyREST(red Redactor, in *RESTResult) *RESTResult {
 	out.StatusText = red.String(in.StatusText)
 	out.Headers = mapPairs(in.Headers, red.String)
 	text := utf8.Valid(in.Body)
-	body := append([]byte(nil), in.Body...)
-	if text {
-		body = []byte(red.String(string(in.Body)))
-	}
+	body := red.Bytes(in.Body)
 	if len(body) > MaxHistoryBody {
 		body = cutBody(body[:MaxHistoryBody], text)
 		out.Truncated = true
@@ -78,8 +78,8 @@ func historyGRPC(red Redactor, in *GRPCResult) *GRPCResult {
 	out := *in
 	out.Message = red.String(in.Message)
 	out.Details = mapStrings(in.Details, red.String)
-	out.Headers = mapPairs(in.Headers, red.String)
-	out.Trailers = mapPairs(in.Trailers, red.String)
+	out.Headers = historyMetadata(red, in.Headers)
+	out.Trailers = historyMetadata(red, in.Trailers)
 	out.Messages = historyMessages(red, in.Messages)
 	return &out
 }
@@ -101,4 +101,33 @@ func historyMessages(red Redactor, in []StreamMessage) []StreamMessage {
 		out = append(out, m)
 	}
 	return out
+}
+
+// historyMetadata redacts gRPC metadata. The value of a key ending in -bin is
+// base64 of raw bytes, which are redacted as bytes; one that is not base64 is
+// redacted as text.
+func historyMetadata(red Redactor, in []Pair) []Pair {
+	return mapSlice(in, func(p Pair) Pair {
+		bin := strings.HasSuffix(strings.ToLower(p.Name), "-bin")
+		p.Name = red.String(p.Name)
+		if bin {
+			p.Value = redactBinary(red, p.Value)
+		} else {
+			p.Value = red.String(p.Value)
+		}
+		return p
+	})
+}
+
+// redactBinary redacts the bytes behind a base64 value, and writes the value
+// again only when something was replaced.
+func redactBinary(red Redactor, v string) string {
+	raw, err := base64.StdEncoding.DecodeString(v)
+	if err != nil {
+		return red.String(v)
+	}
+	if out := red.Bytes(raw); !bytes.Equal(out, raw) {
+		return base64.StdEncoding.EncodeToString(out)
+	}
+	return v
 }
