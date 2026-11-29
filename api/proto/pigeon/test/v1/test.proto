@@ -1,0 +1,121 @@
+syntax = "proto3";
+
+// Package pigeon.test.v1 is the service pigeon's own tests call.
+package pigeon.test.v1;
+
+import "google/protobuf/any.proto";
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/officiallysidsingh/pigeon/internal/rpc/rpctest/testpb/pigeon/test/v1;testv1";
+
+// EchoService exercises every kind of gRPC method.
+service EchoService {
+  // Echo returns the text and the metadata keys it received.
+  rpc Echo(EchoRequest) returns (EchoResponse);
+  // Count streams n numbered messages, or forever when n is 0.
+  rpc Count(CountRequest) returns (stream CountResponse);
+  // Collect returns the texts it received joined by commas.
+  rpc Collect(stream EchoRequest) returns (CollectResponse);
+  // Chat echoes each message it receives.
+  rpc Chat(stream EchoRequest) returns (stream EchoResponse);
+  // Fail returns the requested status with one ErrorInfo detail.
+  rpc Fail(FailRequest) returns (EchoResponse);
+  // Shape returns the message it was given.
+  rpc Shape(Everything) returns (Everything);
+}
+
+// EchoRequest carries a text to echo.
+message EchoRequest {
+  // The text to echo.
+  string text = 1;
+}
+
+// EchoResponse is an echoed text with the metadata the server received.
+message EchoResponse {
+  // The text that was sent.
+  string text = 1;
+  // The received metadata keys, sorted.
+  repeated string metadata_keys = 2;
+  // The received metadata, each key's values joined by commas.
+  map<string, string> metadata = 3;
+}
+
+// CountRequest asks for a stream of numbered messages.
+message CountRequest {
+  // How many messages to send; 0 streams until cancelled.
+  int32 n = 1;
+  // The pause between messages in milliseconds.
+  int32 interval_ms = 2;
+}
+
+// CountResponse is one numbered message.
+message CountResponse {
+  // The message number, starting at 1.
+  int32 number = 1;
+}
+
+// CollectResponse holds every text a client stream sent.
+message CollectResponse {
+  // The texts joined by commas.
+  string text = 1;
+}
+
+// FailRequest names the status Fail returns.
+message FailRequest {
+  // The gRPC status code.
+  int32 code = 1;
+  // The status message.
+  string message = 2;
+}
+
+// Colour is an example enum.
+enum Colour {
+  // No colour given.
+  COLOUR_UNSPECIFIED = 0;
+  // Red.
+  COLOUR_RED = 1;
+  // Green.
+  COLOUR_GREEN = 2;
+}
+
+// Inner is a nested message.
+message Inner {
+  // A label.
+  string label = 1;
+  // A score.
+  int32 score = 2;
+}
+
+// Everything holds one field of every shape the skeleton handles.
+message Everything {
+  // A string.
+  string name = 1;
+  // A 64-bit integer.
+  int64 count = 2;
+  // A bool.
+  bool active = 3;
+  // An enum.
+  Colour colour = 4;
+  // A repeated string.
+  repeated string tags = 5;
+  // A map.
+  map<string, int32> scores = 6;
+  // A oneof.
+  oneof choice {
+    // The first member.
+    string choice_text = 7;
+    // The second member.
+    int32 choice_number = 8;
+  }
+  // A nested message.
+  Inner inner = 9;
+  // A timestamp.
+  google.protobuf.Timestamp created_at = 10;
+  // A duration.
+  google.protobuf.Duration ttl = 11;
+  // An Any.
+  google.protobuf.Any extra = 12;
+  // The same type again.
+  Everything child = 13;
+}

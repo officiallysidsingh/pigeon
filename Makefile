@@ -1,6 +1,8 @@
-.PHONY: tools build run test coverage fmt-check lint tidy-check vuln clean
+.PHONY: tools proto proto-check build run test coverage fmt-check lint tidy-check vuln clean
 
 # Pinned tool versions
+PROTOC_GEN_GO_VERSION := v1.36.12
+PROTOC_GEN_GO_GRPC_VERSION := v1.6.2
 GOVULNCHECK_VERSION := v1.10.0
 
 # Build settings
@@ -8,9 +10,21 @@ BIN_DIR := bin
 CMD := ./cmd/pigeon
 VERSION ?= dev
 
-# Install the vulnerability scanner
+# Install the code generators and the vulnerability scanner
 tools:
+	go install google.golang.org/protobuf/cmd/protoc-gen-go@$(PROTOC_GEN_GO_VERSION)
+	go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@$(PROTOC_GEN_GO_GRPC_VERSION)
 	go install golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
+
+# Lint the proto files and regenerate the test service code
+proto:
+	buf lint
+	buf generate
+
+# Fail when the committed generated code is out of date
+proto-check:
+	$(MAKE) proto
+	git diff --exit-code internal/rpc/rpctest/testpb
 
 # Build the pigeon binary
 build:
