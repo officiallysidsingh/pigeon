@@ -1,0 +1,20 @@
+version: 1
+name: Create order
+kind: rest
+rest:
+  method: POST
+  url: '{{base_url}}/v1/orders'
+  params:
+    - {name: dry_run, value: "false", enabled: true}
+  headers:
+    - {name: Content-Type, value: application/json, enabled: true}
+  body:
+    type: json
+    content: |
+      {"item": "book", "qty": 2}
+  timeout: 30s
+  follow_redirects: true
+  verify_tls: true
+auth:
+  type: bearer
+  token: '{{token}}'

@@ -1,0 +1,167 @@
+package store
+
+import (
+	"os"
+	"strings"
+
+	"github.com/officiallysidsingh/pigeon/internal/core"
+)
+
+// LoadRequest reads the request at ref. Every failure is a *FileError.
+func (s *Store) LoadRequest(ref Ref) (core.Request, error) {
+	if err := s.requestRef(ref); err != nil {
+		return core.Request{}, err
+	}
+	return loadRequestFile(s.filePath(ref))
+}
+
+func loadRequestFile(path string) (core.Request, error) {
+	var f requestFile
+	if err := readYAML(path, &f); err != nil {
+		return core.Request{}, err
+	}
+	r, err := requestFromFile(&f)
+	if err != nil {
+		return core.Request{}, &FileError{Path: path, Err: err}
+	}
+	return r, nil
+}
+
+// SaveRequest writes r to ref atomically. The collection or folder holding it
+// must exist. The request is not validated: drafts can be saved.
+func (s *Store) SaveRequest(ref Ref, r core.Request) error {
+	if err := s.requestRef(ref); err != nil {
+		return err
+	}
+	f, err := requestToFile(r)
+	if err != nil {
+		return err
+	}
+	return notFound(writeYAML(s.filePath(ref), f))
+}
+
+// CreateRequest saves r under parent, named after its slug, and returns its
+// reference. It fails with ErrExists when the name is taken.
+func (s *Store) CreateRequest(parent Ref, r core.Request) (Ref, error) {
+	if err := s.guard(parent); err != nil {
+		return "", err
+	}
+	ref := parent.join(Slug(r.Name))
+	if err := s.requestRef(ref); err != nil {
+		return "", err
+	}
+	if taken(s.dirPath(ref)) {
+		return "", ErrExists
+	}
+	return refOr(ref, s.SaveRequest(ref, r))
+}
+
+// Duplicate copies a request next to the original, named with " copy" added.
+func (s *Store) Duplicate(ref Ref) (Ref, error) {
+	r, err := s.LoadRequest(ref)
+	if err != nil {
+		return "", err
+	}
+	r.Name += " copy"
+	return s.CreateRequest(ref.parent(), r)
+}
+
+// Delete removes a request, or a collection or folder with everything in it.
+func (s *Store) Delete(ref Ref) error {
+	p, _, err := s.locate(ref)
+	if err != nil {
+		return err
+	}
+	return os.RemoveAll(p)
+}
+
+// Rename gives a request, folder or collection a new display name and moves
+// it to the matching slug. It returns the new reference.
+func (s *Store) Rename(ref Ref, newName string) (Ref, error) {
+	_, isDir, err := s.locate(ref)
+	if err != nil {
+		return "", err
+	}
+	if isDir {
+		return s.renameContainer(ref, newName)
+	}
+	return s.renameRequest(ref, newName)
+}
+
+func (s *Store) renameRequest(ref Ref, newName string) (Ref, error) {
+	r, err := s.LoadRequest(ref)
+	if err != nil {
+		return "", err
+	}
+	newRef := ref.sibling(Slug(newName))
+	if err := s.requestRef(newRef); err != nil {
+		return "", err
+	}
+	if newRef != ref {
+		if taken(s.dirPath(newRef)) {
+			return "", ErrExists
+		}
+		if err := os.Rename(s.filePath(ref), s.filePath(newRef)); err != nil {
+			return "", err
+		}
+	}
+	r.Name = newName
+	return refOr(newRef, s.SaveRequest(newRef, r))
+}
+
+func (s *Store) renameContainer(ref Ref, newName string) (Ref, error) {
+	save, err := s.renamer(ref, newName)
+	if err != nil {
+		return "", err
+	}
+	newRef := ref.sibling(Slug(newName))
+	if newRef != ref {
+		if taken(s.dirPath(newRef)) {
+			return "", ErrExists
+		}
+		if err := os.Rename(s.dirPath(ref), s.dirPath(newRef)); err != nil {
+			return "", err
+		}
+	}
+	return refOr(newRef, save(newRef))
+}
+
+// renamer loads a collection or folder and returns a function that saves it,
+// with its new name, at the given reference.
+func (s *Store) renamer(ref Ref, name string) (func(Ref) error, error) {
+	if ref.depth() == 1 {
+		c, err := s.LoadCollection(ref)
+		c.Name = name
+		return func(to Ref) error { return s.SaveCollection(to, c) }, err
+	}
+	f, err := s.LoadFolder(ref)
+	f.Name = name
+	return func(to Ref) error { return s.SaveFolder(to, f) }, err
+}
+
+// Move puts a request or folder under newParent, a collection or folder, and
+// returns its new reference. Collections cannot be moved.
+func (s *Store) Move(ref, newParent Ref) (Ref, error) {
+	if err := s.guard(newParent); err != nil {
+		return "", err
+	}
+	from, isDir, err := s.locate(ref)
+	if err != nil {
+		return "", err
+	}
+	if ref.depth() == 1 || newParent == ref || strings.HasPrefix(string(newParent), string(ref)+"/") {
+		return "", ErrInvalidRef
+	}
+	if !isDirectory(s.dirPath(newParent)) {
+		return "", ErrNotFound
+	}
+	dest := newParent.join(ref.base())
+	if taken(s.dirPath(dest)) {
+		return "", ErrExists
+	}
+	to := s.dirPath(dest)
+	if !isDir {
+		to = s.filePath(dest)
+	}
+	return refOr(dest, os.Rename(from, to))
+}

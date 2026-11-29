@@ -1,0 +1,19 @@
+version: 1
+name: Check rate limit
+kind: grpc
+grpc:
+  target: '{{throttle_addr}}'
+  tls: plaintext
+  discovery:
+    source: reflection
+    proto_files: []
+    import_paths: []
+  service: ratelimiter.v1.RateLimiterService
+  method: CheckRateLimit
+  metadata:
+    - {name: x-api-key, value: '{{api_key}}', enabled: true}
+  message: |
+    {"client_id": "10.0.0.1", "route": "/v1/orders"}
+  timeout: 30s
+auth:
+  type: none
