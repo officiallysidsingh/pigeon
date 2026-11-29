@@ -151,9 +151,14 @@ $ pigeon run demo/health --output json
   messages are coming. Messages the server sends are printed as they arrive,
   while input is still being read.
 
-A line that cannot be sent (not valid JSON for the method's input type, or
-longer than 1 MiB) is reported on standard error as
-`pigeon: line <n>: <reason>`, without the line itself, and reading goes on.
+A line that cannot be sent is reported on standard error, and reading goes
+on. Nothing from the line itself is ever shown, since it may hold a secret:
+a line that is not valid JSON for the method's input type is reported as
+`pigeon: line <n>: invalid message at column <c>` (or
+`pigeon: line <n>: invalid message` when the parser gives no position), and
+a line longer than 1 MiB as `pigeon: line <n>: line too long`. The request's
+own saved `message`, for a unary or server-streaming method, is reported in
+full (`invalid message: <reason>`, with secret values shown as `***`).
 When the stream ends before the input does, the rest of the input is not
 read. A stream has no deadline unless the request sets `timeout`; Ctrl-C
 cancels it.

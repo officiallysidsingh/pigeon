@@ -118,11 +118,15 @@ func TestRunClientStreamWithoutStdin(t *testing.T) {
 
 func TestRunStreamRejectedLines(t *testing.T) {
 	h := streamHarness(t, "Collect", "")
-	h.in = strings.NewReader("{\"text\":\"a\"}\n{\"nope\":\"hidden\"}\n{\"text\":\"b\"}\n")
+	h.in = strings.NewReader("{\"text\":\"a\"}\n{\"nope\":\"s3cr3t\"}\n  {bad\n{\"text\":\"b\"}\n{\"text\":\n")
 	require.Equal(t, cli.ExitUsage, h.run("run", "demo/collect"))
 	require.Equal(t, `{"text":"a,b"}`+"\n", h.out.String())
-	require.Regexp(t, `^pigeon: line 2: invalid message: .*nope.*\n$`, h.err.String())
-	require.NotContains(t, h.err.String(), "hidden")
+	require.Equal(t, "pigeon: line 2: invalid message at column 2\n"+
+		"pigeon: line 3: invalid message at column 2\n"+
+		"pigeon: line 5: invalid message\n", h.err.String())
+	for _, token := range []string{"nope", "s3cr3t", "bad"} {
+		require.NotContains(t, h.out.String()+h.err.String(), token)
+	}
 }
 
 func TestRunStreamLineTooLong(t *testing.T) {

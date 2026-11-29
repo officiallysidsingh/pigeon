@@ -267,6 +267,10 @@ func TestStreamSendInvalidJSONKeepsStreamOpen(t *testing.T) {
 	err := s.Send(`{"txt":"a"}`)
 	require.ErrorContains(t, err, "invalid message: ")
 	require.ErrorContains(t, err, "txt")
+	var me *rpc.MessageError
+	require.ErrorAs(t, err, &me)
+	require.Equal(t, [2]int{1, 2}, [2]int{me.Line, me.Column})
+	require.Contains(t, me.Detail, `unknown field "txt"`)
 	require.ErrorContains(t, s.Send(`{"text":`), "invalid message: ")
 	require.NoError(t, s.Send(`{"text":"ok"}`))
 	require.NoError(t, s.CloseSend())

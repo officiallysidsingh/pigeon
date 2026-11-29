@@ -149,10 +149,10 @@ func readLine(r *bufio.Reader) (line []byte, tooLong bool, err error) {
 }
 
 // sendLine sends line n unless it is blank. A line that cannot be sent is
-// reported without its content. It returns false once the stream has ended.
+// reported without any of its content. It returns false once the stream has ended.
 func sendLine(sess engine.Session, n int, line []byte, tooLong bool, rep *lineReporter) bool {
 	if tooLong {
-		rep.reject("line %d: %v", n, errLineTooLong)
+		rep.reject("%s", rejection(n, errLineTooLong))
 		return true
 	}
 	text := strings.TrimSpace(string(line))
@@ -162,9 +162,22 @@ func sendLine(sess engine.Session, n int, line []byte, tooLong bool, rep *lineRe
 	err := sess.Send(text)
 	closed := errors.Is(err, rpc.ErrStreamClosed)
 	if err != nil && !closed {
-		rep.reject("line %d: %v", n, err)
+		rep.reject("%s", rejection(n, err))
 	}
 	return !closed
+}
+
+// rejection says why line n was not sent. An invalid message is reported
+// by position only: the parser's own text can quote the line.
+func rejection(n int, err error) string {
+	var me *rpc.MessageError
+	if !errors.As(err, &me) {
+		return fmt.Sprintf("line %d: %v", n, err)
+	}
+	if me.Column > 0 {
+		return fmt.Sprintf("line %d: invalid message at column %d", n, me.Column)
+	}
+	return fmt.Sprintf("line %d: invalid message", n)
 }
 
 // lineReporter reports rejected input on standard error from the input

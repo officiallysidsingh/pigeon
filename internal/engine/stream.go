@@ -106,10 +106,17 @@ type session struct {
 
 func (s *session) Events() <-chan rpc.Event { return s.events }
 
+// Send passes the stream's errors on with their text redacted, keeping
+// rpc.ErrStreamClosed and *rpc.MessageError recognisable with errors.Is and
+// errors.As.
 func (s *session) Send(messageJSON string) error {
 	err := s.stream.Send(messageJSON)
-	if err == nil || errors.Is(err, rpc.ErrStreamClosed) {
+	var me *rpc.MessageError
+	switch {
+	case err == nil || errors.Is(err, rpc.ErrStreamClosed):
 		return err
+	case errors.As(err, &me):
+		return &rpc.MessageError{Line: me.Line, Column: me.Column, Detail: s.red.String(me.Detail)}
 	}
 	return redact(s.red, err)
 }

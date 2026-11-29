@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"google.golang.org/protobuf/encoding/protojson"
@@ -54,14 +56,14 @@ func marshalOptions(r resolver) protojson.MarshalOptions {
 }
 
 // parseMessage reads text as the JSON form of a md message. Empty or blank
-// text means {}.
+// text means {}. The error is a *MessageError.
 func parseMessage(md protoreflect.MessageDescriptor, text string, r resolver) (proto.Message, error) {
 	if strings.TrimSpace(text) == "" {
 		text = "{}"
 	}
 	msg := dynamicpb.NewMessage(md)
 	if err := (protojson.UnmarshalOptions{Resolver: r}).Unmarshal([]byte(text), msg); err != nil {
-		return nil, fmt.Errorf("invalid message: %w", err)
+		return nil, newMessageError(err)
 	}
 	return msg, nil
 }
@@ -87,4 +89,28 @@ func tidyJSON(b []byte, indent string) string {
 	var out bytes.Buffer
 	_ = json.Indent(&out, one.Bytes(), "", indent)
 	return out.String()
+}
+
+// MessageError is a message that is not valid JSON for its type. Line and
+// Column locate the problem (1-based) when the parser says where, else 0.
+// Detail is the parser's description, which may quote the message.
+type MessageError struct {
+	Line, Column int
+	Detail       string
+}
+
+func (e *MessageError) Error() string { return "invalid message: " + e.Detail }
+
+// position is where protojson says a problem is: "(line L:C)".
+var position = regexp.MustCompile(`\(line (\d+):(\d+)\)`)
+
+// newMessageError describes a protojson error, with its position when the
+// error has one.
+func newMessageError(err error) *MessageError {
+	e := &MessageError{Detail: err.Error()}
+	if m := position.FindStringSubmatch(e.Detail); m != nil {
+		e.Line, _ = strconv.Atoi(m[1]) // the pattern only matches digits
+		e.Column, _ = strconv.Atoi(m[2])
+	}
+	return e
 }
