@@ -13,8 +13,9 @@ const (
 
 // Pair is a named value that can be switched off without deleting it.
 type Pair struct {
-	Name, Value string
-	Enabled     bool
+	Name    string `json:"name"`
+	Value   string `json:"value"`
+	Enabled bool   `json:"enabled"`
 }
 
 // BodyType says how a REST body is encoded.
@@ -32,27 +33,31 @@ const (
 
 // Part is one part of a multipart body: either a value or a file path.
 type Part struct {
-	Name, Value, File string
-	Enabled           bool
+	Name    string `json:"name"`
+	Value   string `json:"value"`
+	File    string `json:"file"`
+	Enabled bool   `json:"enabled"`
 }
 
 // Body is the payload of a REST request. Which fields are used depends on Type.
 type Body struct {
-	Type    BodyType
-	Content string
-	Form    []Pair
-	Parts   []Part
-	File    string
+	Type    BodyType `json:"type"`
+	Content string   `json:"content"`
+	Form    []Pair   `json:"form"`
+	Parts   []Part   `json:"parts"`
+	File    string   `json:"file"`
 }
 
 // RESTSpec holds what is specific to a REST request.
 type RESTSpec struct {
-	Method, URL     string
-	Params, Headers []Pair
-	Body            Body
-	Timeout         time.Duration
-	FollowRedirects bool
-	VerifyTLS       bool
+	Method          string        `json:"method"`
+	URL             string        `json:"url"`
+	Params          []Pair        `json:"params"`
+	Headers         []Pair        `json:"headers"`
+	Body            Body          `json:"body"`
+	Timeout         time.Duration `json:"timeout_ns"`
+	FollowRedirects bool          `json:"follow_redirects"`
+	VerifyTLS       bool          `json:"verify_tls"`
 }
 
 // TLSMode says how a gRPC connection is secured.
@@ -76,21 +81,21 @@ const (
 
 // Discovery configures how service definitions are found.
 type Discovery struct {
-	Source      DiscoverySource
-	ProtoFiles  []string
-	ImportPaths []string
+	Source      DiscoverySource `json:"source"`
+	ProtoFiles  []string        `json:"proto_files"`
+	ImportPaths []string        `json:"import_paths"`
 }
 
 // GRPCSpec holds what is specific to a gRPC request.
 type GRPCSpec struct {
-	Target    string
-	TLS       TLSMode
-	Discovery Discovery
-	Service   string
-	Method    string
-	Metadata  []Pair
-	Message   string
-	Timeout   time.Duration // 0 = unset
+	Target    string        `json:"target"`
+	TLS       TLSMode       `json:"tls"`
+	Discovery Discovery     `json:"discovery"`
+	Service   string        `json:"service"`
+	Method    string        `json:"method"`
+	Metadata  []Pair        `json:"metadata"`
+	Message   string        `json:"message"`
+	Timeout   time.Duration `json:"timeout_ns"` // 0 = unset
 }
 
 // AuthType says how a request authenticates.
@@ -107,8 +112,12 @@ const (
 
 // Auth is an authentication setting.
 type Auth struct {
-	Type                                               AuthType
-	Token, Username, Password, HeaderName, HeaderValue string
+	Type        AuthType `json:"type"`
+	Token       string   `json:"token"`
+	Username    string   `json:"username"`
+	Password    string   `json:"password"`
+	HeaderName  string   `json:"header_name"`
+	HeaderValue string   `json:"header_value"`
 }
 
 // Variable is a named value defined by a collection.
@@ -119,11 +128,11 @@ type Variable struct {
 
 // Request is one saved REST or gRPC request.
 type Request struct {
-	Name string
-	Kind Kind
-	REST *RESTSpec
-	GRPC *GRPCSpec
-	Auth Auth
+	Name string    `json:"name"`
+	Kind Kind      `json:"kind"`
+	REST *RESTSpec `json:"rest"`
+	GRPC *GRPCSpec `json:"grpc"`
+	Auth Auth      `json:"auth"`
 }
 
 // Collection is the metadata of a top-level collection.

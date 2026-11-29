@@ -1,4 +1,4 @@
-.PHONY: tools proto proto-check build run test coverage fmt-check lint tidy-check vuln clean
+.PHONY: tools proto proto-check build run test test-zones coverage fmt-check lint tidy-check vuln clean
 
 # Pinned tool versions
 PROTOC_GEN_GO_VERSION := v1.36.12
@@ -34,12 +34,25 @@ build:
 run: build
 	$(BIN_DIR)/pigeon
 
-# Run tests
-test:
+# Time zones the time-sensitive packages are tested in: UTC (CI), one with a
+# half-hour offset and one behind UTC.
+ZONES := UTC Asia/Kolkata America/Los_Angeles
+ZONE_PKGS := ./internal/store/... ./internal/core/... ./internal/engine/... ./internal/cli/...
+
+# Run the time-sensitive packages' tests in several time zones
+test-zones:
+	@for z in $(ZONES); do \
+		echo "TZ=$$z"; \
+		TZ=$$z go test -race -count=1 $(ZONE_PKGS) || exit 1; \
+	done
+
+# Run tests, then the time-sensitive ones again in other time zones
+test: test-zones
 	go test -race ./...
 
-# Run tests and fail below 100% statement coverage of ./internal/...
-coverage:
+# Run tests and fail below 100% statement coverage of ./internal/...; the
+# time-sensitive packages are also run in other time zones
+coverage: test-zones
 	go test -race -count=1 -coverpkg=./internal/... -coverprofile=coverage.out ./...
 	./scripts/check-coverage.sh coverage.out
 

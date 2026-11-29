@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -13,23 +14,25 @@ import (
 
 func (a *app) runCommand() *cobra.Command {
 	var env, output string
+	var noHistory bool
 	var vars []string
 	cmd := &cobra.Command{
 		Use:   "run <ref>",
 		Short: "Send a saved request and print the response",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.run(store.Ref(args[0]), env, vars, output)
+			return a.run(store.Ref(args[0]), env, vars, output, noHistory)
 		},
 	}
 	f := cmd.Flags()
 	f.StringVar(&env, "env", "", "environment to take variables from")
 	f.StringArrayVar(&vars, "var", nil, "set a variable, name=value (repeatable)")
+	f.BoolVar(&noHistory, "no-history", false, "do not record this request in the history")
 	f.StringVarP(&output, "output", "o", "body", "what to print: body, full or json")
 	return cmd
 }
 
-func (a *app) run(ref store.Ref, env string, vars []string, output string) error {
+func (a *app) run(ref store.Ref, env string, vars []string, output string, noHistory bool) error {
 	if output != "body" && output != "full" && output != "json" {
 		return usageErr("invalid --output %q: use body, full or json", output)
 	}
@@ -41,7 +44,7 @@ func (a *app) run(ref store.Ref, env string, vars []string, output string) error
 	if err != nil {
 		return err
 	}
-	o := engine.SendOptions{Ref: ref, Env: env, Vars: overrides}
+	o := engine.SendOptions{Ref: ref, Env: env, Vars: overrides, NoHistory: noHistory}
 	p, err := e.Prepare(o)
 	if err != nil {
 		return usageErr("%v", err)
@@ -67,12 +70,26 @@ func (a *app) runGRPC(e *engine.Engine, o engine.SendOptions, p engine.Prepared,
 	}
 	m, err := e.Method(a.ctx, p)
 	if err != nil {
-		return true, a.render(output, core.Result{Kind: core.KindGRPC, Err: err.Error()})
+		res := core.Result{Kind: core.KindGRPC, Err: err.Error()}
+		a.record(e, o, p, res, nil)
+		return true, a.render(output, res)
 	}
 	if m.Kind == rpc.Unary {
 		return false, nil
 	}
 	return true, a.runStream(e, o, m.Kind, output)
+}
+
+// record writes a result that Send did not produce to the history, unless o
+// says not to. A failure is reported on standard error and changes nothing
+// else.
+func (a *app) record(e *engine.Engine, o engine.SendOptions, p engine.Prepared, res core.Result, messages []core.StreamMessage) {
+	if o.NoHistory {
+		return
+	}
+	if err := e.Record(p, res, messages); err != nil {
+		fmt.Fprintf(a.d.Stderr, "pigeon: history: %v\n", err)
+	}
 }
 
 // parseVars turns name=value flags into a map. A later flag wins.

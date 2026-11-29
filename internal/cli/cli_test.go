@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"testing"
@@ -38,6 +39,7 @@ type harness struct {
 	sender   *fakeSender
 	rpc      *fakeRPC
 	out, err bytes.Buffer
+	logs     bytes.Buffer // the engine's log
 	env      map[string]string
 	homeErr  error
 	newErr   error
@@ -87,7 +89,8 @@ func (h *harness) deps() cli.Deps {
 			if h.newErr != nil {
 				return nil, h.newErr
 			}
-			return &engine.Engine{Store: h.st, REST: h.sender, RPC: caller}, nil
+			return &engine.Engine{Store: h.st, REST: h.sender, RPC: caller,
+				Log: slog.New(slog.NewTextHandler(&h.logs, nil))}, nil
 		},
 	}
 }

@@ -69,3 +69,26 @@ func TestRedactRequest(t *testing.T) {
 	require.Equal(t, "m"+s, grpc.GRPC.Message)
 	require.Equal(t, "p"+s, grpc.GRPC.Discovery.ProtoFiles[0])
 }
+
+func TestRedactorBytes(t *testing.T) {
+	r := core.NewRedactor([]string{"abc", "abcdef", ""})
+	in := []byte{0xff, 'a', 'b', 'c', 'd', 'e', 'f', 0xfe, 'a', 'b', 'c'}
+	keep := append([]byte(nil), in...)
+	require.Equal(t, []byte{0xff, '*', '*', '*', 0xfe, '*', '*', '*'}, r.Bytes(in))
+	require.Equal(t, keep, in, "the input is not changed")
+
+	plain := []byte{0xff, 0x00, 'z'}
+	out := core.Redactor{}.Bytes(plain)
+	require.Equal(t, plain, out)
+	out[0] = 0
+	require.Equal(t, byte(0xff), plain[0], "the result is a copy")
+	require.Equal(t, plain, core.NewRedactor([]string{"q"}).Bytes(plain))
+}
+
+func TestRedactorMatchesJSONEscapedSecrets(t *testing.T) {
+	secret := `p"a\s<s&wörd`
+	r := core.NewRedactor([]string{secret})
+	require.Equal(t, `{"a":"***"}`, r.String(`{"a":"p\"a\\s<s&wörd"}`), "escaped as encoding/json does")
+	require.Equal(t, `{"a":"***"}`, r.String(`{"a":"p\"a\\s<s&wörd"}`), "escaped without the HTML escapes")
+	require.Equal(t, "***", r.String(secret))
+}

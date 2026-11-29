@@ -2,8 +2,11 @@ package engine
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"strings"
 	"time"
@@ -33,6 +36,9 @@ type Engine struct {
 	RPC   RPCCaller
 	Now   func() time.Time
 	Log   *slog.Logger
+	// NewID makes the ID of a history entry. Nil means 16 random bytes,
+	// hex encoded.
+	NewID func() string
 }
 
 // SendOptions says what to send.
@@ -40,10 +46,13 @@ type SendOptions struct {
 	Ref  store.Ref
 	Env  string
 	Vars map[string]string
+	// NoHistory stops Send from recording the request in the history.
+	NoHistory bool
 }
 
 // Prepared is a request ready to send.
 type Prepared struct {
+	Ref      store.Ref
 	Saved    core.Request
 	Resolved core.Resolved
 	Env      string
@@ -58,7 +67,7 @@ func (e *Engine) Prepare(o SendOptions) (Prepared, error) {
 	if err != nil {
 		return Prepared{}, err
 	}
-	p := Prepared{Saved: saved, Env: o.Env}
+	p := Prepared{Ref: o.Ref, Saved: saved, Env: o.Env}
 	if err := saved.Validate(); err != nil {
 		return p, err
 	}
@@ -119,6 +128,9 @@ func (e *Engine) Send(ctx context.Context, o SendOptions) (Prepared, core.Result
 	res.Err = core.NewRedactor(p.Resolved.Secrets).String(res.Err)
 	e.logger().Info("sent", "ref", string(o.Ref), "env", o.Env,
 		"outcome", outcomeName(res.Outcome()), "duration", res.Duration)
+	if !o.NoHistory {
+		e.record(p, res)
+	}
 	return p, res, nil
 }
 
@@ -165,4 +177,67 @@ func outcomeName(o core.Outcome) string {
 		return "error_status"
 	}
 	return "transport"
+}
+
+// Record appends the send p and its result to the history, with every
+// secret replaced by ***, dated now when the result has no start time. For a stream, messages are the ones to keep and
+// replace those of the result; nil keeps the result's own. The result is not
+// changed.
+func (e *Engine) Record(p Prepared, result core.Result, messages []core.StreamMessage) error {
+	if messages != nil {
+		result = withMessages(result, messages)
+	}
+	at := e.now()
+	if result.Started.IsZero() {
+		result.Started = at
+	}
+	entry := core.NewHistoryEntry(e.newID(), at, string(p.Ref), p.Env, p.Saved, p.Resolved, result)
+	return e.Store.AppendHistory(entry)
+}
+
+// withMessages is r with a copy of its gRPC result holding messages.
+func withMessages(r core.Result, messages []core.StreamMessage) core.Result {
+	var g core.GRPCResult
+	if r.GRPC != nil {
+		g = *r.GRPC
+	}
+	g.Messages = messages
+	r.GRPC = &g
+	return r
+}
+
+// record is Record for Send: a failure is logged and goes no further.
+func (e *Engine) record(p Prepared, res core.Result) {
+	if err := e.Record(p, res, nil); err != nil {
+		e.logger().Warn("history", "ref", string(p.Ref), "err", err)
+	}
+}
+
+func (e *Engine) newID() string {
+	if e.NewID != nil {
+		return e.NewID()
+	}
+	return randomID(rand.Reader, e.now())
+}
+
+// randomID is 16 bytes from r, hex encoded. When r fails it is made from
+// now, so a send never fails for want of an ID.
+func randomID(r io.Reader, now time.Time) string {
+	b := make([]byte, 16)
+	if _, err := io.ReadFull(r, b); err != nil {
+		return fmt.Sprintf("t%x", now.UnixNano())
+	}
+	return hex.EncodeToString(b)
+}
+
+// PruneHistory deletes the history older than the history_days of config.yaml
+// (30 by default). A failure is logged and goes no further.
+func (e *Engine) PruneHistory() {
+	cfg, err := e.Store.LoadConfig()
+	if err == nil {
+		err = e.Store.PruneHistory(e.now(), cfg.HistoryDays)
+	}
+	if err != nil {
+		e.logger().Warn("prune history", "err", err)
+	}
 }

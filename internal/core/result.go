@@ -44,9 +44,9 @@ const (
 
 // StreamMessage is one message of a gRPC call, rendered as JSON.
 type StreamMessage struct {
-	Direction Direction
-	At        time.Time
-	JSON      string
+	Direction Direction `json:"direction"`
+	At        time.Time `json:"at"`
+	JSON      string    `json:"json"`
 }
 
 // GRPCResult is the response to a gRPC call. Code is the canonical upper
@@ -55,13 +55,13 @@ type StreamMessage struct {
 // string. Headers and Trailers hold one pair per value, binary values base64
 // encoded.
 type GRPCResult struct {
-	Code       string
-	CodeNumber int
-	Message    string
-	Details    []string
-	Headers    []Pair
-	Trailers   []Pair
-	Messages   []StreamMessage
+	Code       string          `json:"code"`
+	CodeNumber int             `json:"code_number"`
+	Message    string          `json:"message"`
+	Details    []string        `json:"details"`
+	Headers    []Pair          `json:"headers"`
+	Trailers   []Pair          `json:"trailers"`
+	Messages   []StreamMessage `json:"messages"`
 }
 
 // Result is what came back from sending a request.
