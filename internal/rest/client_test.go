@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/require"
 
@@ -393,4 +394,52 @@ func TestSendZeroTimeoutUsesDefault(t *testing.T) {
 	r := newReq(srv.URL)
 	r.REST.Timeout = 0
 	require.Empty(t, (&rest.Client{}).Send(context.Background(), r).Err)
+}
+
+func serveBytes(t *testing.T, header http.Header, body []byte) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		for k, v := range header {
+			w.Header()[k] = v
+		}
+		_, _ = w.Write(body)
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestSendTruncationKeepsRuneBoundary(t *testing.T) {
+	// "ab" + "世" (3 bytes) + "cd": bytes a b E4 B8 96 c d.
+	body := []byte("ab世cd")
+	tests := []struct {
+		name    string
+		max     int64
+		wantLen int
+	}{
+		{"cut after lead byte", 3, 2},
+		{"cut after second byte", 4, 2},
+		{"cut on rune end", 5, 5},
+		{"cut before rune", 2, 2},
+		{"not truncated", 100, 7},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := serveBytes(t, nil, body)
+			res := (&rest.Client{MaxBody: tt.max}).Send(context.Background(), newReq(srv.URL))
+			require.Empty(t, res.Err)
+			require.Len(t, res.REST.Body, tt.wantLen)
+			require.True(t, utf8.Valid(res.REST.Body))
+			require.EqualValues(t, len(body), res.REST.Size)
+			require.Equal(t, tt.max < int64(len(body)), res.REST.Truncated)
+			_, ok := rest.Format("text/plain; charset=utf-8", res.REST.Body)
+			require.True(t, ok)
+		})
+	}
+}
+
+func TestSendTruncationLeavesInvalidBytesAlone(t *testing.T) {
+	srv := serveBytes(t, nil, []byte("\x80\x80\x80\x80\x80"))
+	res := (&rest.Client{MaxBody: 4}).Send(context.Background(), newReq(srv.URL))
+	require.Equal(t, "\x80\x80\x80\x80", string(res.REST.Body))
+	require.True(t, res.REST.Truncated)
 }

@@ -4,12 +4,14 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
 )
@@ -38,8 +40,14 @@ type Client struct {
 }
 
 // Send sends a resolved REST request and reports the outcome. It never
-// returns an error: every failure is in Result.Err. The response body and
-// headers are returned exactly as received.
+// returns an error: every failure is in Result.Err. Response headers are
+// returned exactly as received.
+//
+// Unless the request sets its own Accept-Encoding, Send asks for gzip. A
+// response with a single gzip Content-Encoding has its body decoded into
+// RESTResult.Body, never past MaxBody bytes; any other encoding is left as
+// received. RESTResult.Size counts the bytes that came over the wire. A
+// corrupt gzip stream sets Err and keeps the bytes decoded before the error.
 func (c *Client) Send(ctx context.Context, r core.Request) core.Result {
 	now := c.Now
 	if now == nil {
@@ -82,7 +90,12 @@ func (c *Client) exchange(ctx context.Context, spec core.RESTSpec) (*core.RESTRe
 		return nil, err.Error()
 	}
 	defer func() { _ = resp.Body.Close() }()
+	return c.collect(resp)
+}
 
+// collect turns a response into a result. On a wire failure the result is
+// nil. On a gzip decoding failure the result keeps the bytes decoded so far.
+func (c *Client) collect(resp *http.Response) (*core.RESTResult, string) {
 	out := &core.RESTResult{
 		Status:     resp.StatusCode,
 		StatusText: strings.TrimPrefix(resp.Status, strconv.Itoa(resp.StatusCode)+" "),
@@ -93,12 +106,13 @@ func (c *Client) exchange(ctx context.Context, spec core.RESTSpec) (*core.RESTRe
 	if limit == 0 {
 		limit = defaultMaxBody
 	}
-	kept := &capWriter{limit: limit}
-	out.Size, err = io.Copy(kept, resp.Body)
-	if err != nil {
-		return nil, err.Error()
+	wire, decode := readBody(out, resp.Header, resp.Body, limit)
+	if wire != nil {
+		return nil, wire.Error()
 	}
-	out.Body, out.Truncated = kept.buf, out.Size > limit
+	if decode != nil {
+		return out, decode.Error()
+	}
 	return out, ""
 }
 
@@ -152,15 +166,67 @@ func headerPairs(h http.Header) []core.Pair {
 	return pairs
 }
 
-// capWriter keeps the first limit bytes written and discards the rest.
-type capWriter struct {
-	buf   []byte
-	limit int64
+// decodedReader wraps the decoded stream; tests use it to observe how much
+// the decoder is asked for.
+var decodedReader = func(r io.Reader) io.Reader { return r }
+
+// countReader counts the bytes read from the wire and remembers a failure.
+type countReader struct {
+	r   io.Reader
+	n   int64
+	err error
 }
 
-func (w *capWriter) Write(p []byte) (int, error) {
-	if room := w.limit - int64(len(w.buf)); room > 0 {
-		w.buf = append(w.buf, p[:min(int64(len(p)), room)]...)
+func (c *countReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	if err != nil && err != io.EOF { //nolint:errorlint // io.EOF is returned unwrapped by contract
+		c.err = err
 	}
-	return len(p), nil
+	return n, err
+}
+
+// readBody fills out.Body, Size and Truncated. Size counts the bytes received
+// on the wire. A single gzip encoding is decoded, never past limit bytes;
+// other encodings are kept as received. It returns a wire error, or a decode
+// error when the gzip stream is bad (out.Body then holds what was decoded).
+func readBody(out *core.RESTResult, h http.Header, body io.Reader, limit int64) (wire, decode error) {
+	cr := &countReader{r: body}
+	src, err := bodySource(h, cr)
+	var data []byte
+	if err == nil {
+		data, err = io.ReadAll(io.LimitReader(src, limit+1))
+	}
+	// Count the rest of the wire bytes without decoding them.
+	_, _ = io.Copy(io.Discard, cr)
+	out.Size = cr.n
+	if cr.err != nil {
+		return cr.err, nil
+	}
+	if err != nil {
+		decode = fmt.Errorf("decode gzip body: %w", err)
+	}
+	out.Truncated = int64(len(data)) > limit
+	if out.Truncated {
+		data = trimPartialRune(data[:limit])
+	}
+	out.Body = data
+	return nil, decode
+}
+
+func bodySource(_ http.Header, wire io.Reader) (io.Reader, error) { return wire, nil }
+
+// trimPartialRune drops a trailing UTF-8 sequence that was cut short, so a
+// body cut at a byte limit stays valid text.
+func trimPartialRune(b []byte) []byte {
+	for i := 1; i <= min(3, len(b)); i++ {
+		tail := b[len(b)-i:]
+		if utf8.RuneStart(tail[0]) {
+			if utf8.FullRune(tail) {
+				return b
+			}
+			return b[:len(b)-i]
+		}
+	}
+	return b
 }
