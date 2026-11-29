@@ -34,15 +34,15 @@ const bufSize = 1 << 20
 // Option configures the test server.
 type Option func(*config)
 
-// ReflectionHandler answers one reflection request. Returning nil closes the
-// stream without an error.
-type ReflectionHandler func(*reflectionv1.ServerReflectionRequest) *reflectionv1.ServerReflectionResponse
+// ReflectionHandler answers one reflection request; ctx is the stream's
+// context. Returning nil closes the stream without an error.
+type ReflectionHandler func(ctx context.Context, req *reflectionv1.ServerReflectionRequest) *reflectionv1.ServerReflectionResponse
 
 type config struct {
-	reflection   bool
-	v1alphaOnly  bool
-	apiKey       string
-	fakeReflectn ReflectionHandler
+	reflection     bool
+	v1alphaOnly    bool
+	apiKey         string
+	fakeReflection ReflectionHandler
 }
 
 // WithReflection registers the v1 and v1alpha reflection services.
@@ -58,7 +58,7 @@ func WithAPIKey(key string) Option { return func(c *config) { c.apiKey = key } }
 // WithFakeReflection registers a v1 reflection service whose answers come
 // from h, for testing clients against misbehaving servers.
 func WithFakeReflection(h ReflectionHandler) Option {
-	return func(c *config) { c.fakeReflectn = h }
+	return func(c *config) { c.fakeReflection = h }
 }
 
 // Server is a running test server.
@@ -96,8 +96,8 @@ func StartServer(t testing.TB, opts ...Option) (*Server, string, rpc.DialFunc) {
 	)
 	testv1.RegisterEchoServiceServer(gs, echoServer{})
 	switch {
-	case cfg.fakeReflectn != nil:
-		reflectionv1.RegisterServerReflectionServer(gs, fakeReflection{h: cfg.fakeReflectn})
+	case cfg.fakeReflection != nil:
+		reflectionv1.RegisterServerReflectionServer(gs, fakeReflection{h: cfg.fakeReflection})
 	case cfg.v1alphaOnly:
 		reflectionv1alpha.RegisterServerReflectionServer(gs,
 			reflection.NewServer(reflection.ServerOptions{Services: gs}))
@@ -165,7 +165,7 @@ func (f fakeReflection) ServerReflectionInfo(st reflectionv1.ServerReflection_Se
 		if err != nil {
 			return nil
 		}
-		resp := f.h(req)
+		resp := f.h(st.Context(), req)
 		if resp == nil {
 			return nil
 		}

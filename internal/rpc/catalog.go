@@ -48,8 +48,9 @@ type Catalog struct {
 }
 
 // Client discovers services and caches what it learns. Dial nil uses
-// grpc.NewClient and Now nil uses time.Now. The zero value is ready to use and
-// a Client is safe for concurrent use.
+// grpc.NewClient. Now reports the time for timing results (nil uses
+// time.Now); it never affects deadlines. The zero value is ready to use and a
+// Client is safe for concurrent use.
 type Client struct {
 	Dial DialFunc
 	Now  func() time.Time
@@ -93,13 +94,6 @@ func (c *Client) Forget(spec core.GRPCSpec) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	delete(c.cache, cacheKey(spec))
-}
-
-func (c *Client) now() time.Time {
-	if c.Now == nil {
-		return time.Now()
-	}
-	return c.Now()
 }
 
 func cacheKey(spec core.GRPCSpec) string {

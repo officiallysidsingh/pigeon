@@ -1,6 +1,7 @@
 package rpc_test
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -67,7 +68,7 @@ func testFileOnly(t *testing.T, byName func(string) *response) rpctest.Reflectio
 func serveOnly(t *testing.T, fdp *descriptorpb.FileDescriptorProto, byName func(string) *response) rpctest.ReflectionHandler {
 	t.Helper()
 	testFile := marshal(t, fdp)
-	return func(req *request) *response {
+	return func(_ context.Context, req *request) *response {
 		switch {
 		case req.GetListServices() != "":
 			return listed()
@@ -136,23 +137,23 @@ func TestDiscoverReflectionFailures(t *testing.T) {
 		want string
 	}{
 		"list error": {
-			h:    func(*request) *response { return errorResponse(codes.PermissionDenied, "not for you") },
+			h:    func(context.Context, *request) *response { return errorResponse(codes.PermissionDenied, "not for you") },
 			want: "reflection: rpc error: code = PermissionDenied desc = not for you",
 		},
 		"list answered with files": {
-			h:    func(*request) *response { return filesResponse() },
+			h:    func(context.Context, *request) *response { return filesResponse() },
 			want: "reflection: unexpected response",
 		},
 		"stream closed": {
-			h:    func(*request) *response { return nil },
+			h:    func(context.Context, *request) *response { return nil },
 			want: "reflection: EOF",
 		},
 		"symbol answered with list": {
-			h:    func(*request) *response { return listed() },
+			h:    func(context.Context, *request) *response { return listed() },
 			want: "reflection: unexpected response",
 		},
 		"undecodable descriptor": {
-			h: func(req *request) *response {
+			h: func(_ context.Context, req *request) *response {
 				if req.GetListServices() != "" {
 					return listed()
 				}
@@ -181,7 +182,7 @@ func TestDiscoverReflectionFailures(t *testing.T) {
 			want: "reflection: unexpected response",
 		},
 		"files do not link": {
-			h: func(req *request) *response {
+			h: func(_ context.Context, req *request) *response {
 				if req.GetListServices() != "" {
 					return listed()
 				}
@@ -198,6 +199,6 @@ func TestDiscoverReflectionFailures(t *testing.T) {
 }
 
 func TestDiscoverReflectionErrorKeepsStatus(t *testing.T) {
-	_, err := discoverFake(t, func(*request) *response { return errorResponse(codes.NotFound, "x") })
+	_, err := discoverFake(t, func(context.Context, *request) *response { return errorResponse(codes.NotFound, "x") })
 	require.Equal(t, codes.NotFound, status.Code(err))
 }

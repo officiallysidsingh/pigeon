@@ -55,7 +55,7 @@ type (
 // discoverReflection learns spec.Target's services through server
 // reflection, sending spec's enabled metadata with every reflection call.
 func (c *Client) discoverReflection(ctx context.Context, spec core.GRPCSpec) (*Catalog, error) {
-	ctx, cancel := c.withDefaultDeadline(ctx)
+	ctx, cancel := withDefaultDeadline(ctx)
 	defer cancel()
 	conn, err := c.dial(spec)
 	if err != nil {
@@ -76,11 +76,14 @@ func (c *Client) discoverReflection(ctx context.Context, spec core.GRPCSpec) (*C
 	}
 }
 
-func (c *Client) withDefaultDeadline(ctx context.Context) (context.Context, context.CancelFunc) {
+// withDefaultDeadline bounds ctx by the default reflection timeout when it
+// has no deadline. Client.Now is deliberately not used: deadlines are
+// measured against the real clock.
+func withDefaultDeadline(ctx context.Context) (context.Context, context.CancelFunc) {
 	if _, ok := ctx.Deadline(); ok {
 		return context.WithCancel(ctx)
 	}
-	return context.WithDeadline(ctx, c.now().Add(defaultReflectionTimeout))
+	return context.WithTimeout(ctx, defaultReflectionTimeout)
 }
 
 // reflect lists the services over v1 reflection, falling back to v1alpha,

@@ -14,6 +14,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
+	reflectionv1 "google.golang.org/grpc/reflection/grpc_reflection_v1"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
@@ -235,17 +236,38 @@ func TestDiscoverDefaultDial(t *testing.T) {
 }
 
 func TestDiscoverDefaultDeadline(t *testing.T) {
-	target, dial := rpctest.Start(t, rpctest.WithReflection())
-	epoch := func() time.Time { return time.Unix(0, 0) }
-	c := rpc.Client{Dial: dial, Now: epoch}
+	var remaining []time.Duration
+	h := func(ctx context.Context, req *reflectionv1.ServerReflectionRequest) *reflectionv1.ServerReflectionResponse {
+		if dl, ok := ctx.Deadline(); ok {
+			remaining = append(remaining, time.Until(dl))
+		}
+		return nil
+	}
+	target, dial := rpctest.Start(t, rpctest.WithFakeReflection(h))
+	c := rpc.Client{Dial: dial}
+
 	_, err := c.Discover(t.Context(), reflectionSpec(target))
-	require.Equal(t, codes.DeadlineExceeded, status.Code(err))
+	require.Error(t, err)
+	require.Len(t, remaining, 1)
+	require.Positive(t, remaining[0])
+	require.LessOrEqual(t, remaining[0], 10*time.Second)
 
 	// A deadline on ctx replaces the default.
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 	_, err = c.Discover(ctx, reflectionSpec(target))
+	require.Error(t, err)
+	require.Len(t, remaining, 2)
+	require.Greater(t, remaining[1], 10*time.Second)
+}
+
+func TestDiscoverWorksWithFrozenClock(t *testing.T) {
+	target, dial := rpctest.Start(t, rpctest.WithReflection())
+	frozen := func() time.Time { return time.Date(2001, 9, 9, 1, 46, 40, 0, time.UTC) }
+	c := rpc.Client{Dial: dial, Now: frozen}
+	cat, err := c.Discover(t.Context(), reflectionSpec(target))
 	require.NoError(t, err)
+	require.Equal(t, wantSummary, summary(cat))
 }
 
 func TestDiscoverHonoursCancellation(t *testing.T) {
