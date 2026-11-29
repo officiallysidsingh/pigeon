@@ -2,6 +2,7 @@ package tui
 
 import (
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
@@ -396,4 +397,28 @@ func (m Model) remove() (Model, tea.Cmd) {
 		m.dlg = confirmDialog{ref: r.ref, question: `Delete "` + r.name + `"? y/n`}
 	}
 	return m, nil
+}
+
+// paste puts pasted text into the text field being edited, if any.
+func (m Model) paste(s string) Model {
+	s = pasted(s)
+	if d, ok := m.dlg.(promptDialog); ok {
+		d.text += s
+		m.dlg = d
+	} else if m.filtering {
+		m.filter += s
+	}
+	return m
+}
+
+// pasted makes pasted text fit a one-line field: line breaks and tabs
+// become single spaces and other control characters are dropped.
+func pasted(s string) string {
+	s = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ", "\t", " ").Replace(s)
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, s)
 }

@@ -86,6 +86,8 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		m.st = newStyles(m.noColor, msg.IsDark())
 	case tea.KeyPressMsg:
 		return m.key(msg)
+	case tea.PasteMsg:
+		m = m.paste(msg.Content)
 	case treeMsg:
 		return m.gotTree(msg)
 	case openedMsg:
