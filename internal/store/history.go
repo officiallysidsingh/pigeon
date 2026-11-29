@@ -26,6 +26,9 @@ const (
 	encodingB64 = "base64"
 )
 
+// checkTail is endsTorn. Tests replace it to make the check fail.
+var checkTail = endsTorn
+
 // removeFile deletes a file. Tests replace it to make one deletion fail.
 var removeFile = os.Remove
 
@@ -130,7 +133,8 @@ func (h *historyREST) result() (*core.RESTResult, error) {
 // AppendHistory adds e as one line to the day file of its date (At in local
 // time), creating the file with mode 0600. The line is written with a single
 // write on a file opened for appending, so two processes cannot interleave
-// one. A symbolic link at the file's path is refused.
+// one. A file that ends in a torn line gets a newline first, in the same write,
+// so the new line is not joined to it. A symbolic link at the file's path is refused.
 func (s *Store) AppendHistory(e core.HistoryEntry) error {
 	line, err := json.Marshal(newHistoryLine(e))
 	if err != nil {
@@ -140,9 +144,16 @@ func (s *Store) AppendHistory(e core.HistoryEntry) error {
 	if isSymlink(path) {
 		return &FileError{Path: path, Err: errors.New("is a symbolic link")}
 	}
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return err
+	}
+	torn, err := checkTail(f)
+	if err != nil {
+		return errors.Join(err, f.Close())
+	}
+	if torn {
+		line = append([]byte{'\n'}, line...)
 	}
 	_, err = f.Write(append(line, '\n'))
 	return errors.Join(err, f.Close())
@@ -262,4 +273,23 @@ func (s *Store) PruneHistory(now time.Time, days int) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// endsTorn reports whether the file ends in a line that was not finished.
+func endsTorn(f tailReader) (bool, error) {
+	fi, err := f.Stat()
+	if err != nil || fi.Size() == 0 {
+		return false, err
+	}
+	var last [1]byte
+	if _, err := f.ReadAt(last[:], fi.Size()-1); err != nil {
+		return false, err
+	}
+	return last[0] != '\n', nil
+}
+
+// tailReader is the part of a file that endsTorn uses.
+type tailReader interface {
+	io.ReaderAt
+	Stat() (fs.FileInfo, error)
 }

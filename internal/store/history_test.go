@@ -310,3 +310,31 @@ func fileExists(p string) bool {
 	_, err := os.Lstat(p)
 	return err == nil
 }
+
+func TestAppendAfterATornLine(t *testing.T) {
+	s, root := openAt(t)
+	good1, good2 := restEntry("1", noon), restEntry("2", noon.Add(time.Second))
+	appendAll(t, s, good1)
+	path := filepath.Join(root, "history", dayFile(noon))
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
+	require.NoError(t, err)
+	_, err = f.WriteString(`{"v":1,"id":"torn","ref":"c/g`)
+	require.NoError(t, err)
+	require.NoError(t, f.Close())
+
+	appendAll(t, s, good2)
+	got, err := s.History(0)
+	require.NoError(t, err)
+	require.Equal(t, []core.HistoryEntry{good2, good1}, got)
+	b, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.Equal(t, 3, strings.Count(string(b), "\n"), "the fragment is ended, not joined")
+	require.Equal(t, os.FileMode(0o600), fileMode(t, path))
+}
+
+func fileMode(t *testing.T, p string) os.FileMode {
+	t.Helper()
+	fi, err := os.Stat(p)
+	require.NoError(t, err)
+	return fi.Mode().Perm()
+}
