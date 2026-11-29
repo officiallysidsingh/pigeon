@@ -23,6 +23,7 @@ type RPCCaller interface {
 	Discover(ctx context.Context, spec core.GRPCSpec) (*rpc.Catalog, error)
 	Forget(spec core.GRPCSpec)
 	Unary(ctx context.Context, spec core.GRPCSpec) core.Result
+	Stream(ctx context.Context, spec core.GRPCSpec) (*rpc.Stream, error)
 }
 
 // Engine sends saved requests.
@@ -99,15 +100,16 @@ func (e *Engine) environment(name string) (*core.Environment, error) {
 	return &env, nil
 }
 
-// Send prepares and sends a request. An error means nothing was sent. The
-// text of Result.Err has every secret value replaced by ***; the response
-// itself is returned as received.
+// Send prepares and sends a request. An error means nothing was sent; a
+// streaming gRPC method is refused with "<service>/<method> is a streaming
+// method; open a stream" (see OpenStream). The text of Result.Err has every
+// secret value replaced by ***; the response itself is returned as received.
 func (e *Engine) Send(ctx context.Context, o SendOptions) (Prepared, core.Result, error) {
 	p, err := e.Prepare(o)
 	if err != nil {
 		return p, core.Result{}, err
 	}
-	res, err := e.dispatch(ctx, p.Resolved.Request)
+	res, err := e.dispatch(ctx, p)
 	if err != nil {
 		return p, core.Result{}, err
 	}
@@ -120,13 +122,23 @@ func (e *Engine) Send(ctx context.Context, o SendOptions) (Prepared, core.Result
 	return p, res, nil
 }
 
-// dispatch sends r with the sender for its kind.
-func (e *Engine) dispatch(ctx context.Context, r core.Request) (core.Result, error) {
+// dispatch sends p with the sender for its kind. A gRPC method that cannot
+// be discovered is a call that did not complete.
+func (e *Engine) dispatch(ctx context.Context, p Prepared) (core.Result, error) {
+	r := p.Resolved.Request
 	if r.Kind != core.KindGRPC {
 		return e.REST.Send(ctx, r), nil
 	}
 	if e.RPC == nil {
-		return core.Result{}, errors.New("gRPC is not configured")
+		return core.Result{}, errNotConfigured
+	}
+	started := e.now()
+	streaming, err := e.IsStreaming(ctx, p)
+	if err != nil {
+		return core.Result{Kind: core.KindGRPC, Started: started, Duration: e.now().Sub(started), Err: err.Error()}, nil
+	}
+	if streaming {
+		return core.Result{}, fmt.Errorf("%s/%s is a streaming method; open a stream", r.GRPC.Service, r.GRPC.Method)
 	}
 	return e.RPC.Unary(ctx, *r.GRPC), nil
 }
