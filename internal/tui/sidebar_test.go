@@ -242,7 +242,7 @@ func TestOpenRequestClosedWhenItGoes(t *testing.T) {
 	m := press(t, plain(t, f), "j", "enter")
 	require.NotNil(t, m.open)
 	require.NoError(t, f.Delete("go-notify/notify"))
-	m = send(t, m, reload(f, "", false)).m
+	m = send(t, m, reload(f, "", false, m.gen)).m
 	assert.Nil(t, m.open)
 	assert.Equal(t, "Press enter on a request to open it.", strings.TrimSpace(requestPane(m)))
 }
@@ -332,7 +332,7 @@ func TestTreeLoadError(t *testing.T) {
 	delete(f.fail, "Tree")
 	m = plain(t, f)
 	f.fail["Tree"] = errors.New("again")
-	m = send(t, m, reload(f, "", false)).m
+	m = send(t, m, reload(f, "", false, m.gen)).m
 	assert.Len(t, sidebar(m), 7)
 	assert.Contains(t, footer(m), "again")
 }
@@ -379,10 +379,10 @@ func TestGoldenTreeWithSelection(t *testing.T) {
 func TestReloadSelects(t *testing.T) {
 	f := sampleFake()
 	m := plain(t, f)
-	m = send(t, m, reload(f, "orders-api/v1", false)).m
+	m = send(t, m, reload(f, "orders-api/v1", false, m.gen)).m
 	assert.Equal(t, store.Ref("orders-api/v1"), m.sel)
 	assert.Nil(t, m.open)
-	m = send(t, m, reload(f, "orders-api/list-orders", true)).m
+	m = send(t, m, reload(f, "orders-api/list-orders", true, m.gen)).m
 	assert.Equal(t, store.Ref("orders-api/list-orders"), m.sel)
 	require.NotNil(t, m.open)
 	assert.Equal(t, "List orders", m.open.req.Name)

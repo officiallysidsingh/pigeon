@@ -43,6 +43,10 @@ type Model struct {
 	filtering bool      // the filter is being typed
 	open      *opened   // the request shown in the request pane
 	opening   store.Ref // the request last asked to be opened
+	openGen   int       // the load of opening
+	gen       int       // the number given to the last load or change issued
+	treeGen   int       // the number of the tree shown
+	busy      bool      // a change is in flight
 	dlg       dialog
 
 	message string // shown in the footer until the next key
@@ -89,6 +93,7 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 	case configMsg:
 		m.gotConfig(msg)
 	case errMsg:
+		m.busy = m.busy && !msg.change
 		m.fail(msg.err)
 	}
 	return m, nil
@@ -127,11 +132,22 @@ func (m Model) key(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	case m.filtering:
 		return m.filterKey(msg)
 	}
-	if h, ok := lookup(m.focus, k); ok {
-		return h(m)
-	}
-	return m, nil
+	return m.bound(k)
 }
+
+// bound does what Keys says k does in the focused pane. While a change is
+// in flight, keys that would start another do nothing; the footer says
+// the change is still working.
+func (m Model) bound(k string) (Model, tea.Cmd) {
+	a, ok := lookup(m.focus, k)
+	if !ok || (m.busy && changes[a]) {
+		return m, nil
+	}
+	return actions[a](m)
+}
+
+// working is what the footer says while a change is in flight.
+const working = "working…"
 
 // tooSmallKey ignores every key but quit.
 func (m Model) tooSmallKey(k string) (Model, tea.Cmd) {
@@ -193,7 +209,11 @@ func (m Model) frame() string {
 	for i := range side {
 		rows = append(rows, side[i]+right[i])
 	}
-	rows = append(rows, footerLine(m.st, m.width, m.message, m.failed, hintsFor(m.focus)))
+	message := m.message
+	if message == "" && m.busy {
+		message = working
+	}
+	rows = append(rows, footerLine(m.st, m.width, message, m.failed, hintsFor(m.focus)))
 	return strings.Join(rows, "\n")
 }
 

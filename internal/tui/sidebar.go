@@ -218,14 +218,17 @@ func (m Model) enter() (Model, tea.Cmd) {
 // load starts loading the request at ref to open it. Only the latest load
 // is shown, however the loads finish.
 func (m Model) load(ref store.Ref) (Model, tea.Cmd) {
-	m.opening = ref
-	return m, openRequest(m.backend, ref)
+	m.gen++
+	m.opening, m.openGen = ref, m.gen
+	return m, openRequest(m.backend, ref, m.gen)
 }
 
-// gotOpened shows a loaded request, unless another was asked for since.
+// gotOpened shows a loaded request, unless another load was asked for
+// since or the request has gone.
 func (m Model) gotOpened(msg openedMsg) Model {
-	if msg.ref == m.opening {
+	if m.opening != "" && msg.gen == m.openGen {
 		m.open = &opened{ref: msg.ref, req: msg.req, err: msg.err}
+		m.opening = ""
 	}
 	return m
 }
@@ -245,14 +248,16 @@ func (m Model) filterKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 
 // gotTree shows a newly read tree.
 func (m Model) gotTree(msg treeMsg) (Model, tea.Cmd) {
-	if msg.err != nil {
+	m.busy = m.busy && !msg.change
+	switch {
+	case msg.gen < m.treeGen:
+		return m, nil
+	case msg.err != nil:
 		m.fail(msg.err)
 		return m, nil
 	}
-	m.nodes = msg.nodes
-	if m.open != nil && !contains(m.nodes, m.open.ref) {
-		m.open = nil
-	}
+	m.nodes, m.treeGen = msg.nodes, msg.gen
+	m.forgetGone()
 	if msg.sel == "" {
 		return m, nil
 	}
@@ -261,6 +266,17 @@ func (m Model) gotTree(msg treeMsg) (Model, tea.Cmd) {
 		return m.load(msg.sel)
 	}
 	return m, nil
+}
+
+// forgetGone closes the open request, and stops opening one, when it is no
+// longer in the tree.
+func (m *Model) forgetGone() {
+	if m.open != nil && !contains(m.nodes, m.open.ref) {
+		m.open = nil
+	}
+	if !contains(m.nodes, m.opening) {
+		m.opening = ""
+	}
 }
 
 // reveal selects ref and makes sure it is shown: every container above it

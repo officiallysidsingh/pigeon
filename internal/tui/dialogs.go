@@ -99,17 +99,32 @@ func (m Model) dialogBox() []string {
 	return box(m.st, w, len(body)+2, title, true, body)
 }
 
-// change runs f, a change to the workspace, then reads the tree again and
-// selects the reference f returns, opening it when open is set. A failure
+// changeSpec is a change to the workspace: run makes it and returns the
+// reference to select afterwards, which is opened when open is set.
+type changeSpec struct {
+	run  func() (store.Ref, error)
+	open bool
+}
+
+// change runs c, then reads the tree again, as tree number gen. A failure
 // changes nothing and is shown in the footer.
-func change(b Backend, f func() (store.Ref, error), open bool) tea.Cmd {
+func change(b Backend, c changeSpec, gen int) tea.Cmd {
 	return func() tea.Msg {
-		ref, err := f()
+		ref, err := c.run()
 		if err != nil {
-			return errMsg{err: err}
+			return errMsg{err: err, change: true}
 		}
-		return reload(b, ref, open)
+		t := reload(b, ref, c.open, gen)
+		t.change = true
+		return t
 	}
+}
+
+// startChange issues c. Until its result arrives no other change starts.
+func (m Model) startChange(c changeSpec) (Model, tea.Cmd) {
+	m.busy = true
+	m.gen++
+	return m, change(m.backend, c, m.gen)
 }
 
 // containerOf is the collection or folder r is, or is in.
@@ -163,8 +178,8 @@ func newRequestPrompt(b Backend, parent store.Ref, grpc bool) promptDialog {
 	if grpc {
 		kind, newReq = "gRPC", core.NewGRPC
 	}
-	return promptDialog{title: "New " + kind + " request", submit: func(name string) tea.Cmd {
-		return change(b, func() (store.Ref, error) { return b.CreateRequest(parent, newReq(name)) }, true)
+	return promptDialog{title: "New " + kind + " request", submit: func(name string) changeSpec {
+		return changeSpec{run: func() (store.Ref, error) { return b.CreateRequest(parent, newReq(name)) }, open: true}
 	}}
 }
 
@@ -172,7 +187,7 @@ func newRequestPrompt(b Backend, parent store.Ref, grpc bool) promptDialog {
 type promptDialog struct {
 	title, hint string
 	text        string
-	submit      func(text string) tea.Cmd
+	submit      func(text string) changeSpec
 }
 
 func (d promptDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
@@ -184,7 +199,7 @@ func (d promptDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 			return m, nil
 		}
 		m.dlg = nil
-		return m, d.submit(d.text)
+		return m.startChange(d.submit(d.text))
 	default:
 		d.text = edit(d.text, msg)
 		m.dlg = d
@@ -223,7 +238,7 @@ func (d confirmDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		return m, nil
 	}
 	b, ref := m.backend, d.ref
-	return m, change(b, func() (store.Ref, error) { return "", b.Delete(ref) }, false)
+	return m.startChange(changeSpec{run: func() (store.Ref, error) { return "", b.Delete(ref) }})
 }
 
 func (d confirmDialog) view(_ styles, _ int) (string, []string) {
@@ -279,7 +294,7 @@ func (d moveDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	case "enter":
 		m.dlg = nil
 		b, ref, to := m.backend, d.ref, d.dests[d.cursor].ref
-		return m, change(b, func() (store.Ref, error) { return b.Move(ref, to) }, d.reopen)
+		return m.startChange(changeSpec{run: func() (store.Ref, error) { return b.Move(ref, to) }, open: d.reopen})
 	}
 	return m, nil
 }
@@ -322,11 +337,11 @@ func (m Model) newFolder() (Model, tea.Cmd) {
 	if ok {
 		d.title, d.hint = "New folder", "start with / for a collection"
 	}
-	d.submit = func(name string) tea.Cmd {
+	d.submit = func(name string) changeSpec {
 		if col, slash := strings.CutPrefix(name, "/"); slash || !ok {
-			return change(b, func() (store.Ref, error) { return b.CreateCollection(col) }, false)
+			return changeSpec{run: func() (store.Ref, error) { return b.CreateCollection(col) }}
 		}
-		return change(b, func() (store.Ref, error) { return b.CreateFolder(parent, name) }, false)
+		return changeSpec{run: func() (store.Ref, error) { return b.CreateFolder(parent, name) }}
 	}
 	m.dlg = d
 	return m, nil
@@ -336,8 +351,8 @@ func (m Model) newFolder() (Model, tea.Cmd) {
 func (m Model) rename() (Model, tea.Cmd) {
 	if r, ok := m.selected(); ok {
 		b, reopen := m.backend, m.isOpen(r.ref)
-		m.dlg = promptDialog{title: "Rename", text: r.raw, submit: func(name string) tea.Cmd {
-			return change(b, func() (store.Ref, error) { return b.Rename(r.ref, name) }, reopen)
+		m.dlg = promptDialog{title: "Rename", text: r.raw, submit: func(name string) changeSpec {
+			return changeSpec{run: func() (store.Ref, error) { return b.Rename(r.ref, name) }, open: reopen}
 		}}
 	}
 	return m, nil
@@ -354,7 +369,7 @@ func (m Model) duplicate() (Model, tea.Cmd) {
 		return m, nil
 	}
 	b := m.backend
-	return m, change(b, func() (store.Ref, error) { return b.Duplicate(r.ref) }, false)
+	return m.startChange(changeSpec{run: func() (store.Ref, error) { return b.Duplicate(r.ref) }})
 }
 
 // move asks where to move the selected request or folder.

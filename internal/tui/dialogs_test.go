@@ -93,7 +93,7 @@ func TestNewFolderAndCollection(t *testing.T) {
 
 	// with a request selected the folder goes in its container
 	must(f.CreateRequest("my-api", restReq("R", "GET", "")))
-	m = send(t, m, reload(f, "my-api/r", false)).m
+	m = send(t, m, reload(f, "my-api/r", false, m.gen)).m
 	m = press(t, m, "N")
 	m = typeText(t, m, "v3")
 	m = press(t, m, "enter")

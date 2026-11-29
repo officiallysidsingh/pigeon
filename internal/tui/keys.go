@@ -115,14 +115,18 @@ func bindingsFor(p Pane) []KeyBinding {
 	return append(own, common...)
 }
 
-// lookup finds the handler for key k while p has focus.
-func lookup(p Pane, k string) (handler, bool) {
+// changes are the actions that change the workspace, or open a dialog
+// that does. Only one change runs at a time.
+var changes = map[string]bool{actNew: true, actFolder: true, actRename: true, actCopy: true, actMove: true, actDelete: true}
+
+// lookup finds the action key k does while p has focus.
+func lookup(p Pane, k string) (string, bool) {
 	for _, b := range Keys {
 		if applies(b, p) && slices.Contains(b.Keys, k) {
-			return actions[b.Action], true
+			return b.Action, true
 		}
 	}
-	return nil, false
+	return "", false
 }
 
 // hintsFor is what the footer shows for p.

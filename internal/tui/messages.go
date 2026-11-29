@@ -15,8 +15,12 @@ type configMsg struct {
 	err error
 }
 
-// errMsg reports a backend call that failed and changed nothing.
-type errMsg struct{ err error }
+// errMsg reports a backend call that failed and changed nothing. change
+// marks the failure of a change to the workspace.
+type errMsg struct {
+	err    error
+	change bool
+}
 
 // loadConfig reads the configuration.
 func loadConfig(b Backend) tea.Cmd {
@@ -40,12 +44,16 @@ func friendly(err error) string {
 }
 
 // treeMsg carries the workspace tree. When sel is set the sidebar selects
-// it, and when open is also set the request is opened.
+// it, and when open is also set the request is opened. gen orders trees:
+// an older one than the last shown is dropped. change marks the tree read
+// after a change to the workspace.
 type treeMsg struct {
-	nodes []store.Node
-	err   error
-	sel   store.Ref
-	open  bool
+	nodes  []store.Node
+	err    error
+	sel    store.Ref
+	open   bool
+	gen    int
+	change bool
 }
 
 // openedMsg carries a request loaded to be shown.
@@ -53,23 +61,24 @@ type openedMsg struct {
 	ref store.Ref
 	req core.Request
 	err error
+	gen int
 }
 
 // reload reads the tree, for selecting sel afterwards.
-func reload(b Backend, sel store.Ref, open bool) tea.Msg {
+func reload(b Backend, sel store.Ref, open bool, gen int) treeMsg {
 	nodes, err := b.Tree()
-	return treeMsg{nodes: nodes, err: err, sel: sel, open: open}
+	return treeMsg{nodes: nodes, err: err, sel: sel, open: open, gen: gen}
 }
 
 // loadTree reads the tree.
 func loadTree(b Backend) tea.Cmd {
-	return func() tea.Msg { return reload(b, "", false) }
+	return func() tea.Msg { return reload(b, "", false, 0) }
 }
 
-// openRequest loads the request at ref.
-func openRequest(b Backend, ref store.Ref) tea.Cmd {
+// openRequest loads the request at ref, as load number gen.
+func openRequest(b Backend, ref store.Ref, gen int) tea.Cmd {
 	return func() tea.Msg {
 		r, err := b.LoadRequest(ref)
-		return openedMsg{ref: ref, req: r, err: err}
+		return openedMsg{ref: ref, req: r, err: err, gen: gen}
 	}
 }
