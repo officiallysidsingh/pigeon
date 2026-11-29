@@ -5,11 +5,14 @@ be read, diffed, reviewed and fixed by hand.
 
 ## Where it lives
 
-The workspace is `~/pigeon` by default. The `PIGEON_HOME` environment variable
-overrides that, and a `--home` flag overrides both. pigeon creates the
-directory on first use. Directories are created with mode `0700` and files
-with mode `0600`. Files are written atomically: a temporary file in the same
-directory is renamed into place, so a crash never leaves a half-written file.
+The store resolves the workspace root from, in order: an explicit path given
+by the caller, the `PIGEON_HOME` environment variable, then `pigeon` under
+the user's home directory (`$HOME/pigeon`).
+
+Opening the workspace creates the root and its `collections/`,
+`environments/` and `history/` directories if they are missing. Directories
+are created with mode `0700` and files with mode `0600`. A file is written to
+a temporary file in the same directory, which is then renamed into place.
 
 ## Layout
 
@@ -37,6 +40,8 @@ directory is renamed into place, so a crash never leaves a half-written file.
 - A request cannot be named `collection` or `folder`, because those slugs are
   the metadata files. A name clash within a folder is rejected.
 - Other files, such as a stray file directly under `collections/`, are ignored.
+- References into the workspace may not contain `.` or `..` segments, and may
+  not pass through symbolic links.
 
 ## Rules for every file
 
