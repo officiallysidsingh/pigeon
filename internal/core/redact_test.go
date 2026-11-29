@@ -84,3 +84,11 @@ func TestRedactorBytes(t *testing.T) {
 	require.Equal(t, byte(0xff), plain[0], "the result is a copy")
 	require.Equal(t, plain, core.NewRedactor([]string{"q"}).Bytes(plain))
 }
+
+func TestRedactorMatchesJSONEscapedSecrets(t *testing.T) {
+	secret := `p"a\s<s&wörd`
+	r := core.NewRedactor([]string{secret})
+	require.Equal(t, `{"a":"***"}`, r.String(`{"a":"p\"a\\s<s&wörd"}`), "escaped as encoding/json does")
+	require.Equal(t, `{"a":"***"}`, r.String(`{"a":"p\"a\\s<s&wörd"}`), "escaped without the HTML escapes")
+	require.Equal(t, "***", r.String(secret))
+}

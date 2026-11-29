@@ -1,6 +1,8 @@
 package core
 
 import (
+	"bytes"
+	"encoding/json"
 	"sort"
 	"strings"
 )
@@ -19,8 +21,11 @@ type Redactor struct {
 func NewRedactor(secrets []string) Redactor {
 	var uniq []string
 	for _, s := range secrets {
-		if s != "" {
-			uniq = appendOnce(uniq, s)
+		if s == "" {
+			continue
+		}
+		for _, form := range append([]string{s}, jsonForms(s)...) {
+			uniq = appendOnce(uniq, form)
 		}
 	}
 	sort.SliceStable(uniq, func(i, j int) bool { return len(uniq[i]) > len(uniq[j]) })
@@ -29,6 +34,21 @@ func NewRedactor(secrets []string) Redactor {
 		pairs = append(pairs, s, redacted)
 	}
 	return Redactor{rep: strings.NewReplacer(pairs...)}
+}
+
+// jsonForms are the ways a JSON encoder may write s inside a string: with
+// and without the HTML escapes of encoding/json.
+func jsonForms(s string) []string {
+	var forms []string
+	for _, html := range []bool{true, false} {
+		var b bytes.Buffer
+		enc := json.NewEncoder(&b)
+		enc.SetEscapeHTML(html)
+		_ = enc.Encode(s) // a string always encodes
+		q := strings.TrimSuffix(b.String(), "\n")
+		forms = append(forms, q[1:len(q)-1])
+	}
+	return forms
 }
 
 // String returns s with every secret replaced. The zero Redactor changes
