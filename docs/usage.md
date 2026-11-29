@@ -1,6 +1,8 @@
 # Using pigeon
 
-pigeon has three commands. Running `pigeon` with no arguments prints the help
+pigeon has three commands of its own, `run`, `list` and `version`, plus the
+`help` and `completion` commands that come with the command line library
+(see [Help](#help) and [Shell completion](#shell-completion)). Running `pigeon` with no arguments prints the help
 text (the terminal UI arrives in a later release).
 
 ```
@@ -27,7 +29,7 @@ printed exactly as received.
 | Flag | Meaning |
 | --- | --- |
 | `--env <name>` | Take variables from this environment. A name that does not exist is an error. |
-| `--var name=value` | Set a variable; repeat for more. A later flag for the same name wins. Without an `=` or with an empty name it is a usage error. |
+| `--var name=value` | Set a variable; repeat for more. A later flag for the same name wins. Without an `=` (`invalid --var: use name=value`) or with an empty name (`invalid --var: name is empty`) it is a usage error; the message never repeats the value. |
 | `-o, --output <mode>` | What to print: `body` (the default), `full` or `json`. Anything else is a usage error. |
 
 ### Output modes
@@ -91,6 +93,22 @@ workspace.
 $ pigeon version
 pigeon v0.1.0 (commit 1a2b3c4, built 2026-11-29)
 ```
+
+## Help
+
+`pigeon help [command]` (or `pigeon <command> --help`) prints the usage of a
+command and its flags.
+
+## Shell completion
+
+`pigeon completion bash|zsh|fish|powershell` prints a completion script for
+that shell on standard output. For example, in bash:
+
+```
+$ source <(pigeon completion bash)
+```
+
+Run `pigeon completion <shell> --help` for how to install it permanently.
 
 ## Exit codes
 
