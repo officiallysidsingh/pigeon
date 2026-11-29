@@ -44,16 +44,26 @@ type config struct {
 	apiKey         string
 	fakeReflection ReflectionHandler
 	hook           CallHook
+	streamEnd      func(fullMethod string)
+	echoGate       <-chan struct{}
 }
 
-// CallHook runs at the start of every unary call that passed authentication,
-// before the handler. A non-nil error fails the call with that error. A hook
-// may block, for example until ctx is done, or send headers with
-// grpc.SendHeader.
+// CallHook runs at the start of every call that passed authentication,
+// unary or streaming (reflection streams excepted), before the handler. A
+// non-nil error fails the call with that error. A hook may block, for
+// example until ctx is done, or send headers with grpc.SendHeader.
 type CallHook func(ctx context.Context, fullMethod string) error
 
-// WithCallHook runs h at the start of every unary call.
+// WithCallHook runs h at the start of every call but reflection.
 func WithCallHook(h CallHook) Option { return func(c *config) { c.hook = h } }
+
+// WithStreamEnd calls f after the handler of every streaming call but
+// reflection has returned, before the status is sent.
+func WithStreamEnd(f func(fullMethod string)) Option { return func(c *config) { c.streamEnd = f } }
+
+// WithEchoGate makes Chat wait for a value from gate before it echoes each
+// message, so a test can order what the client sees.
+func WithEchoGate(gate <-chan struct{}) Option { return func(c *config) { c.echoGate = gate } }
 
 // WithReflection registers the v1 and v1alpha reflection services.
 func WithReflection() Option { return func(c *config) { c.reflection = true } }
@@ -104,7 +114,7 @@ func StartServer(t testing.TB, opts ...Option) (*Server, string, rpc.DialFunc) {
 		// unregistered reflection service are counted too.
 		grpc.UnknownServiceHandler(unknown),
 	)
-	testv1.RegisterEchoServiceServer(gs, echoServer{})
+	testv1.RegisterEchoServiceServer(gs, echoServer{gate: cfg.echoGate})
 	switch {
 	case cfg.fakeReflection != nil:
 		reflectionv1.RegisterServerReflectionServer(gs, fakeReflection{h: cfg.fakeReflection})
@@ -162,11 +172,23 @@ func (c *config) unaryAuth(ctx context.Context, req any, info *grpc.UnaryServerI
 	return h(ctx, req)
 }
 
-func (c *config) streamAuth(srv any, ss grpc.ServerStream, _ *grpc.StreamServerInfo, h grpc.StreamHandler) error {
+func (c *config) streamAuth(srv any, ss grpc.ServerStream, info *grpc.StreamServerInfo, h grpc.StreamHandler) error {
 	if err := c.check(ss.Context()); err != nil {
 		return err
 	}
-	return h(srv, ss)
+	if strings.HasPrefix(info.FullMethod, "/grpc.reflection.") {
+		return h(srv, ss)
+	}
+	if c.hook != nil {
+		if err := c.hook(ss.Context(), info.FullMethod); err != nil {
+			return err
+		}
+	}
+	err := h(srv, ss)
+	if c.streamEnd != nil {
+		c.streamEnd(info.FullMethod)
+	}
+	return err
 }
 
 type fakeReflection struct {
@@ -192,6 +214,7 @@ func (f fakeReflection) ServerReflectionInfo(st reflectionv1.ServerReflection_Se
 
 type echoServer struct {
 	testv1.UnimplementedEchoServiceServer
+	gate <-chan struct{}
 }
 
 // Echo returns the text and the received metadata, and copies the metadata
@@ -247,8 +270,9 @@ func (echoServer) Collect(st testv1.EchoService_CollectServer) error {
 	}
 }
 
-// Chat echoes each received message.
-func (echoServer) Chat(st testv1.EchoService_ChatServer) error {
+// Chat echoes each received message, after a value from the gate when there
+// is one.
+func (e echoServer) Chat(st testv1.EchoService_ChatServer) error {
 	for {
 		req, err := st.Recv()
 		if errors.Is(err, io.EOF) {
@@ -256,6 +280,13 @@ func (echoServer) Chat(st testv1.EchoService_ChatServer) error {
 		}
 		if err != nil {
 			return err
+		}
+		if e.gate != nil {
+			select {
+			case <-e.gate:
+			case <-st.Context().Done():
+				return status.FromContextError(st.Context().Err()).Err()
+			}
 		}
 		if err := st.Send(&testv1.EchoResponse{Text: req.GetText()}); err != nil {
 			return err

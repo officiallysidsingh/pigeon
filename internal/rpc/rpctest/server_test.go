@@ -125,3 +125,44 @@ func TestAPIKey(t *testing.T) {
 	_, err = c.Echo(ctx, &testv1.EchoRequest{})
 	require.NoError(t, err)
 }
+
+func TestCallHookRunsForStreams(t *testing.T) {
+	var methods []string
+	c := client(t, rpctest.WithReflection(), rpctest.WithCallHook(func(_ context.Context, m string) error {
+		methods = append(methods, m)
+		return status.Error(codes.Aborted, "stop")
+	}))
+	st, err := c.Count(t.Context(), &testv1.CountRequest{N: 1})
+	require.NoError(t, err)
+	_, err = st.Recv()
+	require.Equal(t, codes.Aborted, status.Code(err))
+	require.Equal(t, []string{"/pigeon.test.v1.EchoService/Count"}, methods)
+}
+
+func TestStreamEndAndEchoGate(t *testing.T) {
+	ended := make(chan string, 1)
+	gate := make(chan struct{})
+	c := client(t, rpctest.WithStreamEnd(func(m string) { ended <- m }), rpctest.WithEchoGate(gate))
+	chat, err := c.Chat(t.Context())
+	require.NoError(t, err)
+	require.NoError(t, chat.Send(&testv1.EchoRequest{Text: "x"}))
+	gate <- struct{}{}
+	m, err := chat.Recv()
+	require.NoError(t, err)
+	require.Equal(t, "x", m.GetText())
+	require.NoError(t, chat.CloseSend())
+	_, err = chat.Recv()
+	require.ErrorIs(t, err, io.EOF)
+	require.Equal(t, "/pigeon.test.v1.EchoService/Chat", <-ended)
+}
+
+func TestEchoGateStopsOnCancel(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	c := client(t, rpctest.WithEchoGate(make(chan struct{})))
+	chat, err := c.Chat(ctx)
+	require.NoError(t, err)
+	require.NoError(t, chat.Send(&testv1.EchoRequest{Text: "x"}))
+	cancel()
+	_, err = chat.Recv()
+	require.Equal(t, codes.Canceled, status.Code(err))
+}

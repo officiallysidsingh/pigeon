@@ -33,30 +33,30 @@ func (c *Client) now() time.Time {
 // or the message is invalid) Result.Err says why and Result.GRPC is nil.
 // Metadata values never appear in Err.
 func (c *Client) Unary(ctx context.Context, spec core.GRPCSpec) core.Result {
-	res := core.Result{Kind: core.KindGRPC, Started: c.now()}
+	started := c.now()
 	g, err := c.unary(ctx, spec)
+	return c.result(started, g, err)
+}
+
+// result is the result of a call that started at started and ended now,
+// with the status g or, when it did not complete, err.
+func (c *Client) result(started time.Time, g *core.GRPCResult, err error) core.Result {
+	res := core.Result{Kind: core.KindGRPC, Started: started, GRPC: g, Duration: c.now().Sub(started)}
 	if err != nil {
 		res.Err = err.Error()
 	}
-	res.GRPC = g
-	res.Duration = c.now().Sub(res.Started)
 	return res
 }
 
 // unary discovers the method, parses the message and makes the call.
 func (c *Client) unary(ctx context.Context, spec core.GRPCSpec) (*core.GRPCResult, error) {
-	cat, err := c.Discover(ctx, spec)
-	if err != nil {
-		return nil, err
-	}
-	m, err := cat.Method(spec.Service, spec.Method)
+	m, r, err := c.lookup(ctx, spec)
 	if err != nil {
 		return nil, err
 	}
 	if m.Kind != Unary {
 		return nil, fmt.Errorf("%s/%s is a streaming method", m.Service, m.Name)
 	}
-	r := resolver{types: cat.Types()}
 	req, err := parseMessage(m.Input, spec.Message, r)
 	if err != nil {
 		return nil, err
@@ -67,6 +67,17 @@ func (c *Client) unary(ctx context.Context, spec core.GRPCSpec) (*core.GRPCResul
 	}
 	defer func() { _ = conn.Close() }()
 	return c.invoke(ctx, conn, spec, m, req, r)
+}
+
+// lookup discovers the method spec names and returns it with a resolver for
+// its catalog's types.
+func (c *Client) lookup(ctx context.Context, spec core.GRPCSpec) (Method, resolver, error) {
+	cat, err := c.Discover(ctx, spec)
+	if err != nil {
+		return Method{}, resolver{}, err
+	}
+	m, err := cat.Method(spec.Service, spec.Method)
+	return m, resolver{types: cat.Types()}, err
 }
 
 // invoke makes the call on conn and classifies how it ended.
@@ -80,18 +91,32 @@ func (c *Client) invoke(ctx context.Context, conn *grpc.ClientConn, spec core.GR
 	ctx = metadata.NewOutgoingContext(ctx, outgoingMetadata(spec.Metadata))
 	resp := dynamicpb.NewMessage(m.Output)
 	var header, trailer metadata.MD
-	err := conn.Invoke(ctx, "/"+m.Service+"/"+m.Name, req, resp, grpc.Header(&header), grpc.Trailer(&trailer))
+	callErr := conn.Invoke(ctx, fullMethod(m), req, resp, grpc.Header(&header), grpc.Trailer(&trailer))
+	out, err := completion(ctx, callErr, spec.Target, timeout, header, trailer, r)
+	if err != nil || callErr != nil {
+		return out, err
+	}
+	if err := c.receive(out, resp, r); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// fullMethod is the path a call of m is sent to.
+func fullMethod(m Method) string { return "/" + m.Service + "/" + m.Name }
+
+// completion classifies how a call on ctx ended. A nil callErr is OK. An
+// error that did not come from the server (see localFailure) is returned as
+// the error; any other is the status the server sent.
+func completion(ctx context.Context, callErr error, target string, timeout time.Duration, header, trailer metadata.MD, r resolver) (*core.GRPCResult, error) {
 	out := &core.GRPCResult{Code: "OK", Headers: metadataPairs(header), Trailers: metadataPairs(trailer)}
-	if err == nil {
-		if err := c.receive(out, resp, r); err != nil {
-			return nil, err
-		}
+	if callErr == nil {
 		return out, nil
 	}
-	if local := localFailure(ctx, err, spec.Target, timeout, header, trailer); local != nil {
+	if local := localFailure(ctx, callErr, target, timeout, header, trailer); local != nil {
 		return nil, local
 	}
-	setStatus(out, err, r)
+	setStatus(out, callErr, r)
 	return out, nil
 }
 
