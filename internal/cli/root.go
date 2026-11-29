@@ -62,6 +62,9 @@ func usageErr(format string, args ...any) error {
 func Execute(ctx context.Context, d Deps, args []string) int {
 	a := &app{ctx: ctx, d: d}
 	cmd := a.rootCommand()
+	if args == nil {
+		args = []string{} // nil would make cobra read os.Args
+	}
 	cmd.SetArgs(args)
 	cmd.SetIn(d.Stdin)
 	cmd.SetOut(d.Stdout)

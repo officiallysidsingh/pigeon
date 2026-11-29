@@ -402,3 +402,13 @@ func TestRunJSONWriteError(t *testing.T) {
 	require.Equal(t, cli.ExitUsage, code)
 	require.Equal(t, "pigeon: disk full\n", h.err.String())
 }
+
+func TestExecuteNeverReadsOSArgs(t *testing.T) {
+	saved := os.Args
+	os.Args = []string{"pigeon", "definitely-not-a-command"}
+	t.Cleanup(func() { os.Args = saved })
+	h := newHarness(t)
+	require.Equal(t, cli.ExitOK, cli.Execute(context.Background(), h.deps(), nil))
+	require.Contains(t, h.out.String(), "Usage:")
+	require.Empty(t, h.err.String())
+}
