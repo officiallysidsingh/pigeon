@@ -163,3 +163,30 @@ func helpLines(p Pane) []string {
 	}
 	return out
 }
+
+// HintSet is what the footer shows while a prompt or overlay has the keys.
+type HintSet struct {
+	Context string
+	Hints   []string
+}
+
+// DialogHints lists, for the filter, each prompt and the help overlay, the
+// keys that work there. The footer shows them instead of the pane's keys.
+var DialogHints = []HintSet{
+	{Context: "filter", Hints: []string{"type to filter", "enter keep", "esc clear"}},
+	{Context: "name", Hints: []string{"enter confirm", "esc cancel"}},
+	{Context: "kind", Hints: []string{"←/→ or r/g choose", "enter confirm", "esc cancel"}},
+	{Context: "move", Hints: []string{"↑/↓ choose", "enter move", "esc cancel"}},
+	{Context: "delete", Hints: []string{"y delete", "n cancel"}},
+	{Context: "help", Hints: []string{"esc or ? close"}},
+}
+
+// dialogHints is the hints DialogHints lists for context.
+func dialogHints(context string) []string {
+	for _, h := range DialogHints {
+		if h.Context == context {
+			return h.Hints
+		}
+	}
+	return nil
+}

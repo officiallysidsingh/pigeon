@@ -215,8 +215,22 @@ func (m Model) frame() string {
 	if message == "" && m.busy {
 		message = working
 	}
-	rows = append(rows, footerLine(m.st, m.width, message, m.failed, hintsFor(m.focus)))
+	rows = append(rows, footerLine(m.st, m.width, message, m.failed, m.footerHints()))
 	return strings.Join(rows, "\n")
+}
+
+// footerHints is the keys that work now: those of the open prompt or
+// overlay, or else those of the focused pane.
+func (m Model) footerHints() []string {
+	switch {
+	case m.dlg != nil:
+		return dialogHints(m.dlg.context())
+	case m.help:
+		return dialogHints("help")
+	case m.filtering:
+		return dialogHints("filter")
+	}
+	return hintsFor(m.focus)
 }
 
 // pane draws one pane, marking it when it has focus.

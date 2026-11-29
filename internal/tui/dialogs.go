@@ -49,7 +49,7 @@ func overlay(frame string, width int, box []string) string {
 
 // helpBox is the help overlay for the focused pane.
 func (m Model) helpBox() []string {
-	body := append(helpLines(m.focus), "", "? or esc closes help")
+	body := append(helpLines(m.focus), "", strings.Join(dialogHints("help"), " · "))
 	w := 0
 	for _, l := range body {
 		w = max(w, displayWidth(l))
@@ -88,6 +88,13 @@ type dialog interface {
 	view(st styles, w int) (string, []string)
 	// typing reports whether keys are going into a text field.
 	typing() bool
+	// context names the dialog's entry in DialogHints.
+	context() string
+}
+
+// hintLine is the keys a dialog takes, for showing inside it.
+func hintLine(st styles, context, sep string) string {
+	return st.dim.Render(" " + strings.Join(dialogHints(context), sep))
 }
 
 // dialogWidth is the width of a dialog box.
@@ -167,11 +174,12 @@ func (d kindDialog) view(st styles, _ int) (string, []string) {
 	if d.grpc {
 		rest, grpc = "  REST  ", st.selected.Render("[ gRPC ]")
 	}
-	return "New request", []string{"", "   " + rest + "   " + grpc, "",
-		st.dim.Render(" ←/→ or r/g to choose · enter next · esc cancel")}
+	return "New request", []string{"", "   " + rest + "   " + grpc, "", hintLine(st, "kind", " · ")}
 }
 
 func (kindDialog) typing() bool { return false }
+
+func (kindDialog) context() string { return "kind" }
 
 // newRequestPrompt asks for the name of a new request under parent.
 func newRequestPrompt(b Backend, parent store.Ref, grpc bool) promptDialog {
@@ -213,10 +221,12 @@ func (d promptDialog) view(st styles, w int) (string, []string) {
 	if d.hint != "" {
 		body = append(body, st.dim.Render(" "+d.hint))
 	}
-	return d.title, append(body, st.dim.Render(" enter to confirm · esc to cancel"))
+	return d.title, append(body, hintLine(st, "name", " · "))
 }
 
 func (promptDialog) typing() bool { return true }
+
+func (promptDialog) context() string { return "name" }
 
 // tail is the end of s that fits in width cells, after … when cut.
 func tail(s string, width int) string {
@@ -245,16 +255,18 @@ func (d confirmDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 
 // view asks the question on one line, cutting the name to make it fit,
 // and gives the choice on a line of its own.
-func (d confirmDialog) view(_ styles, w int) (string, []string) {
+func (d confirmDialog) view(st styles, w int) (string, []string) {
 	before, after := ` Delete "`, `"? y/n`
 	if d.container {
 		after = `" and everything in it? y/n`
 	}
 	name := truncate(d.name, w-displayWidth(before)-displayWidth(after))
-	return "Delete", []string{"", before + name + after, "", " y delete   n cancel"}
+	return "Delete", []string{"", before + name + after, "", hintLine(st, "delete", "   ")}
 }
 
 func (confirmDialog) typing() bool { return false }
+
+func (confirmDialog) context() string { return "delete" }
 
 // dest is a collection or folder something can be moved into.
 type dest struct {
@@ -318,10 +330,12 @@ func (d moveDialog) view(st styles, _ int) (string, []string) {
 			body = append(body, "   "+d.dests[i].label)
 		}
 	}
-	return `Move "` + d.name + `" to`, append(body, "", st.dim.Render(" ↑/↓ to choose · enter to move · esc to cancel"))
+	return `Move "` + d.name + `" to`, append(body, "", hintLine(st, "move", " · "))
 }
 
 func (moveDialog) typing() bool { return false }
+
+func (moveDialog) context() string { return "move" }
 
 // newRequest asks for the kind and name of a request to create in the
 // selected container.
