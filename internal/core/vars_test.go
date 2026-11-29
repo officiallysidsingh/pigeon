@@ -1,0 +1,101 @@
+package core_test
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/officiallysidsingh/pigeon/internal/core"
+)
+
+func TestExpand(t *testing.T) {
+	s := core.NewScope(nil, &core.Environment{Name: "e", Variables: []core.Variable{
+		{Name: "a", Value: "1"},
+		{Name: "b", Value: "2"},
+		{Name: "c", Value: "{{b}}"},
+		{Name: "dotted.name-x", Value: "D"},
+	}}, nil)
+	tests := []struct {
+		name, in, want string
+		missing        []string
+	}{
+		{"plain", "no variables", "no variables", nil},
+		{"simple", "x{{a}}y", "x1y", nil},
+		{"spaced", "{{ a }}", "1", nil},
+		{"repeated", "{{a}}-{{a}}", "1-1", nil},
+		{"adjacent", "{{a}}{{b}}", "12", nil},
+		{"unknown", "{{zz}} {{yy}} {{zz}}", "{{zz}} {{yy}} {{zz}}", []string{"zz", "yy"}},
+		{"dollar untouched", "{{$uuid}}", "{{$uuid}}", nil},
+		{"unclosed", "{{a", "{{a", nil},
+		{"unclosed after value", "{{a}} {{b", "1 {{b", nil},
+		{"not re-expanded", "{{c}}", "{{b}}", nil},
+		{"dots and dashes", "{{dotted.name-x}}", "D", nil},
+		{"bad start", "{{1a}}", "{{1a}}", nil},
+		{"empty braces", "{{}}", "{{}}", nil},
+		{"inner space in name", "{{a b}}", "{{a b}}", nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			out, missing, secrets := s.Expand(tc.in)
+			require.Equal(t, tc.want, out)
+			require.Equal(t, tc.missing, missing)
+			require.Empty(t, secrets)
+		})
+	}
+}
+
+func TestExpandSecretsDeduplicatedInOrder(t *testing.T) {
+	s := core.NewScope(nil, &core.Environment{Variables: []core.Variable{
+		{Name: "t", Value: "tok", Secret: true},
+		{Name: "u", Value: "usr", Secret: true},
+		{Name: "p", Value: "plain"},
+	}}, nil)
+	out, missing, secrets := s.Expand("{{u}} {{t}} {{p}} {{u}}")
+	require.Equal(t, "usr tok plain usr", out)
+	require.Empty(t, missing)
+	require.Equal(t, []string{"usr", "tok"}, secrets)
+}
+
+func TestScopePrecedence(t *testing.T) {
+	env := &core.Environment{Variables: []core.Variable{
+		{Name: "x", Value: "env", Secret: true},
+		{Name: "y", Value: "env-y"},
+	}}
+	coll := []core.Variable{
+		{Name: "x", Value: "coll"},
+		{Name: "y", Value: "coll-y"},
+		{Name: "z", Value: "coll-z", Secret: true},
+	}
+	s := core.NewScope(map[string]string{"x": "override"}, env, coll)
+
+	out, _, secrets := s.Expand("{{x}} {{y}} {{z}}")
+	require.Equal(t, "override env-y coll-z", out)
+	require.Equal(t, []string{"coll-z"}, secrets, "override values are never secret")
+
+	// Without overrides the environment wins over the collection.
+	out, _, secrets = core.NewScope(nil, env, coll).Expand("{{x}}")
+	require.Equal(t, "env", out)
+	require.Equal(t, []string{"env"}, secrets)
+
+	// Without an environment the collection answers.
+	out, _, _ = core.NewScope(nil, nil, coll).Expand("{{x}}")
+	require.Equal(t, "coll", out)
+
+	// An empty scope has nothing.
+	out, missing, _ := core.NewScope(nil, nil, nil).Expand("{{x}}")
+	require.Equal(t, "{{x}}", out)
+	require.Equal(t, []string{"x"}, missing)
+}
+
+func TestScopeDoesNotAliasInputs(t *testing.T) {
+	over := map[string]string{"a": "1"}
+	s := core.NewScope(over, nil, nil)
+	over["a"] = "changed"
+	out, _, _ := s.Expand("{{a}}")
+	require.Equal(t, "1", out)
+}
+
+func TestMissingVariablesError(t *testing.T) {
+	err := &core.MissingVariablesError{Names: []string{"a", "b"}}
+	require.Equal(t, "missing variables: a, b", err.Error())
+}

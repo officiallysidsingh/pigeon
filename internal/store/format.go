@@ -328,3 +328,21 @@ func folderToFile(f core.Folder) *folderFile {
 func folderFromFile(f *folderFile) core.Folder {
 	return core.Folder{Name: f.Name, Description: f.Description, Auth: authFromFile(f.Auth)}
 }
+
+type environmentFile struct {
+	Version   int            `yaml:"version"`
+	Name      string         `yaml:"name"`
+	Variables []fileVariable `yaml:"variables,omitempty"`
+}
+
+func (f *environmentFile) version() int { return f.Version }
+
+func environmentToFile(e core.Environment) *environmentFile {
+	return &environmentFile{Version: fileVersion, Name: e.Name, Variables: mapSlice(e.Variables,
+		func(v core.Variable) fileVariable { return fileVariable(v) })}
+}
+
+func environmentFromFile(f *environmentFile) core.Environment {
+	return core.Environment{Name: f.Name,
+		Variables: mapSlice(f.Variables, func(v fileVariable) core.Variable { return core.Variable(v) })}
+}

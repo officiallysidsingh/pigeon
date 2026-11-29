@@ -19,6 +19,8 @@ a temporary file in the same directory, which is then renamed into place.
 ```
 ~/pigeon/
   config.yaml                  settings
+  environments/
+    staging.yaml               an environment
   collections/
     orders-api/
       collection.yaml          display name, description, auth, variables
@@ -138,7 +140,67 @@ variables:
 `variables`.
 
 A request with `auth.type: inherit` uses the auth of its enclosing folder, and
-so on outwards to the collection.
+so on outwards to the collection. If every level inherits, there is no auth.
+`none` switches auth off at that level and below.
+
+## Environments
+
+An environment is a named set of variables, kept in
+`environments/<slug of the name>.yaml`:
+
+```yaml
+version: 1
+name: staging
+variables:
+  - {name: base_url, value: 'https://staging.example.com'}
+  - {name: token, value: abc123, secret: true}
+```
+
+- The display name is kept in `name`; the file name is its slug, so the name
+  "Prod / EU" is stored in `prod-eu.yaml`. A symbolic link at that path is
+  refused.
+- A variable name may appear only once in an environment; a file that repeats
+  one is an error. `secret` is optional and defaults to false.
+- Listing environments returns the display names, sorted without regard to
+  case. A file that cannot be loaded is left out of the list; loading it by
+  name reports the error.
+
+## Variables
+
+- A reference is `{{name}}`, with optional spaces inside the braces. A name
+  starts with a letter or `_` and continues with letters, digits, `_`, `.` or
+  `-`. Anything else, such as `{{$uuid}}` or an unclosed `{{`, is left as
+  written.
+- A reference is replaced in every string of a request: the URL, parameter,
+  header and form names and values, the body content, multipart part names,
+  values and file paths, the body file, the gRPC target, metadata, message
+  and proto file and import paths, and every auth field. The request name,
+  the method and the gRPC service and method are not expanded.
+- A value is substituted as it is; it is not expanded again.
+- Lookup order, first match wins: overrides supplied by the caller, the
+  environment, then the collection's variables. An override is never secret.
+- A reference with no value stops the send, and the error names every missing
+  variable, for example `missing variables: base_url, token`.
+- Values of variables marked `secret`, and the credentials that auth adds,
+  are collected as secrets for the request, and a redactor replaces each of
+  them with `***` in any text or request it is given. Longer secrets are
+  replaced first.
+
+## Applying auth
+
+After variables are expanded, the effective auth is applied to the request:
+
+| Type      | Adds                                                  |
+|-----------|-------------------------------------------------------|
+| `bearer`  | `Authorization: Bearer <token>`                       |
+| `basic`   | `Authorization: Basic <base64 of username:password>`  |
+| `api_key` | `<header_name>: <header_value>`                       |
+
+- For gRPC the same go into metadata, with lower-case names.
+- An enabled header (or metadata entry) of the same name, compared without
+  regard to case, already on the request wins, and auth adds nothing. A
+  disabled one does not count.
+- An auth setting whose token, username or header name is empty adds nothing.
 
 ## config.yaml
 

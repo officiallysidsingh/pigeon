@@ -1,0 +1,71 @@
+package core_test
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/officiallysidsingh/pigeon/internal/core"
+)
+
+func TestRedactorLongestFirst(t *testing.T) {
+	r := core.NewRedactor([]string{"abc", "abcdef", "abc"})
+	require.Equal(t, "*** and ***", r.String("abcdef and abc"))
+	// Order of the input does not matter.
+	r = core.NewRedactor([]string{"abcdef", "abc"})
+	require.Equal(t, "***", r.String("abcdef"))
+}
+
+func TestRedactorIgnoresEmpty(t *testing.T) {
+	r := core.NewRedactor([]string{"", "x"})
+	require.Equal(t, "a*** b", r.String("ax b"))
+	require.Equal(t, "plain", core.NewRedactor([]string{""}).String("plain"))
+	require.Equal(t, "plain", core.NewRedactor(nil).String("plain"))
+}
+
+func TestRedactorZeroValue(t *testing.T) {
+	require.Equal(t, "keep", core.Redactor{}.String("keep"))
+}
+
+func TestRedactRequest(t *testing.T) {
+	const s = "TOPSECRET"
+	r := core.NewRedactor([]string{s})
+	rest := core.Request{Name: "n" + s, Kind: core.KindREST, REST: &core.RESTSpec{
+		Method: "GET", URL: "u/" + s,
+		Params:  []core.Pair{{Name: "pn" + s, Value: "pv" + s, Enabled: true}},
+		Headers: []core.Pair{{Name: "hn" + s, Value: "hv" + s}},
+		Body: core.Body{Content: "c" + s, File: "f" + s,
+			Form:  []core.Pair{{Name: "fn" + s, Value: "fv" + s}},
+			Parts: []core.Part{{Name: "an" + s, Value: "av" + s, File: "af" + s, Enabled: true}}},
+	}, Auth: core.Auth{Type: core.AuthBasic, Token: "t" + s, Username: "u" + s, Password: "p" + s,
+		HeaderName: "hn" + s, HeaderValue: "hv" + s}}
+	grpc := core.Request{Kind: core.KindGRPC, GRPC: &core.GRPCSpec{
+		Target: "t" + s, Service: "svc", Method: "m", Message: "m" + s,
+		Metadata:  []core.Pair{{Name: "n" + s, Value: "v" + s, Enabled: true}},
+		Discovery: core.Discovery{ProtoFiles: []string{"p" + s}, ImportPaths: []string{"i" + s}},
+	}}
+
+	got := r.Request(rest)
+	require.Equal(t, "n"+s, got.Name, "the name is not content")
+	require.Equal(t, "u/***", got.REST.URL)
+	require.Equal(t, []core.Pair{{Name: "pn***", Value: "pv***", Enabled: true}}, got.REST.Params)
+	require.Equal(t, []core.Pair{{Name: "hn***", Value: "hv***"}}, got.REST.Headers)
+	require.Equal(t, "c***", got.REST.Body.Content)
+	require.Equal(t, "f***", got.REST.Body.File)
+	require.Equal(t, []core.Pair{{Name: "fn***", Value: "fv***"}}, got.REST.Body.Form)
+	require.Equal(t, []core.Part{{Name: "an***", Value: "av***", File: "af***", Enabled: true}}, got.REST.Body.Parts)
+	require.Equal(t, core.Auth{Type: core.AuthBasic, Token: "t***", Username: "u***", Password: "p***",
+		HeaderName: "hn***", HeaderValue: "hv***"}, got.Auth)
+	require.Contains(t, rest.REST.URL, s, "input is not changed")
+	require.Contains(t, rest.REST.Params[0].Value, s)
+
+	g := r.Request(grpc)
+	require.Equal(t, "t***", g.GRPC.Target)
+	require.Equal(t, "m***", g.GRPC.Message)
+	require.Equal(t, "svc", g.GRPC.Service)
+	require.Equal(t, []core.Pair{{Name: "n***", Value: "v***", Enabled: true}}, g.GRPC.Metadata)
+	require.Equal(t, []string{"p***"}, g.GRPC.Discovery.ProtoFiles)
+	require.Equal(t, []string{"i***"}, g.GRPC.Discovery.ImportPaths)
+	require.Equal(t, "m"+s, grpc.GRPC.Message)
+	require.Equal(t, "p"+s, grpc.GRPC.Discovery.ProtoFiles[0])
+}
