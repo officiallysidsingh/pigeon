@@ -1,0 +1,104 @@
+package core
+
+import (
+	"time"
+	"unicode/utf8"
+)
+
+// MaxHistoryBody is the most response body, and the most stream message
+// text, that one history entry keeps.
+const MaxHistoryBody = 1 << 20
+
+// HistoryEntry is one sent request as history keeps it.
+type HistoryEntry struct {
+	ID          string
+	At          time.Time
+	Ref         string
+	Environment string
+	Saved       Request // as saved, variables unresolved
+	Sent        Request // resolved, secrets replaced by ***
+	Result      Result  // secrets replaced by ***, bodies capped
+}
+
+// NewHistoryEntry builds an entry for a send: the saved request as it is, the
+// resolved request and the result with every secret of res replaced by ***,
+// and a response body or stream no larger than MaxHistoryBody. It copies what
+// it keeps and changes none of its arguments.
+func NewHistoryEntry(id string, at time.Time, ref, env string, saved Request, res Resolved, result Result) HistoryEntry {
+	red := NewRedactor(res.Secrets)
+	return HistoryEntry{
+		ID: id, At: at, Ref: ref, Environment: env,
+		Saved:  mapRequest(saved, func(s string) string { return s }),
+		Sent:   red.Request(res.Request),
+		Result: historyResult(red, result),
+	}
+}
+
+func historyResult(red Redactor, in Result) Result {
+	out := in
+	out.Err = red.String(in.Err)
+	if in.REST != nil {
+		out.REST = historyREST(red, in.REST)
+	}
+	if in.GRPC != nil {
+		out.GRPC = historyGRPC(red, in.GRPC)
+	}
+	return out
+}
+
+func historyREST(red Redactor, in *RESTResult) *RESTResult {
+	out := *in
+	out.StatusText = red.String(in.StatusText)
+	out.Headers = mapPairs(in.Headers, red.String)
+	text := utf8.Valid(in.Body)
+	body := append([]byte(nil), in.Body...)
+	if text {
+		body = []byte(red.String(string(in.Body)))
+	}
+	if len(body) > MaxHistoryBody {
+		body = cutBody(body[:MaxHistoryBody], text)
+		out.Truncated = true
+	}
+	if len(body) == 0 {
+		body = nil
+	}
+	out.Body = body
+	return &out
+}
+
+// cutBody drops a rune cut in half at the end of text.
+func cutBody(b []byte, text bool) []byte {
+	for text && !utf8.Valid(b) {
+		b = b[:len(b)-1]
+	}
+	return b
+}
+
+func historyGRPC(red Redactor, in *GRPCResult) *GRPCResult {
+	out := *in
+	out.Message = red.String(in.Message)
+	out.Details = mapStrings(in.Details, red.String)
+	out.Headers = mapPairs(in.Headers, red.String)
+	out.Trailers = mapPairs(in.Trailers, red.String)
+	out.Messages = historyMessages(red, in.Messages)
+	return &out
+}
+
+// historyMessages keeps messages, in order, while their text totals at most
+// MaxHistoryBody.
+func historyMessages(red Redactor, in []StreamMessage) []StreamMessage {
+	if in == nil {
+		return nil
+	}
+	out := make([]StreamMessage, 0, len(in))
+	total := 0
+	for _, m := range in {
+		m.JSON = red.String(m.JSON)
+		total += len(m.JSON)
+		if total > MaxHistoryBody {
+			break
+		}
+		out = append(out, m)
+	}
+	return out
+}

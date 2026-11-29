@@ -1,0 +1,174 @@
+package core_test
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/officiallysidsingh/pigeon/internal/core"
+)
+
+var histAt = time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC)
+
+// secretSend is a request that used the secret s3cr3t in its URL, a header
+// and auth, with the secret echoed back in every part of the response.
+func secretSend() (core.Request, core.Resolved, core.Result) {
+	saved := core.NewREST("get")
+	saved.REST.URL = "https://x/{{token}}"
+	saved.REST.Headers = []core.Pair{{Name: "X-Token", Value: "{{token}}", Enabled: true}}
+	sent := core.NewREST("get")
+	sent.REST.URL = "https://x/s3cr3t"
+	sent.REST.Headers = []core.Pair{{Name: "X-Token", Value: "s3cr3t", Enabled: true}}
+	sent.Auth = core.Auth{Type: core.AuthBearer, Token: "s3cr3t"}
+	res := core.Result{
+		Kind: core.KindREST, Started: histAt, Duration: time.Second, Err: "dial s3cr3t failed",
+		REST: &core.RESTResult{
+			Status: 200, StatusText: "OK s3cr3t", Proto: "HTTP/1.1", Size: 20,
+			Headers: []core.Pair{{Name: "X-s3cr3t", Value: "v-s3cr3t", Enabled: true}},
+			Body:    []byte(`{"echo":"s3cr3t"}`),
+		},
+	}
+	return saved, core.Resolved{Request: sent, Secrets: []string{"s3cr3t"}}, res
+}
+
+func TestNewHistoryEntryRedactsEverywhere(t *testing.T) {
+	saved, resolved, res := secretSend()
+	res.GRPC = &core.GRPCResult{
+		Code: "NOT_FOUND", CodeNumber: 5, Message: "no s3cr3t", Details: []string{`{"d":"s3cr3t"}`},
+		Headers:  []core.Pair{{Name: "h-s3cr3t", Value: "s3cr3t"}},
+		Trailers: []core.Pair{{Name: "t", Value: "trailer s3cr3t"}},
+		Messages: []core.StreamMessage{{Direction: core.DirectionReceived, At: histAt, JSON: `{"m":"s3cr3t"}`}},
+	}
+	e := core.NewHistoryEntry("id1", histAt, "c/get", "dev", saved, resolved, res)
+
+	require.Equal(t, "id1", e.ID)
+	require.Equal(t, histAt, e.At)
+	require.Equal(t, "c/get", e.Ref)
+	require.Equal(t, "dev", e.Environment)
+	require.Equal(t, "https://x/{{token}}", e.Saved.REST.URL)
+	require.Equal(t, "{{token}}", e.Saved.REST.Headers[0].Value)
+	require.Equal(t, "https://x/***", e.Sent.REST.URL)
+	require.Equal(t, "***", e.Sent.REST.Headers[0].Value)
+	require.Equal(t, "***", e.Sent.Auth.Token)
+
+	r := e.Result
+	require.Equal(t, "dial *** failed", r.Err)
+	require.Equal(t, "OK ***", r.REST.StatusText)
+	require.Equal(t, []core.Pair{{Name: "X-***", Value: "v-***", Enabled: true}}, r.REST.Headers)
+	require.Equal(t, `{"echo":"***"}`, string(r.REST.Body))
+	require.Equal(t, int64(20), r.REST.Size)
+	require.Equal(t, "no ***", r.GRPC.Message)
+	require.Equal(t, []string{`{"d":"***"}`}, r.GRPC.Details)
+	require.Equal(t, []core.Pair{{Name: "h-***", Value: "***"}}, r.GRPC.Headers)
+	require.Equal(t, []core.Pair{{Name: "t", Value: "trailer ***"}}, r.GRPC.Trailers)
+	require.Equal(t, `{"m":"***"}`, r.GRPC.Messages[0].JSON)
+	require.Equal(t, "NOT_FOUND", r.GRPC.Code)
+}
+
+func TestNewHistoryEntryDoesNotMutateInputs(t *testing.T) {
+	saved, resolved, res := secretSend()
+	res.GRPC = &core.GRPCResult{Message: "s3cr3t", Details: []string{"s3cr3t"},
+		Messages: []core.StreamMessage{{JSON: "s3cr3t"}}}
+	_ = core.NewHistoryEntry("id", histAt, "r", "", saved, resolved, res)
+
+	require.Equal(t, "https://x/s3cr3t", resolved.Request.REST.URL)
+	require.Equal(t, "https://x/{{token}}", saved.REST.URL)
+	require.Equal(t, "dial s3cr3t failed", res.Err)
+	require.Equal(t, `{"echo":"s3cr3t"}`, string(res.REST.Body))
+	require.Equal(t, "v-s3cr3t", res.REST.Headers[0].Value)
+	require.Equal(t, "s3cr3t", res.GRPC.Message)
+	require.Equal(t, "s3cr3t", res.GRPC.Details[0])
+	require.Equal(t, "s3cr3t", res.GRPC.Messages[0].JSON)
+}
+
+func TestNewHistoryEntryKeepsBinaryBody(t *testing.T) {
+	saved, resolved, res := secretSend()
+	bin := append([]byte{0xff, 0xfe}, "s3cr3t"...)
+	res.REST.Body = bin
+	e := core.NewHistoryEntry("id", histAt, "r", "", saved, resolved, res)
+	require.Equal(t, bin, e.Result.REST.Body)
+	e.Result.REST.Body[0] = 0
+	require.Equal(t, byte(0xff), res.REST.Body[0], "the body is copied")
+}
+
+func TestNewHistoryEntryCapsBody(t *testing.T) {
+	saved, resolved, res := secretSend()
+	res.REST.Body = []byte(strings.Repeat("a", core.MaxHistoryBody+10))
+	res.REST.Size = int64(len(res.REST.Body))
+	e := core.NewHistoryEntry("id", histAt, "r", "", saved, resolved, res)
+	require.Len(t, e.Result.REST.Body, core.MaxHistoryBody)
+	require.True(t, e.Result.REST.Truncated)
+	require.Equal(t, int64(core.MaxHistoryBody+10), e.Result.REST.Size)
+	require.False(t, res.REST.Truncated)
+
+	// Exactly at the cap is kept whole.
+	res.REST.Body = []byte(strings.Repeat("a", core.MaxHistoryBody))
+	e = core.NewHistoryEntry("id", histAt, "r", "", saved, resolved, res)
+	require.Len(t, e.Result.REST.Body, core.MaxHistoryBody)
+	require.False(t, e.Result.REST.Truncated)
+}
+
+func TestNewHistoryEntryCapsBodyOnRuneBoundary(t *testing.T) {
+	saved, resolved, res := secretSend()
+	// "é" is two bytes: the cut falls in the middle of the last one.
+	res.REST.Body = []byte(strings.Repeat("a", core.MaxHistoryBody-1) + "é" + "tail")
+	e := core.NewHistoryEntry("id", histAt, "r", "", saved, resolved, res)
+	require.Equal(t, strings.Repeat("a", core.MaxHistoryBody-1), string(e.Result.REST.Body))
+	require.True(t, e.Result.REST.Truncated)
+
+	// A binary body is cut at the byte.
+	res.REST.Body = append([]byte{0xff}, []byte(strings.Repeat("b", core.MaxHistoryBody))...)
+	e = core.NewHistoryEntry("id", histAt, "r", "", saved, resolved, res)
+	require.Len(t, e.Result.REST.Body, core.MaxHistoryBody)
+}
+
+func TestNewHistoryEntryKeepsTruncatedFlagAndEmptyBody(t *testing.T) {
+	saved, resolved, res := secretSend()
+	res.REST.Truncated = true
+	e := core.NewHistoryEntry("id", histAt, "r", "", saved, resolved, res)
+	require.True(t, e.Result.REST.Truncated)
+
+	res.REST.Body = []byte{}
+	e = core.NewHistoryEntry("id", histAt, "r", "", saved, resolved, res)
+	require.Nil(t, e.Result.REST.Body)
+}
+
+func TestNewHistoryEntryCapsStream(t *testing.T) {
+	saved, resolved, res := secretSend()
+	half := strings.Repeat("x", core.MaxHistoryBody/2)
+	res.GRPC = &core.GRPCResult{Messages: []core.StreamMessage{
+		{JSON: half}, {JSON: half}, {JSON: "y"}, {JSON: "z"},
+	}}
+	e := core.NewHistoryEntry("id", histAt, "r", "", saved, resolved, res)
+	// The first two fill the cap exactly; "y" would exceed it, and nothing
+	// after it is kept even though "z"... would also exceed it.
+	require.Len(t, e.Result.GRPC.Messages, 2)
+
+	// A smaller message after the one that does not fit is dropped too.
+	res.GRPC.Messages = []core.StreamMessage{{JSON: half}, {JSON: half + "!"}, {JSON: "a"}}
+	e = core.NewHistoryEntry("id", histAt, "r", "", saved, resolved, res)
+	require.Len(t, e.Result.GRPC.Messages, 1)
+	require.Len(t, res.GRPC.Messages, 3)
+}
+
+func TestNewHistoryEntryStreamNilAndEmpty(t *testing.T) {
+	saved, resolved, res := secretSend()
+	res.GRPC = &core.GRPCResult{}
+	e := core.NewHistoryEntry("id", histAt, "r", "", saved, resolved, res)
+	require.Nil(t, e.Result.GRPC.Messages)
+	res.GRPC = &core.GRPCResult{Messages: []core.StreamMessage{}}
+	e = core.NewHistoryEntry("id", histAt, "r", "", saved, resolved, res)
+	require.NotNil(t, e.Result.GRPC.Messages)
+	require.Empty(t, e.Result.GRPC.Messages)
+}
+
+func TestNewHistoryEntryWithoutResponse(t *testing.T) {
+	saved, resolved, _ := secretSend()
+	e := core.NewHistoryEntry("id", histAt, "r", "", saved, resolved,
+		core.Result{Kind: core.KindREST, Err: "boom s3cr3t"})
+	require.Nil(t, e.Result.REST)
+	require.Nil(t, e.Result.GRPC)
+	require.Equal(t, "boom ***", e.Result.Err)
+}
