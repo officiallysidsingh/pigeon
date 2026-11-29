@@ -229,8 +229,9 @@ func tail(s string, width int) string {
 
 // confirmDialog asks before deleting.
 type confirmDialog struct {
-	question string
-	ref      store.Ref
+	ref       store.Ref
+	name      string // cleaned
+	container bool
 }
 
 func (d confirmDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
@@ -242,8 +243,15 @@ func (d confirmDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	return m.startChange(changeSpec{run: func() (store.Ref, error) { return "", b.Delete(ref) }})
 }
 
-func (d confirmDialog) view(_ styles, _ int) (string, []string) {
-	return "Delete", []string{"", " " + d.question, ""}
+// view asks the question on one line, cutting the name to make it fit,
+// and gives the choice on a line of its own.
+func (d confirmDialog) view(_ styles, w int) (string, []string) {
+	before, after := ` Delete "`, `"? y/n`
+	if d.container {
+		after = `" and everything in it? y/n`
+	}
+	name := truncate(d.name, w-displayWidth(before)-displayWidth(after))
+	return "Delete", []string{"", before + name + after, "", " y delete   n cancel"}
 }
 
 func (confirmDialog) typing() bool { return false }
@@ -388,13 +396,8 @@ func (m Model) move() (Model, tea.Cmd) {
 
 // remove asks before deleting the selected item.
 func (m Model) remove() (Model, tea.Cmd) {
-	r, ok := m.selected()
-	switch {
-	case !ok:
-	case r.container():
-		m.dlg = confirmDialog{ref: r.ref, question: `Delete "` + r.name + `" and everything in it? y/n`}
-	default:
-		m.dlg = confirmDialog{ref: r.ref, question: `Delete "` + r.name + `"? y/n`}
+	if r, ok := m.selected(); ok {
+		m.dlg = confirmDialog{ref: r.ref, name: r.name, container: r.container()}
 	}
 	return m, nil
 }

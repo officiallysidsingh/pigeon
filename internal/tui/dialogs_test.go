@@ -367,3 +367,35 @@ func TestDialogsInColour(t *testing.T) {
 		assert.Contains(t, v, "\x1b[", "%v", keys)
 	}
 }
+
+func TestDeleteChoiceVisibleForLongNames(t *testing.T) {
+	long := strings.Repeat("n", 300)
+	for _, size := range [][2]int{{80, 24}, {100, 30}} {
+		for _, typ := range []string{"request", "folder"} {
+			f := newFake()
+			must(f.CreateCollection("c"))
+			ref := store.Ref("c/" + long)
+			if typ == "request" {
+				must(f.CreateRequest("c", restReq(long, "GET", "")))
+			} else {
+				must(f.CreateFolder("c", long))
+			}
+			m := start(t, Options{Backend: f, NoColor: true}, size[0], size[1])
+			m = press(t, selectRef(t, m, ref), "d")
+			v := view(m)
+			assert.Contains(t, v, "│ y delete   n cancel", "%v %s", size, typ)
+			want := `"? y/n`
+			if typ == "folder" {
+				want = `" and everything in it? y/n`
+			}
+			assert.Contains(t, v, `Delete "nnn`, "%v %s", size, typ)
+			assert.Contains(t, v, `n…`+want, "%v %s", size, typ)
+			for i, r := range lines(m) {
+				assert.Equal(t, size[0], displayWidth(r), "row %d", i)
+			}
+			assert.Equal(t, 0, count(f.calls, "Delete"))
+			press(t, m, "y")
+			assert.Equal(t, 1, count(f.calls, "Delete"))
+		}
+	}
+}
