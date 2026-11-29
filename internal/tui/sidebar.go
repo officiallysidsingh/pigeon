@@ -256,11 +256,38 @@ func (m Model) gotTree(msg treeMsg) (Model, tea.Cmd) {
 	if msg.sel == "" {
 		return m, nil
 	}
-	m.sel = msg.sel
+	m.reveal(msg.sel)
 	if msg.open {
 		return m.load(msg.sel)
 	}
 	return m, nil
+}
+
+// reveal selects ref and makes sure it is shown: every container above it
+// is expanded, and a filter that hides it is cleared.
+func (m *Model) reveal(ref store.Ref) {
+	m.sel = ref
+	for _, a := range ancestors(m.nodes, ref) {
+		delete(m.collapsed, a)
+	}
+	shown := slices.ContainsFunc(flatten(m.nodes, m.collapsed, m.filter), func(r row) bool { return r.ref == ref })
+	if !shown {
+		m.filter, m.filtering = "", false
+	}
+}
+
+// ancestors lists the containers above ref, outermost first, or nil when
+// ref is not in nodes.
+func ancestors(nodes []store.Node, ref store.Ref) []store.Ref {
+	for _, n := range nodes {
+		if n.Ref == ref {
+			return []store.Ref{}
+		}
+		if above := ancestors(n.Children, ref); above != nil {
+			return append([]store.Ref{n.Ref}, above...)
+		}
+	}
+	return nil
 }
 
 // sidebarBody is what the sidebar shows inside its border, w cells wide.

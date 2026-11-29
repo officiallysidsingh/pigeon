@@ -19,6 +19,8 @@ type fakeBackend struct {
 	cfg   store.Config
 	fail  map[string]error
 	calls []string
+	// dupName names a duplicate; nil adds " copy".
+	dupName func(string) string
 }
 
 func newFake() *fakeBackend {
@@ -254,6 +256,9 @@ func (f *fakeBackend) Duplicate(ref store.Ref) (store.Ref, error) {
 	}
 	r := f.reqs[ref]
 	r.Name += " copy"
+	if f.dupName != nil {
+		r.Name = f.dupName(r.Name)
+	}
 	return f.createRequest(store.Ref(path.Dir(string(ref))), r)
 }
 
