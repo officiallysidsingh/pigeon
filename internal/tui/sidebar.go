@@ -227,7 +227,7 @@ func (m Model) load(ref store.Ref) (Model, tea.Cmd) {
 // since or the request has gone.
 func (m Model) gotOpened(msg openedMsg) Model {
 	if m.opening != "" && msg.gen == m.openGen {
-		m.open = &opened{ref: msg.ref, req: msg.req, err: msg.err}
+		m.open = &opened{ref: m.opening, req: msg.req, err: msg.err}
 		m.opening = ""
 	}
 	return m
@@ -257,6 +257,9 @@ func (m Model) gotTree(msg treeMsg) (Model, tea.Cmd) {
 		return m, nil
 	}
 	m.nodes, m.treeGen = msg.nodes, msg.gen
+	if msg.from != "" {
+		m.rebase(msg.from, msg.sel)
+	}
 	m.forgetGone()
 	if msg.sel == "" {
 		return m, nil
@@ -266,6 +269,24 @@ func (m Model) gotTree(msg treeMsg) (Model, tea.Cmd) {
 		return m.load(msg.sel)
 	}
 	return m, nil
+}
+
+// rebase follows a rename or move from one reference to another: the open
+// request, the one being opened and collapsed containers keep their state
+// at their new references.
+func (m *Model) rebase(from, to store.Ref) {
+	if m.open != nil {
+		o := *m.open
+		o.ref, _ = o.ref.Rebase(from, to)
+		m.open = &o
+	}
+	m.opening, _ = m.opening.Rebase(from, to)
+	collapsed := make(map[store.Ref]bool, len(m.collapsed))
+	for ref := range m.collapsed {
+		ref, _ = ref.Rebase(from, to)
+		collapsed[ref] = true
+	}
+	m.collapsed = collapsed
 }
 
 // forgetGone closes the open request, and stops opening one, when it is no

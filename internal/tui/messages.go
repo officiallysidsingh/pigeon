@@ -46,11 +46,13 @@ func friendly(err error) string {
 // treeMsg carries the workspace tree. When sel is set the sidebar selects
 // it, and when open is also set the request is opened. gen orders trees:
 // an older one than the last shown is dropped. change marks the tree read
-// after a change to the workspace.
+// after a change to the workspace; from is what sel was called before a
+// rename or move.
 type treeMsg struct {
 	nodes  []store.Node
 	err    error
 	sel    store.Ref
+	from   store.Ref
 	open   bool
 	gen    int
 	change bool

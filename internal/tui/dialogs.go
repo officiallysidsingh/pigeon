@@ -108,10 +108,12 @@ func (m Model) dialogBox() []string {
 }
 
 // changeSpec is a change to the workspace: run makes it and returns the
-// reference to select afterwards, which is opened when open is set.
+// reference to select afterwards, which is opened when open is set. A
+// rename or move sets from to the reference it changes.
 type changeSpec struct {
 	run  func() (store.Ref, error)
 	open bool
+	from store.Ref
 }
 
 // change runs c, then reads the tree again, as tree number gen. A failure
@@ -123,7 +125,7 @@ func change(b Backend, c changeSpec, gen int) tea.Cmd {
 			return errMsg{err: err, change: true}
 		}
 		t := reload(b, ref, c.open, gen)
-		t.change = true
+		t.change, t.from = true, c.from
 		return t
 	}
 }
@@ -315,7 +317,7 @@ func (d moveDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	case "enter":
 		m.dlg = nil
 		b, ref, to := m.backend, d.ref, d.dests[d.cursor].ref
-		return m.startChange(changeSpec{run: func() (store.Ref, error) { return b.Move(ref, to) }, open: d.reopen})
+		return m.startChange(changeSpec{run: func() (store.Ref, error) { return b.Move(ref, to) }, open: d.reopen, from: ref})
 	}
 	return m, nil
 }
@@ -375,7 +377,7 @@ func (m Model) rename() (Model, tea.Cmd) {
 	if r, ok := m.selected(); ok {
 		b, reopen := m.backend, m.isOpen(r.ref)
 		m.dlg = promptDialog{title: "Rename", text: r.raw, submit: func(name string) changeSpec {
-			return changeSpec{run: func() (store.Ref, error) { return b.Rename(r.ref, name) }, open: reopen}
+			return changeSpec{run: func() (store.Ref, error) { return b.Rename(r.ref, name) }, open: reopen, from: r.ref}
 		}}
 	}
 	return m, nil
