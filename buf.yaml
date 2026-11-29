@@ -1,0 +1,15 @@
+version: v2
+modules:
+  - path: api/proto
+lint:
+  use:
+    - STANDARD
+  # The test service deliberately reuses messages across methods
+  # (for example Shape(Everything) returns (Everything)).
+  ignore_only:
+    RPC_REQUEST_RESPONSE_UNIQUE:
+      - api/proto/pigeon/test/v1/test.proto
+    RPC_REQUEST_STANDARD_NAME:
+      - api/proto/pigeon/test/v1/test.proto
+    RPC_RESPONSE_STANDARD_NAME:
+      - api/proto/pigeon/test/v1/test.proto
