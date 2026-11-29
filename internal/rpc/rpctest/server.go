@@ -90,6 +90,9 @@ func StartServer(t testing.TB, opts ...Option) (*Server, string, rpc.DialFunc) {
 	gs := grpc.NewServer(
 		grpc.ChainUnaryInterceptor(cfg.unaryAuth),
 		grpc.ChainStreamInterceptor(s.countReflection, cfg.streamAuth),
+		// Route unknown methods through the interceptors so that calls to an
+		// unregistered reflection service are counted too.
+		grpc.UnknownServiceHandler(unknown),
 	)
 	testv1.RegisterEchoServiceServer(gs, echoServer{})
 	switch {
@@ -112,6 +115,11 @@ func StartServer(t testing.TB, opts ...Option) (*Server, string, rpc.DialFunc) {
 		)
 	}
 	return s, Target, dial
+}
+
+func unknown(_ any, ss grpc.ServerStream) error {
+	method, _ := grpc.MethodFromServerStream(ss)
+	return status.Errorf(codes.Unimplemented, "unknown method %s", method)
 }
 
 func (s *Server) countReflection(srv any, ss grpc.ServerStream, info *grpc.StreamServerInfo, h grpc.StreamHandler) error {
