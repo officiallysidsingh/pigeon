@@ -43,7 +43,17 @@ type config struct {
 	v1alphaOnly    bool
 	apiKey         string
 	fakeReflection ReflectionHandler
+	hook           CallHook
 }
+
+// CallHook runs at the start of every unary call that passed authentication,
+// before the handler. A non-nil error fails the call with that error. A hook
+// may block, for example until ctx is done, or send headers with
+// grpc.SendHeader.
+type CallHook func(ctx context.Context, fullMethod string) error
+
+// WithCallHook runs h at the start of every unary call.
+func WithCallHook(h CallHook) Option { return func(c *config) { c.hook = h } }
 
 // WithReflection registers the v1 and v1alpha reflection services.
 func WithReflection() Option { return func(c *config) { c.reflection = true } }
@@ -140,9 +150,14 @@ func (c *config) check(ctx context.Context) error {
 	return nil
 }
 
-func (c *config) unaryAuth(ctx context.Context, req any, _ *grpc.UnaryServerInfo, h grpc.UnaryHandler) (any, error) {
+func (c *config) unaryAuth(ctx context.Context, req any, info *grpc.UnaryServerInfo, h grpc.UnaryHandler) (any, error) {
 	if err := c.check(ctx); err != nil {
 		return nil, err
+	}
+	if c.hook != nil {
+		if err := c.hook(ctx, info.FullMethod); err != nil {
+			return nil, err
+		}
 	}
 	return h(ctx, req)
 }
