@@ -18,20 +18,21 @@ type HistoryEntry struct {
 	At          time.Time
 	Ref         string
 	Environment string
-	Saved       Request // as saved, variables unresolved
+	Saved       Request // as saved, variables unresolved; a credential typed literally is ***
 	Sent        Request // resolved, secrets replaced by ***
 	Result      Result  // secrets replaced by ***, bodies capped
 }
 
-// NewHistoryEntry builds an entry for a send: the saved request as it is, the
-// resolved request and the result with every secret of res replaced by ***,
+// NewHistoryEntry builds an entry for a send: the saved request (its
+// {{variables}} stay as written; a secret typed literally into it is replaced
+// like any other), the resolved request and the result with every secret of res replaced by ***,
 // and a response body or stream no larger than MaxHistoryBody. It copies what
 // it keeps and changes none of its arguments.
 func NewHistoryEntry(id string, at time.Time, ref, env string, saved Request, res Resolved, result Result) HistoryEntry {
 	red := NewRedactor(res.Secrets)
 	return HistoryEntry{
 		ID: id, At: at, Ref: ref, Environment: env,
-		Saved:  mapRequest(saved, func(s string) string { return s }),
+		Saved:  red.Request(saved),
 		Sent:   red.Request(res.Request),
 		Result: historyResult(red, result),
 	}

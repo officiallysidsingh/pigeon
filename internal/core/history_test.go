@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -126,6 +127,28 @@ func TestNewHistoryEntryRedactsBinaryMetadata(t *testing.T) {
 	require.Equal(t, enc, g.Headers[3].Value, "only -bin keys are decoded")
 	require.Equal(t, want, g.Trailers[0].Value)
 	require.Equal(t, enc, res.GRPC.Trailers[0].Value, "the live result is not changed")
+}
+
+func TestNewHistoryEntryRedactsLiteralCredentialsInSaved(t *testing.T) {
+	_, resolved, res := secretSend()
+	for name, auth := range map[string]core.Auth{
+		"bearer":  {Type: core.AuthBearer, Token: "s3cr3t"},
+		"basic":   {Type: core.AuthBasic, Username: "u", Password: "s3cr3t"},
+		"api_key": {Type: core.AuthAPIKey, HeaderName: "X-K", HeaderValue: "s3cr3t"},
+	} {
+		saved := core.NewREST("get")
+		saved.Auth = auth
+		e := core.NewHistoryEntry("id", histAt, "r", "", saved, resolved, res)
+		b, err := json.Marshal(e.Saved)
+		require.NoError(t, err)
+		require.NotContains(t, string(b), "s3cr3t", name)
+		require.Contains(t, string(b), "***", name)
+		require.Equal(t, "s3cr3t", saved.Auth.Token+saved.Auth.Password+saved.Auth.HeaderValue, name+": input unchanged")
+	}
+	saved := core.NewREST("get")
+	saved.Auth = core.Auth{Type: core.AuthBearer, Token: "{{token}}"}
+	e := core.NewHistoryEntry("id", histAt, "r", "", saved, resolved, res)
+	require.Equal(t, "{{token}}", e.Saved.Auth.Token)
 }
 
 func TestNewHistoryEntryCapsBody(t *testing.T) {
