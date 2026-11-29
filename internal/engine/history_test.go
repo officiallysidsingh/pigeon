@@ -237,3 +237,36 @@ func TestRecordDatesAResultWithoutStart(t *testing.T) {
 	require.True(t, started.Equal(got[0].Result.Started))
 	require.True(t, recordedAt.Equal(got[1].Result.Started))
 }
+
+func TestPruneHistory(t *testing.T) {
+	s := newStore(t)
+	put(t, "history/2026-10-01.jsonl", "{}\n")
+	put(t, "history/2026-11-20.jsonl", "{}\n")
+	e := newRecorder(s, nil, nil)
+
+	e.PruneHistory()
+	require.NoFileExists(t, filepath.Join(root, "history", "2026-10-01.jsonl"), "older than the default 30 days")
+	require.FileExists(t, filepath.Join(root, "history", "2026-11-20.jsonl"))
+
+	require.NoError(t, s.SaveConfig(store.Config{HistoryDays: 5}))
+	e.PruneHistory()
+	require.NoFileExists(t, filepath.Join(root, "history", "2026-11-20.jsonl"))
+}
+
+func TestPruneHistoryFailuresAreLogged(t *testing.T) {
+	s := newStore(t)
+	var logs bytes.Buffer
+	e := newRecorder(s, nil, &logs)
+
+	put(t, "config.yaml", "not: [valid")
+	e.PruneHistory()
+	require.Contains(t, logs.String(), "level=WARN")
+	require.Contains(t, logs.String(), "config.yaml")
+
+	logs.Reset()
+	require.NoError(t, os.Remove(filepath.Join(root, "config.yaml")))
+	require.NoError(t, os.RemoveAll(filepath.Join(root, "history")))
+	put(t, "history", "x")
+	e.PruneHistory()
+	require.Contains(t, logs.String(), "level=WARN")
+}

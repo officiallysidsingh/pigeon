@@ -229,3 +229,15 @@ func randomID(r io.Reader, now time.Time) string {
 	}
 	return hex.EncodeToString(b)
 }
+
+// PruneHistory deletes the history older than the history_days of config.yaml
+// (30 by default). A failure is logged and goes no further.
+func (e *Engine) PruneHistory() {
+	cfg, err := e.Store.LoadConfig()
+	if err == nil {
+		err = e.Store.PruneHistory(e.now(), cfg.HistoryDays)
+	}
+	if err != nil {
+		e.logger().Warn("prune history", "err", err)
+	}
+}
