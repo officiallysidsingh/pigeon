@@ -18,6 +18,9 @@ func TestResultOutcome(t *testing.T) {
 		{"redirect is ok", core.Result{REST: &core.RESTResult{Status: 302}}, core.OutcomeOK},
 		{"client error", core.Result{REST: &core.RESTResult{Status: 400}}, core.OutcomeErrorStatus},
 		{"server error", core.Result{REST: &core.RESTResult{Status: 503}}, core.OutcomeErrorStatus},
+		{"grpc ok", core.Result{GRPC: &core.GRPCResult{Code: "OK"}}, core.OutcomeOK},
+		{"grpc error status", core.Result{GRPC: &core.GRPCResult{Code: "NOT_FOUND", CodeNumber: 5}}, core.OutcomeErrorStatus},
+		{"grpc err wins", core.Result{Err: "boom", GRPC: &core.GRPCResult{Code: "OK"}}, core.OutcomeTransport},
 		{"transport", core.Result{Err: "boom"}, core.OutcomeTransport},
 		{"err wins over status", core.Result{Err: "boom", REST: &core.RESTResult{Status: 200}}, core.OutcomeTransport},
 	}

@@ -1,0 +1,10 @@
+syntax = "proto2";
+package pigeon.ext;
+
+message Base {
+  extensions 100 to 200;
+}
+
+extend Base {
+  optional string note = 100;
+}

@@ -15,6 +15,7 @@ import (
 	"github.com/officiallysidsingh/pigeon/internal/core"
 	"github.com/officiallysidsingh/pigeon/internal/engine"
 	"github.com/officiallysidsingh/pigeon/internal/rest"
+	"github.com/officiallysidsingh/pigeon/internal/rpc"
 	"github.com/officiallysidsingh/pigeon/internal/store"
 )
 
@@ -126,7 +127,7 @@ func (a *app) engine() (*engine.Engine, error) {
 }
 
 // DefaultEngine opens the workspace at root and returns an engine that sends
-// REST requests over the network. With debug set it logs one line per send
+// REST and gRPC requests over the network. With debug set it logs one line per send
 // to <root>/pigeon.log (mode 0600); otherwise it logs nothing. The log file
 // stays open until the process exits.
 func DefaultEngine(root string, debug bool) (*engine.Engine, error) {
@@ -145,6 +146,7 @@ func DefaultEngine(root string, debug bool) (*engine.Engine, error) {
 	return &engine.Engine{
 		Store: st,
 		REST:  &rest.Client{},
+		RPC:   &rpc.Client{},
 		Log:   slog.New(slog.NewTextHandler(w, nil)),
 	}, nil
 }

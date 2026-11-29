@@ -25,7 +25,9 @@ func (a *app) render(mode string, res core.Result) error {
 	case mode == "full":
 		writeFull(a, res)
 	default:
-		_, _ = a.d.Stdout.Write(res.REST.Body)
+		if err := writeBody(a, res); err != nil {
+			return err
+		}
 	}
 	if code == ExitOK {
 		return nil
@@ -33,9 +35,29 @@ func (a *app) render(mode string, res core.Result) error {
 	return &codeError{code: code, err: errSilent}
 }
 
-// writeFull prints the status line, headers and body to stdout and the
-// timing line to stderr.
+// writeBody prints just the response body. A gRPC error status has none: it
+// is returned as the error to report.
+func writeBody(a *app, res core.Result) error {
+	if res.GRPC == nil {
+		_, _ = a.d.Stdout.Write(res.REST.Body)
+		return nil
+	}
+	return writeGRPCBody(a, res.GRPC)
+}
+
+// writeFull prints the response with its status and headers to stdout and
+// the timing line to stderr.
 func writeFull(a *app, res core.Result) {
+	if res.GRPC != nil {
+		writeGRPCFull(a, res)
+		return
+	}
+	writeRESTFull(a, res)
+}
+
+// writeRESTFull prints the status line, headers and body to stdout and the
+// timing line to stderr.
+func writeRESTFull(a *app, res core.Result) {
 	r := res.REST
 	fmt.Fprintln(a.d.Stdout, strings.TrimRight(fmt.Sprintf("%s %d %s", r.Proto, r.Status, r.StatusText), " "))
 	for _, h := range r.Headers {
@@ -103,5 +125,8 @@ func newJSONResult(res core.Result) jsonResult {
 func writeJSON(a *app, res core.Result) error {
 	enc := json.NewEncoder(a.d.Stdout)
 	enc.SetEscapeHTML(false)
+	if res.Kind == core.KindGRPC || res.GRPC != nil {
+		return enc.Encode(newJSONGRPCResult(res))
+	}
 	return enc.Encode(newJSONResult(res))
 }

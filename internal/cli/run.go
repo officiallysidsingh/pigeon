@@ -66,7 +66,7 @@ func parseVars(vars []string) (map[string]string, error) {
 // normalize makes a result that neither failed nor carries a response count
 // as a transport failure, so printing never meets a missing response.
 func normalize(res core.Result) core.Result {
-	if res.Err == "" && res.REST == nil {
+	if res.Err == "" && res.REST == nil && res.GRPC == nil {
 		res.Err = "no response"
 	}
 	return res

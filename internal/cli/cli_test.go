@@ -35,6 +35,7 @@ type harness struct {
 	root     string
 	st       *store.Store
 	sender   *fakeSender
+	rpc      *fakeRPC
 	out, err bytes.Buffer
 	env      map[string]string
 	homeErr  error
@@ -46,7 +47,7 @@ type harness struct {
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
-	h := &harness{t: t, sender: &fakeSender{}, env: map[string]string{}}
+	h := &harness{t: t, sender: &fakeSender{}, rpc: &fakeRPC{}, env: map[string]string{}}
 	h.root = filepath.Join(t.TempDir(), "ws")
 	st, err := store.Open(h.root)
 	require.NoError(t, err)
@@ -78,7 +79,7 @@ func (h *harness) deps() cli.Deps {
 			if h.newErr != nil {
 				return nil, h.newErr
 			}
-			return &engine.Engine{Store: h.st, REST: h.sender}, nil
+			return &engine.Engine{Store: h.st, REST: h.sender, RPC: h.rpc}, nil
 		},
 	}
 }
@@ -265,16 +266,6 @@ func TestRunEscapingRefIsUsageError(t *testing.T) {
 	require.Equal(t, cli.ExitUsage, h.run("run", "../x"))
 	require.Zero(t, h.sender.calls)
 	require.Contains(t, h.err.String(), "pigeon: ")
-}
-
-func TestRunGRPCNotSupportedYet(t *testing.T) {
-	h := newHarness(t)
-	g := core.NewGRPC("rpc")
-	g.GRPC.Target = "localhost:1"
-	_, err := h.st.CreateRequest("demo", g)
-	require.NoError(t, err)
-	require.Equal(t, cli.ExitUsage, h.run("run", "demo/rpc"))
-	require.Equal(t, "pigeon: gRPC requests are not supported yet\n", h.err.String())
 }
 
 func TestList(t *testing.T) {

@@ -67,8 +67,75 @@ $ pigeon run demo/get --output json
 ```
 
 When the call could not be completed, `body` and `full` print nothing on
-standard output and `pigeon: <error>` on standard error. gRPC requests cannot
-be run yet.
+standard output and `pigeon: <error>` on standard error.
+
+### gRPC requests
+
+`pigeon run` also sends saved gRPC requests, for unary methods (one request
+message, one response message). The service and method are found by server
+reflection or from the `.proto` files the request lists; see
+[the workspace](workspace.md#a-grpc-request). A streaming method is refused
+with `<service>/<method> is a streaming method`. The request message is the
+JSON form of the method's input type; an empty message is sent as `{}`. The
+call times out after the request's `timeout`, or after 30 seconds when it sets
+none. The metadata values are never shown in pigeon's own error messages.
+
+A status the server answers with, an error status included, is a completed
+call. The call is not completed (exit code 3) when the connection fails
+(`connect to <target>: <reason>`), the call times out (`timed out after
+<timeout>`), is cancelled (`cancelled`), the message is not valid
+(`invalid message: <reason>`), or the service or method cannot be found.
+
+`body` prints the response message as JSON, indented, and nothing else:
+
+```
+$ pigeon run demo/health
+{
+  "status": "SERVING"
+}
+```
+
+On an error status it prints nothing on standard output and
+`pigeon: <CODE>: <message>` on standard error, and exits with code 1:
+
+```
+$ pigeon run demo/find-order
+pigeon: NOT_FOUND: order 42 does not exist
+```
+
+`full` prints `gRPC <CODE>` (for an error status `gRPC <CODE>: <message>`),
+the response headers as `Name: Value`, the trailers under a `trailers:` line
+(left out when there are none), a blank line, the response message, and one
+`detail: <json>` line for each error detail the server attached. The duration
+goes to standard error, without a size:
+
+```
+$ pigeon run demo/health --output full
+gRPC OK
+content-type: application/grpc
+trailers:
+x-request-id: 7f3a
+
+{
+  "status": "SERVING"
+}
+5ms
+```
+
+Values of binary metadata (names ending in `-bin`) are shown base64 encoded.
+
+`json` prints the same object as for REST with different keys: `kind` is
+`grpc`, and `status`, `status_text`, `body`, `size` and `truncated` are left
+out. After `headers` come `code` (`OK`, `NOT_FOUND`, ... the canonical name),
+`message`, `details` (a list of strings), `trailers` (a list of
+`{"name","value"}`) and `messages` (a list of `{"direction","at","json"}`,
+where `at` is an RFC 3339 time with nanoseconds and `json` is the message as a
+JSON value, not a string). The lists are never `null`:
+
+```
+$ pigeon run demo/health --output json
+{"kind":"grpc","headers":[{"name":"content-type","value":"application/grpc"}],"code":"OK","message":"","details":[],"trailers":[],"messages":[{"direction":"received","at":"2026-11-29T10:00:00.000000123Z","json":{"status":"SERVING"}}],"duration_ms":5,"error":""}
+```
 
 ## pigeon list
 
@@ -114,9 +181,9 @@ Run `pigeon completion <shell> --help` for how to install it permanently.
 
 | Code | Meaning |
 | --- | --- |
-| 0 | Success: the call completed with a status below 400, or `list` and `version` succeeded. |
-| 1 | The call completed with an error status (400 or more). The response is still printed. |
+| 0 | Success: the call completed with a status below 400 (REST) or `OK` (gRPC), or `list` and `version` succeeded. |
+| 1 | The call completed with an error status: 400 or more (REST) or any gRPC code other than `OK`. The response is still printed (for `body` of a gRPC error status, only the one line on standard error). |
 | 2 | Bad usage: an unknown command or flag, a bad `--var` or `--output`, a request or environment that does not exist, a missing variable, an invalid file, or a workspace that cannot be opened. |
-| 3 | The call could not be completed (connection refused, timeout, and so on). |
+| 3 | The call could not be completed (connection refused, timeout, cancelled, and so on). |
 
 Diagnostics are written to standard error as `pigeon: <message>`.
