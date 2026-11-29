@@ -48,9 +48,19 @@ opens a full-screen interface in the terminal. Quitting with `q` or
   then the method and URL, or for gRPC the target and `service/method`.
   Editing and sending come in a later release.
 - **Response**, bottom right, will show the response.
-- The bottom line lists the keys for the pane with focus, or a message.
+- The bottom line lists the keys that work right now: those of the pane
+  with focus, or, while the filter, a prompt or help is open, that
+  prompt's own keys. A message takes its place until the next key.
   Errors (for example a name that is already taken) appear there and
   change nothing.
+- After a change the item created, renamed, moved or copied is selected:
+  the folders above it are expanded, and a filter that would hide it is
+  cleared. Renaming or moving a folder keeps the request inside it open,
+  and collapsed folders stay collapsed.
+- One change runs at a time. While it runs the bottom line says
+  `working…` and the keys that would start another change (`n`, `N`,
+  `r`, `c`, `m`, `d`) do nothing; moving around, filtering and help still
+  work.
 
 The pane with focus has a highlighted border. Colours follow the
 terminal's light or dark background; with `NO_COLOR` set no colour is used
@@ -83,7 +93,7 @@ a message asking for a larger window, and every key except `q` and
 
 `?` shows the same list for the pane with focus.
 
-Prompts take their own keys, which they show:
+Prompts take their own keys, which they and the bottom line show:
 
 - **Filter** (`/`): typing filters the tree to the items whose name, or the
   name of something inside them, contains the text, ignoring case. `enter`
@@ -95,11 +105,16 @@ Prompts take their own keys, which they show:
   go on, `esc` to cancel.
 - **Move** (`m`): `up`/`down` (or `k`/`j`) to choose the collection or
   folder, `enter` to move, `esc` to cancel. Collections cannot be moved.
-- **Delete** (`d`): `y` deletes; any other key cancels. Deleting a
-  collection or folder deletes everything in it.
+- **Delete** (`d`): the question names the item (a very long name is
+  shortened with `…`), and the last line reads `y delete   n cancel`.
+  `y` deletes; any other key cancels. Deleting a collection or folder
+  deletes everything in it.
 
 While a prompt or the filter is open, letters go into it: `q` types a `q`.
-`ctrl+c` always quits.
+Pasted text goes into the name prompts and the filter too, on one line:
+line breaks and tabs become spaces and other control characters are
+dropped. A paste with no prompt or filter open is ignored. `ctrl+c` always
+quits.
 
 ## pigeon run
 
