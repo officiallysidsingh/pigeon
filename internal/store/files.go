@@ -1,0 +1,124 @@
+package store
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+
+	"go.yaml.in/yaml/v4"
+)
+
+// fileVersion is the only on-disk format version this build reads and writes.
+const fileVersion = 1
+
+// The errors callers can test for with errors.Is.
+var (
+	// ErrExists means the name is already taken in that place.
+	ErrExists = errors.New("already exists")
+	// ErrNotFound means no such request, folder or collection.
+	ErrNotFound = errors.New("not found")
+	// ErrInvalidRef means a reference that is malformed or not allowed here.
+	ErrInvalidRef = errors.New("invalid reference")
+	// ErrReservedName means a name that would collide with a metadata file.
+	ErrReservedName = errors.New("reserved name")
+)
+
+// FileError is the error for any failure to load a file. It names the file.
+type FileError struct {
+	Path string
+	Err  error
+}
+
+// Error includes the path of the file and the problem found in it.
+func (e *FileError) Error() string { return e.Path + ": " + e.Err.Error() }
+
+// Unwrap returns the underlying problem.
+func (e *FileError) Unwrap() error { return e.Err }
+
+// versioned is implemented by every file structure.
+type versioned interface{ version() int }
+
+// readYAML loads a strict YAML file into v and checks its version. Every
+// failure is a *FileError.
+func readYAML(path string, v versioned) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return &FileError{Path: path, Err: notFound(err)}
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(b))
+	dec.KnownFields(true)
+	if err := dec.Decode(v); err != nil {
+		if errors.Is(err, io.EOF) {
+			err = errors.New("file is empty")
+		}
+		return &FileError{Path: path, Err: err}
+	}
+	if err := checkVersion(v.version()); err != nil {
+		return &FileError{Path: path, Err: err}
+	}
+	return nil
+}
+
+func checkVersion(v int) error {
+	switch v {
+	case fileVersion:
+		return nil
+	case 0:
+		return fmt.Errorf("missing version field (want version: %d)", fileVersion)
+	default:
+		return fmt.Errorf("unsupported version %d (want %d)", v, fileVersion)
+	}
+}
+
+// marshal encodes v as YAML indented by two spaces.
+func marshal(v any) ([]byte, error) {
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	err := errors.Join(enc.Encode(v), enc.Close())
+	return buf.Bytes(), err
+}
+
+// writeYAML encodes v and writes it atomically with mode 0600.
+func writeYAML(path string, v any) error {
+	b, err := marshal(v)
+	if err != nil {
+		return err
+	}
+	return writeAtomic(path, b)
+}
+
+func tempName(path string) string {
+	return filepath.Join(filepath.Dir(path), "."+filepath.Base(path)+".tmp")
+}
+
+// writeAtomic writes a temp file next to path, then renames it into place.
+func writeAtomic(path string, data []byte) error {
+	tmp := tempName(path)
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
+}
+
+// exists reports whether something is on disk at path.
+func exists(path string) bool {
+	_, err := os.Lstat(path)
+	return err == nil
+}
+
+// notFound turns "no such file" into ErrNotFound and leaves other errors alone.
+func notFound(err error) error {
+	if errors.Is(err, fs.ErrNotExist) {
+		return ErrNotFound
+	}
+	return err
+}
