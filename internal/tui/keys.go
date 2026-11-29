@@ -195,13 +195,16 @@ func dialogHints(context string) []string {
 // helpWrap is the widest the help overlay's lines on text fields get.
 const helpWrap = 72
 
+// fieldHint is k as help shows it: its keys, then its hint.
+func fieldHint(k FieldKey) string { return strings.Join(k.Keys, "/") + " " + k.Hint }
+
 // fieldHelp is the help overlay's lines on the keys of text fields: each
 // row of FieldKeys as its keys and hint, packed into lines at most width
 // cells wide after an "In text fields:" heading.
 func fieldHelp(st styles, width int) []string {
 	items := []string{"In text fields:"}
 	for _, k := range FieldKeys {
-		items = append(items, st.key.Render(strings.Join(k.Keys, "/"))+" "+st.dim.Render(k.Hint))
+		items = append(items, st.hint(fieldHint(k)))
 	}
 	var out []string
 	line := ""

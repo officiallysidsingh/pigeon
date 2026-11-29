@@ -7,7 +7,7 @@ import (
 )
 
 // FieldKey is one row of FieldKeys: the keys, what they do, and the short
-// hint the help overlay shows for them.
+// hint the help overlay shows for them, one word.
 type FieldKey struct {
 	Keys   []string
 	Action string
@@ -22,14 +22,16 @@ var FieldKeys = []FieldKey{
 	{Keys: []string{"home", "ctrl+a"}, Action: "go to the start", Hint: "start"},
 	{Keys: []string{"end", "ctrl+e"}, Action: "go to the end", Hint: "end"},
 	{Keys: []string{"backspace", "delete"}, Action: "delete the character before or under the cursor", Hint: "delete"},
-	{Keys: []string{"ctrl+w"}, Action: "delete the word before the cursor", Hint: "delete word"},
-	{Keys: []string{"ctrl+u"}, Action: "delete everything before the cursor", Hint: "delete to start"},
-	{Keys: []string{"ctrl+k"}, Action: "delete everything after the cursor", Hint: "delete to end"},
+	{Keys: []string{"ctrl+w"}, Action: "delete the word before the cursor", Hint: "delete-word"},
+	{Keys: []string{"ctrl+u"}, Action: "delete everything before the cursor", Hint: "delete-before"},
+	{Keys: []string{"ctrl+k"}, Action: "delete everything after the cursor", Hint: "delete-after"},
 }
 
 // fieldKeyMap binds the keys FieldKeys lists and nothing else: the
-// component's other default bindings, such as suggestions, word motion and
-// reading the clipboard, are left unbound.
+// component's other default bindings, such as suggestions and word motion,
+// are left unbound. Paste in particular stays unbound on purpose, so that
+// Update never reads the system clipboard; terminal pastes still arrive as
+// tea.PasteMsg.
 func fieldKeyMap() textinput.KeyMap {
 	bind := func(keys ...string) key.Binding { return key.NewBinding(key.WithKeys(keys...)) }
 	return textinput.KeyMap{

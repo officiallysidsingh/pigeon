@@ -70,6 +70,9 @@ func (st styles) paint(ground, s string) string {
 	if st.plain {
 		return s
 	}
+	// Lip Gloss ends every styled segment with exactly ansi.ResetStyle, so
+	// matching it exactly finds every place the ground must come back;
+	// TestEveryCellHasABackground fails if Lip Gloss ever resets otherwise.
 	return ground + strings.ReplaceAll(s, ansi.ResetStyle, ansi.ResetStyle+ground) + ansi.ResetStyle
 }
 
@@ -81,15 +84,25 @@ func (st styles) method(label string) lipgloss.Style {
 	return st.text.Foreground(MethodColor(st.theme, label))
 }
 
-// hint draws one hint of the footer or a dialog: its keys in the key style
-// and what they do dimmed. A hint is its keys, a space and a one-word
-// action, except "type to filter", which names no key.
-func (st styles) hint(h string) string {
+// splitHint splits a hint into its keys and its action. A hint is its keys,
+// a space and a one-word action, except "type to filter", which names no
+// key and is all action.
+func splitHint(h string) (keys, action string) {
 	i := strings.LastIndex(h, " ")
 	if i < 0 || strings.HasPrefix(h, "type ") {
-		return st.dim.Render(h)
+		return "", h
 	}
-	return st.key.Render(h[:i]) + st.dim.Render(h[i:])
+	return h[:i], h[i+1:]
+}
+
+// hint draws one hint of the footer, a dialog or help: its keys in the key
+// style and what they do dimmed.
+func (st styles) hint(h string) string {
+	keys, action := splitHint(h)
+	if keys == "" {
+		return st.dim.Render(action)
+	}
+	return st.key.Render(keys) + st.dim.Render(" "+action)
 }
 
 // hints draws hints separated by sep.

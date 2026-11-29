@@ -103,27 +103,36 @@ func TestHeader(t *testing.T) {
 }
 
 func TestHelpListsKeysForPane(t *testing.T) {
-	for _, p := range []Pane{PaneSidebar, PaneRequest, PaneResponse} {
-		m := plain(t, newFake())
-		for m.focus != p {
-			m = press(t, m, "tab")
-		}
-		m = press(t, m, "?")
-		require.True(t, m.help)
-		v := view(m)
-		assert.Contains(t, v, "Help")
-		for _, b := range Keys {
-			line := helpLine(newStyles(true), b, keyColumn(p))
-			if b.Pane == paneAnywhere || b.Pane == paneName(p) {
-				assert.Contains(t, v, line, "pane %d", p)
-			} else {
-				assert.NotContains(t, v, line, "pane %d", p)
+	for _, size := range [][2]int{{80, 24}, {100, 30}} {
+		for _, p := range []Pane{PaneSidebar, PaneRequest, PaneResponse} {
+			m := start(t, Options{Backend: newFake(), NoColor: true}, size[0], size[1])
+			for m.focus != p {
+				m = press(t, m, "tab")
 			}
+			m = press(t, m, "?")
+			require.True(t, m.help)
+			v := view(m)
+			assert.Contains(t, v, "Help")
+			for _, b := range Keys {
+				line := helpLine(newStyles(true), b, keyColumn(p))
+				if b.Pane == paneAnywhere || b.Pane == paneName(p) {
+					assert.Contains(t, v, line, "%v pane %d", size, p)
+				} else {
+					assert.NotContains(t, v, line, "%v pane %d", size, p)
+				}
+			}
+			assert.Contains(t, v, "In text fields:", "%v pane %d", size, p)
+			for _, k := range FieldKeys {
+				assert.Contains(t, v, fieldHint(k), "%v pane %d", size, p)
+			}
+			rows := lines(m)
+			box := strings.Join(rows[:len(rows)-1], "\n") // not the footer, which shows it too
+			assert.Contains(t, box, strings.Join(dialogHints("help"), " · "), "%v pane %d", size, p)
+			m = press(t, m, "?")
+			assert.False(t, m.help)
+			m = press(t, m, "?", "esc")
+			assert.False(t, m.help)
 		}
-		m = press(t, m, "?")
-		assert.False(t, m.help)
-		m = press(t, m, "?", "esc")
-		assert.False(t, m.help)
 	}
 }
 

@@ -66,9 +66,137 @@ func TestMethodColor(t *testing.T) {
 // colourLiteral matches a string that spells a colour.
 var colourLiteral = regexp.MustCompile(`^#[0-9a-fA-F]{3,8}$`)
 
-// TestNoColourLiteralsOutsideTheme checks that only theme.go names colours:
-// no other file of the package calls a Color function with a literal, writes
-// a hex colour string or builds a color.RGBA.
+// colourPackages are the packages that name colours, by import path, with
+// the name each is imported as by default.
+var colourPackages = map[string]string{
+	"charm.land/lipgloss/v2":             "lipgloss",
+	"github.com/charmbracelet/lipgloss":  "lipgloss",
+	"github.com/charmbracelet/x/ansi":    "ansi",
+	"image/color":                        "color",
+	"github.com/lucasb-eyer/go-colorful": "colorful",
+}
+
+// colourFree are the identifiers of those packages that do not name a
+// colour, and may be used anywhere. Add to it, with care, when the package
+// needs another.
+var colourFree = map[string]bool{
+	"lipgloss.NewStyle": true, "lipgloss.Width": true, "lipgloss.Height": true, "lipgloss.Style": true,
+	"ansi.Truncate": true, "ansi.TruncateLeft": true, "ansi.Cut": true, "ansi.ResetStyle": true,
+	"ansi.NewStyle": true, "ansi.Style": true,
+	"color.Color": true,
+}
+
+// colourFuncs are the names of the functions that make colours.
+var colourFuncs = map[string]bool{
+	"Color": true, "ANSIColor": true, "IndexedColor": true, "BasicColor": true, "TrueColor": true,
+	"RGBColor": true, "HexColor": true,
+}
+
+// importedColourPackages maps the names f imports the colour packages as to
+// their default names.
+func importedColourPackages(f *ast.File) map[string]string {
+	out := map[string]string{}
+	for _, im := range f.Imports {
+		path, _ := strconv.Unquote(im.Path.Value)
+		pkg, ok := colourPackages[path]
+		if !ok {
+			continue
+		}
+		local := pkg
+		if im.Name != nil {
+			local = im.Name.Name
+		}
+		out[local] = pkg
+	}
+	return out
+}
+
+// colourViolations lists every place the Go source src names a colour: a
+// hex colour string, a call to a colour-making function, an identifier of a
+// colour package other than those colourFree lists, or a colour literal.
+func colourViolations(t *testing.T, name, src string) []string {
+	t.Helper()
+	f, err := parser.ParseFile(token.NewFileSet(), name, src, 0)
+	require.NoError(t, err)
+	pkgs := importedColourPackages(f)
+	var out []string
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.BasicLit:
+			if s, err := strconv.Unquote(n.Value); err == nil && n.Kind == token.STRING && colourLiteral.MatchString(s) {
+				out = append(out, "colour literal "+n.Value)
+			}
+		case *ast.CallExpr:
+			switch fn := n.Fun.(type) {
+			case *ast.Ident:
+				if colourFuncs[fn.Name] {
+					out = append(out, "call to "+fn.Name)
+				}
+			case *ast.SelectorExpr:
+				if colourFuncs[fn.Sel.Name] {
+					out = append(out, "call to "+fn.Sel.Name)
+				}
+			}
+		case *ast.SelectorExpr:
+			if id, ok := n.X.(*ast.Ident); ok && pkgs[id.Name] != "" {
+				if full := pkgs[id.Name] + "." + n.Sel.Name; !colourFree[full] {
+					out = append(out, full)
+				}
+			}
+		}
+		return true
+	})
+	return out
+}
+
+func TestColourCheckerCatchesEveryForm(t *testing.T) {
+	head := "package p\n\nimport (\n\t\"image/color\"\n\t\"charm.land/lipgloss/v2\"\n\t\"github.com/charmbracelet/x/ansi\"\n" +
+		"\t\"github.com/lucasb-eyer/go-colorful\"\n\tlg \"charm.land/lipgloss/v2\"\n)\n\n"
+	for _, tt := range []struct {
+		code string
+		bad  bool
+	}{
+		{`var a = lipgloss.Color("#ffffff")`, true},
+		{`var a = lipgloss.Color(c)`, true},
+		{`const k = "x"; var a = lipgloss.Color(k)`, true},
+		{`var a = lipgloss.Red`, true},
+		{`var a = lipgloss.ANSIColor(5)`, true},
+		{`var a = ansi.IndexedColor(1)`, true},
+		{`var a = ansi.BasicColor(1)`, true},
+		{`var a = ansi.Black`, true},
+		{`var a = color.White`, true},
+		{`var a = color.RGBA{1, 2, 3, 255}`, true},
+		{`var a = color.NRGBA{}`, true},
+		{`var a = &color.Gray{Y: 3}`, true},
+		{`var a = colorful.Color{}`, true},
+		{`var a, _ = colorful.Hex("#ffffff")`, true},
+		{`var a = lg.Blue`, true},
+		{`var a = lg.Color(x)`, true},
+		{`var a = Color(1)`, true},
+		{`var a = TrueColor(1)`, true},
+		{`var a = x.RGBColor(1, 2, 3)`, true},
+		{`var a = HexColor(s)`, true},
+		{`var a = "#abc"`, true},
+		{`var a = lipgloss.NewStyle().Foreground(t.Text)`, false},
+		{`var a = lipgloss.Width("x")`, false},
+		{`var a lipgloss.Style`, false},
+		{`var a color.Color = t.Base`, false},
+		{`func f(c color.Color) ansi.Style { return ansi.NewStyle().BackgroundColor(c) }`, false},
+		{`var a = ansi.Truncate("x", 1, "") + ansi.TruncateLeft("x", 1, "") + ansi.ResetStyle`, false},
+		{`var a = ansi.Cut("x", 0, 1)`, false},
+		{`var a = MethodColor(Mocha, "GET")`, false},
+		{`var a = "# not a colour"`, false},
+	} {
+		got := colourViolations(t, "snippet.go", head+tt.code+"\n")
+		if tt.bad {
+			assert.NotEmpty(t, got, tt.code)
+		} else {
+			assert.Empty(t, got, tt.code)
+		}
+	}
+}
+
+// TestNoColourLiteralsOutsideTheme checks that only theme.go names colours.
 func TestNoColourLiteralsOutsideTheme(t *testing.T) {
 	files, err := filepath.Glob("*.go")
 	require.NoError(t, err)
@@ -80,26 +208,7 @@ func TestNoColourLiteralsOutsideTheme(t *testing.T) {
 		checked++
 		src, err := os.ReadFile(path)
 		require.NoError(t, err)
-		f, err := parser.ParseFile(token.NewFileSet(), path, src, 0)
-		require.NoError(t, err)
-		ast.Inspect(f, func(n ast.Node) bool {
-			switch n := n.(type) {
-			case *ast.BasicLit:
-				if s, err := strconv.Unquote(n.Value); err == nil && n.Kind == token.STRING {
-					assert.False(t, colourLiteral.MatchString(s), "%s: colour literal %s", path, n.Value)
-				}
-			case *ast.CallExpr:
-				if sel, ok := n.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "Color" && len(n.Args) > 0 {
-					_, lit := n.Args[0].(*ast.BasicLit)
-					assert.False(t, lit, "%s: Color called with a literal", path)
-				}
-			case *ast.CompositeLit:
-				if sel, ok := n.Type.(*ast.SelectorExpr); ok && strings.HasPrefix(sel.Sel.Name, "RGBA") {
-					t.Errorf("%s: color.%s literal", path, sel.Sel.Name)
-				}
-			}
-			return true
-		})
+		assert.Empty(t, colourViolations(t, path, string(src)), path)
 	}
 	assert.Greater(t, checked, 5)
 }
@@ -282,5 +391,35 @@ func TestInitDoesNotAskForBackground(t *testing.T) {
 	require.True(t, ok)
 	for _, c := range batch {
 		assert.False(t, isBackgroundRequest(c))
+	}
+}
+
+// TestHintsSplitIntoKeysAndOneWordAction pins the rule that colours hints:
+// every hint is its keys, a space and a one-word action. The only hint that
+// names no key is the filter's "type to filter"; any other hint that breaks
+// the rule, such as a two-word action, fails here.
+func TestHintsSplitIntoKeysAndOneWordAction(t *testing.T) {
+	const keyless = "type to filter"
+	var all []string
+	for _, h := range DialogHints {
+		all = append(all, h.Hints...)
+	}
+	for _, p := range []Pane{PaneSidebar, PaneRequest, PaneResponse} {
+		all = append(all, hintsFor(p)...)
+	}
+	for _, k := range FieldKeys {
+		all = append(all, fieldHint(k))
+	}
+	require.Contains(t, all, keyless)
+	for _, h := range all {
+		keys, action := splitHint(h)
+		if h == keyless {
+			assert.Empty(t, keys, h)
+			assert.Equal(t, h, action)
+			continue
+		}
+		assert.NotEmpty(t, keys, "%q names no key", h)
+		assert.Regexp(t, `^\S+$`, action, "%q: the action must be one word", h)
+		assert.Equal(t, h, keys+" "+action)
 	}
 }
