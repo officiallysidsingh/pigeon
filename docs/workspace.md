@@ -22,6 +22,8 @@ a temporary file in the same directory, which is then renamed into place.
   config.yaml                  settings
   environments/
     staging.yaml               an environment
+  history/
+    2026-11-29.jsonl           one day of sent requests
   collections/
     orders-api/
       collection.yaml          display name, description, auth, variables
@@ -220,3 +222,34 @@ history_days: 30
 
 The file is optional. When it is missing, or a field is absent, `environment`
 is empty and `history_days` is 30.
+
+`history_days` is how many days of history `pigeon` keeps; see
+[History](#history). `0` keeps everything. The key is optional.
+
+## History
+
+`history/` holds one file per day, named `<YYYY-MM-DD>.jsonl` after the local
+date of the send. Each line is one JSON object: a request that was sent, with
+the version `"v": 1` first. New entries are appended to the end of the file
+with a single write, so two pigeon processes cannot interleave a line. Files
+are created with mode `0600`. A line that cannot be read, or that has a newer
+`v`, is skipped when history is read; other files in the directory are
+ignored.
+
+```json
+{"v":1,"id":"5f0c...","at":"2026-11-29T10:00:00.123456789+05:30","ref":"orders-api/create-order",
+ "environment":"staging","saved":{...},"sent":{...},"result":{"kind":"rest","started":"...",
+ "duration_ns":48000000,"rest":{"status":200,...,"body":"{...}","body_encoding":"utf8",
+ "size":18,"truncated":false},"grpc":null,"err":""}}
+```
+
+- `saved` is the request as saved, with `{{variables}}` unresolved; `sent` is
+  the resolved request.
+- Durations are integers: nanoseconds (`duration_ns`, `timeout_ns`). Times are
+  RFC 3339 with nanoseconds.
+- A REST body is a string with `"body_encoding":"utf8"` when it is valid
+  UTF-8, and base64 with `"body_encoding":"base64"` otherwise.
+- Secret values are written as `***`, and a body or a stream's messages are
+  cut at 1 MB; see [usage](usage.md#history).
+- Files dated more than `history_days` days before today are deleted when
+  `pigeon run` or `pigeon list` starts.

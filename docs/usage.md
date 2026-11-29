@@ -6,7 +6,7 @@ pigeon has three commands of its own, `run`, `list` and `version`, plus the
 text (the terminal UI arrives in a later release).
 
 ```
-pigeon run <ref> [--env name] [--var name=value]... [--output body|full|json]
+pigeon run <ref> [--env name] [--var name=value]... [--output body|full|json] [--no-history]
 pigeon list
 pigeon version
 ```
@@ -31,6 +31,7 @@ printed exactly as received.
 | `--env <name>` | Take variables from this environment. A name that does not exist is an error. |
 | `--var name=value` | Set a variable; repeat for more. A later flag for the same name wins. Without an `=` (`invalid --var: use name=value`) or with an empty name (`invalid --var: name is empty`) it is a usage error; the message never repeats the value. |
 | `-o, --output <mode>` | What to print: `body` (the default), `full` or `json`. Anything else is a usage error. |
+| `--no-history` | Do not record this request in the [history](#history). |
 
 ### Output modes
 
@@ -209,6 +210,36 @@ The exit code follows how the stream ended: 0 for `OK`, 1 for an error
 status, 3 when it could not be completed (`connect to <target>: <reason>`,
 `timed out after <timeout>`, `cancelled`). When any input line was rejected
 and the stream otherwise succeeded, the exit code is 2.
+
+## History
+
+Every request that `pigeon run` sends is recorded in the workspace's
+`history/` directory, so that a later release can list and re-open past
+requests. A request that could not be completed (a refused connection, a
+timeout, a gRPC method that cannot be discovered) is recorded too, with its
+error; a request that was never sent, because a variable is missing or the
+reference is wrong, is not. A stream is recorded once, when it ends. Pass
+`--no-history` to record nothing for one run.
+
+An entry holds the request as saved (variables unresolved), the request as
+sent, the response, the environment and the time. Every secret value used by
+the request (secret variables and the credentials that auth added) is
+replaced by `***` everywhere in the entry: in the sent request, and in the
+response headers, trailers, status message, body and stream messages. What
+`pigeon run` prints is never changed. A binary response body is kept as it
+is, because it cannot be searched safely. A response body, or the messages of
+a stream together, longer than 1 MB (1048576 bytes) are cut at that size and
+marked truncated.
+
+History is kept for 30 days, or for `history_days` days when
+[`config.yaml`](workspace.md#configyaml) sets it (0 keeps everything). Every
+`pigeon run` and `pigeon list` removes older day files first; a problem doing
+so never makes the command fail. If an entry cannot be written, `pigeon run`
+still finishes as before: for a stream it prints `pigeon: history: <error>`
+on standard error.
+
+The files are `history/<YYYY-MM-DD>.jsonl`, one JSON object per line and one
+file per day, in local time. See [the workspace](workspace.md#history).
 
 ## pigeon list
 
