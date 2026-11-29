@@ -52,8 +52,11 @@ func parseVars(vars []string) (map[string]string, error) {
 	out := make(map[string]string, len(vars))
 	for _, v := range vars {
 		name, value, ok := strings.Cut(v, "=")
-		if !ok || name == "" {
-			return nil, usageErr("invalid --var %q: use name=value", v)
+		if !ok {
+			return nil, usageErr("invalid --var: use name=value")
+		}
+		if name == "" {
+			return nil, usageErr("invalid --var: name is empty")
 		}
 		out[name] = value
 	}

@@ -243,10 +243,18 @@ func TestRunEnvFlag(t *testing.T) {
 }
 
 func TestRunBadVar(t *testing.T) {
-	for _, v := range []string{"novalue", "=x"} {
+	for arg, want := range map[string]string{
+		"s3cr3t":    "pigeon: invalid --var: use name=value\n",
+		"=s3cr3t":   "pigeon: invalid --var: name is empty\n",
+		"=":         "pigeon: invalid --var: name is empty\n",
+		"novalue":   "pigeon: invalid --var: use name=value\n",
+		"":          "pigeon: invalid --var: use name=value\n",
+		"=a=s3cr3t": "pigeon: invalid --var: name is empty\n",
+	} {
 		h := newHarness(t)
-		require.Equal(t, cli.ExitUsage, h.run("run", "demo/get", "--var", v))
-		require.Equal(t, "pigeon: invalid --var \""+v+"\": use name=value\n", h.err.String())
+		require.Equal(t, cli.ExitUsage, h.run("run", "demo/get", "--var", arg))
+		require.Equal(t, want, h.err.String())
+		require.NotContains(t, h.err.String()+h.out.String(), "s3cr3t")
 		require.Zero(t, h.sender.calls)
 		require.Zero(t, h.engines)
 	}
