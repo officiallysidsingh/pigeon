@@ -28,6 +28,8 @@ type Deps struct {
 	Build          buildinfo.Info
 	NewEngine      func(root string, debug bool) (*engine.Engine, error)
 	RunTUI         func(ctx context.Context, e *engine.Engine) error // set in Task 10
+
+	feedDone func() // called when a stream's input goroutine returns; for tests
 }
 
 // app holds the dependencies and the persistent flags shared by every

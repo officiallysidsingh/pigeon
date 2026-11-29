@@ -64,7 +64,7 @@ type jsonMessage struct {
 }
 
 // jsonGRPCResult fixes the keys and their order of the json output of a gRPC
-// request.
+// request. Dropped is set, and printed, only for a stream.
 type jsonGRPCResult struct {
 	Kind       string        `json:"kind"`
 	Headers    []jsonHeader  `json:"headers"`
@@ -73,6 +73,7 @@ type jsonGRPCResult struct {
 	Details    []string      `json:"details"`
 	Trailers   []jsonHeader  `json:"trailers"`
 	Messages   []jsonMessage `json:"messages"`
+	Dropped    *int          `json:"dropped,omitempty"`
 	DurationMS int64         `json:"duration_ms"`
 	Error      string        `json:"error"`
 }
@@ -95,8 +96,15 @@ func newJSONGRPCResult(res core.Result) jsonGRPCResult {
 	out.Details = append(out.Details, g.Details...)
 	out.Headers = jsonHeaders(g.Headers)
 	out.Trailers = jsonHeaders(g.Trailers)
-	for _, m := range g.Messages {
-		out.Messages = append(out.Messages, jsonMessage{
+	out.Messages = jsonMessages(g.Messages)
+	return out
+}
+
+// jsonMessages lists messages for the json output; never nil.
+func jsonMessages(msgs []core.StreamMessage) []jsonMessage {
+	out := []jsonMessage{}
+	for _, m := range msgs {
+		out = append(out, jsonMessage{
 			Direction: string(m.Direction),
 			At:        m.At.Format(time.RFC3339Nano),
 			JSON:      json.RawMessage(m.JSON),

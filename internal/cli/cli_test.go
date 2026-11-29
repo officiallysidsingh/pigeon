@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -43,6 +44,8 @@ type harness struct {
 	engines  int
 	gotRoot  string
 	gotDebug bool
+	in       io.Reader        // standard input; nil by default
+	caller   engine.RPCCaller // replaces rpc when set
 }
 
 func newHarness(t *testing.T) *harness {
@@ -68,7 +71,12 @@ func (h *harness) addRequest(name, url string) {
 }
 
 func (h *harness) deps() cli.Deps {
+	var caller engine.RPCCaller = h.rpc
+	if h.caller != nil {
+		caller = h.caller
+	}
 	return cli.Deps{
+		Stdin:  h.in,
 		Stdout: &h.out, Stderr: &h.err,
 		Getenv:  func(k string) string { return h.env[k] },
 		HomeDir: func() (string, error) { return "/nonexistent-home", h.homeErr },
@@ -79,7 +87,7 @@ func (h *harness) deps() cli.Deps {
 			if h.newErr != nil {
 				return nil, h.newErr
 			}
-			return &engine.Engine{Store: h.st, REST: h.sender, RPC: h.rpc}, nil
+			return &engine.Engine{Store: h.st, REST: h.sender, RPC: caller}, nil
 		},
 	}
 }

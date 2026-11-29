@@ -40,7 +40,16 @@ func (a *app) run(ref store.Ref, env string, vars []string, output string) error
 	if err != nil {
 		return err
 	}
-	_, res, err := e.Send(a.ctx, engine.SendOptions{Ref: ref, Env: env, Vars: overrides})
+	o := engine.SendOptions{Ref: ref, Env: env, Vars: overrides}
+	p, err := e.Prepare(o)
+	if err != nil {
+		return usageErr("%v", err)
+	}
+	// When the method cannot be discovered, Send reports why.
+	if streaming, err := e.IsStreaming(a.ctx, p); err == nil && streaming {
+		return a.runStream(e, o, p, output)
+	}
+	_, res, err := e.Send(a.ctx, o)
 	if err != nil {
 		return usageErr("%v", err)
 	}
