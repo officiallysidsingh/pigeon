@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
+	"github.com/officiallysidsingh/pigeon/internal/rpc"
 	"github.com/officiallysidsingh/pigeon/internal/store"
 )
 
@@ -17,10 +18,18 @@ type RESTSender interface {
 	Send(ctx context.Context, r core.Request) core.Result
 }
 
+// RPCCaller discovers gRPC services and calls their methods.
+type RPCCaller interface {
+	Discover(ctx context.Context, spec core.GRPCSpec) (*rpc.Catalog, error)
+	Forget(spec core.GRPCSpec)
+	Unary(ctx context.Context, spec core.GRPCSpec) core.Result
+}
+
 // Engine sends saved requests.
 type Engine struct {
 	Store *store.Store
 	REST  RESTSender
+	RPC   RPCCaller
 	Now   func() time.Time
 	Log   *slog.Logger
 }
@@ -98,10 +107,10 @@ func (e *Engine) Send(ctx context.Context, o SendOptions) (Prepared, core.Result
 	if err != nil {
 		return p, core.Result{}, err
 	}
-	if p.Saved.Kind != core.KindREST {
-		return p, core.Result{}, errors.New("gRPC requests are not supported yet")
+	res, err := e.dispatch(ctx, p.Resolved.Request)
+	if err != nil {
+		return p, core.Result{}, err
 	}
-	res := e.REST.Send(ctx, p.Resolved.Request)
 	if res.Started.IsZero() {
 		res.Started = e.now()
 	}
@@ -109,6 +118,17 @@ func (e *Engine) Send(ctx context.Context, o SendOptions) (Prepared, core.Result
 	e.logger().Info("sent", "ref", string(o.Ref), "env", o.Env,
 		"outcome", outcomeName(res.Outcome()), "duration", res.Duration)
 	return p, res, nil
+}
+
+// dispatch sends r with the sender for its kind.
+func (e *Engine) dispatch(ctx context.Context, r core.Request) (core.Result, error) {
+	if r.Kind != core.KindGRPC {
+		return e.REST.Send(ctx, r), nil
+	}
+	if e.RPC == nil {
+		return core.Result{}, errors.New("gRPC is not configured")
+	}
+	return e.RPC.Unary(ctx, *r.GRPC), nil
 }
 
 func (e *Engine) now() time.Time {

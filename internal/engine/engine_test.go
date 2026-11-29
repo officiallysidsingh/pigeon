@@ -3,6 +3,7 @@ package engine_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
 	"github.com/officiallysidsingh/pigeon/internal/engine"
+	"github.com/officiallysidsingh/pigeon/internal/rpc"
 	"github.com/officiallysidsingh/pigeon/internal/store"
 )
 
@@ -235,7 +237,7 @@ func TestSendDoesNotSendOnPrepareError(t *testing.T) {
 	require.Zero(t, fake.calls)
 }
 
-func TestSendGRPCNotSupportedYet(t *testing.T) {
+func TestSendGRPCNotConfigured(t *testing.T) {
 	s := newStore(t)
 	col := seed(t, s, core.Collection{})
 	g := core.NewGRPC("rpc")
@@ -244,8 +246,80 @@ func TestSendGRPCNotSupportedYet(t *testing.T) {
 	fake := &fakeSender{}
 
 	_, _, err := (&engine.Engine{Store: s, REST: fake}).Send(context.Background(), engine.SendOptions{Ref: ref})
-	require.EqualError(t, err, "gRPC requests are not supported yet")
+	require.EqualError(t, err, "gRPC is not configured")
 	require.Zero(t, fake.calls)
+}
+
+type fakeCaller struct {
+	calls int
+	got   core.GRPCSpec
+	res   core.Result
+}
+
+func (f *fakeCaller) Discover(context.Context, core.GRPCSpec) (*rpc.Catalog, error) {
+	return nil, errors.New("not used")
+}
+
+func (f *fakeCaller) Forget(core.GRPCSpec) {}
+
+func (f *fakeCaller) Unary(_ context.Context, spec core.GRPCSpec) core.Result {
+	f.calls++
+	f.got = spec
+	return f.res
+}
+
+func TestEngineDispatchesGRPC(t *testing.T) {
+	s := newStore(t)
+	col := seed(t, s, core.Collection{Variables: []core.Variable{
+		{Name: "host", Value: "api.example:443"},
+		{Name: "k", Value: "s3cr3t", Secret: true},
+	}})
+	g := core.NewGRPC("rpc")
+	g.GRPC.Target = "{{host}}"
+	g.GRPC.Service, g.GRPC.Method = "pkg.Svc", "Get"
+	g.GRPC.Message = `{"id":"{{k}}"}`
+	g.GRPC.Metadata = []core.Pair{{Name: "x-api-key", Value: "{{k}}", Enabled: true}}
+	ref := create(t, s, col, g)
+	rest := &fakeSender{}
+	caller := &fakeCaller{res: core.Result{
+		Kind: core.KindGRPC, Duration: 7 * time.Millisecond,
+		Err: "connect to api.example:443: key s3cr3t refused",
+	}}
+	now := time.Date(2026, 11, 29, 9, 0, 0, 0, time.UTC)
+	e := &engine.Engine{Store: s, REST: rest, RPC: caller, Now: func() time.Time { return now }}
+
+	_, res, err := e.Send(context.Background(), engine.SendOptions{Ref: ref})
+	require.NoError(t, err)
+	require.Equal(t, 1, caller.calls)
+	require.Zero(t, rest.calls)
+	require.Equal(t, "api.example:443", caller.got.Target)
+	require.Equal(t, `{"id":"s3cr3t"}`, caller.got.Message)
+	require.Equal(t, "s3cr3t", caller.got.Metadata[0].Value)
+	require.Equal(t, now, res.Started, "an unset start time is filled in")
+	require.Equal(t, "connect to api.example:443: key *** refused", res.Err)
+	require.Equal(t, core.OutcomeTransport, res.Outcome())
+}
+
+func TestEngineDoesNotRedactGRPCResponseData(t *testing.T) {
+	s := newStore(t)
+	col := seed(t, s, core.Collection{Variables: []core.Variable{{Name: "k", Value: "s3cr3t", Secret: true}}})
+	g := core.NewGRPC("rpc")
+	g.GRPC.Target = "x:1"
+	g.GRPC.Metadata = []core.Pair{{Name: "x-api-key", Value: "{{k}}", Enabled: true}}
+	ref := create(t, s, col, g)
+	want := &core.GRPCResult{
+		Code: "NOT_FOUND", CodeNumber: 5, Message: "no s3cr3t here", Details: []string{`{"k":"s3cr3t"}`},
+		Headers:  []core.Pair{{Name: "echo-x-api-key", Value: "s3cr3t", Enabled: true}},
+		Trailers: []core.Pair{{Name: "t", Value: "s3cr3t", Enabled: true}},
+	}
+	started := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	caller := &fakeCaller{res: core.Result{Kind: core.KindGRPC, Started: started, GRPC: want}}
+
+	_, res, err := (&engine.Engine{Store: s, RPC: caller}).Send(context.Background(), engine.SendOptions{Ref: ref})
+	require.NoError(t, err)
+	require.Equal(t, want, res.GRPC)
+	require.Equal(t, started, res.Started)
+	require.Equal(t, core.OutcomeErrorStatus, res.Outcome())
 }
 
 func TestTransportErrorTextIsRedacted(t *testing.T) {
