@@ -121,8 +121,12 @@ auth:
 - Defaults when absent: `tls` plaintext, `discovery.source` reflection,
   `timeout` unset.
 - An empty or blank `message` is sent as `{}`. The message is the JSON form of
-  the method's input type (protobuf JSON mapping).
-- An unset `timeout` means 30 seconds for a unary call.
+  the method's input type (protobuf JSON mapping). It is the request of a
+  unary or server-streaming method; for client-streaming and bidirectional
+  methods it is ignored, and the messages come from standard input (see
+  [streaming](usage.md#streaming-grpc-methods)).
+- An unset `timeout` means 30 seconds for a unary call. A stream has no
+  deadline unless `timeout` is set; then the whole stream must end within it.
 
 ## Collection and folder files
 

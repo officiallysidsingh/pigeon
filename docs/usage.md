@@ -71,11 +71,11 @@ standard output and `pigeon: <error>` on standard error.
 
 ### gRPC requests
 
-`pigeon run` also sends saved gRPC requests, for unary methods (one request
-message, one response message). The service and method are found by server
-reflection or from the `.proto` files the request lists; see
-[the workspace](workspace.md#a-grpc-request). A streaming method is refused
-with `<service>/<method> is a streaming method`. The request message is the
+`pigeon run` also sends saved gRPC requests. This section is about unary
+methods (one request message, one response message); streaming methods are
+described [below](#streaming-grpc-methods). The service and method are found
+by server reflection or from the `.proto` files the request lists; see
+[the workspace](workspace.md#a-grpc-request). The request message is the
 JSON form of the method's input type; an empty message is sent as `{}`. The
 call times out after the request's `timeout`, or after 30 seconds when it sets
 none. The metadata values are never shown in pigeon's own error messages.
@@ -137,6 +137,79 @@ $ pigeon run demo/health --output json
 {"kind":"grpc","headers":[{"name":"content-type","value":"application/grpc"}],"code":"OK","message":"","details":[],"trailers":[],"messages":[{"direction":"received","at":"2026-11-29T10:00:00.000000123Z","json":{"status":"SERVING"}}],"duration_ms":5,"error":""}
 ```
 
+### Streaming gRPC methods
+
+`pigeon run` works the same way for the three kinds of streaming method:
+
+- **Server streaming**: the request's `message` is sent as the one request
+  (empty means `{}`), and the messages the server streams back are printed as
+  they arrive. Standard input is not read.
+- **Client streaming** and **bidirectional**: the request's `message` is
+  ignored. Each line of standard input is one message: it is trimmed, blank
+  lines are skipped, and every other line is sent as soon as it is read. The
+  end of input closes the sending side, which tells the server that no more
+  messages are coming. Messages the server sends are printed as they arrive,
+  while input is still being read.
+
+A line that cannot be sent is reported on standard error, and reading goes
+on. Nothing from the line itself is ever shown, since it may hold a secret:
+a line that is not valid JSON for the method's input type is reported as
+`pigeon: line <n>: invalid message at column <c>` (or
+`pigeon: line <n>: invalid message` when the parser gives no position), and
+a line longer than 1 MiB as `pigeon: line <n>: line too long`. The request's
+own saved `message`, for a unary or server-streaming method, is reported in
+full (`invalid message: <reason>`, with secret values shown as `***`).
+When the stream ends before the input does, the rest of the input is not
+read. A stream has no deadline unless the request sets `timeout`; Ctrl-C
+cancels it.
+
+```
+$ printf '{"text":"a"}\n{"text":"b"}\n' | pigeon run demo/chat
+{"text":"a"}
+{"text":"b"}
+```
+
+`body` prints each received message as one line of compact JSON, as it
+arrives; sent messages are not printed. A stream that ends with an error
+status adds `pigeon: <CODE>: <message>` on standard error:
+
+```
+$ pigeon run demo/count
+{"number":1}
+{"number":2}
+{"number":3}
+```
+
+`full` prints the same lines on standard output, and when the stream ends two
+lines on standard error: `gRPC <CODE>` (for an error status
+`gRPC <CODE>: <message>`), then the duration and how many messages were sent
+and received:
+
+```
+$ pigeon run demo/count --output full
+{"number":1}
+{"number":2}
+{"number":3}
+gRPC OK
+12ms  sent 1  received 3
+```
+
+`json` prints nothing until the stream ends, then the same object as for a
+unary call, in which `messages` lists the sent and received messages in the
+order they happened, followed by `dropped`. To keep memory bounded, at most
+the last 10,000 messages are kept; `dropped` counts the earlier ones that were
+left out:
+
+```
+$ pigeon run demo/count --output json
+{"kind":"grpc","headers":[{"name":"content-type","value":"application/grpc"}],"code":"OK","message":"","details":[],"trailers":[],"messages":[{"direction":"sent","at":"2026-11-29T10:00:00.001Z","json":{"n":3,"intervalMs":0}},{"direction":"received","at":"2026-11-29T10:00:00.002Z","json":{"number":1}},{"direction":"received","at":"2026-11-29T10:00:00.003Z","json":{"number":2}},{"direction":"received","at":"2026-11-29T10:00:00.004Z","json":{"number":3}}],"dropped":0,"duration_ms":4,"error":""}
+```
+
+The exit code follows how the stream ended: 0 for `OK`, 1 for an error
+status, 3 when it could not be completed (`connect to <target>: <reason>`,
+`timed out after <timeout>`, `cancelled`). When any input line was rejected
+and the stream otherwise succeeded, the exit code is 2.
+
 ## pigeon list
 
 Prints the reference of every request, one per line, collection by
@@ -183,7 +256,7 @@ Run `pigeon completion <shell> --help` for how to install it permanently.
 | --- | --- |
 | 0 | Success: the call completed with a status below 400 (REST) or `OK` (gRPC), or `list` and `version` succeeded. |
 | 1 | The call completed with an error status: 400 or more (REST) or any gRPC code other than `OK`. The response is still printed (for `body` of a gRPC error status, only the one line on standard error). |
-| 2 | Bad usage: an unknown command or flag, a bad `--var` or `--output`, a request or environment that does not exist, a missing variable, an invalid file, or a workspace that cannot be opened. |
+| 2 | Bad usage: an unknown command or flag, a bad `--var` or `--output`, a request or environment that does not exist, a missing variable, an invalid file, or a workspace that cannot be opened. Also a stream that ended with `OK` after a line of standard input was rejected. |
 | 3 | The call could not be completed (connection refused, timeout, cancelled, and so on). |
 
 Diagnostics are written to standard error as `pigeon: <message>`.

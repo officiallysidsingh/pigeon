@@ -29,6 +29,12 @@ func (a *app) render(mode string, res core.Result) error {
 			return err
 		}
 	}
+	return exitError(code)
+}
+
+// exitError is nil for ExitOK and otherwise an error that only sets the
+// exit code.
+func exitError(code int) error {
 	if code == ExitOK {
 		return nil
 	}
@@ -123,10 +129,15 @@ func newJSONResult(res core.Result) jsonResult {
 }
 
 func writeJSON(a *app, res core.Result) error {
+	if res.Kind == core.KindGRPC || res.GRPC != nil {
+		return encodeJSON(a, newJSONGRPCResult(res))
+	}
+	return encodeJSON(a, newJSONResult(res))
+}
+
+// encodeJSON prints v as one line of JSON, with <, > and & as they are.
+func encodeJSON(a *app, v any) error {
 	enc := json.NewEncoder(a.d.Stdout)
 	enc.SetEscapeHTML(false)
-	if res.Kind == core.KindGRPC || res.GRPC != nil {
-		return enc.Encode(newJSONGRPCResult(res))
-	}
-	return enc.Encode(newJSONResult(res))
+	return enc.Encode(v)
 }

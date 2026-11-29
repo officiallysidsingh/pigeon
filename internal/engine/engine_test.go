@@ -256,7 +256,14 @@ type fakeCaller struct {
 	res   core.Result
 }
 
-func (f *fakeCaller) Discover(context.Context, core.GRPCSpec) (*rpc.Catalog, error) {
+// Discover describes the method spec names as a unary method.
+func (f *fakeCaller) Discover(_ context.Context, spec core.GRPCSpec) (*rpc.Catalog, error) {
+	return &rpc.Catalog{Services: []rpc.Service{{Name: spec.Service, Methods: []rpc.Method{
+		{Service: spec.Service, Name: spec.Method, Kind: rpc.Unary},
+	}}}}, nil
+}
+
+func (f *fakeCaller) Stream(context.Context, core.GRPCSpec) (*rpc.Stream, error) {
 	return nil, errors.New("not used")
 }
 

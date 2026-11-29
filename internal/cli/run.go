@@ -7,6 +7,7 @@ import (
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
 	"github.com/officiallysidsingh/pigeon/internal/engine"
+	"github.com/officiallysidsingh/pigeon/internal/rpc"
 	"github.com/officiallysidsingh/pigeon/internal/store"
 )
 
@@ -40,11 +41,38 @@ func (a *app) run(ref store.Ref, env string, vars []string, output string) error
 	if err != nil {
 		return err
 	}
-	_, res, err := e.Send(a.ctx, engine.SendOptions{Ref: ref, Env: env, Vars: overrides})
+	o := engine.SendOptions{Ref: ref, Env: env, Vars: overrides}
+	p, err := e.Prepare(o)
+	if err != nil {
+		return usageErr("%v", err)
+	}
+	if done, err := a.runGRPC(e, o, p, output); done {
+		return err
+	}
+	_, res, err := e.Send(a.ctx, o)
 	if err != nil {
 		return usageErr("%v", err)
 	}
 	return a.render(output, normalize(res))
+}
+
+// runGRPC discovers the method of a gRPC request, once per run, and runs a
+// streaming one. A method that cannot be discovered is a call that did not
+// complete, reported here. done is false for a REST request, a unary method,
+// or an engine without gRPC, which Send then handles; Send finds the method
+// in the discovery cache.
+func (a *app) runGRPC(e *engine.Engine, o engine.SendOptions, p engine.Prepared, output string) (done bool, err error) {
+	if p.Resolved.Request.Kind != core.KindGRPC || e.RPC == nil {
+		return false, nil
+	}
+	m, err := e.Method(a.ctx, p)
+	if err != nil {
+		return true, a.render(output, core.Result{Kind: core.KindGRPC, Err: err.Error()})
+	}
+	if m.Kind == rpc.Unary {
+		return false, nil
+	}
+	return true, a.runStream(e, o, m.Kind, output)
 }
 
 // parseVars turns name=value flags into a map. A later flag wins.
