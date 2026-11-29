@@ -27,4 +27,4 @@
 │                       ││                                                                         │
 │                       ││                                                                         │
 └───────────────────────┘└─────────────────────────────────────────────────────────────────────────┘
- enter open  / filter  tab pane  q quit  ? help                                                     
+ enter open  / filter  n new  N folder  r rename  c copy  m move  d delete  tab pane  q quit  ? help

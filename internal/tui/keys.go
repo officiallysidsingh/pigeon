@@ -37,6 +37,12 @@ const (
 	actExpand   = "expand"
 	actEnter    = "open the request, or toggle a folder"
 	actFilter   = "filter by name; esc clears"
+	actNew      = "new request (asks REST or gRPC, then the name)"
+	actFolder   = "new folder; with nothing selected, new collection"
+	actRename   = "rename"
+	actCopy     = "duplicate"
+	actMove     = "move (pick a destination folder)"
+	actDelete   = "delete, after a confirmation naming the item"
 )
 
 // Keys is every key the interface responds to outside a prompt. The footer
@@ -53,6 +59,12 @@ var Keys = []KeyBinding{
 	{Keys: []string{"right", "l"}, Pane: paneSidebar, Action: actExpand},
 	{Keys: []string{"enter"}, Pane: paneSidebar, Action: actEnter, Hint: "open"},
 	{Keys: []string{"/"}, Pane: paneSidebar, Action: actFilter, Hint: "filter"},
+	{Keys: []string{"n"}, Pane: paneSidebar, Action: actNew, Hint: "new"},
+	{Keys: []string{"N"}, Pane: paneSidebar, Action: actFolder, Hint: "folder"},
+	{Keys: []string{"r"}, Pane: paneSidebar, Action: actRename, Hint: "rename"},
+	{Keys: []string{"c"}, Pane: paneSidebar, Action: actCopy, Hint: "copy"},
+	{Keys: []string{"m"}, Pane: paneSidebar, Action: actMove, Hint: "move"},
+	{Keys: []string{"d"}, Pane: paneSidebar, Action: actDelete, Hint: "delete"},
 }
 
 // handler carries out an action.
@@ -70,6 +82,12 @@ var actions = map[string]handler{
 	actExpand:   func(m Model) (Model, tea.Cmd) { return m.expand(), nil },
 	actEnter:    Model.enter,
 	actFilter:   func(m Model) (Model, tea.Cmd) { m.filtering = true; return m, nil },
+	actNew:      Model.newRequest,
+	actFolder:   Model.newFolder,
+	actRename:   Model.rename,
+	actCopy:     Model.duplicate,
+	actMove:     Model.move,
+	actDelete:   Model.remove,
 }
 
 // paneName is the name Keys uses for p.

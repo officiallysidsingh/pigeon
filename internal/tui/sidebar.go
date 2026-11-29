@@ -15,6 +15,7 @@ type row struct {
 	ref      store.Ref
 	parent   store.Ref // the container; empty for a collection
 	name     string    // cleaned for drawing
+	raw      string    // as stored
 	typ      store.NodeType
 	label    string // requests only, cleaned
 	err      error
@@ -38,7 +39,7 @@ func walk(out *[]row, nodes []store.Node, parent store.Ref, depth int, collapsed
 		if filter != "" && !matches(n, filter) {
 			continue
 		}
-		r := row{ref: n.Ref, parent: parent, name: clean(n.Name), typ: n.Type, label: clean(n.Label),
+		r := row{ref: n.Ref, parent: parent, name: clean(n.Name), raw: n.Name, typ: n.Type, label: clean(n.Label),
 			err: n.Err, depth: depth, expanded: filter != "" || !collapsed[n.Ref]}
 		*out = append(*out, r)
 		if r.container() && r.expanded {

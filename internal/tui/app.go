@@ -42,6 +42,7 @@ type Model struct {
 	filter    string
 	filtering bool    // the filter is being typed
 	open      *opened // the request shown in the request pane
+	dlg       dialog
 
 	message string // shown in the footer until the next key
 	failed  bool   // message is an error
@@ -117,6 +118,8 @@ func (m Model) key(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		return m, tea.Quit
 	case m.layout.TooSmall:
 		return m.tooSmallKey(k)
+	case m.dlg != nil:
+		return m.dlg.key(m, msg)
 	case m.help:
 		return m.helpKey(k)
 	case m.filtering:
@@ -130,11 +133,14 @@ func (m Model) key(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 
 // tooSmallKey ignores every key but quit.
 func (m Model) tooSmallKey(k string) (Model, tea.Cmd) {
-	if k == "q" {
+	if k == "q" && !m.typing() {
 		return m, tea.Quit
 	}
 	return m, nil
 }
+
+// typing reports whether keys are going into a text field.
+func (m Model) typing() bool { return m.filtering || (m.dlg != nil && m.dlg.typing()) }
 
 // helpKey closes help with ? or esc, and quits with q.
 func (m Model) helpKey(k string) (Model, tea.Cmd) {
@@ -165,7 +171,10 @@ func (m Model) render() string {
 		return fmt.Sprintf("pigeon needs a window of at least %d×%d (now %d×%d)", minWidth, minHeight, m.width, m.height)
 	}
 	frame := m.frame()
-	if m.help {
+	switch {
+	case m.dlg != nil:
+		frame = overlay(frame, m.width, m.dialogBox())
+	case m.help:
 		frame = overlay(frame, m.width, m.helpBox())
 	}
 	return frame
@@ -187,8 +196,13 @@ func (m Model) frame() string {
 }
 
 // pane draws one pane, marking it when it has focus.
+// Without colour, focus is a ▶ before the title.
 func (m Model) pane(r Rect, p Pane, body []string) []string {
-	return box(m.st, r.W, r.H, paneTitle(p), m.focus == p, body)
+	title, focused := paneTitle(p), m.focus == p
+	if focused && m.st.plain {
+		title = "▶ " + title
+	}
+	return box(m.st, r.W, r.H, title, focused, body)
 }
 
 // opened is a request loaded for the request pane.
