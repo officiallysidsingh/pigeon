@@ -263,3 +263,23 @@ func TestBuildMultipartPartIsDirectory(t *testing.T) {
 	_, err := rest.Build(context.Background(), s)
 	require.Error(t, err)
 }
+
+func TestBuildAddsAcceptEncodingGzip(t *testing.T) {
+	req, err := rest.Build(context.Background(), spec("GET", "http://example.com"))
+	require.NoError(t, err)
+	require.Equal(t, []string{"gzip"}, req.Header.Values("Accept-Encoding"))
+
+	s := spec("GET", "http://example.com")
+	s.Headers = []core.Pair{{Name: "Accept-Encoding", Value: "br", Enabled: false}}
+	req, err = rest.Build(context.Background(), s)
+	require.NoError(t, err)
+	require.Equal(t, []string{"gzip"}, req.Header.Values("Accept-Encoding"))
+}
+
+func TestBuildKeepsExplicitAcceptEncoding(t *testing.T) {
+	s := spec("GET", "http://example.com")
+	s.Headers = []core.Pair{{Name: "accept-encoding", Value: "br", Enabled: true}}
+	req, err := rest.Build(context.Background(), s)
+	require.NoError(t, err)
+	require.Equal(t, []string{"br"}, req.Header.Values("Accept-Encoding"))
+}

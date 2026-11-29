@@ -1,6 +1,7 @@
 package rest
 
 import (
+	"compress/gzip"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -214,7 +215,23 @@ func readBody(out *core.RESTResult, h http.Header, body io.Reader, limit int64) 
 	return nil, decode
 }
 
-func bodySource(_ http.Header, wire io.Reader) (io.Reader, error) { return wire, nil }
+// bodySource returns the reader the body is taken from: a gzip decoder when
+// the response is gzip encoded, otherwise the wire itself.
+func bodySource(h http.Header, wire io.Reader) (io.Reader, error) {
+	enc := h.Values("Content-Encoding")
+	if len(enc) != 1 || !strings.EqualFold(strings.TrimSpace(enc[0]), "gzip") {
+		return wire, nil
+	}
+	zr, err := gzip.NewReader(wire)
+	if errors.Is(err, io.EOF) {
+		// An empty body, such as the answer to HEAD, has nothing to decode.
+		return strings.NewReader(""), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return decodedReader(zr), nil
+}
 
 // trimPartialRune drops a trailing UTF-8 sequence that was cut short, so a
 // body cut at a byte limit stays valid text.

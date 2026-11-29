@@ -59,6 +59,10 @@ func Build(ctx context.Context, spec core.RESTSpec) (*http.Request, error) {
 	}).WithContext(ctx)
 	setBody(req, p)
 	applyHeaders(req, spec.Headers)
+	if len(req.Header.Values("Accept-Encoding")) == 0 {
+		// Asking explicitly stops the transport from decoding behind our back.
+		req.Header.Set("Accept-Encoding", "gzip")
+	}
 	if req.Header.Get("Content-Type") == "" && p.contentType != "" {
 		req.Header.Set("Content-Type", p.contentType)
 	}

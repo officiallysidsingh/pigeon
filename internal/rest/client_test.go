@@ -1,6 +1,8 @@
 package rest_test
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -442,4 +444,141 @@ func TestSendTruncationLeavesInvalidBytesAlone(t *testing.T) {
 	res := (&rest.Client{MaxBody: 4}).Send(context.Background(), newReq(srv.URL))
 	require.Equal(t, "\x80\x80\x80\x80", string(res.REST.Body))
 	require.True(t, res.REST.Truncated)
+}
+
+func gz(t *testing.T, data []byte) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	w := gzip.NewWriter(&buf)
+	_, err := w.Write(data)
+	require.NoError(t, err)
+	require.NoError(t, w.Close())
+	return buf.Bytes()
+}
+
+func gzHeader() http.Header { return http.Header{"Content-Encoding": {"gzip"}} }
+
+func TestSendDecodesGzip(t *testing.T) {
+	var accept string
+	plain := []byte(`{"hello":"world"}`)
+	z := gz(t, plain)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		accept = r.Header.Get("Accept-Encoding")
+		w.Header().Set("Content-Encoding", "GZip")
+		_, _ = w.Write(z)
+	}))
+	t.Cleanup(srv.Close)
+	res := (&rest.Client{}).Send(context.Background(), newReq(srv.URL))
+	require.Empty(t, res.Err)
+	require.Equal(t, "gzip", accept)
+	require.Equal(t, string(plain), string(res.REST.Body))
+	require.EqualValues(t, len(z), res.REST.Size)
+	require.False(t, res.REST.Truncated)
+	var enc, length string
+	for _, h := range res.REST.Headers {
+		switch h.Name {
+		case "Content-Encoding":
+			enc = h.Value
+		case "Content-Length":
+			length = h.Value
+		}
+	}
+	require.Equal(t, "GZip", enc)
+	require.Equal(t, strconv.Itoa(len(z)), length)
+}
+
+func TestSendGzipTruncatesDecodedBody(t *testing.T) {
+	z := gz(t, []byte(strings.Repeat("a", 100)))
+	srv := serveBytes(t, gzHeader(), z)
+	res := (&rest.Client{MaxBody: 10}).Send(context.Background(), newReq(srv.URL))
+	require.Empty(t, res.Err)
+	require.Equal(t, strings.Repeat("a", 10), string(res.REST.Body))
+	require.True(t, res.REST.Truncated)
+	require.EqualValues(t, len(z), res.REST.Size)
+}
+
+func TestSendGzipExactlyMaxBodyIsNotTruncated(t *testing.T) {
+	srv := serveBytes(t, gzHeader(), gz(t, []byte("12345678")))
+	res := (&rest.Client{MaxBody: 8}).Send(context.Background(), newReq(srv.URL))
+	require.Equal(t, "12345678", string(res.REST.Body))
+	require.False(t, res.REST.Truncated)
+}
+
+func TestSendGzipTruncationKeepsRuneBoundary(t *testing.T) {
+	srv := serveBytes(t, gzHeader(), gz(t, []byte("ab世cd")))
+	res := (&rest.Client{MaxBody: 3}).Send(context.Background(), newReq(srv.URL))
+	require.Equal(t, "ab", string(res.REST.Body))
+	require.True(t, res.REST.Truncated)
+}
+
+func TestSendCorruptGzip(t *testing.T) {
+	z := gz(t, []byte("hello gzip world"))
+	bad := append([]byte(nil), z...)
+	bad[len(bad)-5] ^= 0xff // damage the checksum
+	srv := serveBytes(t, gzHeader(), bad)
+	res := (&rest.Client{}).Send(context.Background(), newReq(srv.URL))
+	require.True(t, strings.HasPrefix(res.Err, "decode gzip body: "), res.Err)
+	require.NotNil(t, res.REST)
+	require.Equal(t, "hello gzip world", string(res.REST.Body))
+	require.EqualValues(t, len(bad), res.REST.Size)
+	require.Equal(t, core.OutcomeTransport, res.Outcome())
+}
+
+func TestSendNotActuallyGzip(t *testing.T) {
+	srv := serveBytes(t, gzHeader(), []byte("this is plain text, not gzip"))
+	res := (&rest.Client{}).Send(context.Background(), newReq(srv.URL))
+	require.True(t, strings.HasPrefix(res.Err, "decode gzip body: "), res.Err)
+	require.NotNil(t, res.REST)
+	require.Empty(t, res.REST.Body)
+}
+
+func TestSendEmptyGzipBodyIsNotAnError(t *testing.T) {
+	srv := serveBytes(t, gzHeader(), nil)
+	res := (&rest.Client{}).Send(context.Background(), newReq(srv.URL))
+	require.Empty(t, res.Err)
+	require.Empty(t, res.REST.Body)
+	require.EqualValues(t, 0, res.REST.Size)
+}
+
+func TestSendHeadWithGzipHeader(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Encoding", "gzip")
+		w.Header().Set("Content-Length", "123")
+	}))
+	t.Cleanup(srv.Close)
+	r := newReq(srv.URL)
+	r.REST.Method = "HEAD"
+	res := (&rest.Client{}).Send(context.Background(), r)
+	require.Empty(t, res.Err)
+	require.Empty(t, res.REST.Body)
+	require.EqualValues(t, 0, res.REST.Size)
+}
+
+func TestSendLeavesOtherEncodingsAlone(t *testing.T) {
+	z := gz(t, []byte("hello"))
+	for _, enc := range []string{"br", "deflate", "zstd", "gzip, br"} {
+		t.Run(enc, func(t *testing.T) {
+			srv := serveBytes(t, http.Header{"Content-Encoding": {enc}}, z)
+			res := (&rest.Client{MaxBody: 1000}).Send(context.Background(), newReq(srv.URL))
+			require.Empty(t, res.Err)
+			require.Equal(t, z, res.REST.Body)
+			require.EqualValues(t, len(z), res.REST.Size)
+		})
+	}
+	srv := serveBytes(t, http.Header{"Content-Encoding": {"br"}}, z)
+	res := (&rest.Client{MaxBody: 4}).Send(context.Background(), newReq(srv.URL))
+	require.Len(t, res.REST.Body, 4)
+	require.True(t, res.REST.Truncated)
+}
+
+func TestSendExplicitAcceptEncodingIsKept(t *testing.T) {
+	var accept string
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		accept = r.Header.Get("Accept-Encoding")
+	}))
+	t.Cleanup(srv.Close)
+	r := newReq(srv.URL)
+	r.REST.Headers = []core.Pair{{Name: "Accept-Encoding", Value: "identity", Enabled: true}}
+	require.Empty(t, (&rest.Client{}).Send(context.Background(), r).Err)
+	require.Equal(t, "identity", accept)
 }

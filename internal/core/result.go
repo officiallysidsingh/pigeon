@@ -18,14 +18,17 @@ const (
 	OutcomeTransport
 )
 
-// RESTResult is the response to a REST request, exactly as received.
+// RESTResult is the response to a REST request. Headers are exactly as
+// received. Body is the body as received, except that a gzip encoded body is
+// decoded.
 type RESTResult struct {
 	Status     int
 	StatusText string
 	Proto      string
 	Headers    []Pair
 	Body       []byte
-	// Size is the full number of body bytes received; Body may hold fewer.
+	// Size is the full number of body bytes received on the wire (the
+	// compressed size for a gzip response); Body may hold fewer bytes.
 	Size      int64
 	Truncated bool
 }
