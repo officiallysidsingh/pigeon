@@ -208,11 +208,26 @@ func (m Model) enter() (Model, tea.Cmd) {
 	case !ok:
 		return m, nil
 	case !r.container():
-		return m, openRequest(m.backend, r.ref)
+		return m.load(r.ref)
 	case r.expanded:
 		return m.collapse(), nil
 	}
 	return m.expand(), nil
+}
+
+// load starts loading the request at ref to open it. Only the latest load
+// is shown, however the loads finish.
+func (m Model) load(ref store.Ref) (Model, tea.Cmd) {
+	m.opening = ref
+	return m, openRequest(m.backend, ref)
+}
+
+// gotOpened shows a loaded request, unless another was asked for since.
+func (m Model) gotOpened(msg openedMsg) Model {
+	if msg.ref == m.opening {
+		m.open = &opened{ref: msg.ref, req: msg.req, err: msg.err}
+	}
+	return m
 }
 
 // filterKey edits the filter: enter keeps it, esc clears it.
@@ -243,7 +258,7 @@ func (m Model) gotTree(msg treeMsg) (Model, tea.Cmd) {
 	}
 	m.sel = msg.sel
 	if msg.open {
-		return m, openRequest(m.backend, msg.sel)
+		return m.load(msg.sel)
 	}
 	return m, nil
 }

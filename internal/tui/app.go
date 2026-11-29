@@ -40,8 +40,9 @@ type Model struct {
 	cursor    int // index of sel in rows
 	offset    int // first row shown
 	filter    string
-	filtering bool    // the filter is being typed
-	open      *opened // the request shown in the request pane
+	filtering bool      // the filter is being typed
+	open      *opened   // the request shown in the request pane
+	opening   store.Ref // the request last asked to be opened
 	dlg       dialog
 
 	message string // shown in the footer until the next key
@@ -59,7 +60,8 @@ func New(o Options) Model {
 	}
 }
 
-// Init reads the configuration and asks the terminal for its background.
+// Init reads the tree and the configuration, and asks the terminal for its
+// background colour.
 func (m Model) Init() tea.Cmd {
 	return tea.Batch(loadTree(m.backend), loadConfig(m.backend), tea.RequestBackgroundColor)
 }
@@ -83,7 +85,7 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 	case treeMsg:
 		return m.gotTree(msg)
 	case openedMsg:
-		m.open = &opened{ref: msg.ref, req: msg.req, err: msg.err}
+		m = m.gotOpened(msg)
 	case configMsg:
 		m.gotConfig(msg)
 	case errMsg:

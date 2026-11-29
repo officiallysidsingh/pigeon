@@ -387,3 +387,14 @@ func TestReloadSelects(t *testing.T) {
 	require.NotNil(t, m.open)
 	assert.Equal(t, "List orders", m.open.req.Name)
 }
+
+func TestStaleOpenIgnored(t *testing.T) {
+	f := sampleFake()
+	m := selectRef(t, plain(t, f), "go-notify/notify")
+	next, first := m.Update(keyMsg("enter"))
+	m = press(t, next.(Model), "down", "down", "down", "down", "enter")
+	require.Equal(t, store.Ref("orders-api/list-orders"), m.open.ref)
+	// the first load finishes last
+	m = settle(t, m, first).m
+	assert.Equal(t, store.Ref("orders-api/list-orders"), m.open.ref)
+}
