@@ -1,24 +1,44 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"unicode"
-	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
 	"github.com/officiallysidsingh/pigeon/internal/store"
 )
 
-// box draws a bordered box w by h cells with title in its top border, in
-// the accent style when focused. The body is cut and padded to fit inside.
-func box(st styles, w, h int, title string, focused bool, body []string) []string {
-	border, heading := st.border, st.dim
-	if focused {
-		border, heading = st.accent, st.title
+// look is how a box is drawn: as a pane without focus, the pane with focus,
+// or a dialog.
+type look int
+
+// The looks of a box.
+const (
+	lookPane look = iota
+	lookFocused
+	lookDialog
+)
+
+// frameStyles are the border and title styles of a box drawn with l.
+func (st styles) frameStyles(l look) (border, heading lipgloss.Style) {
+	switch l {
+	case lookFocused:
+		return st.focusBorder, st.focusTitle
+	case lookDialog:
+		return st.dialogBorder, st.dialogTitle
 	}
+	return st.border, st.title
+}
+
+// box draws a bordered box w by h cells with title in its top border, as l
+// says. The body is cut and padded to fit inside.
+func box(st styles, w, h int, title string, l look, body []string) []string {
+	border, heading := st.frameStyles(l)
 	title = truncate(title, w-6)
 	top := border.Render("┌─ ") + heading.Render(title) +
 		border.Render(" "+strings.Repeat("─", w-5-displayWidth(title))+"┐")
@@ -34,22 +54,39 @@ func box(st styles, w, h int, title string, focused bool, body []string) []strin
 	return append(out, border.Render("└"+strings.Repeat("─", w-2)+"┘"))
 }
 
+// dialogFrame draws a dialog's box, on the dialog's own background.
+func dialogFrame(st styles, w, h int, title string, body []string) []string {
+	out := box(st, w, h, title, lookDialog, body)
+	for i, l := range out {
+		out[i] = st.paint(st.dialog, l)
+	}
+	return out
+}
+
+// origin is where a box bw by bh cells goes to be centred in a window w by
+// h cells.
+func origin(w, h, bw, bh int) (x, y int) { return (w - bw) / 2, (h - bh) / 2 }
+
 // overlay draws box centred on frame, a window width cells wide.
-func overlay(frame string, width int, box []string) string {
+func overlay(st styles, frame string, width int, box []string) string {
 	rows := strings.Split(frame, "\n")
 	bw := displayWidth(box[0])
-	x := (width - bw) / 2
-	y := (len(rows) - len(box)) / 2
+	x, y := origin(width, len(rows), bw, len(box))
 	for i, b := range box {
 		r := rows[y+i]
-		rows[y+i] = ansi.Truncate(r, x, "") + b + ansi.TruncateLeft(r, x+bw, "")
+		rows[y+i] = st.paint(st.window, ansi.Truncate(r, x, "")+b+ansi.TruncateLeft(r, x+bw, ""))
 	}
 	return strings.Join(rows, "\n")
 }
 
 // helpBox is the help overlay for the focused pane.
 func (m Model) helpBox() []string {
-	body := append(helpLines(m.focus), "", strings.Join(dialogHints("help"), " · "))
+	body := slices.Concat(helpLines(m.st, m.focus), []string{""}, fieldHelp(m.st, min(m.width-8, helpWrap)),
+		[]string{"", m.st.hints(dialogHints("help"), " · ")})
+	if len(body)+2 > m.height-2 {
+		// a short window loses the blank lines first
+		body = slices.DeleteFunc(body, func(l string) bool { return l == "" })
+	}
 	w := 0
 	for _, l := range body {
 		w = max(w, displayWidth(l))
@@ -60,22 +97,12 @@ func (m Model) helpBox() []string {
 	for i, l := range body {
 		padded[i] = " " + l
 	}
-	return box(m.st, w, h, "Help · "+paneTitle(m.focus), true, padded)
+	return dialogFrame(m.st, w, h, "Help · "+paneTitle(m.focus), padded)
 }
 
 // paneTitle is the title shown on p.
 func paneTitle(p Pane) string {
 	return [...]string{"Collections", "Request", "Response"}[p]
-}
-
-// edit applies a key to the text of a field: backspace removes the last
-// character, and a printable key adds its text.
-func edit(s string, msg tea.KeyPressMsg) string {
-	if msg.String() == "backspace" {
-		_, size := utf8.DecodeLastRuneInString(s)
-		return s[:len(s)-size]
-	}
-	return s + msg.Text
 }
 
 // dialog is a prompt drawn over the frame that takes every key until it
@@ -90,21 +117,31 @@ type dialog interface {
 	typing() bool
 	// context names the dialog's entry in DialogHints.
 	context() string
+	// caret is where the terminal's cursor goes, relative to the first
+	// cell inside the dialog's border, or nil for none.
+	caret() *tea.Cursor
 }
 
 // hintLine is the keys a dialog takes, for showing inside it.
 func hintLine(st styles, context, sep string) string {
-	return st.dim.Render(" " + strings.Join(dialogHints(context), sep))
+	return " " + st.hints(dialogHints(context), sep)
 }
 
 // dialogWidth is the width of a dialog box.
 const dialogWidth = 56
 
+// dialogBoxWidth is how wide the dialog box is in the window.
+func (m Model) dialogBoxWidth() int { return min(dialogWidth, m.width-4) }
+
+// promptWidth is how wide a prompt's field is: the dialog's inside, less a
+// space on each side.
+func (m Model) promptWidth() int { return m.dialogBoxWidth() - 4 }
+
 // dialogBox draws the open dialog.
 func (m Model) dialogBox() []string {
-	w := min(dialogWidth, m.width-4)
+	w := m.dialogBoxWidth()
 	title, body := m.dlg.view(m.st, w-2)
-	return box(m.st, w, len(body)+2, title, true, body)
+	return dialogFrame(m.st, w, len(body)+2, title, body)
 }
 
 // changeSpec is a change to the workspace: run makes it and returns the
@@ -164,7 +201,7 @@ func (d kindDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		d.grpc = true
 		m.dlg = d
 	case "enter":
-		m.dlg = newRequestPrompt(m.backend, d.parent, d.grpc)
+		m.dlg = m.newRequestPrompt(d.parent, d.grpc)
 	case "esc":
 		m.dlg = nil
 	}
@@ -172,9 +209,9 @@ func (d kindDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 }
 
 func (d kindDialog) view(st styles, _ int) (string, []string) {
-	rest, grpc := st.selected.Render("[ REST ]"), "  gRPC  "
+	rest, grpc := st.paint(st.choice, "[ REST ]"), "  gRPC  "
 	if d.grpc {
-		rest, grpc = "  REST  ", st.selected.Render("[ gRPC ]")
+		rest, grpc = "  REST  ", st.paint(st.choice, "[ gRPC ]")
 	}
 	return "New request", []string{"", "   " + rest + "   " + grpc, "", hintLine(st, "kind", " · ")}
 }
@@ -183,22 +220,33 @@ func (kindDialog) typing() bool { return false }
 
 func (kindDialog) context() string { return "kind" }
 
+func (kindDialog) caret() *tea.Cursor { return nil }
+
 // newRequestPrompt asks for the name of a new request under parent.
-func newRequestPrompt(b Backend, parent store.Ref, grpc bool) promptDialog {
-	kind, newReq := "REST", core.NewREST
+func (m Model) newRequestPrompt(parent store.Ref, grpc bool) promptDialog {
+	b, kind, newReq := m.backend, "REST", core.NewREST
 	if grpc {
 		kind, newReq = "gRPC", core.NewGRPC
 	}
-	return promptDialog{title: "New " + kind + " request", submit: func(name string) changeSpec {
+	return m.newPrompt("New "+kind+" request", "", "", func(name string) changeSpec {
 		return changeSpec{run: func() (store.Ref, error) { return b.CreateRequest(parent, newReq(name)) }, open: true}
-	}}
+	})
 }
 
-// promptDialog asks for a name.
+// promptDialog asks for a name. Confirming the text it started with, as
+// drawn in the field, changes nothing.
 type promptDialog struct {
 	title, hint string
-	text        string
+	field       field
+	initial     string
 	submit      func(text string) changeSpec
+}
+
+// newPrompt is a prompt titled title, with hint under its field when set,
+// and value in the field to start with.
+func (m Model) newPrompt(title, hint, value string, submit func(string) changeSpec) promptDialog {
+	f := newField(m.st, "> ", value, m.promptWidth())
+	return promptDialog{title: title, hint: hint, field: f, initial: f.Value(), submit: submit}
 }
 
 func (d promptDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
@@ -206,20 +254,29 @@ func (d promptDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	case "esc":
 		m.dlg = nil
 	case "enter":
-		if strings.TrimSpace(d.text) == "" {
+		v := d.field.Value()
+		if strings.TrimSpace(v) == "" {
 			return m, nil
 		}
 		m.dlg = nil
-		return m.startChange(d.submit(d.text))
+		if v == d.initial {
+			return m, nil
+		}
+		return m.startChange(d.submit(d.field.Value()))
 	default:
-		d.text = edit(d.text, msg)
+		var cmd tea.Cmd
+		d.field, cmd = d.field.Update(msg)
 		m.dlg = d
+		return m, cmd
 	}
 	return m, nil
 }
 
-func (d promptDialog) view(st styles, w int) (string, []string) {
-	body := []string{"", " > " + tail(clean(d.text), w-4) + "█", ""}
+// promptFieldRow is the row of a prompt's body that holds its field.
+const promptFieldRow = 1
+
+func (d promptDialog) view(st styles, _ int) (string, []string) {
+	body := []string{"", " " + d.field.View(), ""}
 	if d.hint != "" {
 		body = append(body, st.dim.Render(" "+d.hint))
 	}
@@ -230,13 +287,12 @@ func (promptDialog) typing() bool { return true }
 
 func (promptDialog) context() string { return "name" }
 
-// tail is the end of s that fits in width cells, after … when cut.
-func tail(s string, width int) string {
-	over := displayWidth(s) - width
-	if over <= 0 {
-		return s
-	}
-	return "…" + ansi.TruncateLeft(s, over+1, "")
+// caret is on the field, after the space before it.
+func (d promptDialog) caret() *tea.Cursor {
+	c := d.field.Cursor()
+	c.X++
+	c.Y += promptFieldRow
+	return c
 }
 
 // confirmDialog asks before deleting.
@@ -269,6 +325,8 @@ func (d confirmDialog) view(st styles, w int) (string, []string) {
 func (confirmDialog) typing() bool { return false }
 
 func (confirmDialog) context() string { return "delete" }
+
+func (confirmDialog) caret() *tea.Cursor { return nil }
 
 // dest is a collection or folder something can be moved into.
 type dest struct {
@@ -327,7 +385,7 @@ func (d moveDialog) view(st styles, _ int) (string, []string) {
 	start := scroll(0, d.cursor, len(d.dests), moveDialogRows)
 	for i := start; i < min(start+moveDialogRows, len(d.dests)); i++ {
 		if i == d.cursor {
-			body = append(body, st.selected.Render(" > "+d.dests[i].label))
+			body = append(body, st.paint(st.choice, " > "+d.dests[i].label))
 		} else {
 			body = append(body, "   "+d.dests[i].label)
 		}
@@ -338,6 +396,8 @@ func (d moveDialog) view(st styles, _ int) (string, []string) {
 func (moveDialog) typing() bool { return false }
 
 func (moveDialog) context() string { return "move" }
+
+func (moveDialog) caret() *tea.Cursor { return nil }
 
 // newRequest asks for the kind and name of a request to create in the
 // selected container.
@@ -358,17 +418,16 @@ func (m Model) newFolder() (Model, tea.Cmd) {
 	b := m.backend
 	r, ok := m.selected()
 	parent := containerOf(r)
-	d := promptDialog{title: "New collection"}
+	title, hint := "New collection", ""
 	if ok {
-		d.title, d.hint = "New folder", "start with / for a collection"
+		title, hint = "New folder", "start with / for a collection"
 	}
-	d.submit = func(name string) changeSpec {
+	m.dlg = m.newPrompt(title, hint, "", func(name string) changeSpec {
 		if col, slash := strings.CutPrefix(name, "/"); slash || !ok {
 			return changeSpec{run: func() (store.Ref, error) { return b.CreateCollection(col) }}
 		}
 		return changeSpec{run: func() (store.Ref, error) { return b.CreateFolder(parent, name) }}
-	}
-	m.dlg = d
+	})
 	return m, nil
 }
 
@@ -376,9 +435,9 @@ func (m Model) newFolder() (Model, tea.Cmd) {
 func (m Model) rename() (Model, tea.Cmd) {
 	if r, ok := m.selected(); ok {
 		b, reopen := m.backend, m.isOpen(r.ref)
-		m.dlg = promptDialog{title: "Rename", text: r.raw, submit: func(name string) changeSpec {
+		m.dlg = m.newPrompt("Rename", "", r.raw, func(name string) changeSpec {
 			return changeSpec{run: func() (store.Ref, error) { return b.Rename(r.ref, name) }, open: reopen, from: r.ref}
-		}}
+		})
 	}
 	return m, nil
 }
@@ -418,14 +477,15 @@ func (m Model) remove() (Model, tea.Cmd) {
 	return m, nil
 }
 
-// paste puts pasted text into the text field being edited, if any.
-func (m Model) paste(s string) Model {
-	s = pasted(s)
+// paste puts pasted text into the text field being edited, if any, at its
+// cursor.
+func (m Model) paste(msg tea.PasteMsg) Model {
 	if d, ok := m.dlg.(promptDialog); ok {
-		d.text += s
+		d.field, _ = d.field.Update(msg)
 		m.dlg = d
 	} else if m.filtering {
-		m.filter += s
+		m.filterField, _ = m.filterField.Update(msg)
+		m.filter = m.filterField.Value()
 	}
 	return m
 }

@@ -62,9 +62,11 @@ opens a full-screen interface in the terminal. Quitting with `q` or
   `r`, `c`, `m`, `d`) do nothing; moving around, filtering and help still
   work.
 
-The pane with focus has a highlighted border. Colours follow the
-terminal's light or dark background; with `NO_COLOR` set no colour is used
-and the focused pane's title starts with `▶`.
+The interface is drawn in the Catppuccin Mocha theme and the pane with
+focus has a mauve border. pigeon paints its own dark background on every
+cell it draws and does not change the terminal's settings or colours.
+With `NO_COLOR` set no colour is used and the focused pane's title starts
+with `▶`.
 
 The window must be at least 80 columns by 24 rows; a smaller one shows only
 a message asking for a larger window, and every key except `q` and
@@ -99,8 +101,9 @@ Prompts take their own keys, which they and the bottom line show:
   name of something inside them, contains the text, ignoring case. `enter`
   keeps the filter and gives the keys back to the tree; `esc` clears it.
 - **Names** (`n`, `N`, `r`): type the name, `enter` to confirm, `esc` to
-  cancel. A folder name that starts with `/` (for example `/My API`)
-  creates a collection instead.
+  cancel. Renaming starts with the current name; confirming it unchanged
+  changes nothing. A folder name that starts with `/` (for example
+  `/My API`) creates a collection instead.
 - **REST or gRPC** (`n`): `left`/`right` or `r`/`g` to choose, `enter` to
   go on, `esc` to cancel.
 - **Move** (`m`): `up`/`down` (or `k`/`j`) to choose the collection or
@@ -111,7 +114,20 @@ Prompts take their own keys, which they and the bottom line show:
   deletes everything in it.
 
 While a prompt or the filter is open, letters go into it: `q` types a `q`.
-Pasted text goes into the name prompts and the filter too, on one line:
+The terminal's cursor shows where, and these keys edit the text:
+
+| Key | Action |
+| --- | --- |
+| `left`, `right` | move the cursor one character |
+| `home`, `ctrl+a` | go to the start |
+| `end`, `ctrl+e` | go to the end |
+| `backspace`, `delete` | delete the character before or under the cursor |
+| `ctrl+w` | delete the word before the cursor |
+| `ctrl+u` | delete everything before the cursor |
+| `ctrl+k` | delete everything after the cursor |
+
+Help lists them too. Text longer than the field scrolls inside it. Pasted
+text goes into the name prompts and the filter at the cursor, on one line:
 line breaks and tabs become spaces and other control characters are
 dropped. A paste with no prompt or filter open is ignored. `ctrl+c` always
 quits.

@@ -152,17 +152,20 @@ func TestSidebarFilter(t *testing.T) {
 	m = press(t, m, "/")
 	assert.True(t, m.filtering)
 	m = typeText(t, m, "ORDER")
-	assert.Equal(t, []string{" /ORDER█", "> ▾ orders-api", "    ▾ v1", "      GET  Get order",
+	assert.Equal(t, []string{" /ORDER", "> ▾ orders-api", "    ▾ v1", "      GET  Get order",
 		"    GET  List orders", "    POST Create order"}, sidebar(m))
+	assertCursorAfter(t, m, " /ORDER", " /ORDER")
 
 	m = press(t, m, "backspace", "backspace", "backspace", "backspace", "backspace")
 	m = typeText(t, m, "v1")
-	assert.Equal(t, []string{" /v1█", "> ▾ orders-api", "    ▾ v1"}, sidebar(m))
+	assert.Equal(t, []string{" /v1", "> ▾ orders-api", "    ▾ v1"}, sidebar(m))
+	assertCursorAfter(t, m, " /v1", " /v1")
 
 	// enter keeps the filter and gives the keys back to the sidebar
 	m = press(t, m, "enter", "j")
 	assert.False(t, m.filtering)
 	assert.Equal(t, []string{" /v1", "  ▾ orders-api", ">   ▾ v1"}, sidebar(m))
+	assert.Nil(t, m.View().Cursor)
 
 	// a collapsed container still shows its matches
 	m = press(t, m, "/", "backspace", "backspace")
@@ -172,7 +175,8 @@ func TestSidebarFilter(t *testing.T) {
 
 	m = press(t, m, "/")
 	m = typeText(t, m, "zzz")
-	assert.Equal(t, []string{" /notifyzzz█", " No matches."}, sidebar(m))
+	assert.Equal(t, []string{" /notifyzzz", " No matches."}, sidebar(m))
+	assertCursorAfter(t, m, " /notifyzzz", " /notifyzzz")
 
 	// esc clears it
 	m = press(t, m, "esc")
@@ -338,7 +342,7 @@ func TestTreeLoadError(t *testing.T) {
 }
 
 func TestSelectionColoured(t *testing.T) {
-	m := start(t, Options{Backend: sampleFake(), DarkBackground: true}, 100, 30)
+	m := start(t, Options{Backend: sampleFake()}, 100, 30)
 	row := lines(m)[2]
 	assert.Contains(t, row, "\x1b[")
 	assert.Contains(t, row, ">")

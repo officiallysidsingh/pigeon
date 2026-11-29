@@ -12,20 +12,22 @@ func headerLine(st styles, width int, env string) string {
 	right := "env: " + clean(env) + "  ? help "
 	gap := width - displayWidth(left) - displayWidth(right)
 	if gap < 1 {
-		return fit(left+" "+right, width)
+		return st.paint(st.bar, fit(left+" "+right, width))
 	}
-	return st.title.Render(left) + strings.Repeat(" ", gap) + st.dim.Render(right)
+	right = st.dim.Render("env: ") + st.env.Render(clean(env)) + "  " + st.hint("? help") + " "
+	return st.paint(st.bar, st.app.Render(left)+strings.Repeat(" ", gap)+right)
 }
 
 // footerLine is the bottom row: message when there is one, in the error
-// style when failed is set, or else the key hints.
+// style when failed is set and as a passing note otherwise, or else the key
+// hints.
 func footerLine(st styles, width int, message string, failed bool, hints []string) string {
 	if message == "" {
-		return st.dim.Render(fit(" "+strings.Join(hints, "  "), width))
+		return st.paint(st.bar, fit(" "+st.hints(hints, "  "), width))
 	}
 	line := fit(" "+message, width)
 	if failed {
-		return st.err.Render(line)
+		return st.paint(st.bar, st.err.Render(line))
 	}
-	return line
+	return st.paint(st.bar, st.busy.Render(line))
 }

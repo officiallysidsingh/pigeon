@@ -111,7 +111,8 @@ func TestRenameFlow(t *testing.T) {
 	f := sampleFake()
 	m := selectRef(t, plain(t, f), "orders-api/list-orders")
 	m = press(t, m, "enter", "r")
-	assert.Contains(t, view(m), "> List orders█")
+	assert.Contains(t, view(m), "> List orders ")
+	assertCursorAfter(t, m, "> List orders", "List orders")
 	m = press(t, m, "backspace", "backspace", "backspace", "backspace", "backspace", "backspace")
 	m = typeText(t, m, "all")
 	m = press(t, m, "enter")
@@ -278,7 +279,7 @@ func TestLetterKeysIgnoredWhileEditing(t *testing.T) {
 	m = typeText(t, m, "qnNrcmd?/jkhl")
 	m = press(t, m, "tab", "shift+tab", "up", "down")
 	require.IsType(t, promptDialog{}, m.dlg)
-	assert.Equal(t, "qnNrcmd?/jkhl", m.dlg.(promptDialog).text)
+	assert.Equal(t, "qnNrcmd?/jkhl", m.dlg.(promptDialog).field.Value())
 	assert.Equal(t, PaneSidebar, m.focus)
 	assert.False(t, m.help)
 	assert.Equal(t, store.Ref("go-notify"), m.sel)
@@ -302,8 +303,9 @@ func TestLongPromptShowsItsEnd(t *testing.T) {
 	m := press(t, plain(t, sampleFake()), "N")
 	m = typeText(t, m, strings.Repeat("a", 80)+"END")
 	v := view(m)
-	assert.Contains(t, v, "aEND█")
-	assert.Contains(t, v, "> …a")
+	assert.Contains(t, v, "aEND ")
+	assert.Contains(t, v, "> aaaa")
+	assertCursorAfter(t, m, "> aaaa", "aEND")
 	for i, r := range lines(m) {
 		assert.Equal(t, 100, displayWidth(r), "row %d", i)
 	}
@@ -330,22 +332,22 @@ func TestResizeWhileDialogOpenDoesNotPanic(t *testing.T) {
 }
 
 // assertCentred checks that the overlay's top-left corner is in the middle
-// of the window.
+// of the window. The panes' own corners, at the left of the sidebar and of
+// the request pane, are not the overlay's.
 func assertCentred(t *testing.T, rows []string, width int) {
 	t.Helper()
+	panes := ComputeLayout(width, len(rows), false)
 	for y, r := range rows {
-		if y == 1 {
-			continue // the panes' own borders
+		for x := 0; x < width; x++ {
+			if cut(r, x, x+1) != "┌" || x == panes.Sidebar.X || x == panes.Request.X {
+				continue
+			}
+			rest := cut(r, x, width)
+			boxW := displayWidth(rest[:strings.Index(rest, "┐")+len("┐")])
+			assert.InDelta(t, (width-boxW)/2, x, 1)
+			assert.InDelta(t, len(rows)/2, y+countBoxRows(rows, y, x)/2, 1)
+			return
 		}
-		x := strings.Index(r, "┌")
-		if x < 0 {
-			continue
-		}
-		col := displayWidth(r[:x])
-		boxW := displayWidth(cut(r, col, width)[:strings.Index(cut(r, col, width), "┐")+len("┐")])
-		assert.InDelta(t, (width-boxW)/2, col, 1)
-		assert.InDelta(t, len(rows)/2, y+countBoxRows(rows, y, col)/2, 1)
-		return
 	}
 	t.Fatal("no overlay")
 }
@@ -361,7 +363,7 @@ func countBoxRows(rows []string, y, col int) int {
 }
 
 func TestDialogsInColour(t *testing.T) {
-	m := selectRef(t, start(t, Options{Backend: sampleFake(), DarkBackground: true}, 100, 30), "orders-api/list-orders")
+	m := selectRef(t, start(t, Options{Backend: sampleFake()}, 100, 30), "orders-api/list-orders")
 	for _, keys := range [][]string{{"n"}, {"n", "enter"}, {"m"}, {"d"}} {
 		v := view(press(t, m, keys...))
 		assert.Contains(t, v, "\x1b[", "%v", keys)
@@ -398,4 +400,31 @@ func TestDeleteChoiceVisibleForLongNames(t *testing.T) {
 			assert.Equal(t, 1, count(f.calls, "Delete"))
 		}
 	}
+}
+
+func TestRenameConfirmedUnchangedDoesNothing(t *testing.T) {
+	for _, name := range []string{"c\x1b]0;pwned\x07", "Plain name"} {
+		f := newFake()
+		must(f.CreateCollection(name))
+		m := selectRef(t, plain(t, f), store.Ref(fakeSlug(name)))
+		f.calls = nil
+		before := view(m)
+		next, cmd := press(t, m, "r").Update(keyMsg("enter"))
+		m = next.(Model)
+		assert.Nil(t, cmd, "%q", name)
+		assert.Nil(t, m.dlg, "%q", name)
+		assert.False(t, m.busy, "%q", name)
+		assert.Empty(t, f.calls, "%q", name)
+		assert.Equal(t, store.Ref(fakeSlug(name)), m.sel, "%q", name)
+		assert.Equal(t, before, view(m), "%q", name)
+	}
+}
+
+func TestRenameSubmitsTheEditedText(t *testing.T) {
+	f := newFake()
+	must(f.CreateCollection("c\x1b]0;pwned\x07"))
+	m := selectRef(t, plain(t, f), "c\x1b]0;pwned\x07")
+	f.calls = nil
+	press(t, m, "r", "backspace", "enter")
+	assert.Equal(t, []string{`Rename c` + "\x1b" + `]0;pwned` + "\x07" + ` c\x1b]0;pwned\x0`, "Tree"}, f.calls)
 }

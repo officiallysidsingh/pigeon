@@ -16,9 +16,6 @@ type Options struct {
 	Backend Backend
 	// NoColor draws without any colour or text attribute.
 	NoColor bool
-	// DarkBackground picks the palette used until the terminal says what its
-	// background is.
-	DarkBackground bool
 }
 
 // Model is the interface's state. It implements tea.Model.
@@ -33,21 +30,22 @@ type Model struct {
 	help          bool
 	env           string
 
-	nodes     []store.Node
-	rows      []row
-	collapsed map[store.Ref]bool // kept across reloads
-	sel       store.Ref
-	cursor    int // index of sel in rows
-	offset    int // first row shown
-	filter    string
-	filtering bool      // the filter is being typed
-	open      *opened   // the request shown in the request pane
-	opening   store.Ref // the request last asked to be opened
-	openGen   int       // the load of opening
-	gen       int       // the number given to the last load or change issued
-	treeGen   int       // the number of the tree shown
-	busy      bool      // a change is in flight
-	dlg       dialog
+	nodes       []store.Node
+	rows        []row
+	collapsed   map[store.Ref]bool // kept across reloads
+	sel         store.Ref
+	cursor      int // index of sel in rows
+	offset      int // first row shown
+	filter      string
+	filtering   bool      // the filter is being typed
+	filterField field     // where it is typed
+	open        *opened   // the request shown in the request pane
+	opening     store.Ref // the request last asked to be opened
+	openGen     int       // the load of opening
+	gen         int       // the number given to the last load or change issued
+	treeGen     int       // the number of the tree shown
+	busy        bool      // a change is in flight
+	dlg         dialog
 
 	message string // shown in the footer until the next key
 	failed  bool   // message is an error
@@ -58,16 +56,15 @@ func New(o Options) Model {
 	return Model{
 		backend:   o.Backend,
 		noColor:   o.NoColor,
-		st:        newStyles(o.NoColor, o.DarkBackground),
+		st:        newStyles(o.NoColor),
 		layout:    ComputeLayout(0, 0, false),
 		collapsed: map[store.Ref]bool{},
 	}
 }
 
-// Init reads the tree and the configuration, and asks the terminal for its
-// background colour.
+// Init reads the tree and the configuration.
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(loadTree(m.backend), loadConfig(m.backend), tea.RequestBackgroundColor)
+	return tea.Batch(loadTree(m.backend), loadConfig(m.backend))
 }
 
 // Update handles one message.
@@ -80,14 +77,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		m.width, m.height = msg.Width, msg.Height
-		m.layout = ComputeLayout(msg.Width, msg.Height, false)
-	case tea.BackgroundColorMsg:
-		m.st = newStyles(m.noColor, msg.IsDark())
+		m = m.resize(msg.Width, msg.Height)
 	case tea.KeyPressMsg:
 		return m.key(msg)
 	case tea.PasteMsg:
-		m = m.paste(msg.Content)
+		m = m.paste(msg)
 	case treeMsg:
 		return m.gotTree(msg)
 	case openedMsg:
@@ -99,6 +93,21 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 		m.fail(msg.err)
 	}
 	return m, nil
+}
+
+// resize lays the interface out in a window w by h cells, and fits the
+// field being edited to it.
+func (m Model) resize(w, h int) Model {
+	m.width, m.height = w, h
+	m.layout = ComputeLayout(w, h, false)
+	if m.filtering {
+		m.filterField = m.filterField.resize(m.filterWidth())
+	}
+	if d, ok := m.dlg.(promptDialog); ok {
+		d.field = d.field.resize(m.promptWidth())
+		m.dlg = d
+	}
+	return m
 }
 
 // gotConfig shows the environment config.yaml names.
@@ -179,11 +188,38 @@ func (m Model) cycle(n int) Model {
 	return m
 }
 
-// View draws the interface in the alternate screen.
+// View draws the interface in the alternate screen. Every cell carries its
+// own colours; the terminal's settings are left alone. While a field is
+// being edited the terminal's cursor is shown in it.
 func (m Model) View() tea.View {
 	v := tea.NewView(m.render())
 	v.AltScreen = true
+	v.Cursor = m.terminalCursor()
 	return v
+}
+
+// terminalCursor is where the terminal's cursor goes in the window: in the field
+// being edited, or nowhere.
+func (m Model) terminalCursor() *tea.Cursor {
+	var c *tea.Cursor
+	var x, y int
+	switch {
+	case m.layout.TooSmall:
+	case m.dlg != nil:
+		c = m.dlg.caret()
+		box := m.dialogBox()
+		x, y = origin(m.width, m.height, displayWidth(box[0]), len(box))
+		x, y = x+1, y+1 // the border
+	case m.filtering:
+		c = m.filterField.Cursor()
+		x, y = m.filterRow()
+	}
+	if c == nil {
+		return nil
+	}
+	c.X += x
+	c.Y += y
+	return c
 }
 
 func (m Model) render() string {
@@ -193,9 +229,9 @@ func (m Model) render() string {
 	frame := m.frame()
 	switch {
 	case m.dlg != nil:
-		frame = overlay(frame, m.width, m.dialogBox())
+		frame = overlay(m.st, frame, m.width, m.dialogBox())
 	case m.help:
-		frame = overlay(frame, m.width, m.helpBox())
+		frame = overlay(m.st, frame, m.width, m.helpBox())
 	}
 	return frame
 }
@@ -209,7 +245,7 @@ func (m Model) frame() string {
 	right := slices.Concat(req, resp)
 	rows := []string{headerLine(m.st, m.width, m.env)}
 	for i := range side {
-		rows = append(rows, side[i]+right[i])
+		rows = append(rows, m.st.paint(m.st.window, side[i]+right[i]))
 	}
 	message := m.message
 	if message == "" && m.busy {
@@ -240,7 +276,11 @@ func (m Model) pane(r Rect, p Pane, body []string) []string {
 	if focused && m.st.plain {
 		title = "▶ " + title
 	}
-	return box(m.st, r.W, r.H, title, focused, body)
+	l := lookPane
+	if focused {
+		l = lookFocused
+	}
+	return box(m.st, r.W, r.H, title, l, body)
 }
 
 // opened is a request loaded for the request pane.
@@ -262,7 +302,7 @@ func (m Model) requestBody(w int) []string {
 	case m.open.err != nil:
 		return m.errorLines(m.open.err, w)
 	}
-	return summary(m.open.req)
+	return summary(m.st, m.open.req)
 }
 
 // errorLines shows err wrapped to w cells in the error style.
@@ -274,17 +314,18 @@ func (m Model) errorLines(err error, w int) []string {
 	return out
 }
 
-// summary describes a request in two lines: its name, then where it goes.
-func summary(r core.Request) []string {
-	where := ""
+// summary describes a request in two lines: its name, then where it goes,
+// with the method in its label's colour.
+func summary(st styles, r core.Request) []string {
+	var where string
 	if r.Kind == core.KindGRPC {
 		method := "pick a method"
 		if r.GRPC.Service != "" && r.GRPC.Method != "" {
 			method = r.GRPC.Service + "/" + r.GRPC.Method
 		}
-		where = r.GRPC.Target + "  " + method
+		where = clean(r.GRPC.Target) + "  " + st.method("gRPC").Render(clean(method))
 	} else {
-		where = r.REST.Method + "  " + r.REST.URL
+		where = st.method(r.REST.Method).Render(clean(r.REST.Method)) + "  " + clean(r.REST.URL)
 	}
-	return []string{" " + clean(r.Name), " " + clean(where)}
+	return []string{" " + clean(r.Name), " " + where}
 }
