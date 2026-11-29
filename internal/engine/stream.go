@@ -63,7 +63,10 @@ func (e *Engine) IsStreaming(ctx context.Context, p Prepared) (bool, error) {
 		return false, nil
 	}
 	m, err := e.Method(ctx, p)
-	return m.Kind != rpc.Unary, err
+	if err != nil {
+		return false, err
+	}
+	return m.Kind != rpc.Unary, nil
 }
 
 // Method discovers the gRPC method p calls, from the cache when it can. The

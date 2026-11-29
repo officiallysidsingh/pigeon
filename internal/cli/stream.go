@@ -24,20 +24,17 @@ var errLineTooLong = errors.New("line too long")
 // tally counts a stream's messages by direction.
 type tally map[core.Direction]int
 
-// runStream opens a stream of p's method, sends standard input to it unless
-// the method is server-streaming, and prints what comes back. Events are
-// read here; standard input is read on another goroutine, which Execute
-// never waits for.
-func (a *app) runStream(e *engine.Engine, o engine.SendOptions, p engine.Prepared, output string) error {
-	// IsStreaming has discovered the method, so this is a cache hit; should
-	// it fail after all, OpenStream reports the failure.
-	m, _ := e.Method(a.ctx, p)
+// runStream opens a stream of the request's method, of the given kind,
+// sends standard input to it unless the method is server-streaming, and
+// prints what comes back. Events are read here; standard input is read on
+// another goroutine, which Execute never waits for.
+func (a *app) runStream(e *engine.Engine, o engine.SendOptions, kind rpc.MethodKind, output string) error {
 	rep := &lineReporter{w: a.d.Stderr}
 	_, sess, err := e.OpenStream(a.ctx, o)
 	if err != nil {
 		return a.endStream(output, core.Result{Kind: core.KindGRPC, Err: err.Error()}, &engine.Window{}, tally{}, rep.stop())
 	}
-	if m.Kind != rpc.ServerStream {
+	if kind != rpc.ServerStream {
 		go a.feed(sess, rep)
 	}
 	var w engine.Window

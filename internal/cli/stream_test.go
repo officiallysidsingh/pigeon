@@ -3,7 +3,6 @@ package cli_test
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"path/filepath"
 	"strings"
@@ -287,12 +286,37 @@ func TestRunStreamCannotOpen(t *testing.T) {
 		`"messages":[],"dropped":0,"duration_ms":0,"error":"connect to x:1: no route"}`+"\n", h.out.String())
 }
 
-func TestRunUnaryDiscoveryFailureIsTransport(t *testing.T) {
-	h := newHarness(t)
-	h.caller = &rpc.Client{Dial: func(string, ...grpc.DialOption) (*grpc.ClientConn, error) {
-		return nil, errors.New("no route")
-	}}
-	h.addGRPC("rpc")
-	require.Equal(t, cli.ExitTransport, h.run("run", "demo/rpc"))
-	require.Equal(t, fmt.Sprintf("pigeon: connect to %s: no route\n", "localhost:50051"), h.err.String())
+func TestRunDiscoveryFailureIsReportedOnce(t *testing.T) {
+	for _, mode := range []string{"body", "full", "json"} {
+		h := newHarness(t)
+		dials := 0
+		h.caller = &rpc.Client{Dial: func(string, ...grpc.DialOption) (*grpc.ClientConn, error) {
+			dials++
+			return nil, errors.New("no route")
+		}}
+		h.addGRPC("rpc")
+		require.Equal(t, cli.ExitTransport, h.run("run", "demo/rpc", "-o", mode), mode)
+		require.Equal(t, 1, dials, "%s: discovery is attempted once", mode)
+		if mode == "json" {
+			require.Equal(t, `{"kind":"grpc","headers":[],"code":"","message":"","details":[],"trailers":[],"messages":[],`+
+				`"duration_ms":0,"error":"connect to localhost:50051: no route"}`+"\n", h.out.String())
+			continue
+		}
+		require.Empty(t, h.out.String())
+		require.Equal(t, "pigeon: connect to localhost:50051: no route\n", h.err.String())
+	}
+}
+
+func TestRunGRPCDiscoversOnce(t *testing.T) {
+	for method, msg := range map[string]string{"Echo": `{"text":"hi"}`, "Count": `{"n":1}`} {
+		h := newHarness(t)
+		srv, target, dial := rpctest.StartServer(t, rpctest.WithReflection())
+		h.caller = &rpc.Client{Dial: dial}
+		g := core.NewGRPC("rpc")
+		g.GRPC.Target, g.GRPC.Service, g.GRPC.Method, g.GRPC.Message = target, echoService, method, msg
+		_, err := h.st.CreateRequest("demo", g)
+		require.NoError(t, err)
+		require.Equal(t, cli.ExitOK, h.run("run", "demo/rpc"), method)
+		require.Equal(t, 1, srv.ReflectionCalls(), "%s: one reflection stream per run", method)
+	}
 }

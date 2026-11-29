@@ -260,8 +260,9 @@ func TestIsStreamingErrors(t *testing.T) {
 	e, ref := streamEngine(t, "Nope", "")
 	p, err := e.Prepare(engine.SendOptions{Ref: ref})
 	require.NoError(t, err)
-	_, err = e.IsStreaming(t.Context(), p)
+	streaming, err := e.IsStreaming(t.Context(), p)
 	require.ErrorContains(t, err, `unknown method "Nope"`)
+	require.False(t, streaming)
 
 	p.Resolved.Request.GRPC.Target = "passthrough:///" + secret
 	e.RPC = &rpc.Client{Dial: func(string, ...grpc.DialOption) (*grpc.ClientConn, error) { return nil, errors.New("no") }}
