@@ -6,7 +6,8 @@ be read, diffed, reviewed and fixed by hand.
 ## Where it lives
 
 The store resolves the workspace root from, in order: an explicit path given
-by the caller, the `PIGEON_HOME` environment variable, then `pigeon` under
+by the caller (the `--home` flag on the command line, which overrides
+`PIGEON_HOME`), the `PIGEON_HOME` environment variable, then `pigeon` under
 the user's home directory (`$HOME/pigeon`).
 
 Opening the workspace creates the root and its `collections/`,

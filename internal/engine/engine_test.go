@@ -1,0 +1,284 @@
+package engine_test
+
+import (
+	"bytes"
+	"context"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/officiallysidsingh/pigeon/internal/core"
+	"github.com/officiallysidsingh/pigeon/internal/engine"
+	"github.com/officiallysidsingh/pigeon/internal/store"
+)
+
+type fakeSender struct {
+	calls int
+	got   core.Request
+	res   core.Result
+}
+
+func (f *fakeSender) Send(_ context.Context, r core.Request) core.Result {
+	f.calls++
+	f.got = r
+	return f.res
+}
+
+// root is the workspace directory of the store newStore returned last.
+var root string
+
+func newStore(t *testing.T) *store.Store {
+	t.Helper()
+	root = filepath.Join(t.TempDir(), "ws")
+	s, err := store.Open(root)
+	require.NoError(t, err)
+	return s
+}
+
+func restReq(name, url string) core.Request {
+	r := core.NewREST(name)
+	r.REST.URL = url
+	return r
+}
+
+// seed makes collection "api" and returns its ref.
+func seed(t *testing.T, s *store.Store, c core.Collection) store.Ref {
+	t.Helper()
+	ref, err := s.CreateCollection("api")
+	require.NoError(t, err)
+	c.Name = "api"
+	if c.Auth.Type == "" {
+		c.Auth = core.Auth{Type: core.AuthInherit}
+	}
+	require.NoError(t, s.SaveCollection(ref, c))
+	return ref
+}
+
+func create(t *testing.T, s *store.Store, parent store.Ref, r core.Request) store.Ref {
+	t.Helper()
+	ref, err := s.CreateRequest(parent, r)
+	require.NoError(t, err)
+	return ref
+}
+
+func TestPrepareResolvesVariablesAndAuth(t *testing.T) {
+	s := newStore(t)
+	col := seed(t, s, core.Collection{
+		Variables: []core.Variable{{Name: "host", Value: "col.example"}, {Name: "id", Value: "1"}},
+		Auth:      core.Auth{Type: core.AuthBearer, Token: "{{tok}}"},
+	})
+	require.NoError(t, s.SaveEnvironment(core.Environment{Name: "dev", Variables: []core.Variable{
+		{Name: "host", Value: "dev.example"},
+		{Name: "tok", Value: "s3cr3t", Secret: true},
+	}}))
+	ref := create(t, s, col, restReq("get", "https://{{host}}/items/{{id}}"))
+
+	e := &engine.Engine{Store: s}
+	p, err := e.Prepare(engine.SendOptions{Ref: ref, Env: "dev", Vars: map[string]string{"id": "42"}})
+	require.NoError(t, err)
+
+	require.Equal(t, "dev", p.Env)
+	require.Equal(t, "https://{{host}}/items/{{id}}", p.Saved.REST.URL)
+	require.Equal(t, "https://dev.example/items/42", p.Resolved.Request.REST.URL)
+	require.Contains(t, p.Resolved.Request.REST.Headers,
+		core.Pair{Name: "Authorization", Value: "Bearer s3cr3t", Enabled: true})
+	require.Contains(t, p.Resolved.Secrets, "s3cr3t")
+}
+
+func TestPrepareWithoutEnvironmentUsesCollectionVariables(t *testing.T) {
+	s := newStore(t)
+	col := seed(t, s, core.Collection{Variables: []core.Variable{{Name: "host", Value: "col.example"}}})
+	ref := create(t, s, col, restReq("get", "https://{{host}}/"))
+
+	p, err := (&engine.Engine{Store: s}).Prepare(engine.SendOptions{Ref: ref})
+	require.NoError(t, err)
+	require.Equal(t, "https://col.example/", p.Resolved.Request.REST.URL)
+}
+
+func TestPrepareCollectionWithoutFile(t *testing.T) {
+	s := newStore(t)
+	// A directory without collection.yaml is still a collection.
+	require.NoError(t, os.Mkdir(filepath.Join(root, "collections", "bare"), 0o700))
+	require.NoError(t, s.SaveRequest("bare/x", restReq("x", "https://x/")))
+	p, err := (&engine.Engine{Store: s}).Prepare(engine.SendOptions{Ref: "bare/x"})
+	require.NoError(t, err)
+	require.Equal(t, "https://x/", p.Resolved.Request.REST.URL)
+}
+
+func TestPrepareLoadErrors(t *testing.T) {
+	s := newStore(t)
+	seed(t, s, core.Collection{})
+	e := &engine.Engine{Store: s}
+
+	_, err := e.Prepare(engine.SendOptions{Ref: "../x"})
+	require.ErrorIs(t, err, store.ErrInvalidRef)
+
+	_, err = e.Prepare(engine.SendOptions{Ref: "api/missing"})
+	require.ErrorIs(t, err, store.ErrNotFound)
+}
+
+func TestPrepareBrokenCollection(t *testing.T) {
+	s := newStore(t)
+	col := seed(t, s, core.Collection{})
+	ref := create(t, s, col, restReq("get", "https://x/"))
+	put(t, "collections/api/collection.yaml", "not: [valid")
+	_, err := (&engine.Engine{Store: s}).Prepare(engine.SendOptions{Ref: ref})
+	var fe *store.FileError
+	require.ErrorAs(t, err, &fe)
+}
+
+func TestPrepareBrokenFolder(t *testing.T) {
+	s := newStore(t)
+	col := seed(t, s, core.Collection{})
+	folder, err := s.CreateFolder(col, "sub")
+	require.NoError(t, err)
+	ref := create(t, s, folder, restReq("get", "https://x/"))
+	put(t, "collections/api/sub/folder.yaml", "not: [valid")
+	_, err = (&engine.Engine{Store: s}).Prepare(engine.SendOptions{Ref: ref})
+	var fe *store.FileError
+	require.ErrorAs(t, err, &fe)
+}
+
+func TestPrepareUnknownEnvironment(t *testing.T) {
+	s := newStore(t)
+	col := seed(t, s, core.Collection{})
+	ref := create(t, s, col, restReq("get", "https://x/"))
+
+	_, err := (&engine.Engine{Store: s}).Prepare(engine.SendOptions{Ref: ref, Env: "nope"})
+	require.EqualError(t, err, `environment "nope" not found`)
+}
+
+func TestPrepareBrokenEnvironment(t *testing.T) {
+	s := newStore(t)
+	col := seed(t, s, core.Collection{})
+	ref := create(t, s, col, restReq("get", "https://x/"))
+	put(t, "environments/dev.yaml", "not: [valid")
+
+	_, err := (&engine.Engine{Store: s}).Prepare(engine.SendOptions{Ref: ref, Env: "dev"})
+	var fe *store.FileError
+	require.ErrorAs(t, err, &fe)
+}
+
+func TestPrepareMissingVariables(t *testing.T) {
+	s := newStore(t)
+	col := seed(t, s, core.Collection{})
+	ref := create(t, s, col, restReq("get", "https://{{host}}/{{id}}"))
+
+	_, err := (&engine.Engine{Store: s}).Prepare(engine.SendOptions{Ref: ref})
+	var me *core.MissingVariablesError
+	require.ErrorAs(t, err, &me)
+	require.Equal(t, []string{"host", "id"}, me.Names)
+}
+
+func TestPrepareInvalidRequest(t *testing.T) {
+	s := newStore(t)
+	col := seed(t, s, core.Collection{})
+	bad := restReq("bad", "")
+	ref := create(t, s, col, bad)
+
+	_, err := (&engine.Engine{Store: s}).Prepare(engine.SendOptions{Ref: ref})
+	var ve *core.ValidationError
+	require.ErrorAs(t, err, &ve)
+}
+
+func TestSendDispatchesREST(t *testing.T) {
+	s := newStore(t)
+	col := seed(t, s, core.Collection{})
+	ref := create(t, s, col, restReq("get", "https://x/"))
+	fake := &fakeSender{res: core.Result{Kind: core.KindREST, Duration: 5 * time.Millisecond,
+		REST: &core.RESTResult{Status: 200}}}
+	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	var logs bytes.Buffer
+	e := &engine.Engine{Store: s, REST: fake, Now: func() time.Time { return now },
+		Log: slog.New(slog.NewTextHandler(&logs, nil))}
+
+	p, res, err := e.Send(context.Background(), engine.SendOptions{Ref: ref, Env: ""})
+	require.NoError(t, err)
+	require.Equal(t, 1, fake.calls)
+	require.Equal(t, "https://x/", fake.got.REST.URL)
+	require.Equal(t, "get", p.Saved.Name)
+	require.Equal(t, 200, res.REST.Status)
+	require.Equal(t, now, res.Started)
+	require.Contains(t, logs.String(), "ref=api/get")
+	require.Contains(t, logs.String(), "outcome=ok")
+	require.Contains(t, logs.String(), "duration=5ms")
+	require.NotContains(t, logs.String(), "https://x/")
+}
+
+func TestSendKeepsStartedFromSender(t *testing.T) {
+	s := newStore(t)
+	col := seed(t, s, core.Collection{})
+	ref := create(t, s, col, restReq("get", "https://x/"))
+	started := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+	fake := &fakeSender{res: core.Result{Kind: core.KindREST, Started: started, REST: &core.RESTResult{Status: 500}}}
+	e := &engine.Engine{Store: s, REST: fake}
+
+	_, res, err := e.Send(context.Background(), engine.SendOptions{Ref: ref})
+	require.NoError(t, err)
+	require.Equal(t, started, res.Started)
+	require.Equal(t, core.OutcomeErrorStatus, res.Outcome())
+}
+
+func TestSendDoesNotSendOnPrepareError(t *testing.T) {
+	s := newStore(t)
+	col := seed(t, s, core.Collection{})
+	ref := create(t, s, col, restReq("get", "https://{{host}}/"))
+	fake := &fakeSender{}
+	e := &engine.Engine{Store: s, REST: fake}
+
+	_, _, err := e.Send(context.Background(), engine.SendOptions{Ref: ref})
+	require.Error(t, err)
+	require.Zero(t, fake.calls)
+}
+
+func TestSendGRPCNotSupportedYet(t *testing.T) {
+	s := newStore(t)
+	col := seed(t, s, core.Collection{})
+	g := core.NewGRPC("rpc")
+	g.GRPC.Target = "localhost:1"
+	ref := create(t, s, col, g)
+	fake := &fakeSender{}
+
+	_, _, err := (&engine.Engine{Store: s, REST: fake}).Send(context.Background(), engine.SendOptions{Ref: ref})
+	require.EqualError(t, err, "gRPC requests are not supported yet")
+	require.Zero(t, fake.calls)
+}
+
+func TestTransportErrorTextIsRedacted(t *testing.T) {
+	s := newStore(t)
+	col := seed(t, s, core.Collection{Variables: []core.Variable{{Name: "k", Value: "s3cr3t", Secret: true}}})
+	ref := create(t, s, col, restReq("get", "https://x/?k={{k}}"))
+	fake := &fakeSender{res: core.Result{Kind: core.KindREST,
+		Err: `Get "https://x/?k=s3cr3t": refused`}}
+	var logs bytes.Buffer
+	e := &engine.Engine{Store: s, REST: fake, Log: slog.New(slog.NewTextHandler(&logs, nil))}
+
+	_, res, err := e.Send(context.Background(), engine.SendOptions{Ref: ref})
+	require.NoError(t, err)
+	require.Equal(t, `Get "https://x/?k=***": refused`, res.Err)
+	require.NotContains(t, logs.String(), "s3cr3t")
+	require.Contains(t, logs.String(), "outcome=transport")
+}
+
+func TestResponseIsNotRedacted(t *testing.T) {
+	s := newStore(t)
+	col := seed(t, s, core.Collection{Variables: []core.Variable{{Name: "k", Value: "s3cr3t", Secret: true}}})
+	ref := create(t, s, col, restReq("get", "https://x/?k={{k}}"))
+	fake := &fakeSender{res: core.Result{Kind: core.KindREST, REST: &core.RESTResult{Status: 200, Body: []byte("s3cr3t")}}}
+
+	_, res, err := (&engine.Engine{Store: s, REST: fake}).Send(context.Background(), engine.SendOptions{Ref: ref})
+	require.NoError(t, err)
+	require.Equal(t, "s3cr3t", string(res.REST.Body))
+}
+
+// put writes a file below the workspace root.
+func put(t *testing.T, rel, content string) {
+	t.Helper()
+	p := filepath.Join(root, filepath.FromSlash(rel))
+	require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o700))
+	require.NoError(t, os.WriteFile(p, []byte(content), 0o600))
+}

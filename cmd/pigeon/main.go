@@ -2,16 +2,29 @@
 package main
 
 import (
-	"fmt"
+	"context"
 	"os"
+	"os/signal"
 
 	"github.com/officiallysidsingh/pigeon/internal/buildinfo"
+	"github.com/officiallysidsingh/pigeon/internal/cli"
 )
 
 // Set at link time with -ldflags "-X main.version=...".
 var version, commit, date = "dev", "none", "unknown"
 
 func main() {
-	info := buildinfo.Info{Version: version, Commit: commit, Date: date}
-	fmt.Fprintln(os.Stdout, info.String())
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	deps := cli.Deps{
+		Stdin:     os.Stdin,
+		Stdout:    os.Stdout,
+		Stderr:    os.Stderr,
+		Getenv:    os.Getenv,
+		HomeDir:   os.UserHomeDir,
+		Build:     buildinfo.Info{Version: version, Commit: commit, Date: date},
+		NewEngine: cli.DefaultEngine,
+	}
+	code := cli.Execute(ctx, deps, os.Args[1:])
+	stop()
+	os.Exit(code)
 }
