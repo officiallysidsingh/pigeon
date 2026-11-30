@@ -288,13 +288,3 @@ func (m Model) gotDescription(msg editedMsg) (Model, tea.Cmd) {
 	d, cmd := d.render(m)
 	return m.keepDialog(d), cmd
 }
-
-// authText is the auth field w of a.
-func authText(a core.Auth, w what) string { return texts[w].get(core.Request{Auth: a}) }
-
-// setAuthText is a with its field w set to v.
-func setAuthText(a core.Auth, w what, v string) core.Auth {
-	r := core.Request{Auth: a}
-	_ = texts[w].set(&r, v) // the auth fields take any text
-	return r.Auth
-}

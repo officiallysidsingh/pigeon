@@ -1,10 +1,6 @@
 package tui
 
-import (
-	"strings"
-
-	tea "charm.land/bubbletea/v2"
-)
+import tea "charm.land/bubbletea/v2"
 
 // The settings dialog's content, from the top: the name, a blank line, the
 // description's heading and its lines, a blank line, three lines of auth, a
@@ -124,43 +120,6 @@ func (d settingsDialog) descLines(st styles) []string {
 		out[i] = gutter(focused && i == 0) + l
 	}
 	return out
-}
-
-// authView is the auth, in three lines: its type, then its fields or, when
-// it inherits, where it comes from.
-func (d settingsDialog) authView(st styles, w int) []string {
-	at := d.at()
-	typ := strings.ReplaceAll(clean(string(d.auth.Type)), "_", " ")
-	out := []string{d.labelled(st, "Auth", typ, at.kind == setType, false)}
-	if inherits := d.auth.Type == "inherit"; inherits && d.folder {
-		out = append(out, sourceText(st, d.src))
-	} else if inherits {
-		out = append(out, pad("", valueX)+st.dim.Render("a collection that inherits has no auth"))
-	}
-	for _, f := range authFields[d.auth.Type] {
-		focused := at.kind == setField && at.what == f
-		v := authText(d.auth, f)
-		text := fit(clean(v), w-valueX)
-		if secretFields[f] {
-			text = fit(masked(st, v, d.shown && focused, clean), w-valueX)
-		}
-		out = append(out, d.labelled(st, labels[f], text, focused, focused && d.edit.on))
-	}
-	for len(out) < authLines {
-		out = append(out, "")
-	}
-	return out
-}
-
-// labelled is a line of the auth: label, then text, marked when focused,
-// or the field being edited.
-func (d settingsDialog) labelled(st styles, label, text string, focused, editing bool) string {
-	if editing {
-		text = d.edit.f.View()
-	} else {
-		text = st.element(text, focused)
-	}
-	return gutter(focused) + pad(label, labelW) + " " + text
 }
 
 // tableLines are the variables' table, as tall as it gets.
