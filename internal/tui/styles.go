@@ -29,6 +29,10 @@ type styles struct {
 	tabOn, tabOff, variable, modified lipgloss.Style
 	// A status of each class: 2xx, 3xx, 4xx and 5xx.
 	ok, redirect, clientErr, serverErr lipgloss.Style
+	// Syntax colouring: strings, numbers, true, false and null, object keys
+	// and the names of tags and attributes, keywords, punctuation and
+	// comments. Everything else is text.
+	synString, synNumber, synConst, synName, synKeyword, synPunct, synComment lipgloss.Style
 	// The border and title of a pane without focus, of the pane with focus,
 	// and of a dialog.
 	border, title, focusBorder, focusTitle, dialogBorder, dialogTitle lipgloss.Style
@@ -45,7 +49,7 @@ func newStyles(noColor bool) styles {
 	t := Mocha
 	fg := none.Foreground
 	ground := func(bg color.Color) ansi.Style { return ansi.NewStyle().BackgroundColor(bg).ForegroundColor(t.Text) }
-	return styles{
+	st := styles{
 		theme:        t,
 		window:       ground(t.Base).String(),
 		bar:          ground(t.Mantle).String(),
@@ -69,11 +73,19 @@ func newStyles(noColor bool) styles {
 		tabOff:       fg(t.Overlay1),
 		variable:     fg(t.Flamingo),
 		modified:     fg(t.Peach),
-		ok:           fg(t.Green),
-		redirect:     fg(t.Sky),
-		clientErr:    fg(t.Peach),
-		serverErr:    fg(t.Red),
 	}
+	return st.withContent(t)
+}
+
+// withContent sets the styles of what the response shows: the status
+// classes and the syntax colours.
+func (st styles) withContent(t Theme) styles {
+	fg := lipgloss.NewStyle().Foreground
+	st.ok, st.redirect, st.clientErr, st.serverErr = fg(t.Green), fg(t.Sky), fg(t.Peach), fg(t.Red)
+	st.synString, st.synNumber, st.synConst = fg(t.Green), fg(t.Peach), fg(t.Peach)
+	st.synName, st.synKeyword = fg(t.Blue), fg(t.Mauve)
+	st.synPunct, st.synComment = fg(t.Overlay2), fg(t.Overlay0)
+	return st
 }
 
 // paint puts s on ground, one of the grounds in st: every cell of s that

@@ -70,8 +70,10 @@ func present(st styles, res core.Result, err error) respView {
 		lines = append(lines, st.dim.Render(fmt.Sprintf("binary body, %s, %s", describeType(ct), core.FormatSize(r.Size))))
 	case text == "":
 		lines = append(lines, st.dim.Render("Empty body."))
-	default:
+	case len(text) > maxColoured:
 		lines = append(lines, bodyText(text)...)
+	default:
+		lines = append(lines, highlight(st, ct, bodyText(text))...)
 	}
 	return respView{body: newPager(lines), headers: newPager(headerLines(r.Headers)), raw: text, text: ok,
 		headerCount: len(r.Headers)}
