@@ -65,18 +65,20 @@ func (t varTable) remove() varTable {
 	return t
 }
 
-// toggleSecret marks the focused row secret, or not.
+// toggleSecret marks the focused row secret, or not; either way its value
+// is hidden again, so that a value made secret is never left shown.
 func (t varTable) toggleSecret() varTable {
 	if len(t.vars) == 0 {
 		return t
 	}
+	t.reveal = false
 	return t.change(func(v []core.Variable) []core.Variable { v[t.row].Secret = !v[t.row].Secret; return v })
 }
 
 // toggleReveal shows or hides the focused row's value, when the value has
-// the focus.
+// the focus and is secret.
 func (t varTable) toggleReveal() varTable {
-	if len(t.vars) > 0 && t.col == 1 {
+	if len(t.vars) > 0 && t.col == 1 && t.vars[t.row].Secret {
 		t.reveal = !t.reveal
 	}
 	return t
@@ -105,7 +107,9 @@ func (t varTable) set(s string) varTable {
 
 // editsHidden reports whether the focused cell is edited with bullets: a
 // secret value that is not revealed.
-func (t varTable) editsHidden() bool { return typedHidden(t.col == 1 && t.vars[t.row].Secret, t.reveal) }
+func (t varTable) editsHidden() bool {
+	return typedHidden(t.col == 1 && t.vars[t.row].Secret, t.reveal)
+}
 
 // tableTail is what each row of the table ends with after its value: the
 // secret mark; and the heading over it.

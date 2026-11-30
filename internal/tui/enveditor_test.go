@@ -350,3 +350,16 @@ func TestEnvironmentDialogDetails(t *testing.T) {
 	assert.Nil(t, envDeleteDialog{}.caret())
 	assert.Nil(t, editsQuestion{}.caret())
 }
+
+func TestRevealEndsWhenSecretChanges(t *testing.T) {
+	m := editEnv(t, plain(t, stagingFake()), 1)
+	m = press(t, m, "down", "right", "v")
+	assert.False(t, m.dlg.(envEditor).table.reveal, "v on a value that is not secret does nothing")
+	m = press(t, m, "s")
+	assert.NotContains(t, dialogText(m), "https://staging.test", "made secret, it is hidden at once")
+
+	m = press(t, m, "down", "v")
+	assert.Contains(t, dialogText(m), "s3cr3t-token")
+	m = press(t, m, "s", "s")
+	assert.NotContains(t, dialogText(m), "s3cr3t-token", "toggling the secret mark hides it again")
+}
