@@ -104,6 +104,7 @@ func TestGoldenGRPCStream(t *testing.T) {
 	s := newFakeStream()
 	f := withMessage(streamFake("Chat", s), "{\n  \"text\": \"hello\"\n}")
 	f.cfg.Environment = "local"
+	withEnvs(f, "local")
 	m, read := openStream(t, f)
 	s.emit(core.StreamMessage{Direction: core.DirectionSent, At: at(120), JSON: `{"text":"hello"}`},
 		received(245, `{"text":"hello","metadataKeys":["user-agent"]}`),

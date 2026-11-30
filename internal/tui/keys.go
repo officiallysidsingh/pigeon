@@ -72,6 +72,7 @@ const (
 	actTemplate   = "replace the gRPC message with a template"
 	actCloseSend  = "close the sending side of the stream"
 	actStopLookup = "stop looking up the method"
+	actEnvPicker  = "pick the environment"
 )
 
 // Keys is every key the interface responds to outside a prompt. The footer
@@ -86,6 +87,7 @@ var Keys = []KeyBinding{
 	{Keys: []string{"ctrl+x"}, Pane: paneAnywhere, Action: actCancel},
 	{Keys: []string{"ctrl+d"}, Pane: paneAnywhere, Action: actCloseSend},
 	{Keys: []string{"esc"}, Pane: paneAnywhere, Action: actStopLookup},
+	{Keys: []string{"ctrl+e"}, Pane: paneAnywhere, Action: actEnvPicker},
 	{Keys: []string{"up", "k"}, Pane: paneSidebar, Action: actUp},
 	{Keys: []string{"down", "j"}, Pane: paneSidebar, Action: actDown},
 	{Keys: []string{"left", "h"}, Pane: paneSidebar, Action: actCollapse},
@@ -175,6 +177,7 @@ var actions = map[string]handler{
 	actTemplate:   Model.template,
 	actCloseSend:  Model.closeSend,
 	actStopLookup: Model.stopLookup,
+	actEnvPicker:  Model.pickEnv,
 }
 
 // scrolling is the handler that scrolls the response as how says.
@@ -311,6 +314,8 @@ var DialogHints = []HintSet{
 	{Context: "picker-failed", Hints: []string{"ctrl+r retry", "esc close"}},
 	{Context: "template", Hints: []string{"y replace", "n keep"}},
 	{Context: "leave", Hints: []string{"y cancel", "n stay"}},
+	{Context: "env-picker", Hints: []string{"type to filter", "↑/↓ choose", "enter select", "esc close"}},
+	{Context: "env-picker-busy", Hints: []string{"esc close"}},
 }
 
 // dialogHints is the hints DialogHints lists for context.

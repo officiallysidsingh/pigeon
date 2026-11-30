@@ -57,6 +57,8 @@ type Model struct {
 	tmpl        methodLookup // the method looked up for a template
 	lookupGen   int          // the number of the last look-up
 	treeGen     int          // the number of the tree shown
+	envGen      int          // the number of the last environment picker
+	chooseGen   int          // the number of the last environment chosen
 	busy        bool         // a change is in flight
 	dlg         dialog
 
@@ -167,6 +169,17 @@ func (m Model) grpcMsg(msg tea.Msg) (Model, tea.Cmd) {
 	case writtenMsg:
 		return m.gotWritten(msg)
 	}
+	return m.envMsg(msg)
+}
+
+// envMsg handles the messages of environments.
+func (m Model) envMsg(msg tea.Msg) (Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case envListMsg:
+		m = m.gotEnvList(msg)
+	case envChosenMsg:
+		return m.gotEnvChosen(msg)
+	}
 	return m, nil
 }
 
@@ -182,16 +195,27 @@ func (m Model) resize(w, h int) Model {
 		d.field = d.field.resize(m.promptWidth())
 		m = m.keepDialog(d)
 	}
+	if d, ok := m.dlg.(resizer); ok {
+		m = m.keepDialog(d.resized(m))
+	}
 	return m
 }
 
-// gotConfig shows the environment config.yaml names.
+// resizer is a dialog that fits itself to the window.
+type resizer interface{ resized(m Model) dialog }
+
+// gotConfig shows the environment config.yaml names, when it still
+// exists; otherwise none is used, and config.yaml is left as it is until
+// one is picked.
 func (m *Model) gotConfig(msg configMsg) {
-	if msg.err != nil {
+	switch {
+	case msg.err != nil:
 		m.fail(msg.err)
-		return
+	case msg.namesErr != nil:
+		m.fail(msg.namesErr)
+	case envExists(msg.names, msg.cfg.Environment):
+		m.env = msg.cfg.Environment
 	}
-	m.env = msg.cfg.Environment
 }
 
 // fail shows err in the footer, when there is one.

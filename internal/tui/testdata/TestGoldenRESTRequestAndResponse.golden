@@ -1,4 +1,4 @@
- pigeon                                                                          env: local  ? help 
+ pigeon                                                                        env: local ▾  ? help 
 ┌─ ▶ Collections ───────┐┌─ Request · Create order ────────────────────────────────────────────────┐
 │  ▾ go-notify          ││ POST     {{base_url}}/v1/orders                                [ Send ] │
 │    gRPC Notify        ││[Body]  Params   Headers (2)   Auth   Settings                           │

@@ -92,10 +92,12 @@ func TestHeader(t *testing.T) {
 	assert.True(t, strings.HasSuffix(head, "env: none  ? help "), head)
 
 	f.cfg.Environment = "local\x1b[31m"
+	withEnvs(f, f.cfg.Environment)
 	m = plain(t, f)
-	assert.Contains(t, lines(m)[0], `env: local\x1b[31m  ? help`)
+	assert.Contains(t, lines(m)[0], `env: local\x1b[31m ▾  ? help`)
 
 	f.cfg.Environment = strings.Repeat("e", 120)
+	withEnvs(f, f.cfg.Environment)
 	m = plain(t, f)
 	assert.Equal(t, 100, displayWidth(lines(m)[0]))
 	assert.True(t, strings.HasSuffix(lines(m)[0], "…"), lines(m)[0])
@@ -185,7 +187,7 @@ func TestNoColorEmitsNoEscapes(t *testing.T) {
 		{"enter", "tab", "[", "["}, {"enter", "tab", "[", "down", "down"},
 		{"enter", "tab", "down", "down", "right", "down", "enter", "{", "enter"},
 		{"enter", "tab", "down", "down", "right", "right", "right", "down", "a", "enter"},
-		{"enter", "tab", "right"}, {"enter", "tab", "down", "enter", "ctrl+u", "enter", "q"}} {
+		{"enter", "tab", "right"}, {"enter", "tab", "down", "enter", "ctrl+u", "enter", "q"}, {"ctrl+e"}} {
 		m := press(t, m, keys...)
 		assert.NotContains(t, view(m), "\x1b", "after %v", keys)
 	}

@@ -96,15 +96,11 @@ func TestHintsForPane(t *testing.T) {
 	}
 }
 
-// TestReservedKeysAreFree checks that nothing binds ctrl+e, which the
-// environment picker takes, and that the keys of streams and the method
-// picker are where they belong.
+// TestReservedKeysAreFree checks that the keys of the environment picker,
+// streams and the method picker are where they belong.
 func TestReservedKeysAreFree(t *testing.T) {
-	for _, b := range Keys {
-		assert.NotContains(t, b.Keys, "ctrl+e", b.Action)
-	}
 	for k, pane := range map[string]string{"ctrl+p": paneRequest, "ctrl+g": paneRequest, "ctrl+d": paneAnywhere,
-		"ctrl+s": paneAnywhere, "ctrl+x": paneAnywhere} {
+		"ctrl+s": paneAnywhere, "ctrl+x": paneAnywhere, "ctrl+e": paneAnywhere} {
 		found := false
 		for _, b := range Keys {
 			if slices.Contains(b.Keys, k) {
@@ -114,7 +110,7 @@ func TestReservedKeysAreFree(t *testing.T) {
 		}
 		assert.True(t, found, k)
 	}
-	for _, k := range []string{"ctrl+p", "ctrl+g", "ctrl+d", "ctrl+s", "ctrl+x"} {
+	for _, k := range []string{"ctrl+p", "ctrl+g", "ctrl+d", "ctrl+s", "ctrl+x", "ctrl+e"} {
 		assert.Contains(t, editCommands, k, "%s works while editing", k)
 	}
 }

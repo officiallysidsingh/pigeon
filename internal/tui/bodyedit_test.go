@@ -68,7 +68,7 @@ func TestBodyTextArea(t *testing.T) {
 
 	// keys kept for other things do nothing
 	before := work(m).REST.Body.Content
-	for _, k := range []string{"ctrl+e", "ctrl+a", "ctrl+r", "ctrl+d", "ctrl+p", "ctrl+n", "ctrl+v", "ctrl+t",
+	for _, k := range []string{"ctrl+a", "ctrl+r", "ctrl+d", "ctrl+p", "ctrl+n", "ctrl+v", "ctrl+t",
 		"alt+left", "alt+d", "ctrl+left"} {
 		m = press(t, m, k)
 		assert.Equal(t, before, work(m).REST.Body.Content, k)

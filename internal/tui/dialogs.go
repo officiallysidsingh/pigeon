@@ -611,6 +611,9 @@ func (m Model) remove() (Model, tea.Cmd) {
 // paste puts pasted text into the text field being edited, if any, at its
 // cursor.
 func (m Model) paste(msg tea.PasteMsg) Model {
+	if d, ok := m.dlg.(paster); ok {
+		return d.paste(m, msg)
+	}
 	if d, ok := m.dlg.(promptDialog); ok {
 		d.field, _ = d.field.Update(msg)
 		m = m.keepDialog(d)
@@ -624,6 +627,11 @@ func (m Model) paste(msg tea.PasteMsg) Model {
 		m, _ = m.typeInto(msg)
 	}
 	return m
+}
+
+// paster is a dialog that takes pasted text itself.
+type paster interface {
+	paste(m Model, msg tea.PasteMsg) Model
 }
 
 // pasted makes pasted text fit a one-line field: line breaks and tabs

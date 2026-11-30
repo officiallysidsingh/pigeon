@@ -9,10 +9,13 @@ import (
 	"github.com/officiallysidsingh/pigeon/internal/store"
 )
 
-// configMsg carries config.yaml, read at start-up.
+// configMsg carries config.yaml, read at start-up, with the names of the
+// environments when it names one.
 type configMsg struct {
-	cfg store.Config
-	err error
+	cfg      store.Config
+	err      error
+	names    []string
+	namesErr error
 }
 
 // errMsg reports a backend call that failed and changed nothing. change
@@ -22,11 +25,16 @@ type errMsg struct {
 	change bool
 }
 
-// loadConfig reads the configuration.
+// loadConfig reads the configuration and, when it names an environment,
+// lists the environments.
 func loadConfig(b Backend) tea.Cmd {
 	return func() tea.Msg {
 		c, err := b.Config()
-		return configMsg{cfg: c, err: err}
+		if err != nil || c.Environment == "" {
+			return configMsg{cfg: c, err: err}
+		}
+		names, err := b.Environments()
+		return configMsg{cfg: c, names: names, namesErr: err}
 	}
 }
 

@@ -44,6 +44,28 @@ type Backend interface {
 	// calls a streaming method, with the variables of env. An error means
 	// nothing was opened.
 	OpenStream(ctx context.Context, ref store.Ref, env string) (Stream, error)
+	// Environments lists the names of the environments, in the store's
+	// order.
+	Environments() ([]string, error)
+	// LoadEnvironment reads the environment called name.
+	LoadEnvironment(name string) (core.Environment, error)
+	// SaveEnvironment writes e in place of the environment called old: old
+	// empty creates it, and a changed name renames it, never replacing
+	// another. When config.yaml names old, it names e afterwards.
+	SaveEnvironment(old string, e core.Environment) error
+	// DeleteEnvironment removes the environment called name; when
+	// config.yaml names it, it names none afterwards.
+	DeleteEnvironment(name string) error
+	// KnownVariables lists what a {{name}} in the request at ref would
+	// take its value from with the environment env: the environment's
+	// variables, then its collection's.
+	KnownVariables(ref store.Ref, env string) ([]core.Variable, error)
+	// History lists up to limit history entries, newest first.
+	History(limit int) ([]core.HistoryEntry, error)
+	LoadCollection(ref store.Ref) (core.Collection, error)
+	SaveCollection(ref store.Ref, c core.Collection) error
+	LoadFolder(ref store.Ref) (core.Folder, error)
+	SaveFolder(ref store.Ref, f core.Folder) error
 }
 
 // storeBackend is a Backend over the engine and its store.
@@ -62,6 +84,17 @@ func (b storeBackend) Config() (store.Config, error) { return b.LoadConfig() }
 // AuthSource asks the store where the auth ref would inherit is set.
 func (b storeBackend) AuthSource(ref store.Ref) (store.AuthSource, error) {
 	return b.AuthSourceAbove(ref)
+}
+
+// SaveEnvironment writes e in place of the environment called old, in one
+// step of the store.
+func (b storeBackend) SaveEnvironment(old string, e core.Environment) error {
+	return b.RenameEnvironment(old, e)
+}
+
+// KnownVariables asks the engine what the request at ref can see with env.
+func (b storeBackend) KnownVariables(ref store.Ref, env string) ([]core.Variable, error) {
+	return b.engine.Variables(ref, env)
 }
 
 // Send sends the request at ref through the engine, which records it.

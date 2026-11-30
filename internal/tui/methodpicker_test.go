@@ -51,6 +51,7 @@ func echoRows() []string {
 func TestMethodPickerLists(t *testing.T) {
 	f := grpcFake()
 	f.cfg.Environment = "local"
+	withEnvs(f, "local")
 	m := openREST(t, f, notifyRef)
 	f.calls = nil
 	next, cmd := m.Update(keyMsg("ctrl+p"))
