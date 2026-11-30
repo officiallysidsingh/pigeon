@@ -184,3 +184,15 @@ func TestHelpListsAreaKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestVeryLongBodyIsEditedOutside(t *testing.T) {
+	f := sampleFake()
+	r := f.reqs["orders-api/create-order"]
+	r.REST.Body = core.Body{Type: core.BodyText, Content: strings.Repeat("l\n", maxAreaLines)}
+	f.reqs["orders-api/create-order"] = r
+	m := openREST(t, f, "orders-api/create-order")
+	m = press(t, m, "down", "down", "down", "enter")
+	assert.False(t, m.typing())
+	assert.Contains(t, footer(m), "too long to edit here; ctrl+o opens your editor")
+	assert.Len(t, paneLines(m), 12)
+}

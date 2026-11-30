@@ -1,7 +1,9 @@
 package tui
 
 import (
+	"errors"
 	"slices"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -97,6 +99,10 @@ func (m Model) activate() (Model, tea.Cmd) {
 	case stopField, stopRow:
 		m.setEd(m.openField(e))
 	case stopText:
+		if strings.Count(e.work.REST.Body.Content, "\n") >= maxAreaLines {
+			m.fail(errTooLong)
+			return m, nil
+		}
 		m.setEd(m.openArea(e))
 	}
 	return m, nil
@@ -121,6 +127,10 @@ func (m Model) openArea(e editor) editor {
 	e.edit = editing{on: true, at: s, multi: true, area: a, initial: a.Value(), orig: orig}
 	return e
 }
+
+// errTooLong is what opening the text area on a body longer than it
+// holds says.
+var errTooLong = errors.New("the body is too long to edit here; ctrl+o opens your editor")
 
 // editCommands are the keys that keep their meaning while typing.
 var editCommands = []string{"ctrl+s", "ctrl+x", "ctrl+o"}

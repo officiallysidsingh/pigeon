@@ -111,7 +111,9 @@ func (m Model) bodyLines(e editor, focused bool, w int) []string {
 	if content == "" {
 		return []string{gutter(focused) + m.st.dim.Render("Empty. Press enter to type.")}
 	}
-	rows := strings.Split(content, "\n")
+	// no more lines than the pane can show
+	rows := strings.SplitN(content, "\n", max(m.layout.Request.H, 1)+1)
+	rows = rows[:min(len(rows), max(m.layout.Request.H, 1))]
 	for i, r := range rows {
 		rows[i] = gutter(focused && i == 0) + m.st.element(fit(displayLine(r), w-1), focused)
 	}
@@ -123,3 +125,7 @@ func (m Model) bodyLines(e editor, focused bool, w int) []string {
 func displayLine(s string) string {
 	return strings.ReplaceAll(rest.Sanitize(s), "\t", "    ")
 }
+
+// maxAreaLines is the most lines the text area holds; a longer body is
+// edited in the external editor.
+const maxAreaLines = 10000
