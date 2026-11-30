@@ -341,6 +341,14 @@ func TestEveryCellHasABackground(t *testing.T) {
 				"down", "down", "enter"}},
 			{"form", populated, []string{"down", "down", "down", "down", "down", "down", "enter", "tab", "down",
 				"down", "right", "right", "right", "down", "a", "right"}},
+			{"grpc editor", populated, []string{"down", "enter", "tab"}},
+			{"grpc message", populated, []string{"down", "enter", "tab", "down", "down", "enter", "{", "esc"}},
+			{"grpc message editing", populated, []string{"down", "enter", "tab", "down", "down", "enter", "{"}},
+			{"grpc metadata", populated, []string{"down", "enter", "tab", "]", "down", "down", "a"}},
+			{"grpc auth", populated, []string{"down", "enter", "tab", "[", "["}},
+			{"grpc settings", populated, []string{"down", "enter", "tab", "[", "down", "down", "down", "space", "down",
+				"a"}},
+			{"grpc timeout", populated, []string{"down", "enter", "tab", "[", "down", "down", "down", "down", "enter"}},
 		} {
 			m := start(t, Options{Backend: tt.b()}, size[0], size[1])
 			m = press(t, m, tt.keys...)

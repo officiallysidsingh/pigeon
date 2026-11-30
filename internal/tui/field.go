@@ -72,6 +72,12 @@ func newField(st styles, prompt, value string, width int) field {
 	return field{in: in}.resize(width)
 }
 
+// withPlaceholder is f showing text, dimmed, while it is empty.
+func (f field) withPlaceholder(text string) field {
+	f.in.Placeholder = text
+	return f
+}
+
 // resize makes f width cells wide, keeping the cursor where it is in the
 // text and in view.
 func (f field) resize(width int) field {

@@ -21,9 +21,9 @@ type editing struct {
 	orig    string // the value before editing
 }
 
-// ed is the editor of the open request, when it is a REST request.
+// ed is the editor of the open request, when one is open.
 func (m Model) ed() (editor, bool) {
-	if m.open == nil || m.open.err != nil || m.open.req.Kind != core.KindREST {
+	if m.open == nil || m.open.err != nil {
 		return editor{}, false
 	}
 	return m.open.ed, true
@@ -42,7 +42,7 @@ func (m Model) editing() bool {
 	return ok && e.edit.on
 }
 
-// withEditor applies f to the editor, when a REST request is open. Auth
+// withEditor applies f to the editor, when a request is open. Auth
 // changed to inherit is looked up again.
 func (m Model) withEditor(f func(editor) editor) (Model, tea.Cmd) {
 	e, ok := m.ed()
@@ -97,7 +97,7 @@ func (m Model) activate() (Model, tea.Cmd) {
 	case stopField, stopRow:
 		m.setEd(m.openField(e))
 	case stopText:
-		if err := areaRefusal(e.work.REST.Body.Content); err != nil {
+		if err := areaRefusal(e.value(e.at(), 0)); err != nil {
 			m.fail(err)
 			return m, nil
 		}
@@ -111,7 +111,7 @@ func (m Model) openField(e editor) editor {
 	s := e.at()
 	orig := e.value(s, e.col)
 	_, _, w := m.place(e, s, e.col)
-	f := newField(m.st, "", orig, w)
+	f := newField(m.st, "", orig, w).withPlaceholder(placeholders[s.what])
 	e.edit = editing{on: true, at: s, col: e.col, line: f, initial: f.Value(), orig: orig}
 	return e
 }
@@ -170,10 +170,14 @@ func (m Model) typeInto(msg tea.Msg) (Model, tea.Cmd) {
 	return m, cmd
 }
 
-// stopEdit stops editing, keeping the text, or saying why it was refused.
+// stopEdit stops editing, keeping the text, or saying why it was refused
+// and putting back the value from before editing.
 func (m Model) stopEdit() Model {
 	e, _ := m.ed()
 	e, err := e.write(e.widgetValue())
+	if err != nil {
+		e, _ = e.write(e.edit.initial)
+	}
 	m.fail(err)
 	e.edit = editing{}
 	m.setEd(e)

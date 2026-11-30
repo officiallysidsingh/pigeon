@@ -416,10 +416,8 @@ func (m Model) requestBody(w, h int) []string {
 	case m.open.err != nil:
 		return m.errorLines(m.open.err, w)
 	}
-	if e, ok := m.ed(); ok {
-		return m.restBody(e, w, h)
-	}
-	return append(summary(m.st, m.open.req), " "+m.st.dim.Render("gRPC editing arrives in the next update."))
+	e, _ := m.ed()
+	return m.editorBody(e, w, h)
 }
 
 // errorLines shows err wrapped to w cells in the error style.
@@ -441,15 +439,4 @@ func (m Model) editCursor() (c *tea.Cursor, x, y int) {
 		c = e.edit.area.Cursor()
 	}
 	return c, m.layout.Request.X + 1 + ex, m.layout.Request.Y + 1 + ey
-}
-
-// summary describes a gRPC request in two lines: its name, then its
-// target and method.
-func summary(st styles, r core.Request) []string {
-	method := "pick a method"
-	if r.GRPC.Service != "" && r.GRPC.Method != "" {
-		method = r.GRPC.Service + "/" + r.GRPC.Method
-	}
-	where := clean(r.GRPC.Target) + "  " + st.method("gRPC").Render(clean(method))
-	return []string{" " + clean(r.Name), " " + where}
 }

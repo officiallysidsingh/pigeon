@@ -36,9 +36,9 @@ func (m Model) tick(gen int) tea.Cmd {
 // send saves the open REST request, then sends it. A second send while
 // one is running does nothing.
 func (m Model) send() (Model, tea.Cmd) {
-	_, ok := m.ed()
+	e, ok := m.ed()
 	switch {
-	case !ok && m.open != nil && m.open.err == nil:
+	case ok && e.grpc():
 		m.message = "gRPC sending arrives in the next update."
 		return m, nil
 	case !ok || m.resp.sending:

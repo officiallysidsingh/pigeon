@@ -52,14 +52,14 @@ func (e editor) lineOf(i int) int {
 // height is how many content lines a stop takes.
 func (e editor) height(s stop) int {
 	switch {
-	case s.what == wAuthType && inherits(e.work):
+	case s.what == wAuthType && inherits(e.work), headed(s):
 		return 2
 	case s.kind != stopText:
 		return 1
 	case e.edit.on:
 		return e.edit.area.ta.Height()
 	}
-	return max(strings.Count(e.work.REST.Body.Content, "\n")+1, 1)
+	return max(strings.Count(e.value(s, 0), "\n")+1, 1)
 }
 
 // contentLines is how many content lines the active tab has.
@@ -74,8 +74,14 @@ func (m Model) place(e editor, s stop, col int) (x, y, width int) {
 		return methodX, 0, methodW
 	case wURL:
 		return urlX, 0, w - headSpare
+	case wTarget:
+		tw, _ := grpcHead(e.work, w)
+		return 1, 0, tw
 	}
 	y = paneContent + e.lineOf(m.stopIndex(e, s)) - e.offset
+	if headed(s) {
+		y++
+	}
 	switch s.kind {
 	case stopText:
 		return 1, y, w - 1
@@ -118,8 +124,9 @@ func (m *Model) syncEditor() {
 	m.setEd(e)
 }
 
-// restBody is the request pane's content for e, w cells wide and h high.
-func (m Model) restBody(e editor, w, h int) []string {
+// editorBody is the request pane's content for e, w cells wide and h
+// high.
+func (m Model) editorBody(e editor, w, h int) []string {
 	if m.focus != PaneRequest {
 		e.focus = -1 // nothing is marked in a pane without focus
 	}
@@ -133,12 +140,25 @@ func (m Model) restBody(e editor, w, h int) []string {
 	return append(out, content[min(e.offset, end):end]...)
 }
 
-// headLine is the first line: the method, the URL and the send button.
+// headLine is the first line: the method and the URL, or the target and
+// the gRPC method, then the send button.
 func (m Model) headLine(e editor, w int) string {
+	first, second := m.restHeadCells(e, w)
+	if e.grpc() {
+		first, second = m.grpcHeadCells(e, w)
+	}
+	return gutter(e.focus == 0) + first + " " + gutter(e.focus == 1) + second + " " + m.st.key.Render(sendButton) + " "
+}
+
+// restHeadCells are the method and the URL of the first line of a REST
+// request, w cells wide.
+func (m Model) restHeadCells(e editor, w int) (string, string) {
+	if e.grpc() {
+		return "", ""
+	}
 	method := e.work.REST.Method
-	mcell := m.cell(e, 0, fit(m.st.method(method).Render(clean(method)), methodW))
-	ucell := m.cell(e, 1, fit(m.st.vars(clean(e.work.REST.URL)), w-headSpare))
-	return gutter(e.focus == 0) + mcell + " " + gutter(e.focus == 1) + ucell + " " + m.st.key.Render(sendButton) + " "
+	return m.cell(e, 0, fit(m.st.method(method).Render(clean(method)), methodW)),
+		m.cell(e, 1, fit(m.st.vars(clean(e.work.REST.URL)), w-headSpare))
 }
 
 // cell is the element of stop i showing s, or the field when it is being
@@ -153,27 +173,25 @@ func (m Model) cell(e editor, i int, s string) string {
 
 // tabBar is the second line: the tabs, the active one marked.
 func (m Model) tabBar(e editor) string {
-	cells := make([]string, tabCount)
-	for t := range tabCount {
-		cells[t] = m.tabCell(tabLabel(e.work, t), t == e.tab)
+	tabs := e.tabs()
+	cells := make([]string, len(tabs))
+	for t, spec := range tabs {
+		cells[t] = m.tabCell(tabLabel(e.work, spec), tab(t) == e.tab)
 	}
 	return strings.Join(cells, " ")
 }
 
-// tabLabel is t's label: its name, with the number of enabled rows for
-// the tables when there are any.
-func tabLabel(r core.Request, t tab) string {
+// tabLabel is the label of the tab spec: its name, with the number of
+// enabled rows for the tables when there are any.
+func tabLabel(r core.Request, spec tabSpec) string {
 	n := 0
-	switch t {
-	case tabParams:
-		n = enabledPairs(r.REST.Params)
-	case tabHeaders:
-		n = enabledPairs(r.REST.Headers)
+	if spec.count != nil {
+		n = enabledPairs(spec.count(r))
 	}
 	if n == 0 {
-		return tabNames[t]
+		return spec.name
 	}
-	return tabNames[t] + " (" + strconv.Itoa(n) + ")"
+	return spec.name + " (" + strconv.Itoa(n) + ")"
 }
 
 // enabledPairs counts the enabled pairs.
@@ -187,9 +205,29 @@ func enabledPairs(ps []core.Pair) int {
 	return n
 }
 
-// stopLines draws the stop i of the active tab.
+// stopLines draws the stop i of the active tab, under its heading if it
+// has one.
 func (m Model) stopLines(e editor, i, w int) []string {
 	s := e.stops()[i]
+	out := m.stopBody(e, i, s, w)
+	if headed(s) {
+		out = append([]string{" " + headings[s.what]}, out...)
+	}
+	return out
+}
+
+// fieldText is the text of the field s, coloured, or its placeholder when
+// it is empty.
+func (m Model) fieldText(e editor, s stop) string {
+	v := e.value(s, 0)
+	if p, ok := placeholders[s.what]; ok && v == "" {
+		return m.st.dim.Render(p)
+	}
+	return m.st.vars(clean(v))
+}
+
+// stopBody draws the stop s, the stop i of the active tab.
+func (m Model) stopBody(e editor, i int, s stop, w int) []string {
 	var v string
 	switch s.kind {
 	case stopRow:
@@ -199,7 +237,7 @@ func (m Model) stopLines(e editor, i, w int) []string {
 	case stopText:
 		return m.textLines(e, i, w)
 	case stopField:
-		v = m.cell(e, i, fit(m.st.vars(clean(e.value(s, 0))), w-valueX))
+		v = m.cell(e, i, fit(m.fieldText(e, s), w-valueX))
 	case stopChoice:
 		v = m.cell(e, i, strings.ReplaceAll(clean(choices[s.what].get(e.work)), "_", " "))
 	case stopToggle:
@@ -224,7 +262,7 @@ func check(on bool) string {
 // edited.
 func (m Model) textLines(e editor, i, w int) []string {
 	if !e.edit.multi {
-		return m.bodyLines(e, e.focus == i, w)
+		return m.bodyLines(e, e.stops()[i], e.focus == i, w)
 	}
 	rows := e.edit.area.View()
 	for j, r := range rows {

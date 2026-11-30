@@ -236,7 +236,7 @@ func TestRenameKeepsTheWorkingCopy(t *testing.T) {
 	assert.Equal(t, store.Ref("orders-api/version-1/get-order"), m.open.ref)
 	assert.Equal(t, "https://example.test/edited", work(m).REST.URL)
 	assert.True(t, m.modified())
-	assert.Equal(t, tabParams, m.open.ed.tab)
+	assert.Equal(t, tab(1), m.open.ed.tab, "Params")
 
 	m = press(t, selectRef(t, m, "orders-api"), "m")
 	assert.Nil(t, m.dlg, "collections cannot be moved")
@@ -253,7 +253,7 @@ func TestReopenKeepsTheEditor(t *testing.T) {
 	// a reload of the same request, as after a rename, keeps the edits
 	m = send(t, m, reload(f, "orders-api/list-orders", true, m.gen+1)).m
 	assert.Equal(t, "https://example.test/kept", work(m).REST.URL)
-	assert.Equal(t, tabHeaders, m.open.ed.tab)
+	assert.Equal(t, tab(2), m.open.ed.tab, "Headers")
 }
 
 func TestProblems(t *testing.T) {

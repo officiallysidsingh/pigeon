@@ -42,21 +42,13 @@ func TestOpenRequestPopulatesEditor(t *testing.T) {
 	assert.Contains(t, footer(m), "enter edit")
 }
 
-func TestGRPCKeepsTheSummary(t *testing.T) {
-	m := openGRPC(t)
-	assert.Equal(t, " Notify\n localhost:50051  notify.v1.Notifier/Send\n gRPC editing arrives in the next update.",
-		requestPane(m))
-	// the editing keys do nothing
-	for _, k := range []string{"down", "]", "enter", "space", "left", "right", "[", "up"} {
+func TestRequestPaneKeysWithNothingOpen(t *testing.T) {
+	m := press(t, plain(t, sampleFake()), "tab")
+	for _, k := range []string{"enter", "down", "]", "space", "a", "ctrl+o"} {
 		next, cmd := m.Update(keyMsg(k))
 		assert.Nil(t, cmd, k)
 		assert.Equal(t, view(m), view(next.(Model)), k)
 	}
-}
-
-func openGRPC(t *testing.T) Model {
-	t.Helper()
-	return press(t, selectRef(t, plain(t, sampleFake()), "go-notify/notify"), "enter", "tab")
 }
 
 func TestMethodCycle(t *testing.T) {

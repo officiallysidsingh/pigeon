@@ -52,6 +52,14 @@ func editorOf(o Options) func(path string) *exec.Cmd {
 	}
 }
 
+// textStop is what the text area edits: the gRPC message or the body.
+func (e editor) textStop() what {
+	if e.grpc() {
+		return wMessage
+	}
+	return wBodyText
+}
+
 // openEditor writes the body to a file only the user can read, in a
 // private temporary directory, for the external editor. While the text
 // area is open it closes first, keeping its text.
@@ -65,10 +73,10 @@ func (m Model) openEditor() (Model, tea.Cmd) {
 		e, _ = m.ed()
 	}
 	ext := ".txt"
-	if e.work.REST.Body.Type == core.BodyJSON {
+	if e.grpc() || e.work.REST.Body.Type == core.BodyJSON {
 		ext = ".json"
 	}
-	ref, root, body := m.open.ref, m.tempDir, e.work.REST.Body.Content
+	ref, root, body := m.open.ref, m.tempDir, e.value(e.at(), 0)
 	return m, func() tea.Msg {
 		dir, path, err := writeTemp(root, "body"+ext, body)
 		return editorFileMsg{ref: ref, dir: dir, path: path, err: err}
@@ -124,11 +132,12 @@ func (m Model) gotEdited(msg editedMsg) Model {
 	case msg.err != nil:
 		m.fail(msg.err)
 	case ok && m.open.ref == msg.ref:
+		t := texts[e.textStop()]
 		text := msg.text
-		if !strings.HasSuffix(e.work.REST.Body.Content, "\n") {
+		if !strings.HasSuffix(t.get(e.work), "\n") {
 			text = strings.TrimSuffix(text, "\n")
 		}
-		m.setEd(e.change(func(r *core.Request) { r.REST.Body.Content = text }))
+		m.setEd(e.change(func(r *core.Request) { _ = t.set(r, text) }))
 	}
 	return m
 }
