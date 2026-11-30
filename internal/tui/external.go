@@ -76,14 +76,19 @@ func (m Model) openEditor() (Model, tea.Cmd) {
 }
 
 // writeTemp writes data to a file called name, readable by the user only,
-// in a new private directory under root.
+// in a new private directory under root. When the write fails the
+// directory, with whatever part of data reached it, is removed.
 func writeTemp(root, name, data string) (dir, path string, err error) {
 	dir, err = os.MkdirTemp(root, "pigeon-")
-	if err == nil {
-		path = filepath.Join(dir, name)
-		err = os.WriteFile(path, []byte(data), 0o600)
+	if err != nil {
+		return "", "", err
 	}
-	return dir, path, err
+	path = filepath.Join(dir, name)
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		_ = os.RemoveAll(dir) // the write already failed; that error is the one to show
+		return "", "", err
+	}
+	return dir, path, nil
 }
 
 // runEditor runs the editor on the file written, with the terminal

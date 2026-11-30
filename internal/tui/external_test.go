@@ -182,3 +182,21 @@ func TestEditorCommand(t *testing.T) {
 	// the interface releases the terminal to run it
 	assert.NotNil(t, New(Options{Backend: sampleFake()}).exec)
 }
+
+func TestTempFilesRemovedWhenTheWriteFails(t *testing.T) {
+	root := t.TempDir()
+	// a name in a directory that does not exist makes the write fail after
+	// the private directory was made
+	dir, path, err := writeTemp(root, filepath.Join("missing", "body.json"), "secret")
+	require.Error(t, err)
+	assert.Empty(t, dir)
+	assert.Empty(t, path)
+	left, err := os.ReadDir(root)
+	require.NoError(t, err)
+	assert.Empty(t, left, "nothing is left behind")
+
+	dir, path, err = writeTemp(root, "body.json", "x")
+	require.NoError(t, err)
+	assert.Equal(t, dir, filepath.Dir(path))
+	require.NoError(t, os.RemoveAll(dir))
+}
