@@ -11,8 +11,8 @@ import tea "charm.land/bubbletea/v2"
 // to drop the edits.
 func (m Model) quit() (Model, tea.Cmd) {
 	m = m.cancelLookup()
-	if m.streaming() {
-		return m.leave(Model.quit)
+	if m.streamBusy() {
+		return m.leave(pendingAction{run: Model.quit, quit: true})
 	}
 	if !m.modified() {
 		return m, tea.Quit

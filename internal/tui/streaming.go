@@ -46,8 +46,24 @@ type streamState struct {
 	win    engine.Window
 	view   streamView
 	done   *core.Result
-	then   afterSave // what to do once it has ended
+	// recording is set while the stream that ended is being recorded.
+	recording bool
+	// pending is what waits for the stream to close and be recorded.
+	pending pendingAction
 }
+
+// pendingAction is something that waits for the stream to finish: it
+// runs once the stream has closed and been recorded. quit marks quitting;
+// needsOpen marks an action on the open request, dropped if that request
+// is removed meanwhile.
+type pendingAction struct {
+	run       afterSave
+	quit      bool
+	needsOpen bool
+}
+
+// finishingText is what the footer says while a stream finishes.
+const finishingText = "finishing the stream…"
 
 // openingText is what the response pane says while a stream opens.
 const openingText = "Opening…"
@@ -84,6 +100,16 @@ func (m Model) streaming() bool {
 	p := m.resp.stream.phase
 	return p == streamOpen || p == streamClosing
 }
+
+// finishing reports whether stream work is still in flight: the stream is
+// closing, or the one that ended is being recorded.
+func (m Model) finishing() bool {
+	return m.resp.stream.phase == streamClosing || m.resp.stream.recording
+}
+
+// streamBusy reports whether a stream is open or finishing, so that leaving
+// it must wait or ask.
+func (m Model) streamBusy() bool { return m.resp.stream.phase == streamOpen || m.finishing() }
 
 // openCmd opens a stream of the saved open request with ctx, for send
 // number gen of a method of kind.
@@ -165,20 +191,27 @@ func (m Model) streamEnded() (Model, tea.Cmd) {
 		m.resp.view = respView{pages: []pager{newPager(nil), newPager(headerLines(g.Headers)), newPager(headerLines(g.Trailers))},
 			labels: []string{"Messages", counted("Headers", len(g.Headers)), counted("Trailers", len(g.Trailers))}}
 	}
+	m.resp.stream.recording = true
 	s, msgs, gen := st.s, st.win.Messages(), m.resp.gen
 	return m, func() tea.Msg { return streamRecordedMsg{gen: gen, err: s.Record(res, msgs)} }
 }
 
-// gotRecorded says why the stream could not be recorded, if it could not,
-// then does what was waiting for the stream to end.
+// gotRecorded ends the stream's work, then does what was waiting for it.
+// A failure to record is shown, unless the program is quitting.
 func (m Model) gotRecorded(msg streamRecordedMsg) (Model, tea.Cmd) {
-	m.fail(msg.err)
-	then := m.resp.stream.then
-	if msg.gen != m.resp.gen || m.resp.stream.phase != streamEnded || then == nil {
+	if msg.gen != m.resp.gen || !m.resp.stream.recording {
+		m.fail(msg.err)
 		return m, nil
 	}
-	m.resp.stream.then = nil
-	return then(m)
+	p := m.resp.stream.pending
+	m.resp.stream.recording, m.resp.stream.pending = false, pendingAction{}
+	if !p.quit {
+		m.fail(msg.err)
+	}
+	if p.run == nil {
+		return m, nil
+	}
+	return p.run(m)
 }
 
 // endingLines say how a stream that ended with res went wrong, if it did:

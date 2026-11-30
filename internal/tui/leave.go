@@ -9,13 +9,18 @@ import (
 // leaveQuestion is what the interface asks before leaving an open stream.
 const leaveQuestion = "A stream is open. Cancel it? y/n"
 
-// leave asks whether to cancel the open stream before doing then. While
-// the stream is closing it does nothing: then is already waiting.
-func (m Model) leave(then afterSave) (Model, tea.Cmd) {
-	if m.resp.stream.phase == streamOpen {
-		m = m.openDialog(leaveDialog{then: then})
+// leave does p once the stream is done with: with a stream open it asks
+// whether to cancel it; while the stream is finishing p waits, replacing
+// what waited before; otherwise p runs now.
+func (m Model) leave(p pendingAction) (Model, tea.Cmd) {
+	switch {
+	case m.finishing():
+		m.resp.stream.pending = p
+		return m, nil
+	case m.resp.stream.phase == streamOpen:
+		return m.openDialog(leaveDialog{then: p}), nil
 	}
-	return m, nil
+	return p.run(m)
 }
 
 // affects reports whether c changes the open request, or something it is
@@ -34,17 +39,17 @@ func under(ref, above store.Ref) bool {
 // leaveDialog asks before leaving an open stream to do then. On y the
 // stream is cancelled, its last events are read and it is recorded; then
 // is done after that.
-type leaveDialog struct{ then afterSave }
+type leaveDialog struct{ then pendingAction }
 
 func (d leaveDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	m = m.closeDialog()
 	switch {
 	case msg.String() != "y":
 		return m, nil
-	case !m.streaming():
-		return d.then(m)
+	case m.resp.stream.phase != streamOpen:
+		return m.leave(d.then)
 	}
-	m.resp.stream.then = d.then
+	m.resp.stream.pending = d.then
 	return m.cancelStream()
 }
 
@@ -60,3 +65,12 @@ func (leaveDialog) typing() bool { return false }
 func (leaveDialog) context() string { return "leave" }
 
 func (leaveDialog) caret() *tea.Cursor { return nil }
+
+// dropPendingOnOpen drops what waits for the stream when it works on the
+// open request, which has gone, and says so.
+func (m *Model) dropPendingOnOpen() {
+	if m.resp.stream.pending.needsOpen {
+		m.resp.stream.pending = pendingAction{}
+		m.message = "the request was removed, so what waited for its stream was dropped"
+	}
+}

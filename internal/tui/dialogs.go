@@ -254,8 +254,8 @@ func change(b Backend, c changeSpec, gen int) tea.Cmd {
 // request when c works on it. Until its result arrives no other change
 // starts.
 func (m Model) startChange(c changeSpec) (Model, tea.Cmd) {
-	if m.streaming() && m.affects(c) {
-		return m.leave(func(m Model) (Model, tea.Cmd) { return m.startChange(c) })
+	if m.streamBusy() && m.affects(c) {
+		return m.leave(pendingAction{run: func(m Model) (Model, tea.Cmd) { return m.startChange(c) }, needsOpen: true})
 	}
 	if c.target != "" && m.isOpen(c.target) && m.modified() {
 		return m.save(func(m Model) (Model, tea.Cmd) { return m.startChange(c) })

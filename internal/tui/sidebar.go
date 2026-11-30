@@ -227,8 +227,8 @@ func (m Model) enter() (Model, tea.Cmd) {
 // stream and saving the open request when it is another. Only the latest load is shown, however the
 // loads finish.
 func (m Model) load(ref store.Ref) (Model, tea.Cmd) {
-	if !m.isOpen(ref) && m.streaming() {
-		return m.leave(func(m Model) (Model, tea.Cmd) { return m.load(ref) })
+	if !m.isOpen(ref) && m.streamBusy() {
+		return m.leave(pendingAction{run: func(m Model) (Model, tea.Cmd) { return m.load(ref) }})
 	}
 	if !m.isOpen(ref) && m.modified() {
 		return m.save(func(m Model) (Model, tea.Cmd) { return m.load(ref) })
@@ -357,6 +357,7 @@ func (m *Model) forgetGone() tea.Cmd {
 		*m = m.cancelLookup()
 		m.open = nil
 		drop = m.dropResponse()
+		m.dropPendingOnOpen()
 	}
 	if !contains(m.nodes, m.opening) {
 		m.opening = ""

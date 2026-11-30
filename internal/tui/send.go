@@ -113,10 +113,13 @@ func (m Model) gotSent(msg sentMsg) Model {
 
 // dropResponse forgets the response, cancelling a send that is running,
 // when another request is opened or the open one has gone. An open stream
-// is cancelled and drained, in the command returned, and not recorded.
+// is cancelled and drained, in the command returned, and not recorded; a
+// stream finishing is kept, to close, be recorded and do what waits.
 func (m *Model) dropResponse() tea.Cmd {
 	var cmd tea.Cmd
 	switch {
+	case m.finishing():
+		return nil // it is shown until it has closed and been recorded
 	case m.resp.sending:
 		m.resp.cancel()
 	case m.streaming():

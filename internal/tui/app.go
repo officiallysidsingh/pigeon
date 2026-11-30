@@ -393,6 +393,8 @@ func (m Model) note() string {
 		return working
 	case m.tmpl.on:
 		return lookingUpText
+	case m.finishing():
+		return finishingText
 	}
 	return ""
 }
