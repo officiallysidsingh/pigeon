@@ -1,6 +1,10 @@
 package tui
 
-import "github.com/officiallysidsingh/pigeon/internal/core"
+import (
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/officiallysidsingh/pigeon/internal/core"
+)
 
 // mask is what a secret value is drawn as until it is revealed: eight
 // bullets, however long the value is.
@@ -25,4 +29,33 @@ func masked(st styles, v string, revealed bool, show func(string) string) string
 		return st.secret.Render(mask)
 	}
 	return show(v)
+}
+
+// secretFields are the fields of a request that hold credentials, masked
+// until revealed.
+var secretFields = map[what]bool{wToken: true, wPassword: true, wKeyValue: true}
+
+// shows reports whether the stop s of e is revealed: it has the focus and
+// was revealed with v.
+func (e editor) shows(s stop) bool {
+	return e.revealed && e.focus >= 0 && e.focus < len(e.stops()) && e.at() == s
+}
+
+// toggleReveal shows or hides the focused field when it holds a secret.
+func (e editor) toggleReveal() editor {
+	if s := e.at(); s.kind == stopField && secretFields[s.what] {
+		e.revealed = !e.revealed
+	}
+	return e
+}
+
+// revealSecret is v: it shows or hides the focused secret field.
+func (m Model) revealSecret() (Model, tea.Cmd) { return m.withEditor(editor.toggleReveal) }
+
+// hideSecret hides the revealed field, when the focus leaves the pane.
+func (m *Model) hideSecret() {
+	if e, ok := m.ed(); ok {
+		e.revealed = false
+		m.setEd(e)
+	}
 }

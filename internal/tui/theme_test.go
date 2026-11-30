@@ -300,6 +300,9 @@ func TestEveryCellHasABackground(t *testing.T) {
 		return f
 	}
 	envs := func() *fakeBackend { return withEnvs(stagingFake(), "local") }
+	secret := func() *fakeBackend {
+		return withAuth(sampleFake(), "orders-api/v1/get-order", core.Auth{Type: core.AuthBearer, Token: "t0k"})
+	}
 	editKeys := []string{"ctrl+e", "down", "ctrl+t"}
 	sendKeys := []string{"down", "down", "down", "down", "down", "down", "enter", "ctrl+s", "tab", "tab"}
 	for _, size := range [][2]int{{80, 24}, {100, 30}} {
@@ -350,6 +353,11 @@ func TestEveryCellHasABackground(t *testing.T) {
 			{"grpc auth", populated, []string{"down", "enter", "tab", "[", "["}},
 			{"grpc settings", populated, []string{"down", "enter", "tab", "[", "down", "down", "down", "space", "down",
 				"a"}},
+			{"masked token", secret, []string{"down", "down", "down", "down", "enter", "tab", "[", "["}},
+			{"revealed token", secret, []string{"down", "down", "down", "down", "enter", "tab", "[", "[", "down", "down",
+				"down", "v"}},
+			{"editing token", secret, []string{"down", "down", "down", "down", "enter", "tab", "[", "[", "down", "down",
+				"down", "enter"}},
 			{"env picker", envs, []string{"ctrl+e", "down"}},
 			{"env picker empty", populated, []string{"ctrl+e"}},
 			{"env name", envs, []string{"ctrl+e", "ctrl+n", "x"}},

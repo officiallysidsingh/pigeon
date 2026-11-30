@@ -29,21 +29,21 @@ func TestAuthInheritShowsSource(t *testing.T) {
 	m = typeText(t, m, "s3cret")
 	m = press(t, m, "enter")
 	assert.Equal(t, core.Auth{Type: core.AuthBearer, Token: "s3cret"}, work(m).Auth)
-	assert.Equal(t, ">Token            s3cret", paneLines(m)[3], "secrets are shown as typed")
+	assert.Equal(t, ">Token            ••••••••", paneLines(m)[3], "secrets are masked")
 
 	m = press(t, m, "up", "right", "down", "enter")
 	m = typeText(t, m, "ann")
 	m = press(t, m, "enter", "down", "enter")
 	m = typeText(t, m, "pw")
 	m = press(t, m, "enter")
-	assert.Equal(t, []string{" Type             basic", " Username         ann", ">Password         pw"}, paneLines(m)[2:5])
+	assert.Equal(t, []string{" Type             basic", " Username         ann", ">Password         ••••••••"}, paneLines(m)[2:5])
 
 	m = press(t, m, "up", "up", "right", "down", "enter")
 	m = typeText(t, m, "X-Key")
 	m = press(t, m, "enter", "down", "enter")
 	m = typeText(t, m, "k1")
 	m = press(t, m, "enter")
-	assert.Equal(t, []string{" Type             api key", " Header           X-Key", ">Value            k1"}, paneLines(m)[2:5])
+	assert.Equal(t, []string{" Type             api key", " Header           X-Key", ">Value            ••••••••"}, paneLines(m)[2:5])
 	assert.Equal(t, core.Auth{Type: core.AuthAPIKey, Token: "s3cret", Username: "ann", Password: "pw",
 		HeaderName: "X-Key", HeaderValue: "k1"}, work(m).Auth)
 

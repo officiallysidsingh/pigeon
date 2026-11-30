@@ -322,6 +322,7 @@ func (m Model) cycle(n int) Model {
 	if m.expanded {
 		m = m.toggleExpanded()
 	}
+	m.hideSecret()
 	m.focus = (m.focus + Pane(n)) % paneCount
 	return m
 }

@@ -223,7 +223,11 @@ func (m Model) fieldText(e editor, s stop) string {
 	if p, ok := placeholders[s.what]; ok && v == "" {
 		return m.st.dim.Render(p)
 	}
-	return m.st.vars(clean(v))
+	show := func(v string) string { return m.st.vars(clean(v)) }
+	if secretFields[s.what] {
+		return masked(m.st, v, e.shows(s), show)
+	}
+	return show(v)
 }
 
 // stopBody draws the stop s, the stop i of the active tab.

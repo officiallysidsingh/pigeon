@@ -71,6 +71,7 @@ type editor struct {
 	offset      int // the first content line shown
 	edit        editing
 	source      source
+	revealed    bool // the focused secret field is shown
 }
 
 // newEditor is the editor for r, just loaded.
@@ -171,7 +172,7 @@ func (e editor) fix() editor {
 // cell stays the same.
 func (e editor) move(n int) editor {
 	if i := e.focus + n; i >= 0 && i < len(e.stops()) {
-		e.focus = i
+		e.focus, e.revealed = i, false
 	}
 	if s := e.at(); s.kind == stopRow {
 		return e.moveCell(0)
@@ -185,7 +186,7 @@ func (e editor) turn(n int) editor {
 	count := tab(len(e.tabs()))
 	e.tab = (e.tab + tab(n) + count) % count
 	if e.focus >= headStops {
-		e.focus, e.col = headStops, 0
+		e.focus, e.col, e.revealed = headStops, 0, false
 	}
 	e.offset = 0
 	return e

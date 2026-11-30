@@ -73,6 +73,7 @@ const (
 	actCloseSend  = "close the sending side of the stream"
 	actStopLookup = "stop looking up the method"
 	actEnvPicker  = "pick the environment"
+	actReveal     = "reveal or hide the focused secret"
 )
 
 // Keys is every key the interface responds to outside a prompt. The footer
@@ -113,6 +114,7 @@ var Keys = []KeyBinding{
 	{Keys: []string{"ctrl+o"}, Pane: paneRequest, Action: actExternal, Hint: "editor"},
 	{Keys: []string{"ctrl+p"}, Pane: paneRequest, Action: actPick, Hint: "method"},
 	{Keys: []string{"ctrl+g"}, Pane: paneRequest, Action: actTemplate, Hint: "template"},
+	{Keys: []string{"v"}, Pane: paneRequest, Action: actReveal},
 	{Keys: []string{"up", "k"}, Pane: paneResponse, Action: actScrollUp},
 	{Keys: []string{"down", "j"}, Pane: paneResponse, Action: actScrollDn},
 	{Keys: []string{"pgup"}, Pane: paneResponse, Action: actPageUp},
@@ -178,6 +180,7 @@ var actions = map[string]handler{
 	actCloseSend:  Model.closeSend,
 	actStopLookup: Model.stopLookup,
 	actEnvPicker:  Model.pickEnv,
+	actReveal:     Model.revealSecret,
 }
 
 // scrolling is the handler that scrolls the response as how says.
