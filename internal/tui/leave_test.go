@@ -179,3 +179,38 @@ func TestDuplicateDuringAStream(t *testing.T) {
 	s.Cancel()
 	_ = settle(t, m, read)
 }
+
+func TestLeaveQuestionForARemovedRequest(t *testing.T) {
+	removed := func(t *testing.T, keys ...string) (result, *fakeStream, *fakeBackend) {
+		t.Helper()
+		s := newFakeStream()
+		f := streamFake("Count", s)
+		m, _ := streamingIn(t, f)
+		m = press(t, m, keys...)
+		require.IsType(t, leaveDialog{}, m.dlg)
+		must("", f.Delete(notifyRef))
+		f.calls = nil
+		res := send(t, m, reload(f, "", false, m.gen+1))
+		assert.True(t, s.wasCancelled())
+		assert.True(t, s.drained())
+		assert.Empty(t, s.records, "an abandoned stream is not recorded")
+		return res, s, f
+	}
+
+	// a change to the removed request is dropped, and the question closed
+	res, _, f := removed(t, "r", "x", "enter")
+	assert.False(t, res.quit)
+	assert.Nil(t, res.m.dlg)
+	assert.Zero(t, count(f.calls, "Rename"))
+	assert.Equal(t, " the request was removed, so what waited for its stream was dropped", trimRight(footer(res.m)))
+
+	// quitting goes on without asking
+	res, _, _ = removed(t, "q")
+	assert.True(t, res.quit)
+
+	// so does opening another request
+	res, _, _ = removed(t, "down", "down", "down", "enter")
+	assert.Nil(t, res.m.dlg)
+	require.NotNil(t, res.m.open)
+	assert.Equal(t, store.Ref("orders-api/v1/get-order"), res.m.open.ref)
+}

@@ -68,9 +68,33 @@ func (leaveDialog) caret() *tea.Cursor { return nil }
 
 // dropPendingOnOpen drops what waits for the stream when it works on the
 // open request, which has gone, and says so.
-func (m *Model) dropPendingOnOpen() {
-	if m.resp.stream.pending.needsOpen {
-		m.resp.stream.pending = pendingAction{}
-		m.message = "the request was removed, so what waited for its stream was dropped"
+func (m *Model) dropPendingOnOpen() { m.resp.stream.pending = m.forGone(m.resp.stream.pending) }
+
+// forGone is p, or nothing, said in the footer, when p works on the open
+// request, which has gone.
+func (m *Model) forGone(p pendingAction) pendingAction {
+	if !p.needsOpen {
+		return p
 	}
+	m.message = "the request was removed, so what waited for its stream was dropped"
+	return pendingAction{}
+}
+
+// answerForGone closes a leave question about the open request, which has
+// gone and whose stream was abandoned. What it would have done on the
+// request is dropped, saying so; quitting or opening another request no
+// longer needs asking and goes on.
+func (m *Model) answerForGone() tea.Cmd {
+	d, ok := m.dlg.(leaveDialog)
+	if !ok {
+		return nil
+	}
+	*m = m.closeDialog()
+	p := m.forGone(d.then)
+	if p.run == nil {
+		return nil
+	}
+	var cmd tea.Cmd
+	*m, cmd = p.run(*m)
+	return cmd
 }

@@ -347,7 +347,8 @@ func (m *Model) rebase(from, to store.Ref) {
 
 // forgetGone closes the open request, dropping its response and cancelling
 // a send or stream that is running, and stops opening one, when it is no
-// longer in the tree. It returns the command that drains a stream.
+// longer in the tree. It returns the command that drains a stream, and
+// what a leave question that was open asked to do.
 func (m *Model) forgetGone() tea.Cmd {
 	var drop tea.Cmd
 	if m.open != nil && !contains(m.nodes, m.open.ref) {
@@ -358,6 +359,7 @@ func (m *Model) forgetGone() tea.Cmd {
 		m.open = nil
 		drop = m.dropResponse()
 		m.dropPendingOnOpen()
+		drop = tea.Batch(drop, m.answerForGone())
 	}
 	if !contains(m.nodes, m.opening) {
 		m.opening = ""
