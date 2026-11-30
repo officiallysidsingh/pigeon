@@ -118,21 +118,3 @@ func ValidVariableName(name string) bool { return variableName.MatchString(name)
 
 // variableName matches a whole variable name.
 var variableName = regexp.MustCompile(`^` + namePattern + `$`)
-
-// VariableNames lists the names r refers to, de-duplicated in first-seen
-// order: in every text that is expanded when r is sent, and in its own
-// auth unless it inherits.
-func (r Request) VariableNames() []string {
-	var names []string
-	collect := func(in string) string {
-		for _, ref := range References(in) {
-			names = appendOnce(names, ref.Name)
-		}
-		return in
-	}
-	mapRequest(r, collect)
-	if r.Auth.Type != AuthInherit {
-		mapAuth(r.Auth, collect)
-	}
-	return names
-}

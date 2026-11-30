@@ -123,29 +123,3 @@ func TestValidVariableName(t *testing.T) {
 		require.False(t, core.ValidVariableName(name), name)
 	}
 }
-
-func TestRequestVariableNames(t *testing.T) {
-	r := core.NewREST("n {{name}}")
-	r.REST.Method = "{{method}}"
-	r.REST.URL = "https://{{host}}/{{path}}"
-	r.REST.Params = []core.Pair{{Name: "{{p}}", Value: "{{host}}"}}
-	r.REST.Headers = []core.Pair{{Name: "h", Value: "{{h}}", Enabled: false}}
-	r.REST.Body = core.Body{Type: core.BodyJSON, Content: `{"a": "{{b}}"}`, File: "{{file}}",
-		Form: []core.Pair{{Name: "f", Value: "{{f}}"}}, Parts: []core.Part{{Name: "{{pn}}", Value: "v", File: "{{pf}}"}}}
-	r.Auth = core.Auth{Type: core.AuthBasic, Username: "{{user}}", Password: "{{ pass }}"}
-	require.Equal(t, []string{"host", "path", "p", "h", "b", "file", "f", "pn", "pf", "user", "pass"}, r.VariableNames())
-
-	r.Auth.Type = core.AuthInherit
-	require.NotContains(t, r.VariableNames(), "user", "inherited auth is not the request's own")
-
-	g := core.NewGRPC("g")
-	g.GRPC.Target = "{{target}}"
-	g.GRPC.Service = "{{svc}}"
-	g.GRPC.Message = `{"x": "{{m}}"}`
-	g.GRPC.Metadata = []core.Pair{{Name: "k", Value: "{{md}}"}}
-	g.GRPC.Discovery.ProtoFiles = []string{"{{proto}}"}
-	g.GRPC.Discovery.ImportPaths = []string{"{{imp}}"}
-	g.Auth = core.Auth{Type: core.AuthAPIKey, HeaderName: "{{hn}}", HeaderValue: "{{hv}}"}
-	require.Equal(t, []string{"target", "m", "md", "proto", "imp", "hn", "hv"}, g.VariableNames())
-	require.Empty(t, core.NewREST("x").VariableNames())
-}
