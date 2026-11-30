@@ -35,6 +35,11 @@ type fakeBackend struct {
 	catalog     *rpc.Catalog
 	catalogErr  error
 	catalogHook func(ctx context.Context) (*rpc.Catalog, error)
+	// method and methodErr are what MethodOf returns; methodHook, when set,
+	// is called instead.
+	method     rpc.Method
+	methodErr  error
+	methodHook func(ctx context.Context) (rpc.Method, error)
 }
 
 func newFake() *fakeBackend {
@@ -344,4 +349,15 @@ func (f *fakeBackend) ForgetCatalog(ref store.Ref, env string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.called("ForgetCatalog", string(ref), env)
+}
+
+func (f *fakeBackend) MethodOf(ctx context.Context, ref store.Ref, env string) (rpc.Method, error) {
+	f.mu.Lock()
+	f.calls = append(f.calls, "MethodOf "+string(ref)+" "+env)
+	hook, mt, err := f.methodHook, f.method, f.methodErr
+	f.mu.Unlock()
+	if hook != nil {
+		return hook(ctx)
+	}
+	return mt, err
 }

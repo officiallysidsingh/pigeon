@@ -37,6 +37,9 @@ type Backend interface {
 	// ForgetCatalog drops the cached discovery of the saved gRPC request
 	// at ref, so that the next Catalog asks again.
 	ForgetCatalog(ref store.Ref, env string) error
+	// MethodOf discovers the method the saved gRPC request at ref calls,
+	// with the variables of env, from the cache when it can.
+	MethodOf(ctx context.Context, ref store.Ref, env string) (rpc.Method, error)
 }
 
 // storeBackend is a Backend over the engine and its store.
@@ -79,4 +82,13 @@ func (b storeBackend) ForgetCatalog(ref store.Ref, env string) error {
 		return err
 	}
 	return b.engine.Forget(p)
+}
+
+// MethodOf prepares the request at ref and discovers the method it calls.
+func (b storeBackend) MethodOf(ctx context.Context, ref store.Ref, env string) (rpc.Method, error) {
+	p, err := b.engine.Prepare(engine.SendOptions{Ref: ref, Env: env})
+	if err != nil {
+		return rpc.Method{}, err
+	}
+	return b.engine.Method(ctx, p)
 }

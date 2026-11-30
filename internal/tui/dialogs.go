@@ -89,15 +89,20 @@ func overlay(st styles, frame string, width int, box []string) string {
 
 // helpBox is the help overlay for the focused pane. A window too short
 // for every key on a line of its own gets the keys that work anywhere
-// packed into a few lines.
+// packed into a few lines, then loses the blank lines, then gets the
+// pane's own keys packed too.
 func (m Model) helpBox() []string {
-	body := m.helpBody(false)
-	if len(body)+2 > m.height-2 {
-		body = m.helpBody(true)
+	fits := func(body []string) bool { return len(body)+2 <= m.height-2 }
+	noBlanks := func(body []string) []string { return slices.DeleteFunc(body, func(l string) bool { return l == "" }) }
+	body := m.helpBody(helpFull)
+	if !fits(body) {
+		body = m.helpBody(helpPackAnywhere)
 	}
-	if len(body)+2 > m.height-2 {
-		// a short window loses the blank lines first
-		body = slices.DeleteFunc(body, func(l string) bool { return l == "" })
+	if !fits(body) {
+		body = noBlanks(body)
+	}
+	if !fits(body) {
+		body = noBlanks(m.helpBody(helpPackAll))
 	}
 	w := 0
 	for _, l := range body {
@@ -112,14 +117,24 @@ func (m Model) helpBox() []string {
 	return dialogFrame(m.st, w, h, "Help · "+paneTitle(m.focus), padded)
 }
 
-// helpBody is the help overlay's lines; compact packs the keys that work
-// anywhere.
-func (m Model) helpBody(compact bool) []string {
+// How tightly help is packed: a key on each line, the keys that work
+// anywhere packed, or every key packed.
+const (
+	helpFull = iota
+	helpPackAnywhere
+	helpPackAll
+)
+
+// helpBody is the help overlay's lines, packed as level says.
+func (m Model) helpBody(level int) []string {
 	width := min(m.width-8, helpWrap)
 	keys := helpLines(m.st, m.focus)
-	if compact {
+	switch level {
+	case helpPackAnywhere:
 		keys = slices.Concat(helpLines(m.st, m.focus, paneName(m.focus)), []string{""},
 			anywhereHelp(m.st, width))
+	case helpPackAll:
+		keys = slices.Concat(paneHelp(m.st, m.focus, width), anywhereHelp(m.st, width))
 	}
 	return slices.Concat(keys, []string{""}, fieldHelp(m.st, width), []string{"", m.st.hints(dialogHints("help"), " · ")})
 }

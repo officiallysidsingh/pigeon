@@ -68,7 +68,8 @@ const (
 	actZoom     = "expand the response to the whole window, or restore it"
 	actYank     = "copy the body"
 	actExternal = "edit the body in $EDITOR"
-	actPick     = "pick a gRPC method from those the server has"
+	actPick     = "pick a gRPC method"
+	actTemplate = "replace the gRPC message with a template"
 )
 
 // Keys is every key the interface responds to outside a prompt. The footer
@@ -105,6 +106,7 @@ var Keys = []KeyBinding{
 	{Keys: []string{"x"}, Pane: paneRequest, Action: actDelRow, Hint: "remove"},
 	{Keys: []string{"ctrl+o"}, Pane: paneRequest, Action: actExternal, Hint: "editor"},
 	{Keys: []string{"ctrl+p"}, Pane: paneRequest, Action: actPick, Hint: "method"},
+	{Keys: []string{"ctrl+g"}, Pane: paneRequest, Action: actTemplate, Hint: "template"},
 	{Keys: []string{"up", "k"}, Pane: paneResponse, Action: actScrollUp},
 	{Keys: []string{"down", "j"}, Pane: paneResponse, Action: actScrollDn},
 	{Keys: []string{"pgup"}, Pane: paneResponse, Action: actPageUp},
@@ -166,6 +168,7 @@ var actions = map[string]handler{
 	actYank:     Model.copyBody,
 	actExternal: Model.openEditor,
 	actPick:     Model.pick,
+	actTemplate: Model.template,
 }
 
 // scrolling is the handler that scrolls the response as how says.
@@ -251,19 +254,31 @@ func helpLines(st styles, p Pane, only ...string) []string {
 	return out
 }
 
-// anywhereItem is how a key that works anywhere reads when packed.
+// anywhereItem is how a key reads when packed.
 func anywhereItem(b KeyBinding) string { return strings.Join(b.Keys, " / ") + " " + b.Action }
 
 // anywhereHelp is the keys that work anywhere, packed into lines at most
 // width cells wide.
 func anywhereHelp(st styles, width int) []string {
+	return pack("Anywhere:", packedKeys(st, paneAnywhere), width)
+}
+
+// paneHelp is the keys of p's own, packed into lines at most width cells
+// wide.
+func paneHelp(st styles, p Pane, width int) []string {
+	return pack(paneTitle(p)+":", packedKeys(st, paneName(p)), width)
+}
+
+// packedKeys is each key of pane as packed help shows it: its keys in the
+// key style, then its action.
+func packedKeys(st styles, pane string) []string {
 	var items []string
 	for _, b := range Keys {
-		if b.Pane == paneAnywhere {
+		if b.Pane == pane {
 			items = append(items, st.key.Render(strings.Join(b.Keys, " / "))+" "+b.Action)
 		}
 	}
-	return pack("Anywhere:", items, width)
+	return items
 }
 
 // HintSet is what the footer shows while a prompt or overlay has the keys.
@@ -288,6 +303,7 @@ var DialogHints = []HintSet{
 	{Context: "picker", Hints: []string{"type to filter", "↑/↓ choose", "enter pick", "ctrl+r rediscover", "esc close"}},
 	{Context: "picker-busy", Hints: []string{"esc close"}},
 	{Context: "picker-failed", Hints: []string{"ctrl+r retry", "esc close"}},
+	{Context: "template", Hints: []string{"y replace", "n keep"}},
 }
 
 // dialogHints is the hints DialogHints lists for context.

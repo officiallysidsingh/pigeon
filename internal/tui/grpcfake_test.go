@@ -52,5 +52,6 @@ func testCatalog() *rpc.Catalog {
 func grpcFake() *fakeBackend {
 	f := sampleFake()
 	f.catalog = testCatalog()
+	f.method = notifySend()
 	return f
 }

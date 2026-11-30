@@ -140,3 +140,24 @@ func TestBackendCatalog(t *testing.T) {
 	require.ErrorContains(t, err, `environment "nowhere" not found`)
 	require.ErrorContains(t, b.ForgetCatalog(ref, "nowhere"), `environment "nowhere" not found`)
 }
+
+func TestBackendMethodOf(t *testing.T) {
+	_, target, dial := rpctest.StartServer(t, rpctest.WithReflection())
+	st, err := store.Open(filepath.Join(t.TempDir(), "ws"))
+	require.NoError(t, err)
+	b := NewBackend(&engine.Engine{Store: st, RPC: &rpc.Client{Dial: dial}})
+	col, err := b.CreateCollection("c")
+	require.NoError(t, err)
+	g := core.NewGRPC("g")
+	g.GRPC.Target, g.GRPC.Service, g.GRPC.Method = target, echoService, "Count"
+	ref, err := b.CreateRequest(col, g)
+	require.NoError(t, err)
+
+	m, err := b.MethodOf(context.Background(), ref, "")
+	require.NoError(t, err)
+	assert.Equal(t, rpc.ServerStream, m.Kind)
+	assert.Equal(t, "CountRequest", string(m.Input.Name()))
+
+	_, err = b.MethodOf(context.Background(), ref, "nowhere")
+	require.ErrorContains(t, err, `environment "nowhere" not found`)
+}

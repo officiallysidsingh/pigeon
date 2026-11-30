@@ -120,12 +120,10 @@ func TestHelpListsKeysForPane(t *testing.T) {
 			for _, b := range Keys {
 				line := helpLine(newStyles(true), b, keyColumn(p))
 				switch {
-				case b.Pane == paneAnywhere:
+				case b.Pane == paneAnywhere, b.Pane == paneName(p):
 					// a short window packs them
 					assert.True(t, strings.Contains(v, line) || strings.Contains(v, anywhereItem(b)),
 						"%v pane %d: %q", size, p, line)
-				case b.Pane == paneName(p):
-					assert.Contains(t, v, line, "%v pane %d", size, p)
 				default:
 					assert.NotContains(t, v, line, "%v pane %d", size, p)
 				}

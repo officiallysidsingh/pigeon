@@ -147,8 +147,11 @@ func (m Model) more(msg tea.Msg) (Model, tea.Cmd) {
 
 // grpcMsg handles the messages of gRPC discovery and calls.
 func (m Model) grpcMsg(msg tea.Msg) (Model, tea.Cmd) {
-	if msg, ok := msg.(catalogMsg); ok {
+	switch msg := msg.(type) {
+	case catalogMsg:
 		m = m.gotCatalog(msg)
+	case templateMsg:
+		m = m.gotTemplate(msg)
 	}
 	return m, nil
 }
