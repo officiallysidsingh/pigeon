@@ -37,10 +37,12 @@ func (st styles) frameStyles(l look) (border, heading lipgloss.Style) {
 
 // box draws a bordered box w by h cells with title in its top border, and
 // right, already styled, at the right of it when it fits, as l says. The
-// body is cut and padded to fit inside.
+// body is cut and padded to fit inside. The title is made safe to draw
+// here, whatever the caller did, so that no title can carry a sequence to
+// the terminal; cleaning twice changes nothing.
 func box(st styles, w, h int, title, right string, l look, body []string) []string {
 	border, heading := st.frameStyles(l)
-	title = truncate(title, w-6)
+	title = truncate(clean(title), w-6)
 	head := heading.Render(title)
 	if before, after, ok := strings.Cut(title, modifiedMark+" "); ok {
 		head = heading.Render(before) + st.modified.Render(modifiedMark) + heading.Render(" "+after)

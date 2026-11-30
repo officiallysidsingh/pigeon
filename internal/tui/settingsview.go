@@ -60,7 +60,7 @@ func (d settingsDialog) place() (x, y, w, h int) {
 }
 
 func (d settingsDialog) view(st styles, w int) (string, []string) {
-	title := "Settings · " + d.name
+	title := "Settings · " + clean(d.name)
 	switch {
 	case d.loading:
 		return title, d.ending(st, w, []string{"", " " + st.busy.Render("Loading…")})
@@ -71,7 +71,7 @@ func (d settingsDialog) view(st styles, w int) (string, []string) {
 		}
 		return title, d.ending(st, w, append([]string{""}, out...))
 	}
-	body := []string{" " + pad("Name", labelW) + " " + st.dim.Render(d.name), "", " " + st.title.Render("Description")}
+	body := []string{" " + pad("Name", labelW) + " " + st.dim.Render(clean(d.name)), "", " " + st.title.Render("Description")}
 	body = append(body, d.descLines(st)...)
 	body = append(append(body, ""), d.authView(st, w)...)
 	if !d.folder {
