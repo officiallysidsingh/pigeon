@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
+	"github.com/officiallysidsingh/pigeon/internal/engine"
 	"github.com/officiallysidsingh/pigeon/internal/rpc"
 	"github.com/officiallysidsingh/pigeon/internal/store"
 )
@@ -464,39 +465,32 @@ func (f *fakeBackend) DeleteEnvironment(name string) error {
 	return nil
 }
 
-func (f *fakeBackend) Unresolved(ref store.Ref, r core.Request, env string) ([]string, error) {
+func (f *fakeBackend) Resolver(ref store.Ref, env string) (engine.Resolver, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if err := f.called("Unresolved", string(ref), env); err != nil {
-		return nil, err
+	if err := f.called("Resolver", string(ref), env); err != nil {
+		return engine.Resolver{}, err
 	}
-	known := map[string]bool{}
+	var e *core.Environment
 	if env != "" {
 		i := f.envIndex(env)
 		if i < 0 {
-			return nil, errors.New(`environment "` + env + `" not found`)
+			return engine.Resolver{}, errors.New(`environment "` + env + `" not found`)
 		}
-		for _, v := range f.envs[i].Variables {
-			known[v.Name] = true
+		e = &f.envs[i]
+	}
+	var above []core.Auth
+	for p := path.Dir(string(ref)); strings.Contains(p, "/"); p = path.Dir(p) {
+		if fo, ok := f.folders[store.Ref(p)]; ok {
+			above = append(above, fo.Auth)
 		}
 	}
 	col, _, _ := strings.Cut(string(ref), "/")
-	c := f.collections[store.Ref(col)]
-	for _, v := range c.Variables {
-		known[v.Name] = true
+	c, ok := f.collections[store.Ref(col)]
+	if !ok {
+		c.Auth = core.Auth{Type: core.AuthInherit}
 	}
-	names := r.VariableNames()
-	if r.Auth.Type == core.AuthInherit {
-		names = append(names, core.Request{Auth: c.Auth}.VariableNames()...)
-	}
-	var out []string
-	for _, n := range names {
-		if !known[n] && !slices.Contains(out, n) {
-			out = append(out, n)
-		}
-	}
-	slices.Sort(out)
-	return out, nil
+	return engine.Resolver{Scope: core.NewScope(nil, e, c.Variables), Above: append(above, c.Auth)}, nil
 }
 
 func (f *fakeBackend) History(limit int) ([]core.HistoryEntry, error) {

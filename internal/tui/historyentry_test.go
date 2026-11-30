@@ -53,7 +53,7 @@ func TestHistoryShowsRedactedValues(t *testing.T) {
 	assert.NotContains(t, requestPane(m), "••••")
 	assert.Contains(t, responseTop(m), "201 Created")
 	assert.Contains(t, strings.Join(responsePane(m), "\n"), `"token": "***"`)
-	assert.NotContains(t, strings.Join(f.calls, " "), "Unresolved", "a sent request has no variables to look up")
+	assert.NotContains(t, strings.Join(f.calls, " "), "Resolver", "a sent request has no variables to look up")
 }
 
 func TestHistoryEntryIsReadOnly(t *testing.T) {

@@ -56,10 +56,10 @@ type Backend interface {
 	// DeleteEnvironment removes the environment called name; when
 	// config.yaml names it, it names none afterwards.
 	DeleteEnvironment(name string) error
-	// Unresolved lists the variables r, the request at ref as saved or as
-	// edited, needs that have no value with the environment env, its
-	// inherited auth included, as a send would report them.
-	Unresolved(ref store.Ref, r core.Request, env string) ([]string, error)
+	// Resolver reads what resolving the request at ref with the
+	// environment env takes, so that the variables with no value can be
+	// worked out, without the disk, for the request as edited.
+	Resolver(ref store.Ref, env string) (engine.Resolver, error)
 	// History lists up to limit history entries, newest first.
 	History(limit int) ([]core.HistoryEntry, error)
 	LoadCollection(ref store.Ref) (core.Collection, error)
@@ -92,9 +92,9 @@ func (b storeBackend) SaveEnvironment(old string, e core.Environment) error {
 	return b.RenameEnvironment(old, e)
 }
 
-// Unresolved asks the engine which variables r needs have no value.
-func (b storeBackend) Unresolved(ref store.Ref, r core.Request, env string) ([]string, error) {
-	return b.engine.Unresolved(ref, r, env)
+// Resolver asks the engine for what resolving the request at ref takes.
+func (b storeBackend) Resolver(ref store.Ref, env string) (engine.Resolver, error) {
+	return b.engine.Resolver(ref, env)
 }
 
 // Send sends the request at ref through the engine, which records it.

@@ -7,58 +7,84 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
+	"github.com/officiallysidsingh/pigeon/internal/engine"
 	"github.com/officiallysidsingh/pigeon/internal/store"
 )
 
-// knownVars is what the engine said of the open request's {{variables}},
-// as load number gen found it: the names that have no value with the
-// active environment, for the request as it was then (at, env, req).
-// Until a load has answered, or when one failed, no reference is marked
-// as having no value.
+// knownVars is what the open request's {{variables}} can take a value
+// from, as load number gen read it for the request at at with the
+// environment env: an engine.Resolver. The names with no value are worked
+// out from it, without touching the disk, each time the request as edited
+// changes. Until a load has answered, or when it failed, no reference is
+// marked as having no value; a failed load is not tried again until what it
+// depends on changes.
 type knownVars struct {
 	gen    int
-	loaded bool
-	names  map[string]bool
-	asked  bool // a load was asked for the request below
+	asked  bool // a load was asked for at and env
 	at     store.Ref
 	env    string
-	req    core.Request
+	loaded bool
+	res    engine.Resolver
+	req    core.Request // the request names was worked out for
+	names  map[string]bool
 }
 
-// knownMsg carries the names with no value of load number gen, or why
-// they could not be had.
+// knownMsg carries the resolver of load number gen, or why it could not be
+// read.
 type knownMsg struct {
-	gen   int
-	names []string
-	err   error
+	gen int
+	res engine.Resolver
+	err error
 }
 
-// refreshKnown asks the engine again, in a command, which variables of the
-// open request have no value, whenever the request, as edited, or the
-// active environment changed since it last asked, or what they can take a
-// value from changed (forgetKnown); nil otherwise, and with no request
-// open or a history entry shown.
+// refreshKnown keeps the names with no value up to date after an update:
+// it reads the resolver again, in a command, when the open request, the
+// environment or what they depend on (forgetKnown) changed since it last
+// asked; otherwise it works the names out again, in memory, when the
+// request as edited changed. Nothing is done with no request open or a
+// history entry shown.
 func (m *Model) refreshKnown() tea.Cmd {
 	e, ok := m.ed()
-	k := m.known
-	if !ok || m.viewingHistory() || (k.asked && k.at == m.open.ref && k.env == m.env && sameRequest(k.req, e.work)) {
+	switch {
+	case !ok || m.viewingHistory():
 		return nil
+	case !m.known.asked || m.known.at != m.open.ref || m.known.env != m.env:
+		return m.loadResolver()
+	case m.known.loaded && !sameRequest(m.known.req, e.work):
+		m.known = m.known.with(e.work)
 	}
+	return nil
+}
+
+// loadResolver reads the resolver of the open request with the active
+// environment, in a command, as load number gen.
+func (m *Model) loadResolver() tea.Cmd {
 	m.known.gen++
-	m.known.asked, m.known.at, m.known.env, m.known.req = true, m.open.ref, m.env, cloneRequest(e.work)
-	b, ref, env, req, gen := m.backend, m.open.ref, m.env, cloneRequest(e.work), m.known.gen
+	m.known.asked, m.known.at, m.known.env = true, m.open.ref, m.env
+	b, ref, env, gen := m.backend, m.open.ref, m.env, m.known.gen
 	return func() tea.Msg {
-		names, err := b.Unresolved(ref, req, env)
-		return knownMsg{gen: gen, names: names, err: err}
+		res, err := b.Resolver(ref, env)
+		return knownMsg{gen: gen, res: res, err: err}
 	}
 }
 
-// forgetKnown makes the next update ask the engine again: what variables
-// can take a value from has changed.
+// with is k with the names that have no value in req.
+func (k knownVars) with(req core.Request) knownVars {
+	k.req = cloneRequest(req)
+	k.names = map[string]bool{}
+	for _, n := range k.res.Unresolved(req) {
+		k.names[n] = true
+	}
+	return k
+}
+
+// forgetKnown makes the next update read the resolver again: what the
+// variables can take a value from has changed.
 func (m *Model) forgetKnown() { m.known.asked = false }
 
-// gotKnown keeps the names with no value, unless another load was asked
-// for since; a failure is shown in the footer and marks nothing.
+// gotKnown keeps the resolver read, unless another load was asked for
+// since, and works out the names with no value; a failure is shown in the
+// footer, once, and marks nothing.
 func (m Model) gotKnown(msg knownMsg) Model {
 	switch {
 	case msg.gen != m.known.gen:
@@ -68,11 +94,10 @@ func (m Model) gotKnown(msg knownMsg) Model {
 		m.fail(msg.err)
 		return m
 	}
-	names := make(map[string]bool, len(msg.names))
-	for _, n := range msg.names {
-		names[n] = true
+	m.known.loaded, m.known.res = true, msg.res
+	if e, ok := m.ed(); ok {
+		m.known = m.known.with(e.work)
 	}
-	m.known.loaded, m.known.names = true, names
 	return m
 }
 

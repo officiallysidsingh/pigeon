@@ -199,13 +199,13 @@ func TestSettingsSaveReloadsWhatDependsOnThem(t *testing.T) {
 	calls := func(prefix string) int {
 		return len(slices.DeleteFunc(slices.Clone(f.calls), func(c string) bool { return !strings.HasPrefix(c, prefix) }))
 	}
-	before := [3]int{calls("Tree"), calls("AuthSource orders-api/v1/get-order"), calls("Unresolved")}
+	before := [3]int{calls("Tree"), calls("AuthSource orders-api/v1/get-order"), calls("Resolver")}
 	m = press(t, m, "shift+tab")
 	m = openSettings(t, m, "orders-api")
 	m = press(t, m, "down", "right", "ctrl+s")
 	assert.Nil(t, m.dlg)
 	assert.Equal(t, [3]int{before[0] + 1, before[1] + 1, before[2] + 1},
-		[3]int{calls("Tree"), calls("AuthSource orders-api/v1/get-order"), calls("Unresolved")})
+		[3]int{calls("Tree"), calls("AuthSource orders-api/v1/get-order"), calls("Resolver")})
 }
 
 func TestSettingsLayout(t *testing.T) {

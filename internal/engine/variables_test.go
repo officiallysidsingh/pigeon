@@ -54,9 +54,9 @@ func TestVariablesErrors(t *testing.T) {
 	require.Error(t, err, "a collection that does not exist")
 }
 
-// TestUnresolvedMatchesWhatPrepareReports checks that the names Unresolved
-// gives for a saved request are exactly those Prepare's
-// MissingVariablesError names, wherever the auth comes from.
+// TestUnresolvedMatchesWhatPrepareReports checks that the names a
+// Resolver's Unresolved gives for a saved request are exactly those
+// Prepare's MissingVariablesError names, wherever the auth comes from.
 func TestUnresolvedMatchesWhatPrepareReports(t *testing.T) {
 	s := newStore(t)
 	col := seed(t, s, core.Collection{Variables: []core.Variable{{Name: "host", Value: "h"}},
@@ -95,8 +95,9 @@ func TestUnresolvedMatchesWhatPrepareReports(t *testing.T) {
 		{col, complete, "", nil},
 	} {
 		ref := create(t, s, tt.parent, tt.req)
-		got, err := e.Unresolved(ref, tt.req, tt.env)
+		res, err := e.Resolver(ref, tt.env)
 		require.NoError(t, err, tt.req.Name)
+		got := res.Unresolved(tt.req)
 		assert.Equal(t, tt.want, got, tt.req.Name)
 		_, err = e.Prepare(engine.SendOptions{Ref: ref, Env: tt.env})
 		var missing *core.MissingVariablesError
@@ -111,14 +112,15 @@ func TestUnresolvedMatchesWhatPrepareReports(t *testing.T) {
 	ref := create(t, s, inner, restReq("edited", "https://x"))
 	edited := restReq("edited", "https://{{new}}")
 	edited.Auth = core.Auth{Type: core.AuthBearer, Token: "{{tok}}"}
-	got, err := e.Unresolved(ref, edited, "dev")
+	res, err := e.Resolver(ref, "dev")
 	require.NoError(t, err)
-	assert.Equal(t, []string{"new", "tok"}, got)
+	assert.Equal(t, []string{"new", "tok"}, res.Unresolved(edited))
+	assert.Equal(t, []string{"new", "tok"}, res.Unresolved(edited), "the same answer again, from memory")
 
-	_, err = e.Unresolved(ref, edited, "ghost")
+	_, err = e.Resolver(ref, "ghost")
 	assert.EqualError(t, err, `environment "ghost" not found`)
-	_, err = e.Unresolved("api/nope", edited, "")
+	_, err = e.Resolver("api/nope", "")
 	assert.Error(t, err)
-	_, err = e.Unresolved("nope/x", edited, "")
+	_, err = e.Resolver("nope/x", "")
 	assert.Error(t, err)
 }
