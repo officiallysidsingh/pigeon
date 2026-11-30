@@ -374,7 +374,7 @@ func TestGoldenEmptyWorkspace(t *testing.T) {
 }
 
 func TestGoldenTreeWithSelection(t *testing.T) {
-	f := sampleFake()
+	f := withEnvs(sampleFake(), "local")
 	f.cfg.Environment = "local"
 	tm := teatest.NewTestModel(t, New(Options{Backend: f, NoColor: true}), teatest.WithInitialTermSize(100, 30))
 	waitFor(t, tm, "orders-api")

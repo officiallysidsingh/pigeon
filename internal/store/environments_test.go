@@ -154,3 +154,129 @@ func TestSaveEnvironmentMissingDirectory(t *testing.T) {
 	require.NoError(t, os.Remove(filepath.Join(root, "environments")))
 	require.Error(t, s.SaveEnvironment(stagingEnv()))
 }
+
+func TestRenameEnvironmentCreates(t *testing.T) {
+	s, root := openAt(t)
+	require.NoError(t, s.RenameEnvironment("", stagingEnv()))
+	got, err := s.LoadEnvironment("staging")
+	require.NoError(t, err)
+	require.Equal(t, stagingEnv(), got)
+
+	require.ErrorIs(t, s.RenameEnvironment("", core.Environment{Name: "Staging"}), store.ErrExists,
+		"creating never replaces an environment")
+	got, err = s.LoadEnvironment("staging")
+	require.NoError(t, err)
+	require.Equal(t, stagingEnv(), got)
+	require.NoFileExists(t, filepath.Join(root, "config.yaml"), "creating leaves the config alone")
+}
+
+func TestRenameEnvironmentMovesTheFile(t *testing.T) {
+	s, root := openAt(t)
+	require.NoError(t, s.SaveEnvironment(stagingEnv()))
+	renamed := stagingEnv()
+	renamed.Name = "Pre prod"
+	require.NoError(t, s.RenameEnvironment("staging", renamed))
+	require.NoFileExists(t, filepath.Join(root, "environments", "staging.yaml"))
+	got, err := s.LoadEnvironment("pre prod")
+	require.NoError(t, err)
+	require.Equal(t, renamed, got)
+	names, err := s.Environments()
+	require.NoError(t, err)
+	require.Equal(t, []string{"Pre prod"}, names)
+}
+
+func TestRenameEnvironmentSameFile(t *testing.T) {
+	s, _ := openAt(t)
+	require.NoError(t, s.SaveEnvironment(stagingEnv()))
+	changed := stagingEnv()
+	changed.Name = "Staging"
+	changed.Variables = changed.Variables[:1]
+	require.NoError(t, s.RenameEnvironment("staging", changed), "a new spelling of the same file")
+	got, err := s.LoadEnvironment("staging")
+	require.NoError(t, err)
+	require.Equal(t, changed, got)
+}
+
+func TestRenameEnvironmentRefusesToReplaceAnother(t *testing.T) {
+	s, _ := openAt(t)
+	require.NoError(t, s.SaveEnvironment(stagingEnv()))
+	require.NoError(t, s.SaveEnvironment(core.Environment{Name: "local"}))
+	renamed := stagingEnv()
+	renamed.Name = "Local"
+	require.ErrorIs(t, s.RenameEnvironment("staging", renamed), store.ErrExists)
+	got, err := s.LoadEnvironment("local")
+	require.NoError(t, err)
+	require.Equal(t, core.Environment{Name: "local"}, got, "the other is untouched")
+	got, err = s.LoadEnvironment("staging")
+	require.NoError(t, err)
+	require.Equal(t, stagingEnv(), got, "nothing moved")
+}
+
+func TestRenameEnvironmentWhoseFileHasGone(t *testing.T) {
+	s, _ := openAt(t)
+	require.NoError(t, s.RenameEnvironment("ghost", core.Environment{Name: "real"}))
+	_, err := s.LoadEnvironment("real")
+	require.NoError(t, err)
+}
+
+func TestRenameEnvironmentFollowsTheConfig(t *testing.T) {
+	s, _ := openAt(t)
+	require.NoError(t, s.SaveEnvironment(stagingEnv()))
+	require.NoError(t, s.SaveEnvironment(core.Environment{Name: "local"}))
+	require.NoError(t, s.SaveConfig(store.Config{Environment: "staging", HistoryDays: 7}))
+
+	require.NoError(t, s.RenameEnvironment("local", core.Environment{Name: "dev"}))
+	cfg, err := s.LoadConfig()
+	require.NoError(t, err)
+	require.Equal(t, store.Config{Environment: "staging", HistoryDays: 7}, cfg, "another environment: unchanged")
+
+	renamed := stagingEnv()
+	renamed.Name = "prod"
+	require.NoError(t, s.RenameEnvironment("Staging", renamed))
+	cfg, err = s.LoadConfig()
+	require.NoError(t, err)
+	require.Equal(t, store.Config{Environment: "prod", HistoryDays: 7}, cfg, "the active one follows its new name")
+}
+
+func TestRenameEnvironmentErrors(t *testing.T) {
+	s, root := openAt(t)
+	require.NoError(t, s.SaveEnvironment(stagingEnv()))
+	out := t.TempDir()
+	require.NoError(t, os.Symlink(filepath.Join(out, "x.yaml"), filepath.Join(root, "environments", "linked.yaml")))
+	require.ErrorIs(t, s.RenameEnvironment("staging", core.Environment{Name: "linked"}), store.ErrInvalidRef)
+	require.ErrorIs(t, s.RenameEnvironment("linked", core.Environment{Name: "fresh"}), store.ErrInvalidRef)
+	_, err := s.LoadEnvironment("fresh")
+	require.ErrorIs(t, err, store.ErrNotFound, "nothing is written when the old file cannot be removed")
+
+	put(t, root, "config.yaml", "- broken\n")
+	require.Error(t, s.RenameEnvironment("staging", core.Environment{Name: "other"}))
+
+	require.NoError(t, os.Remove(filepath.Join(root, "config.yaml")))
+	readOnly(t, filepath.Join(root, "environments"), 0o500)
+	require.Error(t, s.RenameEnvironment("staging", core.Environment{Name: "again"}))
+}
+
+func TestDeleteEnvironmentClearsTheConfig(t *testing.T) {
+	s, _ := openAt(t)
+	require.NoError(t, s.SaveEnvironment(stagingEnv()))
+	require.NoError(t, s.SaveEnvironment(core.Environment{Name: "local"}))
+	require.NoError(t, s.SaveConfig(store.Config{Environment: "Staging", HistoryDays: 9}))
+
+	require.NoError(t, s.DeleteEnvironment("local"))
+	cfg, err := s.LoadConfig()
+	require.NoError(t, err)
+	require.Equal(t, store.Config{Environment: "Staging", HistoryDays: 9}, cfg)
+
+	require.NoError(t, s.DeleteEnvironment("staging"))
+	cfg, err = s.LoadConfig()
+	require.NoError(t, err)
+	require.Equal(t, store.Config{HistoryDays: 9}, cfg)
+}
+
+func TestDeleteEnvironmentBrokenConfig(t *testing.T) {
+	s, root := openAt(t)
+	require.NoError(t, s.SaveEnvironment(stagingEnv()))
+	put(t, root, "config.yaml", "- broken\n")
+	require.Error(t, s.DeleteEnvironment("staging"))
+	require.NoFileExists(t, filepath.Join(root, "environments", "staging.yaml"), "the environment is gone all the same")
+}

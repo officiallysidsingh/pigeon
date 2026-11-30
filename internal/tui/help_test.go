@@ -1,0 +1,121 @@
+package tui
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/exp/teatest/v2"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// helpRows is the help overlay's text, one row each, without its border.
+func helpRows(m Model) []string {
+	var out []string
+	for _, l := range m.helpBox()[1 : len(m.helpBox())-1] {
+		r := []rune(l)
+		out = append(out, strings.TrimSpace(string(r[1:len(r)-1])))
+	}
+	return out
+}
+
+// keyRow is a help row listing keys, then action after its key column.
+func keyRow(keys, action string) shownRow { return shownRow{keys: keys, action: action} }
+
+type shownRow struct{ keys, action string }
+
+// in reports whether lines hold the row: its keys, then its action,
+// which may go on over the next lines.
+func (r shownRow) in(lines []string) bool {
+	words := func(s string) string { return " " + strings.Join(strings.Fields(s), " ") + " " }
+	return strings.Contains(words(strings.Join(lines, " ")), words(r.keys+" "+r.action))
+}
+
+func TestHelpContentsPerPane(t *testing.T) {
+	for _, p := range []Pane{PaneSidebar, PaneRequest, PaneResponse} {
+		m := plain(t, sampleFake())
+		for m.focus != p {
+			m = press(t, m, "tab")
+		}
+		text := m.helpText()
+		heading := func(h string) int { return slices.Index(text, h) }
+		anywhere, own, fields, area := heading("Anywhere"), heading(paneTitle(p)), heading("In text fields"),
+			heading("In the body editor, also")
+		require.True(t, anywhere >= 0 && own > anywhere && fields > own && area > fields, "%d: %v", p, text)
+		for _, b := range Keys {
+			row := keyRow(strings.Join(b.Keys, " / "), b.Action)
+			switch b.Pane {
+			case paneAnywhere:
+				assert.True(t, row.in(text[anywhere:own]), "%d %v", p, b)
+			case paneName(p):
+				assert.True(t, row.in(text[own:fields]), "%d %v", p, b)
+			default:
+				assert.False(t, row.in(text), "%d %v", p, b)
+			}
+		}
+		for _, k := range FieldKeys {
+			assert.True(t, keyRow(strings.Join(k.Keys, " / "), k.Action).in(text[fields:area]), "%d %v", p, k)
+		}
+		for _, k := range AreaKeys {
+			assert.True(t, keyRow(strings.Join(k.Keys, " / "), k.Action).in(text[area:]), "%d %v", p, k)
+		}
+	}
+}
+
+func TestHelpScrollAndClose(t *testing.T) {
+	m := start(t, Options{Backend: sampleFake(), NoColor: true}, 80, 24)
+	m = press(t, m, "tab", "?")
+	require.True(t, m.help)
+	rows := helpRows(m)
+	assert.Equal(t, "Anywhere", rows[0])
+	last := rows[len(rows)-1]
+	assert.Contains(t, last, "↓ more")
+	assert.Contains(t, last, strings.Join(dialogHints("help"), " · "))
+	assert.Equal(t, dialogHints("help"), m.footerHints())
+
+	m = press(t, m, "down")
+	assert.NotEqual(t, "Anywhere", helpRows(m)[0], "down scrolls a line")
+	m = press(t, m, "up")
+	assert.Equal(t, "Anywhere", helpRows(m)[0])
+	m = press(t, m, "end")
+	rows = helpRows(m)
+	assert.NotContains(t, rows[len(rows)-1], "↓ more", "at the end nothing continues below")
+	text := m.helpText()
+	assert.Equal(t, strings.TrimSpace(text[len(text)-1]), strings.TrimSpace(rows[len(rows)-2]))
+	m = press(t, m, "home")
+	assert.Equal(t, "Anywhere", helpRows(m)[0])
+	m = press(t, m, "pgdown")
+	assert.NotEqual(t, "Anywhere", helpRows(m)[0])
+	m = press(t, m, "pgup")
+	assert.Equal(t, "Anywhere", helpRows(m)[0])
+	assert.Equal(t, PaneRequest, press(t, m, "tab").focus, "other keys do nothing")
+
+	m = press(t, m, "?")
+	assert.False(t, m.help)
+	m = press(t, m, "?", "end", "esc")
+	assert.False(t, m.help)
+	m = press(t, m, "?")
+	assert.Equal(t, "Anywhere", helpRows(m)[0], "it opens at the top again")
+
+	big := press(t, start(t, Options{Backend: sampleFake(), NoColor: true}, 200, 80), "?")
+	rows = helpRows(big)
+	assert.NotContains(t, rows[len(rows)-1], "↓ more", "everything fits")
+}
+
+func TestHelpFitsAResize(t *testing.T) {
+	m := press(t, plain(t, sampleFake()), "?", "end")
+	m = send(t, m, windowSize(80, 24)).m
+	rows := helpRows(m)
+	assert.LessOrEqual(t, len(m.helpBox()), 22)
+	assert.NotContains(t, rows[len(rows)-1], "↓ more", "still at the end")
+}
+
+func TestGoldenHelp(t *testing.T) {
+	m := press(t, plain(t, sampleFake()), "?")
+	teatest.RequireEqualOutput(t, []byte(view(m)))
+}
+
+// windowSize is the message of a window w by h cells.
+func windowSize(w, h int) tea.WindowSizeMsg { return tea.WindowSizeMsg{Width: w, Height: h} }

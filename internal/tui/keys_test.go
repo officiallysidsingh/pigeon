@@ -17,7 +17,8 @@ func isBackgroundRequest(c tea.Cmd) bool {
 // TestKeysTableMatchesHandlers checks that Keys and the handlers agree: every
 // row has a handler, every handler has a row, and no key means two things.
 func TestKeysTableMatchesHandlers(t *testing.T) {
-	panes := []string{paneAnywhere, paneName(PaneSidebar), paneName(PaneRequest), paneName(PaneResponse)}
+	panes := []string{paneAnywhere, paneName(PaneSidebar), paneName(PaneRequest), paneName(PaneResponse),
+		paneName(PaneHistory)}
 	used := map[string]bool{}
 	seen := map[string]string{}
 	for _, b := range Keys {
@@ -76,10 +77,19 @@ func TestUnboundKeysDoNothing(t *testing.T) {
 		}
 		base = press(t, base, "tab")
 	}
+	hist := press(t, plain(t, historyFake()), "H")
+	for _, k := range candidateKeys() {
+		if boundIn(PaneHistory, k) {
+			continue
+		}
+		next, cmd := hist.Update(keyMsg(k))
+		assert.Nil(t, cmd, "history key %q", k)
+		assert.Equal(t, view(hist), view(next.(Model)), "history key %q", k)
+	}
 }
 
 func TestHintsForPane(t *testing.T) {
-	for _, p := range []Pane{PaneSidebar, PaneRequest, PaneResponse} {
+	for _, p := range []Pane{PaneSidebar, PaneRequest, PaneResponse, PaneHistory} {
 		hints := hintsFor(p)
 		var want []string
 		for _, b := range Keys {
@@ -96,15 +106,11 @@ func TestHintsForPane(t *testing.T) {
 	}
 }
 
-// TestReservedKeysAreFree checks that nothing binds ctrl+e, which the
-// environment picker takes, and that the keys of streams and the method
-// picker are where they belong.
+// TestReservedKeysAreFree checks that the keys of the environment picker,
+// streams and the method picker are where they belong.
 func TestReservedKeysAreFree(t *testing.T) {
-	for _, b := range Keys {
-		assert.NotContains(t, b.Keys, "ctrl+e", b.Action)
-	}
 	for k, pane := range map[string]string{"ctrl+p": paneRequest, "ctrl+g": paneRequest, "ctrl+d": paneAnywhere,
-		"ctrl+s": paneAnywhere, "ctrl+x": paneAnywhere} {
+		"ctrl+s": paneAnywhere, "ctrl+x": paneAnywhere, "ctrl+e": paneAnywhere} {
 		found := false
 		for _, b := range Keys {
 			if slices.Contains(b.Keys, k) {
@@ -114,7 +120,7 @@ func TestReservedKeysAreFree(t *testing.T) {
 		}
 		assert.True(t, found, k)
 	}
-	for _, k := range []string{"ctrl+p", "ctrl+g", "ctrl+d", "ctrl+s", "ctrl+x"} {
+	for _, k := range []string{"ctrl+p", "ctrl+g", "ctrl+d", "ctrl+s", "ctrl+x", "ctrl+e"} {
 		assert.Contains(t, editCommands, k, "%s works while editing", k)
 	}
 }

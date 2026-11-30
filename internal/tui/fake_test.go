@@ -2,12 +2,15 @@ package tui
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"path"
 	"slices"
 	"strings"
 	"sync"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
+	"github.com/officiallysidsingh/pigeon/internal/engine"
 	"github.com/officiallysidsingh/pigeon/internal/rpc"
 	"github.com/officiallysidsingh/pigeon/internal/store"
 )
@@ -45,10 +48,19 @@ type fakeBackend struct {
 	stream   *fakeStream
 	openErr  error
 	openHook func(ctx context.Context) (Stream, error)
+	// envs are the environments, in the store's order.
+	envs []core.Environment
+	// collections and folders are the settings saved for each; one not
+	// saved has its name and inherits.
+	collections map[store.Ref]core.Collection
+	folders     map[store.Ref]core.Folder
+	// history is what History returns, newest first.
+	history []core.HistoryEntry
 }
 
 func newFake() *fakeBackend {
-	return &fakeBackend{reqs: map[store.Ref]core.Request{}, fail: map[string]error{}, sources: map[store.Ref]store.AuthSource{}}
+	return &fakeBackend{reqs: map[store.Ref]core.Request{}, fail: map[string]error{}, sources: map[store.Ref]store.AuthSource{},
+		collections: map[store.Ref]core.Collection{}, folders: map[store.Ref]core.Folder{}}
 }
 
 // sampleFake is a workspace with two collections, a folder and four requests:
@@ -379,4 +391,165 @@ func (f *fakeBackend) OpenStream(ctx context.Context, ref store.Ref, env string)
 		return nil, err
 	}
 	return s, nil
+}
+
+// fakeEnvironments are the environments of the fake, in the store's order.
+func (f *fakeBackend) Environments() ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.called("Environments"); err != nil {
+		return nil, err
+	}
+	names := []string{}
+	for _, e := range f.envs {
+		names = append(names, e.Name)
+	}
+	return names, nil
+}
+
+// envIndex is where the environment called name is, or -1.
+func (f *fakeBackend) envIndex(name string) int {
+	return slices.IndexFunc(f.envs, func(e core.Environment) bool { return strings.EqualFold(e.Name, name) })
+}
+
+func (f *fakeBackend) LoadEnvironment(name string) (core.Environment, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.called("LoadEnvironment", name); err != nil {
+		return core.Environment{}, err
+	}
+	i := f.envIndex(name)
+	if i < 0 {
+		return core.Environment{}, store.ErrNotFound
+	}
+	e := f.envs[i]
+	e.Variables = slices.Clone(e.Variables)
+	return e, nil
+}
+
+func (f *fakeBackend) SaveEnvironment(old string, e core.Environment) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.called("SaveEnvironment", old, e.Name); err != nil {
+		return err
+	}
+	at, to := f.envIndex(old), f.envIndex(e.Name)
+	switch {
+	case old == "" && to >= 0, old != "" && to >= 0 && to != at:
+		return store.ErrExists
+	case at >= 0:
+		f.envs[at] = e
+	default:
+		f.envs = append(f.envs, e)
+	}
+	if old != "" && strings.EqualFold(f.cfg.Environment, old) {
+		f.cfg.Environment = e.Name
+	}
+	return nil
+}
+
+func (f *fakeBackend) DeleteEnvironment(name string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.called("DeleteEnvironment", name); err != nil {
+		return err
+	}
+	i := f.envIndex(name)
+	if i < 0 {
+		return store.ErrNotFound
+	}
+	f.envs = slices.Delete(f.envs, i, i+1)
+	if strings.EqualFold(f.cfg.Environment, name) {
+		f.cfg.Environment = ""
+	}
+	return nil
+}
+
+func (f *fakeBackend) Resolver(ref store.Ref, env string) (engine.Resolver, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.called("Resolver", string(ref), env); err != nil {
+		return engine.Resolver{}, err
+	}
+	var e *core.Environment
+	if env != "" {
+		i := f.envIndex(env)
+		if i < 0 {
+			return engine.Resolver{}, errors.New(`environment "` + env + `" not found`)
+		}
+		e = &f.envs[i]
+	}
+	var above []core.Auth
+	for p := path.Dir(string(ref)); strings.Contains(p, "/"); p = path.Dir(p) {
+		if fo, ok := f.folders[store.Ref(p)]; ok {
+			above = append(above, fo.Auth)
+		}
+	}
+	col, _, _ := strings.Cut(string(ref), "/")
+	c, ok := f.collections[store.Ref(col)]
+	if !ok {
+		c.Auth = core.Auth{Type: core.AuthInherit}
+	}
+	return engine.Resolver{Scope: core.NewScope(nil, e, c.Variables), Above: append(above, c.Auth)}, nil
+}
+
+func (f *fakeBackend) History(limit int) ([]core.HistoryEntry, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.called("History", fmt.Sprint(limit)); err != nil {
+		return nil, err
+	}
+	return slices.Clone(f.history[:min(limit, len(f.history))]), nil
+}
+
+func (f *fakeBackend) LoadCollection(ref store.Ref) (core.Collection, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.called("LoadCollection", string(ref)); err != nil {
+		return core.Collection{}, err
+	}
+	if c, ok := f.collections[ref]; ok {
+		return c, nil
+	}
+	n := f.node(ref)
+	if n == nil {
+		return core.Collection{}, store.ErrNotFound
+	}
+	return core.Collection{Name: n.Name, Auth: core.Auth{Type: core.AuthInherit}}, nil
+}
+
+func (f *fakeBackend) SaveCollection(ref store.Ref, c core.Collection) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.called("SaveCollection", string(ref)); err != nil {
+		return err
+	}
+	f.collections[ref] = c
+	return nil
+}
+
+func (f *fakeBackend) LoadFolder(ref store.Ref) (core.Folder, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.called("LoadFolder", string(ref)); err != nil {
+		return core.Folder{}, err
+	}
+	if c, ok := f.folders[ref]; ok {
+		return c, nil
+	}
+	n := f.node(ref)
+	if n == nil {
+		return core.Folder{}, store.ErrNotFound
+	}
+	return core.Folder{Name: n.Name, Auth: core.Auth{Type: core.AuthInherit}}, nil
+}
+
+func (f *fakeBackend) SaveFolder(ref store.Ref, fo core.Folder) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.called("SaveFolder", string(ref)); err != nil {
+		return err
+	}
+	f.folders[ref] = fo
+	return nil
 }

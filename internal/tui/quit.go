@@ -5,12 +5,23 @@ import tea "charm.land/bubbletea/v2"
 // This file is the only one that tells the program to quit: every way out
 // saves the open request first, or asks before dropping its edits.
 
-// quit saves the open request and quits. With a stream open it asks
-// whether to cancel it first, and goes on once it has closed. When the
-// request cannot be saved, or a change is still running, it asks whether
-// to drop the edits.
+// quit saves the open request and quits. A dialog with changes not saved
+// is asked about first, and one that is saving is waited for; any other
+// dialog is closed. With a stream open it asks whether to cancel it, and
+// goes on once it has closed. When the request cannot be saved, or a
+// change is still running, it asks whether to drop the edits.
 func (m Model) quit() (Model, tea.Cmd) {
 	m = m.cancelLookup()
+	if d, ok := m.dlg.(guarded); ok {
+		switch {
+		case d.busySaving():
+			m.quitting = true
+			return m, nil
+		case d.unsaved():
+			return m.askDiscard(d, true), nil
+		}
+	}
+	m = m.closeDialog()
 	if m.streamBusy() {
 		return m.leave(pendingAction{run: Model.quit, quit: true})
 	}
@@ -25,18 +36,21 @@ func (m Model) quit() (Model, tea.Cmd) {
 	return m.startSave(e.work, func(m Model) (Model, tea.Cmd) { return m, tea.Quit }, true)
 }
 
-// interrupt is ctrl+c: quit as q does, or, when the discard question is
-// already shown, quit without the edits. In a window too small to show
+// interrupt is ctrl+c: quit as q does, or, when a discard question is
+// already shown, quit without those edits. In a window too small to show
 // the question as a dialog it stays asked: only y drops the edits.
 func (m Model) interrupt() (Model, tea.Cmd) {
 	_, asking := m.dlg.(discardDialog)
+	_, edits := m.dlg.(editsQuestion)
 	switch {
-	case asking && m.layout.TooSmall:
+	case (asking || edits) && m.layout.TooSmall:
 		return m, nil
 	case asking:
 		return m, tea.Quit
+	case edits:
+		return m.closeDialog().quit()
 	}
-	return m.closeDialog().quit()
+	return m.quit()
 }
 
 // discard is the question asked before quitting without the edits.

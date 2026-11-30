@@ -666,3 +666,34 @@ func TestAuthSourceErrors(t *testing.T) {
 	_, err = s.AuthSource("c/ghost")
 	require.ErrorIs(t, err, store.ErrNotFound)
 }
+
+func TestAuthSourceAboveAFolder(t *testing.T) {
+	s, root := openAt(t)
+	coll, _ := seed(t, s)
+	outer, err := s.CreateFolder(coll, "Outer")
+	require.NoError(t, err)
+	inner, err := s.CreateFolder(outer, "Inner")
+	require.NoError(t, err)
+	got, err := s.AuthSourceAbove(inner)
+	require.NoError(t, err)
+	require.Equal(t, store.AuthSource{}, got)
+
+	require.NoError(t, s.SaveCollection(coll, core.Collection{Name: "C", Auth: core.Auth{Type: core.AuthBearer}}))
+	require.NoError(t, s.SaveFolder(inner, core.Folder{Name: "Inner", Auth: core.Auth{Type: core.AuthBasic}}))
+	got, err = s.AuthSourceAbove(inner)
+	require.NoError(t, err)
+	require.Equal(t, store.AuthSource{Kind: "collection", Name: "C", Type: core.AuthBearer}, got, "its own setting is left out")
+	got, err = s.AuthSource(inner)
+	require.NoError(t, err)
+	require.Equal(t, store.AuthSource{Kind: "folder", Name: "Inner", Type: core.AuthBasic}, got)
+
+	require.NoError(t, s.SaveFolder(outer, core.Folder{Name: "Outer", Auth: core.Auth{Type: core.AuthNone}}))
+	got, err = s.AuthSourceAbove(inner)
+	require.NoError(t, err)
+	require.Equal(t, store.AuthSource{Kind: "folder", Name: "Outer", Type: core.AuthNone}, got)
+
+	put(t, root, "collections/c/outer/inner/folder.yaml", "- nope\n")
+	var fe *store.FileError
+	_, err = s.AuthSourceAbove(inner)
+	require.ErrorAs(t, err, &fe)
+}

@@ -99,3 +99,27 @@ func TestMissingVariablesError(t *testing.T) {
 	err := &core.MissingVariablesError{Names: []string{"a", "b"}}
 	require.Equal(t, "missing variables: a, b", err.Error())
 }
+
+func TestReferences(t *testing.T) {
+	for _, tc := range []struct {
+		in   string
+		want []core.Reference
+	}{
+		{"no variables", nil},
+		{"x{{a}}y", []core.Reference{{Start: 1, End: 6, Name: "a"}}},
+		{"{{ a }}{{b}}", []core.Reference{{Start: 0, End: 7, Name: "a"}, {Start: 7, End: 12, Name: "b"}}},
+		{"{{dotted.name-x}}", []core.Reference{{Start: 0, End: 17, Name: "dotted.name-x"}}},
+		{"{{$uuid}} {{1a}} {{}} {{a b}} {{a", nil},
+	} {
+		require.Equal(t, tc.want, core.References(tc.in), tc.in)
+	}
+}
+
+func TestValidVariableName(t *testing.T) {
+	for _, name := range []string{"a", "_x", "base_url", "a.b-c", "A9"} {
+		require.True(t, core.ValidVariableName(name), name)
+	}
+	for _, name := range []string{"", "1a", "$uuid", "a b", "a}", "-a", "a\n"} {
+		require.False(t, core.ValidVariableName(name), name)
+	}
+}

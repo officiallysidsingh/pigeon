@@ -27,6 +27,7 @@ func TestServerStreamAppendsAndFollows(t *testing.T) {
 	s := newFakeStream()
 	f := streamFake("Count", s)
 	f.cfg.Environment = "local"
+	withEnvs(f, "local")
 	m, read := openStream(t, f)
 	assert.Equal(t, 1, count(f.calls, "MethodOf go-notify/notify local"))
 	assert.Equal(t, 1, count(f.calls, "OpenStream go-notify/notify local"))

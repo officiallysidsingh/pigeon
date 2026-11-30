@@ -130,6 +130,10 @@ func (m Model) bodyLines(e editor, s stop, focused bool, w int) []string {
 	}
 	if s.what == wMessage && len(content) <= maxDisplayMessage {
 		rows = highlight(m.st, jsonType, rows)[:len(rows)]
+	} else {
+		for i, r := range rows {
+			rows[i] = m.vars(r)
+		}
 	}
 	for i, r := range rows {
 		rows[i] = gutter(focused && i == 0) + m.st.element(fit(r, w-1), focused)

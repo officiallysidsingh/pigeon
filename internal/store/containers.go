@@ -135,16 +135,16 @@ type authLevel struct {
 	auth   core.Auth
 }
 
-// authLevels lists the request at ref, each folder above it from the
-// innermost, then the collection, each with its auth. A collection or
-// folder without a metadata file is named after its directory and
-// inherits.
+// authLevels lists the request or folder at ref, each folder above it
+// from the innermost, then the collection, each with its auth. A
+// collection or folder without a metadata file is named after its
+// directory and inherits.
 func (s *Store) authLevels(ref Ref) ([]authLevel, error) {
-	r, err := s.LoadRequest(ref)
+	first, err := s.ownLevel(ref)
 	if err != nil {
 		return nil, err
 	}
-	out := []authLevel{{AuthSource{"request", r.Name, r.Auth.Type}, r.Auth}}
+	out := []authLevel{first}
 	for p := ref.parent(); p.depth() > 1; p = p.parent() {
 		f, err := s.LoadFolder(p)
 		if err != nil {
@@ -157,6 +157,17 @@ func (s *Store) authLevels(ref Ref) ([]authLevel, error) {
 		return nil, err
 	}
 	return append(out, authLevel{AuthSource{"collection", c.Name, c.Auth.Type}, c.Auth}), nil
+}
+
+// ownLevel is the request at ref, or the folder when ref is one, with its
+// auth.
+func (s *Store) ownLevel(ref Ref) (authLevel, error) {
+	if ref.depth() > 1 && isDirectory(s.dirPath(ref)) {
+		f, err := s.LoadFolder(ref)
+		return authLevel{AuthSource{"folder", f.Name, f.Auth.Type}, f.Auth}, err
+	}
+	r, err := s.LoadRequest(ref)
+	return authLevel{AuthSource{"request", r.Name, r.Auth.Type}, r.Auth}, err
 }
 
 // AuthChain returns the authentication settings that apply to a request, from
@@ -188,8 +199,8 @@ type AuthSource struct {
 // as core.EffectiveAuth picks it.
 func (s *Store) AuthSource(ref Ref) (AuthSource, error) { return s.firstSetting(ref, 0) }
 
-// AuthSourceAbove finds where the auth the request at ref would inherit is
-// set, leaving out the request's own setting.
+// AuthSourceAbove finds where the auth the request or folder at ref would
+// inherit is set, leaving out its own setting.
 func (s *Store) AuthSourceAbove(ref Ref) (AuthSource, error) { return s.firstSetting(ref, 1) }
 
 // firstSetting is the first level from skip on that does not inherit.

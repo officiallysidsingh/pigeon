@@ -92,7 +92,7 @@ func (e editor) write(v string) (editor, error) {
 // or change a choice or a toggle.
 func (m Model) activate() (Model, tea.Cmd) {
 	e, ok := m.ed()
-	if !ok {
+	if !ok || (m.viewingHistory() && m.readOnly()) {
 		return m, nil
 	}
 	switch e.at().kind {
@@ -121,6 +121,9 @@ func (m Model) openField(e editor) editor {
 	orig := e.value(s, e.col)
 	_, _, w := m.place(e, s, e.col)
 	f := newField(m.st, "", orig, w).withPlaceholder(placeholders[s.what])
+	if typedHidden(secretFields[s.what], e.revealed) {
+		f = f.masked()
+	}
 	e.edit = editing{on: true, at: s, col: e.col, line: f, initial: f.Value(), orig: orig}
 	return e
 }
@@ -136,7 +139,7 @@ func (m Model) openArea(e editor) editor {
 }
 
 // editCommands are the keys that keep their meaning while typing.
-var editCommands = []string{"ctrl+s", "ctrl+x", "ctrl+o", "ctrl+p", "ctrl+g", "ctrl+d"}
+var editCommands = []string{"ctrl+s", "ctrl+x", "ctrl+o", "ctrl+p", "ctrl+g", "ctrl+d", "ctrl+e"}
 
 // editKey handles a key while a field or the text area is being edited:
 // esc, and enter in a field, stop editing and keep the text; tab does

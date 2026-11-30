@@ -8,7 +8,8 @@ import (
 )
 
 // KeyBinding is one row of the key table: the keys, the pane they work in
-// (anywhere, sidebar, request or response), what they do, and the short
+// (anywhere, sidebar, request, response, or history: the sidebar while it
+// shows the history), what they do, and the short
 // hint the footer shows for them (empty to leave them out of the footer).
 type KeyBinding struct {
 	Keys   []string
@@ -23,6 +24,7 @@ const (
 	paneSidebar  = "sidebar"
 	paneRequest  = "request"
 	paneResponse = "response"
+	paneHistory  = "history"
 )
 
 // The actions, as help shows them.
@@ -71,7 +73,17 @@ const (
 	actPick       = "pick a gRPC method"
 	actTemplate   = "replace the gRPC message with a template"
 	actCloseSend  = "close the sending side of the stream"
-	actStopLookup = "stop looking up the method"
+	actStopLookup = "stop looking up the method; in the history, go back to the collections"
+	actEnvPicker  = "pick the environment"
+	actReveal     = "reveal or hide the focused secret"
+	actSettings   = "edit the settings of the collection or folder"
+	actHistory    = "show the history"
+	actHistUp     = "select the newer entry"
+	actHistDown   = "select the older entry"
+	actHistFilter = "filter by the text shown; esc clears"
+	actHistBack   = "go back to the collections"
+	actHistView   = "view the entry: the request sent and what came back"
+	actHistReopen = "re-open the entry as a new request"
 )
 
 // Keys is every key the interface responds to outside a prompt. The footer
@@ -86,6 +98,7 @@ var Keys = []KeyBinding{
 	{Keys: []string{"ctrl+x"}, Pane: paneAnywhere, Action: actCancel},
 	{Keys: []string{"ctrl+d"}, Pane: paneAnywhere, Action: actCloseSend},
 	{Keys: []string{"esc"}, Pane: paneAnywhere, Action: actStopLookup},
+	{Keys: []string{"ctrl+e"}, Pane: paneAnywhere, Action: actEnvPicker},
 	{Keys: []string{"up", "k"}, Pane: paneSidebar, Action: actUp},
 	{Keys: []string{"down", "j"}, Pane: paneSidebar, Action: actDown},
 	{Keys: []string{"left", "h"}, Pane: paneSidebar, Action: actCollapse},
@@ -98,6 +111,14 @@ var Keys = []KeyBinding{
 	{Keys: []string{"c"}, Pane: paneSidebar, Action: actCopy, Hint: "copy"},
 	{Keys: []string{"m"}, Pane: paneSidebar, Action: actMove, Hint: "move"},
 	{Keys: []string{"d"}, Pane: paneSidebar, Action: actDelete, Hint: "delete"},
+	{Keys: []string{"e"}, Pane: paneSidebar, Action: actSettings},
+	{Keys: []string{"H"}, Pane: paneSidebar, Action: actHistory},
+	{Keys: []string{"up", "k"}, Pane: paneHistory, Action: actHistUp},
+	{Keys: []string{"down", "j"}, Pane: paneHistory, Action: actHistDown},
+	{Keys: []string{"enter"}, Pane: paneHistory, Action: actHistView, Hint: "view"},
+	{Keys: []string{"o"}, Pane: paneHistory, Action: actHistReopen, Hint: "reopen"},
+	{Keys: []string{"/"}, Pane: paneHistory, Action: actHistFilter, Hint: "filter"},
+	{Keys: []string{"H"}, Pane: paneHistory, Action: actHistBack, Hint: "back"},
 	{Keys: []string{"up", "k"}, Pane: paneRequest, Action: actRowUp},
 	{Keys: []string{"down", "j"}, Pane: paneRequest, Action: actRowDown},
 	{Keys: []string{"["}, Pane: paneRequest, Action: actTabPrev},
@@ -111,6 +132,7 @@ var Keys = []KeyBinding{
 	{Keys: []string{"ctrl+o"}, Pane: paneRequest, Action: actExternal, Hint: "editor"},
 	{Keys: []string{"ctrl+p"}, Pane: paneRequest, Action: actPick, Hint: "method"},
 	{Keys: []string{"ctrl+g"}, Pane: paneRequest, Action: actTemplate, Hint: "template"},
+	{Keys: []string{"v"}, Pane: paneRequest, Action: actReveal},
 	{Keys: []string{"up", "k"}, Pane: paneResponse, Action: actScrollUp},
 	{Keys: []string{"down", "j"}, Pane: paneResponse, Action: actScrollDn},
 	{Keys: []string{"pgup"}, Pane: paneResponse, Action: actPageUp},
@@ -133,7 +155,7 @@ var actions = map[string]handler{
 	actNextPane:   func(m Model) (Model, tea.Cmd) { return m.cycle(1), nil },
 	actPrevPane:   func(m Model) (Model, tea.Cmd) { return m.cycle(paneCount - 1), nil },
 	actQuit:       Model.quit,
-	actHelp:       func(m Model) (Model, tea.Cmd) { m.help = true; return m, nil },
+	actHelp:       Model.openHelp,
 	actUp:         func(m Model) (Model, tea.Cmd) { return m.moveBy(-1), nil },
 	actDown:       func(m Model) (Model, tea.Cmd) { return m.moveBy(1), nil },
 	actCollapse:   func(m Model) (Model, tea.Cmd) { return m.collapse(), nil },
@@ -175,6 +197,16 @@ var actions = map[string]handler{
 	actTemplate:   Model.template,
 	actCloseSend:  Model.closeSend,
 	actStopLookup: Model.stopLookup,
+	actEnvPicker:  Model.pickEnv,
+	actReveal:     Model.revealSecret,
+	actSettings:   Model.openSettings,
+	actHistory:    Model.showHistory,
+	actHistUp:     func(m Model) (Model, tea.Cmd) { return m.histMove(-1) },
+	actHistDown:   func(m Model) (Model, tea.Cmd) { return m.histMove(1) },
+	actHistFilter: Model.startHistFilter,
+	actHistBack:   Model.hideHistory,
+	actHistView:   Model.viewEntry,
+	actHistReopen: Model.reopen,
 }
 
 // scrolling is the handler that scrolls the response as how says.
@@ -184,7 +216,7 @@ func scrolling(how string) handler {
 
 // paneName is the name Keys uses for p.
 func paneName(p Pane) string {
-	return [...]string{paneSidebar, paneRequest, paneResponse}[p]
+	return [...]string{paneSidebar, paneRequest, paneResponse, paneHistory}[p]
 }
 
 // applies reports whether b works while p has focus.
@@ -210,7 +242,7 @@ func bindingsFor(p Pane) []KeyBinding {
 // changes are the actions that change the workspace, or open a dialog
 // that does. Only one change runs at a time.
 var changes = map[string]bool{actNew: true, actFolder: true, actRename: true, actCopy: true, actMove: true, actDelete: true,
-	actSend: true}
+	actSend: true, actHistReopen: true}
 
 // lookup finds the action key k does while p has focus.
 func lookup(p Pane, k string) (string, bool) {
@@ -233,60 +265,6 @@ func hintsFor(p Pane) []string {
 	return hints
 }
 
-// keyColumn is the width of the keys column in p's help.
-func keyColumn(p Pane) int {
-	w := 0
-	for _, b := range bindingsFor(p) {
-		w = max(w, displayWidth(strings.Join(b.Keys, " / ")))
-	}
-	return w
-}
-
-// helpLine is b's row in the help overlay, with the keys in the key style.
-func helpLine(st styles, b KeyBinding, width int) string {
-	return st.key.Render(pad(strings.Join(b.Keys, " / "), width)) + "  " + b.Action
-}
-
-// helpLines is the help overlay's content for p: a line for each key that
-// works there or, when only is given, for each key of that pane only.
-func helpLines(st styles, p Pane, only ...string) []string {
-	w := keyColumn(p)
-	var out []string
-	for _, b := range bindingsFor(p) {
-		if len(only) == 0 || b.Pane == only[0] {
-			out = append(out, helpLine(st, b, w))
-		}
-	}
-	return out
-}
-
-// anywhereItem is how a key reads when packed.
-func anywhereItem(b KeyBinding) string { return strings.Join(b.Keys, " / ") + " " + b.Action }
-
-// anywhereHelp is the keys that work anywhere, packed into lines at most
-// width cells wide.
-func anywhereHelp(st styles, width int) []string {
-	return pack("Anywhere:", packedKeys(st, paneAnywhere), width)
-}
-
-// paneHelp is the keys of p's own, packed into lines at most width cells
-// wide.
-func paneHelp(st styles, p Pane, width int) []string {
-	return pack(paneTitle(p)+":", packedKeys(st, paneName(p)), width)
-}
-
-// packedKeys is each key of pane as packed help shows it: its keys in the
-// key style, then its action.
-func packedKeys(st styles, pane string) []string {
-	var items []string
-	for _, b := range Keys {
-		if b.Pane == pane {
-			items = append(items, st.key.Render(strings.Join(b.Keys, " / "))+" "+b.Action)
-		}
-	}
-	return items
-}
-
 // HintSet is what the footer shows while a prompt or overlay has the keys.
 type HintSet struct {
 	Context string
@@ -302,7 +280,7 @@ var DialogHints = []HintSet{
 	{Context: "kind", Hints: []string{"←/→ or r/g choose", "enter confirm", "esc cancel"}},
 	{Context: "move", Hints: []string{"↑/↓ choose", "enter move", "esc cancel"}},
 	{Context: "delete", Hints: []string{"y delete", "n cancel"}},
-	{Context: "help", Hints: []string{"esc or ? close"}},
+	{Context: "help", Hints: []string{"↑/↓ scroll", "esc or ? close"}},
 	{Context: "edit", Hints: []string{"esc done", "enter done", "ctrl+s send"}},
 	{Context: "text", Hints: []string{"esc done", "ctrl+s send", "ctrl+o editor"}},
 	{Context: "discard", Hints: []string{"y discard", "n cancel"}},
@@ -311,6 +289,19 @@ var DialogHints = []HintSet{
 	{Context: "picker-failed", Hints: []string{"ctrl+r retry", "esc close"}},
 	{Context: "template", Hints: []string{"y replace", "n keep"}},
 	{Context: "leave", Hints: []string{"y cancel", "n stay"}},
+	{Context: "env-picker", Hints: []string{"type to filter", "↑/↓ choose", "enter select", "ctrl+n new", "ctrl+t edit",
+		"ctrl+d delete", "esc close"}},
+	{Context: "env-picker-busy", Hints: []string{"esc close"}},
+	{Context: "env-editor", Hints: []string{"↑/↓ move", "enter edit", "a add", "x remove", "s secret", "v reveal",
+		"ctrl+s save", "esc close"}},
+	{Context: "env-edit", Hints: []string{"enter done", "esc done", "ctrl+s save"}},
+	{Context: "settings", Hints: []string{"↑/↓ move", "enter edit", "←/→ choose", "a add", "x remove", "s secret",
+		"v reveal", "ctrl+o editor", "ctrl+s save", "esc close"}},
+	{Context: "folder-settings", Hints: []string{"↑/↓ move", "enter edit", "←/→ choose", "v reveal", "ctrl+o editor",
+		"ctrl+s save", "esc close"}},
+	{Context: "settings-edit", Hints: []string{"enter done", "esc done", "ctrl+s save"}},
+	{Context: "settings-text", Hints: []string{"esc done", "ctrl+o editor", "ctrl+s save"}},
+	{Context: "settings-busy", Hints: []string{"esc close"}},
 }
 
 // dialogHints is the hints DialogHints lists for context.
@@ -323,45 +314,5 @@ func dialogHints(context string) []string {
 	return nil
 }
 
-// helpWrap is the widest the help overlay's lines on text fields get.
-const helpWrap = 72
-
 // fieldHint is k as help shows it: its keys, then its hint.
 func fieldHint(k FieldKey) string { return strings.Join(k.Keys, "/") + " " + k.Hint }
-
-// fieldHelp is the help overlay's lines on the keys of text fields and
-// of the body's text area: each row of FieldKeys, then of AreaKeys, as its
-// keys and hint, packed into lines at most width cells wide after a
-// heading.
-func fieldHelp(st styles, width int) []string {
-	return append(packHelp(st, "In text fields:", FieldKeys, width), packHelp(st, "In the body editor, also:", AreaKeys, width)...)
-}
-
-// packHelp is keys as their keys and hints, packed into lines at most
-// width cells wide after heading.
-func packHelp(st styles, heading string, keys []FieldKey, width int) []string {
-	var items []string
-	for _, k := range keys {
-		items = append(items, st.hint(fieldHint(k)))
-	}
-	return pack(heading, items, width)
-}
-
-// pack puts heading and items on lines at most width cells wide, two
-// spaces apart.
-func pack(heading string, items []string, width int) []string {
-	items = append([]string{heading}, items...)
-	var out []string
-	line := ""
-	for _, it := range items {
-		switch {
-		case line == "":
-			line = it
-		case displayWidth(line)+2+displayWidth(it) <= width:
-			line += "  " + it
-		default:
-			out, line = append(out, line), it
-		}
-	}
-	return append(out, line)
-}

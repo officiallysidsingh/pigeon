@@ -68,7 +68,7 @@ func TestBodyTextArea(t *testing.T) {
 
 	// keys kept for other things do nothing
 	before := work(m).REST.Body.Content
-	for _, k := range []string{"ctrl+e", "ctrl+a", "ctrl+r", "ctrl+d", "ctrl+p", "ctrl+n", "ctrl+v", "ctrl+t",
+	for _, k := range []string{"ctrl+a", "ctrl+r", "ctrl+d", "ctrl+p", "ctrl+n", "ctrl+v", "ctrl+t",
 		"alt+left", "alt+d", "ctrl+left"} {
 		m = press(t, m, k)
 		assert.Equal(t, before, work(m).REST.Body.Content, k)
@@ -202,17 +202,6 @@ func TestAreaKeysTable(t *testing.T) {
 		for _, name := range k.Keys {
 			assert.False(t, seen[name], name)
 			seen[name] = true
-		}
-	}
-}
-
-func TestHelpListsAreaKeys(t *testing.T) {
-	for _, size := range [][2]int{{80, 24}, {100, 30}} {
-		m := start(t, Options{Backend: sampleFake(), NoColor: true}, size[0], size[1])
-		v := view(press(t, m, "tab", "?"))
-		assert.Contains(t, v, "In the body editor, also:")
-		for _, k := range AreaKeys {
-			assert.Contains(t, v, fieldHint(k), "%v", size)
 		}
 	}
 }

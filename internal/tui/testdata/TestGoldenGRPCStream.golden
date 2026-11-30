@@ -1,4 +1,4 @@
- pigeon                                                                          env: local  ? help 
+ pigeon                                                                        env: local ▾  ? help 
 ┌─ Collections ─────────┐┌─ ▶ Request · Notify ────────────────────────────────────────────────────┐
 │  ▾ go-notify          ││ localhost:50051                        notify.v1.Notifier/Send [ Send ] │
 │>   gRPC Notify        ││[Message]  Metadata   Auth   Settings                                    │

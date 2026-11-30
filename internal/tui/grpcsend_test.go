@@ -41,6 +41,7 @@ func callPlain(t *testing.T, f *fakeBackend) Model {
 func TestUnaryResultTabs(t *testing.T) {
 	f := grpcFake()
 	f.cfg.Environment = "local"
+	withEnvs(f, "local")
 	f.result = grpcOK()
 	m := openREST(t, f, notifyRef)
 	f.calls = nil

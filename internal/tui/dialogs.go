@@ -2,7 +2,6 @@ package tui
 
 import (
 	"reflect"
-	"slices"
 	"strings"
 	"unicode"
 
@@ -38,10 +37,12 @@ func (st styles) frameStyles(l look) (border, heading lipgloss.Style) {
 
 // box draws a bordered box w by h cells with title in its top border, and
 // right, already styled, at the right of it when it fits, as l says. The
-// body is cut and padded to fit inside.
+// body is cut and padded to fit inside. The title is made safe to draw
+// here, whatever the caller did, so that no title can carry a sequence to
+// the terminal; cleaning twice changes nothing.
 func box(st styles, w, h int, title, right string, l look, body []string) []string {
 	border, heading := st.frameStyles(l)
-	title = truncate(title, w-6)
+	title = truncate(clean(title), w-6)
 	head := heading.Render(title)
 	if before, after, ok := strings.Cut(title, modifiedMark+" "); ok {
 		head = heading.Render(before) + st.modified.Render(modifiedMark) + heading.Render(" "+after)
@@ -88,61 +89,9 @@ func overlay(st styles, frame string, width int, box []string) string {
 	return strings.Join(rows, "\n")
 }
 
-// helpBox is the help overlay for the focused pane. A window too short
-// for every key on a line of its own gets the keys that work anywhere
-// packed into a few lines, then loses the blank lines, then gets the
-// pane's own keys packed too.
-func (m Model) helpBox() []string {
-	fits := func(body []string) bool { return len(body)+2 <= m.height-2 }
-	noBlanks := func(body []string) []string { return slices.DeleteFunc(body, func(l string) bool { return l == "" }) }
-	body := m.helpBody(helpFull)
-	if !fits(body) {
-		body = m.helpBody(helpPackAnywhere)
-	}
-	if !fits(body) {
-		body = noBlanks(body)
-	}
-	if !fits(body) {
-		body = noBlanks(m.helpBody(helpPackAll))
-	}
-	w := 0
-	for _, l := range body {
-		w = max(w, displayWidth(l))
-	}
-	w = min(w+4, m.width-4)
-	h := min(len(body)+2, m.height-2)
-	padded := make([]string, len(body))
-	for i, l := range body {
-		padded[i] = " " + l
-	}
-	return dialogFrame(m.st, w, h, "Help · "+paneTitle(m.focus), padded)
-}
-
-// How tightly help is packed: a key on each line, the keys that work
-// anywhere packed, or every key packed.
-const (
-	helpFull = iota
-	helpPackAnywhere
-	helpPackAll
-)
-
-// helpBody is the help overlay's lines, packed as level says.
-func (m Model) helpBody(level int) []string {
-	width := min(m.width-8, helpWrap)
-	keys := helpLines(m.st, m.focus)
-	switch level {
-	case helpPackAnywhere:
-		keys = slices.Concat(helpLines(m.st, m.focus, paneName(m.focus)), []string{""},
-			anywhereHelp(m.st, width))
-	case helpPackAll:
-		keys = slices.Concat(paneHelp(m.st, m.focus, width), anywhereHelp(m.st, width))
-	}
-	return slices.Concat(keys, []string{""}, fieldHelp(m.st, width), []string{"", m.st.hints(dialogHints("help"), " · ")})
-}
-
 // paneTitle is the title shown on p.
 func paneTitle(p Pane) string {
-	return [...]string{"Collections", "Request", "Response"}[p]
+	return [...]string{"Collections", "Request", "Response", "History"}[p]
 }
 
 // dialog is a prompt drawn over the frame that takes every key until it
@@ -165,6 +114,20 @@ type dialog interface {
 // hintLine is the keys a dialog takes, for showing inside it.
 func hintLine(st styles, context, sep string) string {
 	return " " + st.hints(dialogHints(context), sep)
+}
+
+// hintLines is the keys a dialog w cells wide takes, for showing inside
+// it: on as many lines as they need.
+func hintLines(st styles, context string, w int) []string {
+	var out []string
+	var line []string
+	for _, h := range dialogHints(context) {
+		if len(line) > 0 && 1+displayWidth(strings.Join(append(line, h), " · ")) > w {
+			out, line = append(out, " "+st.hints(line, " · ")), nil
+		}
+		line = append(line, h)
+	}
+	return append(out, " "+st.hints(line, " · "))
 }
 
 // openDialog shows d and reports true. It never replaces a dialog already
@@ -611,19 +574,31 @@ func (m Model) remove() (Model, tea.Cmd) {
 // paste puts pasted text into the text field being edited, if any, at its
 // cursor.
 func (m Model) paste(msg tea.PasteMsg) Model {
-	if d, ok := m.dlg.(promptDialog); ok {
-		d.field, _ = d.field.Update(msg)
-		m = m.keepDialog(d)
-	} else if d, ok := m.dlg.(methodPicker); ok {
-		d.filter, _ = d.filter.Update(msg)
-		m = m.keepDialog(d.refilter())
-	} else if m.filtering {
+	if d, ok := m.dlg.(paster); ok {
+		return d.paste(m, msg)
+	}
+	switch {
+	case m.filtering:
 		m.filterField, _ = m.filterField.Update(msg)
 		m.filter = m.filterField.Value()
-	} else if m.editing() {
+	case m.hist.filtering:
+		m.hist.field, _ = m.hist.field.Update(msg)
+		m.hist.filter = m.hist.field.Value()
+	case m.editing():
 		m, _ = m.typeInto(msg)
 	}
 	return m
+}
+
+// paste puts pasted text in the prompt's field.
+func (d promptDialog) paste(m Model, msg tea.PasteMsg) Model {
+	d.field, _ = d.field.Update(msg)
+	return m.keepDialog(d)
+}
+
+// paster is a dialog that takes pasted text itself.
+type paster interface {
+	paste(m Model, msg tea.PasteMsg) Model
 }
 
 // pasted makes pasted text fit a one-line field: line breaks and tabs

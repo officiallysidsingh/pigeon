@@ -190,7 +190,7 @@ func (m Model) tableRow(e editor, i int, s stop, w int) string {
 	line := " " + mark + " "
 	for c, cw := range cellWidths(g.cols(), w) {
 		focused := e.focus == i && e.col == c
-		text := fit(m.st.vars(clean(g.cell(s.i, c))), cw-2)
+		text := fit(m.vars(clean(g.cell(s.i, c))), cw-2)
 		if focused && e.edit.on {
 			text = e.edit.line.View()
 		} else {

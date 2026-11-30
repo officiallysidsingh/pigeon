@@ -118,3 +118,39 @@ func (f field) View() string { return fit(f.in.View(), f.width) }
 // Cursor is where the terminal's cursor goes, relative to the field's first
 // cell.
 func (f field) Cursor() *tea.Cursor { return f.in.Cursor() }
+
+// masked is f echoing a bullet for each character, for a secret.
+func (f field) masked() field {
+	f.in.EchoMode = textinput.EchoPassword
+	f.in.EchoCharacter = '•'
+	return f
+}
+
+// lineEdit is a one-line text being edited in a field, with the value it
+// had before: typing the text back to what the field started with
+// restores that value exactly, as the request editor does.
+type lineEdit struct {
+	on      bool
+	f       field
+	initial string // the field's text when editing started
+	orig    string // the value before editing
+}
+
+// startEdit edits value in a field width cells wide, echoing bullets when
+// hide is set.
+func startEdit(st styles, value string, width int, hide bool) lineEdit {
+	f := newField(st, "", value, width)
+	if hide {
+		f = f.masked()
+	}
+	return lineEdit{on: true, f: f, initial: f.Value(), orig: value}
+}
+
+// value is the text being edited, or the value from before when the text
+// is what the field started with.
+func (l lineEdit) value() string {
+	if l.f.Value() == l.initial {
+		return l.orig
+	}
+	return l.f.Value()
+}

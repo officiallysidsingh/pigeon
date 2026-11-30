@@ -39,7 +39,7 @@ type methodLookup struct {
 func (m Model) template() (Model, tea.Cmd) {
 	e, ok := m.ed()
 	switch {
-	case !ok || !e.grpc() || m.tmpl.on:
+	case !ok || !e.grpc() || m.tmpl.on || (m.viewingHistory() && m.readOnly()):
 		return m, nil
 	case e.work.GRPC.Service == "" || e.work.GRPC.Method == "":
 		m.message = "pick a method first (ctrl+p)"
@@ -91,8 +91,15 @@ func (m Model) cancelLookup() Model {
 	return m
 }
 
-// stopLookup is esc outside a field or dialog: it cancels the look-up.
-func (m Model) stopLookup() (Model, tea.Cmd) { return m.cancelLookup(), nil }
+// stopLookup is esc outside a field or dialog: it cancels the look-up
+// and, in the history, goes back to the collections.
+func (m Model) stopLookup() (Model, tea.Cmd) {
+	m = m.cancelLookup()
+	if m.keyPane() == PaneHistory {
+		return m.hideHistory()
+	}
+	return m, nil
+}
 
 // gotTemplate ends the look-up and uses its result, but only when nothing
 // has changed since it started: it is the latest, the same request is

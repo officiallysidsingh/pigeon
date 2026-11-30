@@ -165,6 +165,8 @@ func (m *Model) sync() {
 	m.offset = scroll(m.offset, m.cursor, len(m.rows), m.listHeight())
 	m.syncEditor()
 	m.syncResponse()
+	m.syncHistory()
+	m.fitHelp()
 }
 
 // listHeight is how many rows the sidebar shows.
@@ -351,7 +353,7 @@ func (m *Model) rebase(from, to store.Ref) {
 // what a leave question that was open asked to do.
 func (m *Model) forgetGone() tea.Cmd {
 	var drop tea.Cmd
-	if m.open != nil && !contains(m.nodes, m.open.ref) {
+	if m.open != nil && m.open.hist == nil && !contains(m.nodes, m.open.ref) {
 		if d, ok := m.dlg.(interface{ request() store.Ref }); ok && d.request() == m.open.ref {
 			*m = m.closeDialog()
 		}
@@ -396,6 +398,9 @@ func ancestors(nodes []store.Node, ref store.Ref) []store.Ref {
 
 // sidebarBody is what the sidebar shows inside its border, w cells wide.
 func (m Model) sidebarBody(w int) []string {
+	if m.hist.on {
+		return m.historyBody(w)
+	}
 	var out []string
 	switch {
 	case m.filtering:

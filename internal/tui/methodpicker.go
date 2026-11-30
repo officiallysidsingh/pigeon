@@ -288,3 +288,9 @@ func (d methodPicker) caret() *tea.Cursor {
 	c.Y += pickerFieldRow
 	return c
 }
+
+// paste puts pasted text in the filter.
+func (d methodPicker) paste(m Model, msg tea.PasteMsg) Model {
+	d.filter, _ = d.filter.Update(msg)
+	return m.keepDialog(d.refilter())
+}

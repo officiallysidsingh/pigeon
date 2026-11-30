@@ -85,7 +85,7 @@ var colourPackages = map[string]string{
 var colourFree = map[string]bool{
 	"lipgloss.NewStyle": true, "lipgloss.Width": true, "lipgloss.Height": true, "lipgloss.Style": true,
 	"ansi.Truncate": true, "ansi.TruncateLeft": true, "ansi.Cut": true, "ansi.ResetStyle": true,
-	"ansi.NewStyle": true, "ansi.Style": true,
+	"ansi.NewStyle": true, "ansi.Style": true, "ansi.Strip": true, "ansi.DecodeSequence": true,
 	"color.Color": true,
 }
 
@@ -299,6 +299,18 @@ func TestEveryCellHasABackground(t *testing.T) {
 		f.fail["AuthSource"] = errors.New("folder.yaml: \x1b[31mbad")
 		return f
 	}
+	envs := func() *fakeBackend { return withEnvs(stagingFake(), "local") }
+	settings := func() *fakeBackend {
+		f := sampleFake()
+		f.collections["orders-api"] = core.Collection{Name: "orders-api", Description: "# Orders\n\n- `a` and *b*",
+			Auth: core.Auth{Type: core.AuthBearer, Token: "t"}, Variables: []core.Variable{{Name: "s", Value: "v", Secret: true}}}
+		return f
+	}
+	open := []string{"down", "down", "e"}
+	secret := func() *fakeBackend {
+		return withAuth(sampleFake(), "orders-api/v1/get-order", core.Auth{Type: core.AuthBearer, Token: "t0k"})
+	}
+	editKeys := []string{"ctrl+e", "down", "ctrl+t"}
 	sendKeys := []string{"down", "down", "down", "down", "down", "down", "enter", "ctrl+s", "tab", "tab"}
 	for _, size := range [][2]int{{80, 24}, {100, 30}} {
 		for _, tt := range []struct {
@@ -348,11 +360,41 @@ func TestEveryCellHasABackground(t *testing.T) {
 			{"grpc auth", populated, []string{"down", "enter", "tab", "[", "["}},
 			{"grpc settings", populated, []string{"down", "enter", "tab", "[", "down", "down", "down", "space", "down",
 				"a"}},
+			{"masked token", secret, []string{"down", "down", "down", "down", "enter", "tab", "[", "["}},
+			{"revealed token", secret, []string{"down", "down", "down", "down", "enter", "tab", "[", "[", "down", "down",
+				"down", "v"}},
+			{"editing token", secret, []string{"down", "down", "down", "down", "enter", "tab", "[", "[", "down", "down",
+				"down", "enter"}},
+			{"unresolved", varsFake, []string{"down", "down", "down", "down", "down", "enter"}},
+			{"unresolved body", varsFake, []string{"down", "down", "down", "down", "down", "enter", "tab", "down", "down"}},
+			{"history", historyFake, []string{"H"}},
+			{"history filter", historyFake, []string{"H", "/", "o"}},
+			{"history empty", populated, []string{"H"}},
+			{"history entry", func() *fakeBackend { f := sampleFake(); f.history = []core.HistoryEntry{tokenEntry()}; return f },
+				[]string{"H", "enter", "tab", "[", "["}},
+			{"settings", settings, open},
+			{"settings loading", settings, []string{"down", "down", "e"}},
+			{"settings description", settings, append(slices.Clone(open), "enter", "x")},
+			{"settings token", settings, append(slices.Clone(open), "down", "down", "v")},
+			{"settings token editing", settings, append(slices.Clone(open), "down", "down", "enter")},
+			{"settings variable", settings, append(slices.Clone(open), "down", "down", "down", "right", "enter")},
+			{"settings discard", settings, append(slices.Clone(open), "down", "right", "esc")},
+			{"folder settings", settings, []string{"down", "down", "down", "e"}},
+			{"env picker", envs, []string{"ctrl+e", "down"}},
+			{"env picker empty", populated, []string{"ctrl+e"}},
+			{"env name", envs, []string{"ctrl+e", "ctrl+n", "x"}},
+			{"env delete", envs, []string{"ctrl+e", "down", "ctrl+d"}},
+			{"env editor", envs, editKeys},
+			{"env editor name", envs, append(slices.Clone(editKeys), "enter")},
+			{"env editor secret", envs, append(slices.Clone(editKeys), "down", "down", "right", "enter")},
+			{"env editor revealed", envs, append(slices.Clone(editKeys), "down", "down", "right", "v")},
+			{"env editor problem", envs, append(slices.Clone(editKeys), "a", "esc", "ctrl+s")},
+			{"env discard", envs, append(slices.Clone(editKeys), "down", "x", "esc")},
 			{"grpc timeout", populated, []string{"down", "enter", "tab", "[", "down", "down", "down", "down", "enter"}},
 		} {
 			m := start(t, Options{Backend: tt.b()}, size[0], size[1])
 			m = press(t, m, tt.keys...)
-			for _, msg := range []string{"", "error", "note", "sending"} {
+			for _, msg := range []string{"", "error", "note", "sending", "saving"} {
 				m := m
 				switch msg {
 				case "error":
@@ -361,6 +403,8 @@ func TestEveryCellHasABackground(t *testing.T) {
 					m.busy = true
 				case "sending":
 					m.resp.sending = true
+				case "saving":
+					m.quitting = true
 				}
 				assertPainted(t, fmt.Sprintf("%s %v %s", tt.name, size, msg), m, size[0], size[1])
 			}

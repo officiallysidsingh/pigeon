@@ -71,21 +71,64 @@ func (e *Engine) Prepare(o SendOptions) (Prepared, error) {
 	if err := saved.Validate(); err != nil {
 		return p, err
 	}
-	env, err := e.environment(o.Env)
+	res, err := e.resolver(o.Ref, o.Env, o.Vars)
 	if err != nil {
 		return p, err
 	}
-	col, err := e.Store.LoadCollection(collectionOf(o.Ref))
-	if err != nil {
-		return p, err
-	}
-	chain, err := e.Store.AuthChain(o.Ref)
-	if err != nil {
-		return p, err
-	}
-	scope := core.NewScope(o.Vars, env, col.Variables)
-	p.Resolved, err = core.Resolve(saved, core.EffectiveAuth(chain), scope)
+	p.Resolved, err = res.resolve(saved)
 	return p, err
+}
+
+// Resolver is what resolving a request needs besides the request: the
+// scope its variables are looked up in, and the auth set above it, from
+// its innermost folder out to its collection. It is read once and then
+// used without touching the disk, for the request as saved or as edited.
+type Resolver struct {
+	Scope core.Scope
+	Above []core.Auth
+}
+
+// Resolver reads what resolving the request at ref with the environment
+// env takes. Env "" means no environment; one that does not exist is an
+// error.
+func (e *Engine) Resolver(ref store.Ref, env string) (Resolver, error) {
+	return e.resolver(ref, env, nil)
+}
+
+// resolver is Resolver with the overrides vars.
+func (e *Engine) resolver(ref store.Ref, env string, vars map[string]string) (Resolver, error) {
+	en, err := e.environment(env)
+	if err != nil {
+		return Resolver{}, err
+	}
+	col, err := e.Store.LoadCollection(collectionOf(ref))
+	if err != nil {
+		return Resolver{}, err
+	}
+	chain, err := e.Store.AuthChain(ref)
+	if err != nil {
+		return Resolver{}, err
+	}
+	return Resolver{Scope: core.NewScope(vars, en, col.Variables), Above: chain[1:]}, nil
+}
+
+// resolve resolves r with its own auth in front of the auth above it, as
+// Prepare does.
+func (r Resolver) resolve(req core.Request) (core.Resolved, error) {
+	chain := append([]core.Auth{req.Auth}, r.Above...)
+	return core.Resolve(req, core.EffectiveAuth(chain), r.Scope)
+}
+
+// Unresolved lists, sorted, the variables req needs that have no value:
+// exactly the names of the *core.MissingVariablesError that resolving it
+// reports, so for a saved request the names Prepare reports. None is nil.
+// It touches no file.
+func (r Resolver) Unresolved(req core.Request) []string {
+	var missing *core.MissingVariablesError
+	if _, err := r.resolve(req); errors.As(err, &missing) {
+		return missing.Names
+	}
+	return nil
 }
 
 // collectionOf is the first segment of a reference.
