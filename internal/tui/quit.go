@@ -20,9 +20,14 @@ func (m Model) quit() (Model, tea.Cmd) {
 }
 
 // interrupt is ctrl+c: quit as q does, or, when the discard question is
-// already asked, quit without the edits.
+// already shown, quit without the edits. In a window too small to show
+// the question as a dialog it stays asked: only y drops the edits.
 func (m Model) interrupt() (Model, tea.Cmd) {
-	if _, asking := m.dlg.(discardDialog); asking {
+	_, asking := m.dlg.(discardDialog)
+	switch {
+	case asking && m.layout.TooSmall:
+		return m, nil
+	case asking:
 		return m, tea.Quit
 	}
 	return m.quit()
@@ -41,6 +46,9 @@ func (discardDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	}
 	return m, nil
 }
+
+// question is what the dialog asks.
+func (d discardDialog) question() string { return `Discard unsaved changes to "` + d.name + `"? y/n` }
 
 // view asks the question on one line, cutting the name to make it fit.
 func (d discardDialog) view(st styles, w int) (string, []string) {

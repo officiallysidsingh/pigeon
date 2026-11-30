@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -21,7 +22,8 @@ func TestViewUsesAltScreen(t *testing.T) {
 
 func TestTooSmallMessage(t *testing.T) {
 	m := start(t, Options{Backend: newFake()}, 79, 24)
-	assert.Equal(t, "pigeon needs a window of at least 80×24 (now 79×24)", view(m))
+	assert.Equal(t, "pigeon needs a window of at least 80×24 (now 79×24)", strings.TrimRight(ansi.Strip(lines(m)[0]), " "))
+	assert.Len(t, lines(m), 24, "every row is painted")
 
 	m = press(t, m, "tab", "?")
 	assert.Equal(t, PaneSidebar, m.focus)

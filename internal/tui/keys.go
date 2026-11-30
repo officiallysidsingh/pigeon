@@ -281,7 +281,7 @@ var DialogHints = []HintSet{
 	{Context: "help", Hints: []string{"esc or ? close"}},
 	{Context: "edit", Hints: []string{"esc done", "enter done", "ctrl+s send"}},
 	{Context: "text", Hints: []string{"esc done", "ctrl+s send", "ctrl+o editor"}},
-	{Context: "discard", Hints: []string{"y discard", "n keep"}},
+	{Context: "discard", Hints: []string{"y discard", "n cancel"}},
 }
 
 // dialogHints is the hints DialogHints lists for context.

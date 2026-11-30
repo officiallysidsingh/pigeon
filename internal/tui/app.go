@@ -182,7 +182,7 @@ func (m Model) key(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	case k == "ctrl+c":
 		return m.interrupt()
 	case m.layout.TooSmall:
-		return m.tooSmallKey(k)
+		return m.tooSmallKey(msg)
 	case m.dlg != nil:
 		return m.dlg.key(m, msg)
 	case m.help:
@@ -210,11 +210,41 @@ func (m Model) bound(k string) (Model, tea.Cmd) {
 const working = "working…"
 
 // tooSmallKey ignores every key but quit.
-func (m Model) tooSmallKey(k string) (Model, tea.Cmd) {
-	if k == "q" && !m.typing() {
-		return m.quit()
+func (m Model) tooSmallKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
+	switch d := m.dlg.(type) {
+	case discardDialog:
+		if k := msg.String(); k == "y" || k == "n" {
+			return d.key(m, msg)
+		}
+	default:
+		if msg.String() == "q" && !m.typing() {
+			return m.quit()
+		}
 	}
 	return m, nil
+}
+
+// tooSmall is what a window below the smallest size shows: a message
+// asking for a larger one and, when the discard question is pending, the
+// question and its keys, each line cut to the window. With a size known,
+// every cell is painted.
+func (m Model) tooSmall() string {
+	rows := []string{fmt.Sprintf("pigeon needs a window of at least %d×%d (now %d×%d)", minWidth, minHeight, m.width, m.height)}
+	if m.width <= 0 || m.height <= 0 {
+		return rows[0]
+	}
+	if d, ok := m.dlg.(discardDialog); ok {
+		rows = append(rows, d.question(), m.st.hints(dialogHints(d.context()), "   "))
+	}
+	out := make([]string, m.height)
+	for i := range out {
+		line := ""
+		if i < len(rows) {
+			line = rows[i]
+		}
+		out[i] = m.st.paint(m.st.window, fit(line, m.width))
+	}
+	return strings.Join(out, "\n")
 }
 
 // typing reports whether keys are going into a text field.
@@ -280,7 +310,7 @@ func (m Model) terminalCursor() *tea.Cursor {
 
 func (m Model) render() string {
 	if m.layout.TooSmall {
-		return fmt.Sprintf("pigeon needs a window of at least %d×%d (now %d×%d)", minWidth, minHeight, m.width, m.height)
+		return m.tooSmall()
 	}
 	frame := m.frame()
 	switch {
