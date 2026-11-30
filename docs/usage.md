@@ -72,7 +72,12 @@ with `▶`.
 
 The window must be at least 80 columns by 24 rows; a smaller one shows only
 a message asking for a larger window, and every key except `q` and
-`ctrl+c` is ignored until it is resized.
+`ctrl+c` is ignored until it is resized. Quitting there still saves the
+open request first. When it cannot be saved, the question
+`Discard unsaved changes to "<name>"? y/n` and `y discard   n cancel`
+appear under the message (cut to the window's width): `y` quits without
+the edits, `n` keeps them, and pressing `q` or `ctrl+c` again leaves the
+question asked.
 
 ### Keys
 
@@ -166,8 +171,11 @@ In the body's text area these work too:
 Help lists them too. Text longer than the field scrolls inside it. Pasted
 text goes into the name prompts and the filter at the cursor, on one line:
 line breaks and tabs become spaces and other control characters are
-dropped. A paste with no prompt or filter open is ignored. `ctrl+c` always
-quits.
+dropped. A paste into the body's text area keeps its lines: `\r\n` and
+`\r` become line breaks, tabs become two spaces (as the `tab` key types)
+and other control characters are dropped. A paste with nothing being
+edited is ignored. `ctrl+c` always quits, after saving or asking as `q`
+does.
 
 ### Editing a request
 
@@ -220,16 +228,28 @@ request is opened, before the request is renamed, moved or duplicated, and
 when quitting; deleting it drops them. A request that is not valid (for
 example with no URL) is not saved: the bottom line shows the first
 problem, and how many more there are, and you stay on the request with
-your edits. Quitting then asks `Discard unsaved changes to "<name>"? y/n`;
-`y` quits without them. Renaming or moving the request, or a folder above
+your edits. Quitting (from any pane, help included) then asks
+`Discard unsaved changes to "<name>"? y/n`; `y` quits without them, and
+`n` or any other key keeps them. Renaming or moving the request, or a folder above
 it, keeps the edits.
 
 `ctrl+o` on the body's text, or while editing it, opens the text in your
-editor (a body of 10,000 lines or more is edited only this way): the command in `$EDITOR` (for example `code --wait`), or `vi`. The
+editor: the command in `$EDITOR` (for example `code --wait`), or `vi`. The
 text is written to a file only you can read, in a new private temporary
 directory, and the terminal is handed to the editor; when it exits the
 file is read back and the directory deleted. If the editor fails, the text
-stays as it was and the bottom line says why.
+stays as it was and the bottom line says why. The temporary directory is
+removed in every case.
+
+Some bodies are edited only this way, because the text area could not
+hold them exactly: a body of 10,000 lines or more, and a body with a
+carriage return (as in Windows line endings), a tab, another control
+character or bytes that are not UTF-8. On such a body `enter` and `i`
+leave it as it is and the bottom line says
+`this body has tabs or special characters: press ctrl+o to edit it in your editor`
+(or that it is too long). It is shown read-only, with tabs as spaces and
+other special characters made visible as text such as `\x1b`, and it is
+saved byte for byte as it is unless your editor returns different text.
 
 ### Sending
 
