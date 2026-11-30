@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -59,13 +60,21 @@ func (s *Store) SaveEnvironment(e core.Environment) error {
 }
 
 // DeleteEnvironment removes the environment called name. A missing one is
-// ErrNotFound.
+// ErrNotFound. When config.yaml names it, it names none afterwards.
 func (s *Store) DeleteEnvironment(name string) error {
+	if err := s.removeEnvironment(name); err != nil {
+		return err
+	}
+	return s.followConfig(name, "")
+}
+
+// removeEnvironment removes the file of the environment called name.
+func (s *Store) removeEnvironment(name string) error {
 	p, err := s.environmentPath(name)
 	if err != nil {
 		return err
 	}
-	return notFound(os.Remove(p))
+	return notFound(removeFile(p))
 }
 
 // Environments returns the display names of all environments, sorted without
@@ -90,4 +99,51 @@ func (s *Store) Environments() ([]string, error) {
 		return a < b || (a == b && names[i] < names[j])
 	})
 	return names, nil
+}
+
+// RenameEnvironment writes e in place of the environment called old, in one
+// step: with old empty it creates e; when e's name has the same file as old
+// it replaces it; otherwise it writes e's file and removes old's. It never
+// replaces another environment: then it fails with ErrExists and changes
+// nothing. When config.yaml names old, it names e afterwards.
+func (s *Store) RenameEnvironment(old string, e core.Environment) error {
+	to, err := s.environmentPath(e.Name)
+	if err != nil {
+		return err
+	}
+	moves := old != "" && Slug(old) != Slug(e.Name)
+	switch {
+	case old == "" && exists(to), moves && exists(to):
+		return ErrExists
+	case moves:
+		if _, err := s.environmentPath(old); err != nil {
+			return err
+		}
+	}
+	if err := writeYAML(to, environmentToFile(e)); err != nil {
+		return err
+	}
+	if old == "" {
+		return nil
+	}
+	if moves {
+		if err := s.removeEnvironment(old); err != nil && !errors.Is(err, ErrNotFound) {
+			return err
+		}
+	}
+	return s.followConfig(old, e.Name)
+}
+
+// followConfig makes config.yaml name the environment called name, or none
+// when name is empty, when it names the environment called old.
+func (s *Store) followConfig(old, name string) error {
+	c, err := s.LoadConfig()
+	if err != nil {
+		return err
+	}
+	if c.Environment == "" || Slug(c.Environment) != Slug(old) || c.Environment == name {
+		return nil
+	}
+	c.Environment = name
+	return s.SaveConfig(c)
 }
