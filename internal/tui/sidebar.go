@@ -259,7 +259,7 @@ func (m Model) gotOpened(msg openedMsg) (Model, tea.Cmd) {
 		m.open = &opened{ref: m.opening, req: msg.req, err: msg.err, ed: newEditor(msg.req)}
 	}
 	m.opening = ""
-	return m, tea.Batch(drop, m.sourceCmd(), m.loadKnown())
+	return m, tea.Batch(drop, m.sourceCmd())
 }
 
 // startFilter opens the filter for editing, holding the filter there is.

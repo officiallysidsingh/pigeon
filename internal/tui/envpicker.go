@@ -221,7 +221,7 @@ func (m Model) gotEnvChosen(msg envChosenMsg) (Model, tea.Cmd) {
 		return m, nil
 	}
 	m.env = msg.name
-	return m, m.loadKnown()
+	return m, nil
 }
 
 // pickerRowsShown is how many environments the picker shows at once.

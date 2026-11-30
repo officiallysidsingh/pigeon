@@ -72,21 +72,27 @@ func (e *Engine) Prepare(o SendOptions) (Prepared, error) {
 	if err := saved.Validate(); err != nil {
 		return p, err
 	}
-	env, err := e.environment(o.Env)
-	if err != nil {
-		return p, err
-	}
-	col, err := e.Store.LoadCollection(collectionOf(o.Ref))
-	if err != nil {
-		return p, err
-	}
-	chain, err := e.Store.AuthChain(o.Ref)
-	if err != nil {
-		return p, err
-	}
-	scope := core.NewScope(o.Vars, env, col.Variables)
-	p.Resolved, err = core.Resolve(saved, core.EffectiveAuth(chain), scope)
+	p.Resolved, err = e.resolve(o.Ref, saved, o.Env, o.Vars)
 	return p, err
+}
+
+// resolve resolves r, the request at ref, with the environment env and
+// the overrides vars: its auth is r's own in the chain of auth above ref.
+func (e *Engine) resolve(ref store.Ref, r core.Request, env string, vars map[string]string) (core.Resolved, error) {
+	en, err := e.environment(env)
+	if err != nil {
+		return core.Resolved{}, err
+	}
+	col, err := e.Store.LoadCollection(collectionOf(ref))
+	if err != nil {
+		return core.Resolved{}, err
+	}
+	chain, err := e.Store.AuthChain(ref)
+	if err != nil {
+		return core.Resolved{}, err
+	}
+	chain[0] = r.Auth
+	return core.Resolve(r, core.EffectiveAuth(chain), core.NewScope(vars, en, col.Variables))
 }
 
 // collectionOf is the first segment of a reference.
@@ -270,4 +276,19 @@ func (e *Engine) Variables(ref store.Ref, env string) ([]core.Variable, error) {
 		}
 	}
 	return out, nil
+}
+
+// Unresolved lists, sorted, the variables r refers to that have no value
+// with the environment env: r is the request at ref, as saved or as being
+// edited, and it is resolved as Prepare resolves it, with its own auth in
+// the chain of auth above it. For a saved request the names are exactly
+// those of the *core.MissingVariablesError Prepare returns; none is nil.
+// Env "" means no environment; one that does not exist is an error.
+func (e *Engine) Unresolved(ref store.Ref, r core.Request, env string) ([]string, error) {
+	_, err := e.resolve(ref, r, env, nil)
+	var missing *core.MissingVariablesError
+	if errors.As(err, &missing) {
+		return missing.Names, nil
+	}
+	return nil, err
 }

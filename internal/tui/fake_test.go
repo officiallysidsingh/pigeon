@@ -464,22 +464,39 @@ func (f *fakeBackend) DeleteEnvironment(name string) error {
 	return nil
 }
 
-func (f *fakeBackend) KnownVariables(ref store.Ref, env string) ([]core.Variable, error) {
+func (f *fakeBackend) Unresolved(ref store.Ref, r core.Request, env string) ([]string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if err := f.called("KnownVariables", string(ref), env); err != nil {
+	if err := f.called("Unresolved", string(ref), env); err != nil {
 		return nil, err
 	}
-	var out []core.Variable
+	known := map[string]bool{}
 	if env != "" {
 		i := f.envIndex(env)
 		if i < 0 {
 			return nil, errors.New(`environment "` + env + `" not found`)
 		}
-		out = append(out, f.envs[i].Variables...)
+		for _, v := range f.envs[i].Variables {
+			known[v.Name] = true
+		}
 	}
 	col, _, _ := strings.Cut(string(ref), "/")
-	return append(out, f.collections[store.Ref(col)].Variables...), nil
+	c := f.collections[store.Ref(col)]
+	for _, v := range c.Variables {
+		known[v.Name] = true
+	}
+	names := r.VariableNames()
+	if r.Auth.Type == core.AuthInherit {
+		names = append(names, core.Request{Auth: c.Auth}.VariableNames()...)
+	}
+	var out []string
+	for _, n := range names {
+		if !known[n] && !slices.Contains(out, n) {
+			out = append(out, n)
+		}
+	}
+	slices.Sort(out)
+	return out, nil
 }
 
 func (f *fakeBackend) History(limit int) ([]core.HistoryEntry, error) {

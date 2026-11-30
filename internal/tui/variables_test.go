@@ -58,7 +58,7 @@ func TestUnresolvedVariableHighlighted(t *testing.T) {
 	assert.Contains(t, requestTop(m), st.unresolved.Render("3 unresolved variables"))
 
 	m = press(t, m, "ctrl+e", "down", "enter")
-	assert.Contains(t, f.calls, "KnownVariables orders-api/list-orders local", "a new environment reloads them")
+	assert.Contains(t, f.calls, "Unresolved orders-api/list-orders local", "a new environment reloads them")
 	v = view(m)
 	assert.Contains(t, v, st.variable.Render("{{host}}"))
 	assert.Contains(t, v, st.unresolved.Render("{{path}}"))
@@ -119,7 +119,7 @@ func TestOneUnresolvedVariable(t *testing.T) {
 
 func TestVariablesThatCannotBeLoaded(t *testing.T) {
 	f := varsFake()
-	f.fail["KnownVariables"] = errors.New("collection.yaml: \x1b[31mbad")
+	f.fail["Unresolved"] = errors.New("collection.yaml: \x1b[31mbad")
 	m := press(t, selectRef(t, plain(t, f), listOrders), "enter")
 	assert.Contains(t, footer(m), `collection.yaml: \x1b[31mbad`)
 	assert.NotContains(t, requestTop(m), "unresolved", "nothing is marked unresolved")
@@ -131,7 +131,7 @@ func TestVariablesReloadedWhenTheyChange(t *testing.T) {
 	f := varsFake()
 	m := openREST(t, f, listOrders)
 	known := func() int {
-		return len(slices.DeleteFunc(slices.Clone(f.calls), func(c string) bool { return !strings.HasPrefix(c, "KnownVariables") }))
+		return len(slices.DeleteFunc(slices.Clone(f.calls), func(c string) bool { return !strings.HasPrefix(c, "Unresolved") }))
 	}
 	require.Equal(t, 1, known())
 	m = press(t, m, "ctrl+e", "down", "ctrl+t", "down", "a")
@@ -142,11 +142,10 @@ func TestVariablesReloadedWhenTheyChange(t *testing.T) {
 	assert.Equal(t, 3, known(), "an environment deleted")
 
 	// a late answer for an earlier load is dropped
-	_ = m.loadKnown()
-	m = send(t, m, knownMsg{gen: m.known.gen - 1, vars: nil}).m
-	assert.False(t, m.known.loaded)
-	m = send(t, m, knownMsg{gen: m.known.gen, vars: []core.Variable{{Name: "host"}}}).m
-	assert.True(t, m.known.loaded)
+	m = send(t, m, knownMsg{gen: m.known.gen - 1, names: []string{"stale"}}).m
+	assert.False(t, m.known.names["stale"])
+	m = send(t, m, knownMsg{gen: m.known.gen, names: []string{"host"}}).m
+	assert.True(t, m.known.names["host"])
 }
 
 func TestUnresolvedVariablesWithoutColour(t *testing.T) {
@@ -154,4 +153,17 @@ func TestUnresolvedVariablesWithoutColour(t *testing.T) {
 	for _, keys := range [][]string{nil, {"]"}, {"]", "]"}, {"ctrl+e", "down", "enter"}} {
 		assert.NotContains(t, view(press(t, m, keys...)), "\x1b", "after %v", keys)
 	}
+}
+
+func TestUnresolvedCountsInheritedAuthAndEdits(t *testing.T) {
+	f := sampleFake()
+	f.collections["orders-api"] = core.Collection{Name: "orders-api", Auth: core.Auth{Type: core.AuthBearer, Token: "{{col_tok}}"}}
+	m := openREST(t, f, listOrders)
+	assert.Contains(t, requestTop(m), "─ 1 unresolved variable ┐", "the token the collection's auth needs")
+	assert.Contains(t, f.calls, "Unresolved orders-api/list-orders ")
+
+	m = press(t, m, "down", "enter", "end")
+	m = typeText(t, m, "/{{id}}")
+	m = press(t, m, "enter")
+	assert.Contains(t, requestTop(m), "2 unresolved variables", "the request as edited is counted")
 }

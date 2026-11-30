@@ -54,9 +54,11 @@ func TestBackendEnvironmentsAndSettings(t *testing.T) {
 	ref, err := b.CreateRequest(dir, core.NewREST("get"))
 	require.NoError(t, err)
 
-	vars, err := b.KnownVariables(ref, "dev")
+	edited := core.NewREST("get")
+	edited.REST.URL = "https://{{a}}/{{b}}/{{zz}}"
+	names, err = b.Unresolved(ref, edited, "dev")
 	require.NoError(t, err)
-	assert.Equal(t, []core.Variable{{Name: "a", Value: "2"}, {Name: "b", Value: "d"}}, vars)
+	assert.Equal(t, []string{"zz"}, names)
 
 	require.NoError(t, b.DeleteEnvironment("dev"))
 	cfg, err = b.Config()

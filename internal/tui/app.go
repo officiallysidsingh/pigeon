@@ -104,6 +104,9 @@ func (m Model) Init() tea.Cmd {
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m, cmd := m.update(msg)
 	m.sync()
+	if known := m.refreshKnown(); known != nil {
+		cmd = tea.Batch(cmd, known)
+	}
 	return m, cmd
 }
 

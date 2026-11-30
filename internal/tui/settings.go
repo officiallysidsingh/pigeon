@@ -199,7 +199,8 @@ func (m Model) gotSettingsSaved(msg settingsSavedMsg) (Model, tea.Cmd) {
 	}
 	m.message = `saved the settings of "` + clean(msg.name) + `"`
 	m, tree := m.gotTree(msg.tree)
-	reread := tea.Batch(tree, m.sourceCmd(), m.loadKnown())
+	m.forgetKnown()
+	reread := tea.Batch(tree, m.sourceCmd())
 	return m.afterDialogSave(true, reread)
 }
 
