@@ -366,7 +366,8 @@ func TestStatusTitleFitsNarrowPanes(t *testing.T) {
 func TestGoldenRESTRequestAndResponse(t *testing.T) {
 	f := sampleFake()
 	f.cfg.Environment = "local"
-	withEnvs(f, "local")
+	f.envs = []core.Environment{{Name: "local", Variables: []core.Variable{{Name: "base_url", Value: "http://localhost:8080"},
+		{Name: "token", Value: "t", Secret: true}}}}
 	r := f.reqs["orders-api/create-order"]
 	r.REST.URL = "{{base_url}}/v1/orders"
 	r.REST.Headers = []core.Pair{{Name: "Content-Type", Value: "application/json", Enabled: true},

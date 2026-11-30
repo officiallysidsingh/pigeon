@@ -158,7 +158,7 @@ func (m Model) restHeadCells(e editor, w int) (string, string) {
 	}
 	method := e.work.REST.Method
 	return m.cell(e, 0, fit(m.st.method(method).Render(clean(method)), methodW)),
-		m.cell(e, 1, fit(m.st.vars(clean(e.work.REST.URL)), w-headSpare))
+		m.cell(e, 1, fit(m.vars(clean(e.work.REST.URL)), w-headSpare))
 }
 
 // cell is the element of stop i showing s, or the field when it is being
@@ -223,7 +223,7 @@ func (m Model) fieldText(e editor, s stop) string {
 	if p, ok := placeholders[s.what]; ok && v == "" {
 		return m.st.dim.Render(p)
 	}
-	show := func(v string) string { return m.st.vars(clean(v)) }
+	show := func(v string) string { return m.vars(clean(v)) }
 	if secretFields[s.what] {
 		return masked(m.st, v, e.shows(s), show)
 	}

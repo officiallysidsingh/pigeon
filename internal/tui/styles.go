@@ -2,7 +2,6 @@ package tui
 
 import (
 	"image/color"
-	"regexp"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -27,8 +26,8 @@ type styles struct {
 	// The active tab and the others, a {{variable}} reference, the mark of
 	// a request with edits not saved, and a gRPC method's kind.
 	tabOn, tabOff, variable, modified, kind lipgloss.Style
-	// A secret value drawn masked.
-	secret lipgloss.Style
+	// A secret value drawn masked, and a {{variable}} that has no value.
+	secret, unresolved lipgloss.Style
 	// A stream message sent and received, and its time.
 	sent, received, stamp lipgloss.Style
 	// A status of each class: 2xx, 3xx, 4xx and 5xx; and a gRPC status, OK
@@ -80,6 +79,7 @@ func newStyles(noColor bool) styles {
 		modified:     fg(t.Peach),
 		kind:         fg(t.Overlay1),
 		secret:       fg(t.Overlay0),
+		unresolved:   fg(t.Red),
 	}
 	return st.withContent(t)
 }
@@ -121,15 +121,6 @@ func (st styles) method(label string) lipgloss.Style {
 
 // modifiedMark marks a request with edits not saved.
 const modifiedMark = "●"
-
-// varRef matches a {{variable}} reference.
-var varRef = regexp.MustCompile(`\{\{[^{}]*\}\}`)
-
-// vars draws s, already cleaned, with its {{variable}} references in the
-// variable style.
-func (st styles) vars(s string) string {
-	return varRef.ReplaceAllStringFunc(s, func(v string) string { return st.variable.Render(v) })
-}
 
 // splitHint splits a hint into its keys and its action. A hint is its keys,
 // a space and a one-word action, except "type to filter", which names no

@@ -269,7 +269,7 @@ func (m Model) gotEnvSaved(msg envSavedMsg) (Model, tea.Cmd) {
 		m.env = msg.env.Name
 	}
 	m.message = `saved environment "` + clean(msg.env.Name) + `"`
-	return m, nil
+	return m, m.loadKnown()
 }
 
 func (d envEditor) view(st styles, w int) (string, []string) {
@@ -456,5 +456,5 @@ func (m Model) gotEnvDeleted(msg envDeletedMsg) (Model, tea.Cmd) {
 		m.env = ""
 	}
 	m.message = `deleted environment "` + clean(msg.name) + `"`
-	return m, nil
+	return m, m.loadKnown()
 }

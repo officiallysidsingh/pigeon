@@ -60,6 +60,7 @@ type Model struct {
 	treeGen     int          // the number of the tree shown
 	envGen      int          // the number of the last environment picker
 	chooseGen   int          // the number of the last environment chosen
+	known       knownVars    // the variables the open request can see
 	busy        bool         // a change is in flight
 	dlg         dialog
 
@@ -186,6 +187,8 @@ func (m Model) envMsg(msg tea.Msg) (Model, tea.Cmd) {
 		return m.gotEnvSaved(msg)
 	case envDeletedMsg:
 		return m.gotEnvDeleted(msg)
+	case knownMsg:
+		m = m.gotKnown(msg)
 	}
 	return m, nil
 }
@@ -445,7 +448,10 @@ func (m Model) pane(r Rect, p Pane, body []string) []string {
 		l = lookFocused
 	}
 	right := ""
-	if p == PaneResponse {
+	switch p {
+	case PaneRequest:
+		right = m.unresolvedCount()
+	case PaneResponse:
 		right = m.status()
 	}
 	return box(m.st, r.W, r.H, title, right, l, body)

@@ -60,7 +60,7 @@ func grpcHead(r core.Request, w int) (target, method int) {
 // its own name stays.
 func (m Model) grpcHeadCells(e editor, w int) (string, string) {
 	tw, rw := grpcHead(e.work, w)
-	target := m.cell(e, 0, fit(m.st.vars(clean(e.work.GRPC.Target)), tw))
+	target := m.cell(e, 0, fit(m.vars(clean(e.work.GRPC.Target)), tw))
 	label, chosen := rpcLabel(e.work)
 	style := m.st.dim
 	if chosen {

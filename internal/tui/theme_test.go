@@ -358,6 +358,8 @@ func TestEveryCellHasABackground(t *testing.T) {
 				"down", "v"}},
 			{"editing token", secret, []string{"down", "down", "down", "down", "enter", "tab", "[", "[", "down", "down",
 				"down", "enter"}},
+			{"unresolved", varsFake, []string{"down", "down", "down", "down", "down", "enter"}},
+			{"unresolved body", varsFake, []string{"down", "down", "down", "down", "down", "enter", "tab", "down", "down"}},
 			{"env picker", envs, []string{"ctrl+e", "down"}},
 			{"env picker empty", populated, []string{"ctrl+e"}},
 			{"env name", envs, []string{"ctrl+e", "ctrl+n", "x"}},

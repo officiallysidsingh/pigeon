@@ -85,6 +85,7 @@ func TestHeadersHighlightVariables(t *testing.T) {
 	r := f.reqs["orders-api/list-orders"]
 	r.REST.Headers = []core.Pair{{Name: "Authorization", Value: "Bearer {{token}}", Enabled: true}}
 	f.reqs["orders-api/list-orders"] = r
+	f.collections["orders-api"] = core.Collection{Variables: []core.Variable{{Name: "token"}}}
 	m := start(t, Options{Backend: f}, 100, 30)
 	m = press(t, selectRef(t, m, "orders-api/list-orders"), "enter", "tab", "]", "]")
 	assert.Contains(t, lines(m)[4], rgb(Mocha.Flamingo)+"m{{token}}")
