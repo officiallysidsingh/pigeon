@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -17,36 +18,30 @@ import (
 // or what came back from the last one.
 type response struct {
 	sending bool
-	gen     int // the number of the last send
+	doing   string // what is running: sending, or discovering a gRPC method
+	gen     int    // the number of the last send
 	cancel  context.CancelFunc
 	elapsed time.Duration
 	shown   bool // a result or an error is shown
 	res     core.Result
 	err     error // nothing was sent
 	view    respView
-	tab     int // the body or the headers
+	tab     int // the page shown
 }
-
-// The response pane's tabs.
-const (
-	respBody = iota
-	respHeaders
-	respTabs
-)
 
 // respView is a response made ready to show, in the command that brought
-// it: formatting a large body takes a while.
+// it: formatting a large body takes a while. It has a page for each tab:
+// the body and the headers, or the gRPC message, headers and trailers.
 type respView struct {
-	body, headers pager
-	raw           string // the body as y copies it
-	text          bool   // the body is text
-	headerCount   int
+	pages  []pager
+	labels []string
+	raw    string // the body as y copies it
+	text   bool   // the body is text
 }
 
-// rest is the REST response shown, if any.
-func (r response) rest() (*core.RESTResult, bool) {
-	ok := r.shown && r.err == nil && r.res.Err == "" && r.res.REST != nil
-	return r.res.REST, ok
+// answered reports whether a REST response or a gRPC status is shown.
+func (r response) answered() bool {
+	return r.shown && r.err == nil && r.res.Err == "" && (r.res.REST != nil || r.res.GRPC != nil)
 }
 
 // maxBodyLimit is the most of a body the engine keeps, as the notice says.
@@ -55,7 +50,12 @@ const maxBodyLimit = "10 MB"
 // present makes a result ready to show, with st: the body formatted for
 // its content type and made safe to draw, and the headers.
 func present(st styles, res core.Result, err error) respView {
-	if err != nil || res.REST == nil {
+	switch {
+	case err != nil:
+		return respView{}
+	case res.GRPC != nil:
+		return presentGRPC(st, res.GRPC)
+	case res.REST == nil:
 		return respView{}
 	}
 	r := res.REST
@@ -75,8 +75,16 @@ func present(st styles, res core.Result, err error) respView {
 	default:
 		lines = append(lines, highlight(st, ct, bodyText(text))...)
 	}
-	return respView{body: newPager(lines), headers: newPager(headerLines(r.Headers)), raw: text, text: ok,
-		headerCount: len(r.Headers)}
+	return respView{pages: []pager{newPager(lines), newPager(headerLines(r.Headers))},
+		labels: []string{"Body", counted("Headers", len(r.Headers))}, raw: text, text: ok}
+}
+
+// counted is a tab's label: its name, with n when there are any.
+func counted(name string, n int) string {
+	if n == 0 {
+		return name
+	}
+	return fmt.Sprintf("%s (%d)", name, n)
 }
 
 // contentType is the value of the Content-Type header, if any.
@@ -175,21 +183,20 @@ func (p pager) scroll(how string) pager {
 
 // scrollResponse scrolls the tab of the response shown.
 func (m Model) scrollResponse(how string) Model {
-	if _, ok := m.resp.rest(); !ok {
+	if !m.resp.answered() {
 		return m
 	}
-	if m.resp.tab == respHeaders {
-		m.resp.view.headers = m.resp.view.headers.scroll(how)
-	} else {
-		m.resp.view.body = m.resp.view.body.scroll(how)
-	}
+	pages := slices.Clone(m.resp.view.pages)
+	pages[m.resp.tab] = pages[m.resp.tab].scroll(how)
+	m.resp.view.pages = pages
 	return m
 }
 
 // turnResponse shows the response's tab n places away.
 func (m Model) turnResponse(n int) Model {
-	if _, ok := m.resp.rest(); ok {
-		m.resp.tab = (m.resp.tab + n + respTabs) % respTabs
+	if m.resp.answered() {
+		count := len(m.resp.view.pages)
+		m.resp.tab = (m.resp.tab + n + count) % count
 	}
 	return m
 }
@@ -197,8 +204,11 @@ func (m Model) turnResponse(n int) Model {
 // syncResponse fits the response's pagers to the pane.
 func (m *Model) syncResponse() {
 	w, h := m.layout.Response.W-3, m.layout.Response.H-3
-	m.resp.view.body = m.resp.view.body.resize(w, h)
-	m.resp.view.headers = m.resp.view.headers.resize(w, h)
+	pages := make([]pager, len(m.resp.view.pages))
+	for i, p := range m.resp.view.pages {
+		pages[i] = p.resize(w, h)
+	}
+	m.resp.view.pages = pages
 }
 
 // responseBody is what the response pane shows inside its border, w cells
@@ -212,24 +222,20 @@ func (m Model) responseBody(w int) []string {
 		return []string{" " + m.st.dim.Render("No response yet.")}
 	case r.err != nil:
 		return m.failure("Not sent:", friendly(r.err), w)
-	case r.res.Err != "" || r.res.REST == nil:
+	case !r.answered():
 		return m.failure("Failed:", clean(r.res.Err), w)
 	}
-	p := r.view.body
-	if r.tab == respHeaders {
-		p = r.view.headers
-	}
 	out := []string{m.responseTabs()}
-	for _, l := range p.View() {
+	for _, l := range r.view.pages[r.tab].View() {
 		out = append(out, " "+l)
 	}
 	return out
 }
 
-// sendingLine says a send is running and for how long, with a spinner
-// when there is colour.
+// sendingLine says what is running and for how long, with a spinner when
+// there is colour.
 func (m Model) sendingLine() string {
-	text := fmt.Sprintf("Sending… %.1fs", m.resp.elapsed.Seconds())
+	text := fmt.Sprintf("%s %.1fs", m.resp.doing, m.resp.elapsed.Seconds())
 	if m.st.plain {
 		return text
 	}
@@ -249,12 +255,8 @@ func (m Model) failure(kind, text string, w int) []string {
 
 // responseTabs is the response's tab bar.
 func (m Model) responseTabs() string {
-	labels := []string{"Body", "Headers"}
-	if n := m.resp.view.headerCount; n > 0 {
-		labels[1] += fmt.Sprintf(" (%d)", n)
-	}
-	cells := make([]string, respTabs)
-	for t, label := range labels {
+	cells := make([]string, len(m.resp.view.labels))
+	for t, label := range m.resp.view.labels {
 		cells[t] = m.tabCell(label, t == m.resp.tab)
 	}
 	return strings.Join(cells, " ")
@@ -273,12 +275,15 @@ func (m Model) tabCell(label string, active bool) string {
 }
 
 // status is the response pane's title on the right: the status, the time
-// taken and the size, or nothing.
+// taken and, for REST, the size; or nothing.
 func (m Model) status() string {
-	r, ok := m.resp.rest()
-	if !ok {
+	if !m.resp.answered() {
 		return ""
 	}
+	if g := m.resp.res.GRPC; g != nil {
+		return m.st.codeStyle(m.resp.res).Render(clean(g.Code)) + m.st.dim.Render(" · "+core.FormatDuration(m.resp.res.Duration))
+	}
+	r := m.resp.res.REST
 	code := strings.TrimSpace(fmt.Sprintf("%d %s", r.Status, clean(r.StatusText)))
 	rest := " · " + core.FormatDuration(m.resp.res.Duration) + " · " + core.FormatSize(r.Size)
 	return m.st.statusStyle(r.Status).Render(code) + m.st.dim.Render(rest)

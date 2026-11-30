@@ -43,7 +43,7 @@ func defaultClipboard(osc func(string) tea.Cmd, system func(string) error) func(
 // copyBody copies the response body as it came, formatted when it is
 // JSON, but not made safe to draw.
 func (m Model) copyBody() (Model, tea.Cmd) {
-	if _, ok := m.resp.rest(); !ok {
+	if !m.resp.answered() {
 		return m, nil
 	}
 	if !m.resp.view.text {

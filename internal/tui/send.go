@@ -33,32 +33,45 @@ func (m Model) tick(gen int) tea.Cmd {
 	return m.every(tickEvery, func(time.Time) tea.Msg { return tickMsg{gen: gen} })
 }
 
-// send saves the open REST request, then sends it. A second send while
-// one is running does nothing.
+// send saves the open request, then sends it, or for gRPC finds out what
+// kind its method is first. A second send while one is running does
+// nothing.
 func (m Model) send() (Model, tea.Cmd) {
 	e, ok := m.ed()
 	switch {
-	case ok && e.grpc():
-		m.message = "gRPC sending arrives in the next update."
-		return m, nil
 	case !ok || m.resp.sending:
 		return m, nil
+	case e.grpc():
+		return m.save(Model.startCall)
 	}
 	return m.save(Model.startSend)
 }
 
-// startSend sends the open request in a command, with a context ctrl+x
-// cancels, and starts the clock.
-func (m Model) startSend() (Model, tea.Cmd) {
+// begin starts something new in the response pane, as send number gen,
+// saying it is doing it, with a context ctrl+x cancels; the clock starts.
+func (m Model) begin(doing string) (Model, context.Context, int) {
 	ctx, cancel := context.WithCancel(context.Background())
 	gen := m.resp.gen + 1
-	m.resp = response{sending: true, gen: gen, cancel: cancel, tab: m.resp.tab}
+	m.resp = response{sending: true, doing: doing, gen: gen, cancel: cancel, tab: m.resp.tab}
+	return m, ctx, gen
+}
+
+// startSend sends the open request in a command and starts the clock.
+func (m Model) startSend() (Model, tea.Cmd) {
+	m, ctx, gen := m.begin(sendingText)
+	return m, tea.Batch(m.sendCmd(ctx, gen), m.tick(gen))
+}
+
+// sendingText is what the response pane says while a request is sent.
+const sendingText = "Sending…"
+
+// sendCmd sends the saved open request with ctx, as send number gen.
+func (m Model) sendCmd(ctx context.Context, gen int) tea.Cmd {
 	b, ref, env, st := m.backend, m.open.ref, m.env, m.st
-	send := func() tea.Msg {
+	return func() tea.Msg {
 		res, err := b.Send(ctx, ref, env)
 		return sentMsg{gen: gen, res: res, err: err, view: present(st, res, err)}
 	}
-	return m, tea.Batch(send, m.tick(gen))
 }
 
 // cancelSend cancels the send that is running, if any; what comes back is
@@ -87,6 +100,7 @@ func (m Model) gotSent(msg sentMsg) Model {
 	m.resp.cancel()
 	m.resp.sending, m.resp.shown = false, true
 	m.resp.res, m.resp.err, m.resp.view = msg.res, msg.err, msg.view
+	m.resp.tab = min(m.resp.tab, max(len(msg.view.pages)-1, 0))
 	return m
 }
 

@@ -152,6 +152,8 @@ func (m Model) grpcMsg(msg tea.Msg) (Model, tea.Cmd) {
 		m = m.gotCatalog(msg)
 	case templateMsg:
 		m = m.gotTemplate(msg)
+	case methodMsg:
+		return m.gotMethod(msg)
 	}
 	return m, nil
 }

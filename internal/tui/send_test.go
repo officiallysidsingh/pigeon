@@ -245,15 +245,6 @@ func TestTransportErrorShown(t *testing.T) {
 	assert.Equal(t, view(m), view(press(t, m, "]", "down", "pgdown", "end", "right")), "nothing to scroll")
 }
 
-func TestNotSentOnGRPC(t *testing.T) {
-	f := sampleFake()
-	m := press(t, selectRef(t, plain(t, f), "go-notify/notify"), "enter", "ctrl+s")
-	assert.Contains(t, footer(m), "gRPC sending arrives in the next update.")
-	assert.Zero(t, count(f.calls, "Send"))
-	_ = press(t, plain(t, f), "ctrl+s")
-	assert.Zero(t, count(f.calls, "Send"))
-}
-
 func TestBinaryBodyDescription(t *testing.T) {
 	f := sampleFake()
 	f.result = core.Result{Kind: core.KindREST, REST: &core.RESTResult{Status: 200, StatusText: "OK",

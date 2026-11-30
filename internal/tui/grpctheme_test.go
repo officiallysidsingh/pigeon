@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
+	"github.com/officiallysidsingh/pigeon/internal/core"
 )
 
 // grpcStates are the interface in each gRPC state, in a w by h window, in
@@ -26,6 +28,22 @@ func grpcStates(t *testing.T, noColor bool, w, h int) map[string]Model {
 	discovering := open(grpcFake())
 	next, _ := discovering.Update(keyMsg("ctrl+p"))
 	out["picker discovering"] = next.(Model)
+	next, _ = discovering.Update(keyMsg("ctrl+s"))
+	out["call discovering"] = next.(Model)
+	out["template question"] = open(withMessage(grpcFake(), "{}"), "ctrl+g")
+
+	ok := grpcFake()
+	ok.result = grpcOK()
+	out["unary"] = open(ok, "ctrl+s", "tab")
+	out["unary headers"] = open(ok, "ctrl+s", "tab", "]")
+	bad := grpcFake()
+	bad.result = grpcNotFound()
+	out["error status"] = open(bad, "ctrl+s", "tab")
+	out["error status trailers"] = open(bad, "ctrl+s", "tab", "[")
+	out["error status expanded"] = open(bad, "ctrl+s", "tab", "z")
+	failed := grpcFake()
+	failed.result = core.Result{Kind: core.KindGRPC, Err: "refused"}
+	out["unary failed"] = open(failed, "ctrl+s")
 	return out
 }
 
