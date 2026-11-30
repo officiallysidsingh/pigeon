@@ -152,16 +152,19 @@ func TestPickerChoiceFailureKeepsEnvironment(t *testing.T) {
 	assert.NotContains(t, f.calls, "SaveConfig")
 }
 
-func TestPickerChoicesApplyInOrder(t *testing.T) {
+func TestPickerChoiceWaitsForTheOneInFlight(t *testing.T) {
 	f := withEnvs(sampleFake(), "local", "staging")
 	m := plain(t, f)
 	next, first := m.Update(keyMsg("ctrl+e"))
 	m = settle(t, next.(Model), first).m
 	next, first = press(t, m, "down").Update(keyMsg("enter"))
 	m = press(t, next.(Model), "ctrl+e", "down", "down", "enter")
-	require.Equal(t, "staging", m.env)
+	assert.IsType(t, envPicker{}, m.dlg, "a second choice waits while the first is written")
+	assert.Empty(t, m.env)
 	m = settle(t, m, first).m
-	assert.Equal(t, "staging", m.env, "an earlier choice finishing late is dropped")
+	assert.Equal(t, "local", m.env)
+	m = press(t, m, "enter")
+	assert.Equal(t, "staging", m.env, "then it can be made")
 }
 
 func TestPickerOpensWhileEditingButNotOverADialog(t *testing.T) {

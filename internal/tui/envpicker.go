@@ -18,10 +18,9 @@ type envListMsg struct {
 	err   error
 }
 
-// envChosenMsg reports choice number gen of the environment called name
-// written to config.yaml, or why it was not.
+// envChosenMsg reports the environment called name written to
+// config.yaml, or why it was not.
 type envChosenMsg struct {
-	gen  int
 	name string
 	err  error
 }
@@ -187,11 +186,12 @@ func (envPicker) leadsTo(next dialog) bool {
 	return false
 }
 
-// choose writes the highlighted environment to config.yaml, in a command;
-// the header shows it once it is written.
+// choose writes the highlighted environment to config.yaml, in a command,
+// as a change: while another runs it does nothing. The header shows it
+// once it is written.
 func (d envPicker) choose(m Model) (Model, tea.Cmd) {
 	i, ok := d.highlighted()
-	if !ok {
+	if !ok || m.busy {
 		return m, nil
 	}
 	name := ""
@@ -199,25 +199,24 @@ func (d envPicker) choose(m Model) (Model, tea.Cmd) {
 		name = d.names[i-1]
 	}
 	m = m.closeDialog()
-	m.chooseGen++
-	b, gen := m.backend, m.chooseGen
+	m.busy = true
+	b := m.backend
 	return m, func() tea.Msg {
 		c, err := b.Config()
 		if err == nil {
 			c.Environment = name
 			err = b.SaveConfig(c)
 		}
-		return envChosenMsg{gen: gen, name: name, err: err}
+		return envChosenMsg{name: name, err: err}
 	}
 }
 
-// gotEnvChosen makes the environment written the active one, unless
-// another was chosen since; a failure keeps the one there was.
+// gotEnvChosen makes the environment written the active one; a failure
+// keeps the one there was. Choices are changes, one at a time, so no
+// other can have been made since.
 func (m Model) gotEnvChosen(msg envChosenMsg) (Model, tea.Cmd) {
-	switch {
-	case msg.gen != m.chooseGen:
-		return m, nil
-	case msg.err != nil:
+	m.busy = false
+	if msg.err != nil {
 		m.fail(msg.err)
 		return m, nil
 	}

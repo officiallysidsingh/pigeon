@@ -235,11 +235,15 @@ func (d envEditor) check() (envEditor, bool) {
 
 // save writes the environment in a command, once it is valid.
 func (d envEditor) save(m Model) (Model, tea.Cmd) {
+	if m.busy {
+		return m.keepDialog(d), nil
+	}
 	d, ok := d.check()
 	if !ok {
 		return m.keepDialog(d), nil
 	}
 	d.saving, d.problem = true, ""
+	m.busy = true
 	b, gen, old, env := m.backend, d.gen, d.old, d.work()
 	return m.keepDialog(d), func() tea.Msg {
 		return envSavedMsg{gen: gen, old: old, env: env, err: b.SaveEnvironment(old, env)}
@@ -250,6 +254,7 @@ func (d envEditor) save(m Model) (Model, tea.Cmd) {
 // active environment follows a rename. A failure is shown in the editor,
 // or in the footer when the editor has gone.
 func (m Model) gotEnvSaved(msg envSavedMsg) (Model, tea.Cmd) {
+	m.busy = false
 	d, open := m.dlg.(envEditor)
 	open = open && d.gen == msg.gen
 	switch {
@@ -405,10 +410,15 @@ func (envNamePrompt) leadsTo(next dialog) bool {
 type envDeleteDialog struct{ name string }
 
 func (d envDeleteDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
+	yes := msg.String() == "y"
+	if yes && m.busy {
+		return m, nil // asked again once the change running has finished
+	}
 	m = m.closeDialog()
-	if msg.String() != "y" {
+	if !yes {
 		return m, nil
 	}
+	m.busy = true
 	b, name := m.backend, d.name
 	return m, func() tea.Msg { return envDeletedMsg{name: name, err: b.DeleteEnvironment(name)} }
 }
@@ -429,6 +439,7 @@ func (envDeleteDialog) caret() *tea.Cursor { return nil }
 // gotEnvDeleted says the environment is gone; when it was the active one,
 // none is.
 func (m Model) gotEnvDeleted(msg envDeletedMsg) (Model, tea.Cmd) {
+	m.busy = false
 	if msg.err != nil {
 		m.fail(msg.err)
 		return m, nil

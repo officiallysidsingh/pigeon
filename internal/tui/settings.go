@@ -35,6 +35,7 @@ type settingsSavedMsg struct {
 	gen  int
 	name string
 	err  error
+	tree treeMsg // the tree read after the save
 }
 
 // descRenderedMsg carries rendering number seq of the description of
@@ -146,15 +147,22 @@ func (d settingsDialog) modified() bool {
 	return !d.loading && d.err == nil && !reflect.DeepEqual(d.values(), saved)
 }
 
-// save writes the settings in a command, once the variables are valid.
+// save writes the settings in a command, once the variables are valid, as
+// a change: while another change runs it does nothing, and the tree is
+// read again in the same command, as change number gen.
 func (d settingsDialog) save(m Model) (Model, tea.Cmd) {
+	if m.busy {
+		return m, nil
+	}
 	if row, problem := checkVariables(d.table.vars); row >= 0 {
 		d.problem, d.table = problem, d.table.setRow(row)
 		d.focus = d.rowStop(row)
 		return m.keepDialog(d), nil
 	}
 	d.saving, d.problem = true, ""
-	b, v, ref, name, gen, folder := m.backend, d.values(), d.ref, d.name, d.gen, d.folder
+	m.busy = true
+	m.gen++
+	b, v, ref, name, gen, folder, tree := m.backend, d.values(), d.ref, d.name, d.gen, d.folder, m.gen
 	return m.keepDialog(d), func() tea.Msg {
 		var err error
 		if folder {
@@ -162,7 +170,12 @@ func (d settingsDialog) save(m Model) (Model, tea.Cmd) {
 		} else {
 			err = b.SaveCollection(ref, core.Collection{Name: name, Description: v.desc, Auth: v.auth, Variables: v.vars})
 		}
-		return settingsSavedMsg{gen: gen, name: name, err: err}
+		if err != nil {
+			return settingsSavedMsg{gen: gen, name: name, err: err}
+		}
+		t := reload(b, "", false, tree)
+		t.change = true
+		return settingsSavedMsg{gen: gen, name: name, tree: t}
 	}
 }
 
@@ -171,6 +184,7 @@ func (d settingsDialog) save(m Model) (Model, tea.Cmd) {
 // request's inherited auth comes from and what its variables can see. A
 // failure is shown in the dialog, or in the footer when it has gone.
 func (m Model) gotSettingsSaved(msg settingsSavedMsg) (Model, tea.Cmd) {
+	m.busy = false
 	d, open := m.dlg.(settingsDialog)
 	open = open && d.gen == msg.gen
 	switch {
@@ -184,9 +198,7 @@ func (m Model) gotSettingsSaved(msg settingsSavedMsg) (Model, tea.Cmd) {
 		m = m.closeDialog()
 	}
 	m.message = `saved the settings of "` + clean(msg.name) + `"`
-	m.gen++
-	b, gen := m.backend, m.gen
-	tree := func() tea.Msg { return reload(b, "", false, gen) }
+	m, tree := m.gotTree(msg.tree)
 	reread := tea.Batch(tree, m.sourceCmd(), m.loadKnown())
 	return m.afterDialogSave(true, reread)
 }

@@ -59,7 +59,6 @@ type Model struct {
 	lookupGen   int          // the number of the last look-up
 	treeGen     int          // the number of the tree shown
 	envGen      int          // the number of the last environment picker
-	chooseGen   int          // the number of the last environment chosen
 	known       knownVars    // the variables the open request can see
 	settingsGen int          // the number of the last settings dialog
 	hist        historyState // the history, when the sidebar shows it
