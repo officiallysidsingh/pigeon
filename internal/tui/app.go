@@ -85,12 +85,22 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 	case treeMsg:
 		return m.gotTree(msg)
 	case openedMsg:
-		m = m.gotOpened(msg)
+		return m.gotOpened(msg)
 	case configMsg:
 		m.gotConfig(msg)
 	case errMsg:
 		m.busy = m.busy && !msg.change
 		m.fail(msg.err)
+	default:
+		return m.more(msg)
+	}
+	return m, nil
+}
+
+// more handles the messages of the request editor and the response.
+func (m Model) more(msg tea.Msg) (Model, tea.Cmd) {
+	if msg, ok := msg.(authSourceMsg); ok {
+		m = m.gotSource(msg)
 	}
 	return m, nil
 }

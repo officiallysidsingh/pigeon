@@ -42,10 +42,17 @@ func (m Model) editing() bool {
 	return ok && e.edit.on
 }
 
-// withEditor applies f to the editor, when a REST request is open.
+// withEditor applies f to the editor, when a REST request is open. Auth
+// changed to inherit is looked up again.
 func (m Model) withEditor(f func(editor) editor) (Model, tea.Cmd) {
-	if e, ok := m.ed(); ok {
-		m.setEd(f(e).fix())
+	e, ok := m.ed()
+	if !ok {
+		return m, nil
+	}
+	after := f(e).fix()
+	m.setEd(after)
+	if !inherits(e.work) && inherits(after.work) {
+		return m, m.sourceCmd()
 	}
 	return m, nil
 }
@@ -85,10 +92,8 @@ func (m Model) activate() (Model, tea.Cmd) {
 		return m, nil
 	}
 	switch e.at().kind {
-	case stopChoice:
-		m.setEd(e.cycle(1).fix())
-	case stopToggle:
-		m.setEd(e.flip())
+	case stopChoice, stopToggle:
+		return m.withEditor(editor.space)
 	case stopField, stopRow:
 		m.setEd(m.openField(e))
 	case stopText:

@@ -53,6 +53,7 @@ type editor struct {
 	col         int // the cell, in a table
 	offset      int // the first content line shown
 	edit        editing
+	source      source
 }
 
 // newEditor is the editor for r, just loaded.

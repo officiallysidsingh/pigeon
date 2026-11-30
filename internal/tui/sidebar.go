@@ -227,13 +227,15 @@ func (m Model) load(ref store.Ref) (Model, tea.Cmd) {
 }
 
 // gotOpened shows a loaded request, unless another load was asked for
-// since or the request has gone.
-func (m Model) gotOpened(msg openedMsg) Model {
-	if m.opening != "" && msg.gen == m.openGen {
-		m.open = &opened{ref: m.opening, req: msg.req, err: msg.err, ed: newEditor(msg.req)}
-		m.opening = ""
+// since or the request has gone, and asks where its inherited auth comes
+// from.
+func (m Model) gotOpened(msg openedMsg) (Model, tea.Cmd) {
+	if m.opening == "" || msg.gen != m.openGen {
+		return m, nil
 	}
-	return m
+	m.open = &opened{ref: m.opening, req: msg.req, err: msg.err, ed: newEditor(msg.req)}
+	m.opening = ""
+	return m, m.sourceCmd()
 }
 
 // startFilter opens the filter for editing, holding the filter there is.
@@ -266,8 +268,19 @@ func (m Model) filterKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	return m, nil
 }
 
-// gotTree shows a newly read tree.
+// gotTree shows a newly read tree. After a rename or move it asks again
+// where the open request's inherited auth comes from, since names may have
+// changed.
 func (m Model) gotTree(msg treeMsg) (Model, tea.Cmd) {
+	m, cmd := m.showTree(msg)
+	if msg.from != "" {
+		return m, tea.Batch(cmd, m.sourceCmd())
+	}
+	return m, cmd
+}
+
+// showTree shows a newly read tree.
+func (m Model) showTree(msg treeMsg) (Model, tea.Cmd) {
 	m.busy = m.busy && !msg.change
 	switch {
 	case msg.gen < m.treeGen:

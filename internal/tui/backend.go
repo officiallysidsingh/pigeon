@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"path"
+
 	"github.com/officiallysidsingh/pigeon/internal/core"
 	"github.com/officiallysidsingh/pigeon/internal/engine"
 	"github.com/officiallysidsingh/pigeon/internal/store"
@@ -21,6 +23,10 @@ type Backend interface {
 	Delete(ref store.Ref) error
 	Config() (store.Config, error)
 	SaveConfig(c store.Config) error
+	// AuthSource says where the auth a request inherits comes from: kind
+	// is collection or folder, and name its name, with typ the auth it
+	// sets; kind is empty when nothing above the request sets auth.
+	AuthSource(ref store.Ref) (kind, name string, typ core.AuthType, err error)
 	// later tasks add Send, OpenStream, Discover, environments and history
 }
 
@@ -32,3 +38,29 @@ func NewBackend(e *engine.Engine) Backend { return storeBackend{e.Store} }
 
 // Config reads config.yaml.
 func (b storeBackend) Config() (store.Config, error) { return b.LoadConfig() }
+
+// AuthSource finds the first collection or folder above ref that sets
+// auth, from the request's auth chain.
+func (b storeBackend) AuthSource(ref store.Ref) (kind, name string, typ core.AuthType, err error) {
+	chain, err := b.AuthChain(ref)
+	if err != nil {
+		return "", "", "", err
+	}
+	for i := 1; i < len(chain); i++ {
+		if chain[i].Type == core.AuthInherit {
+			continue
+		}
+		above := store.Ref(path.Dir(string(ref)))
+		for range i - 1 {
+			above = store.Ref(path.Dir(string(above)))
+		}
+		if i == len(chain)-1 {
+			// AuthChain has just read it
+			c, _ := b.LoadCollection(above)
+			return "collection", c.Name, chain[i].Type, nil
+		}
+		f, _ := b.LoadFolder(above)
+		return "folder", f.Name, chain[i].Type, nil
+	}
+	return "", "", "", nil
+}

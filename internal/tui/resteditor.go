@@ -51,6 +51,8 @@ func (e editor) lineOf(i int) int {
 // height is how many content lines a stop takes.
 func (e editor) height(s stop) int {
 	switch {
+	case s.what == wAuthType && inherits(e.work):
+		return 2
 	case s.kind != stopText:
 		return 1
 	case e.edit.on:
@@ -218,7 +220,11 @@ func (m Model) stopLines(e editor, i, w int) []string {
 	case stopToggle:
 		v = m.cell(e, i, check(*toggles[s.what](&e.work)))
 	}
-	return []string{gutter(e.focus == i) + pad(labels[s.what], labelW) + " " + v}
+	out := []string{gutter(e.focus == i) + pad(labels[s.what], labelW) + " " + v}
+	if s.what == wAuthType && inherits(e.work) {
+		out = append(out, m.sourceLine(e.source))
+	}
+	return out
 }
 
 // check draws a yes or no setting.

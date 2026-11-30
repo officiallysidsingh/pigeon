@@ -52,3 +52,46 @@ func TestNewBackend(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, store.Config{Environment: "local", HistoryDays: 7}, cfg)
 }
+
+func TestAuthSource(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "ws"))
+	require.NoError(t, err)
+	b := NewBackend(&engine.Engine{Store: st})
+	col, err := b.CreateCollection("Orders API")
+	require.NoError(t, err)
+	dir, err := b.CreateFolder(col, "v1")
+	require.NoError(t, err)
+	inner, err := b.CreateFolder(dir, "admin")
+	require.NoError(t, err)
+	ref, err := b.CreateRequest(inner, core.NewREST("List"))
+	require.NoError(t, err)
+
+	kind, name, typ, err := b.AuthSource(ref)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"", ""}, []string{kind, name})
+	assert.Equal(t, core.AuthType(""), typ)
+
+	require.NoError(t, st.SaveCollection(col, core.Collection{Name: "Orders API", Auth: core.Auth{Type: core.AuthBearer}}))
+	kind, name, typ, err = b.AuthSource(ref)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"collection", "Orders API"}, []string{kind, name})
+	assert.Equal(t, core.AuthBearer, typ)
+
+	require.NoError(t, st.SaveFolder(dir, core.Folder{Name: "v1", Auth: core.Auth{Type: core.AuthBasic}}))
+	kind, name, typ, err = b.AuthSource(ref)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"folder", "v1"}, []string{kind, name})
+	assert.Equal(t, core.AuthBasic, typ)
+
+	// the request's own setting does not count
+	r, err := b.LoadRequest(ref)
+	require.NoError(t, err)
+	r.Auth = core.Auth{Type: core.AuthNone}
+	require.NoError(t, b.SaveRequest(ref, r))
+	kind, _, _, err = b.AuthSource(ref)
+	require.NoError(t, err)
+	assert.Equal(t, "folder", kind)
+
+	_, _, _, err = b.AuthSource(col + "/missing")
+	require.Error(t, err)
+}

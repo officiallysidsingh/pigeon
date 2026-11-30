@@ -21,10 +21,18 @@ type fakeBackend struct {
 	calls []string
 	// dupName names a duplicate; nil adds " copy".
 	dupName func(string) string
+	// sources says where each request's inherited auth comes from.
+	sources map[store.Ref]authSource
+}
+
+// authSource is what AuthSource answers for a request.
+type authSource struct {
+	kind, name string
+	typ        core.AuthType
 }
 
 func newFake() *fakeBackend {
-	return &fakeBackend{reqs: map[store.Ref]core.Request{}, fail: map[string]error{}}
+	return &fakeBackend{reqs: map[store.Ref]core.Request{}, fail: map[string]error{}, sources: map[store.Ref]authSource{}}
 }
 
 // sampleFake is a workspace with two collections, a folder and four requests:
@@ -287,4 +295,14 @@ func (f *fakeBackend) SaveConfig(c store.Config) error {
 	}
 	f.cfg = c
 	return nil
+}
+
+func (f *fakeBackend) AuthSource(ref store.Ref) (kind, name string, typ core.AuthType, err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.called("AuthSource", string(ref)); err != nil {
+		return "", "", "", err
+	}
+	s := f.sources[ref]
+	return s.kind, s.name, s.typ, nil
 }
