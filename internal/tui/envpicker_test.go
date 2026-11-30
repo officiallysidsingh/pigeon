@@ -61,14 +61,14 @@ func TestPickerSelectPersists(t *testing.T) {
 	require.IsType(t, envPicker{}, m.dlg)
 	box := dialogText(m)
 	assert.Contains(t, box, "Environment")
-	assert.Contains(t, box, " > none")
-	assert.Contains(t, box, "   local ✓")
+	assert.Contains(t, box, "   none")
+	assert.Contains(t, box, " > local ✓")
 	assert.Contains(t, box, "   staging")
 	assert.Less(t, strings.Index(box, "none"), strings.Index(box, "local"))
 	assert.Less(t, strings.Index(box, "local"), strings.Index(box, "staging"))
 	assert.Equal(t, dialogHints("env-picker"), m.footerHints())
 
-	m = press(t, m, "down", "down")
+	m = press(t, m, "down")
 	assert.Contains(t, dialogText(m), " > staging")
 	next, cmd := m.Update(keyMsg("enter"))
 	m = next.(Model)
@@ -78,7 +78,7 @@ func TestPickerSelectPersists(t *testing.T) {
 	assert.Contains(t, header(m), "env: staging ▾")
 	assert.Equal(t, store.Config{Environment: "staging", HistoryDays: 12}, f.cfg, "the rest of the config is kept")
 
-	m = press(t, m, "ctrl+e", "enter")
+	m = press(t, m, "ctrl+e", "up", "up", "enter")
 	assert.Contains(t, header(m), "env: none")
 	assert.Empty(t, f.cfg.Environment)
 }
@@ -217,4 +217,18 @@ func TestPickerTypesQ(t *testing.T) {
 	assert.Contains(t, dialogText(res.m), " > qa")
 	small := send(t, res.m, tea.WindowSizeMsg{Width: 60, Height: 20}).m
 	assert.False(t, send(t, small, keyMsg("q")).quit, "q types into the filter, even in a window too small to show it")
+}
+
+func TestPickerMarksAndStartsOnTheActiveEntry(t *testing.T) {
+	m := press(t, plain(t, withEnvs(sampleFake(), "local", "staging")), "ctrl+e")
+	assert.Contains(t, dialogText(m), " > none ✓", "none is active")
+	assert.NotContains(t, dialogText(m), "local ✓")
+
+	f := withEnvs(sampleFake(), "local", "staging")
+	f.cfg.Environment = "staging"
+	m = press(t, plain(t, f), "ctrl+e")
+	assert.Contains(t, dialogText(m), " > staging ✓", "it opens on the active one")
+	assert.NotContains(t, dialogText(m), "none ✓", "none is not marked")
+	m = press(t, m, "enter")
+	assert.Equal(t, "staging", m.env)
 }

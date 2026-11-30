@@ -28,7 +28,7 @@ func stagingFake() *fakeBackend {
 // editEnv opens the editor on the n-th environment of the picker.
 func editEnv(t *testing.T, m Model, n int) Model {
 	t.Helper()
-	m = press(t, m, "ctrl+e")
+	m = press(t, m, "ctrl+e", "up", "up", "up", "up") // from none: the picker opens on the active one
 	for range n {
 		m = press(t, m, "down")
 	}
@@ -300,7 +300,7 @@ func TestEnvironmentDialogsWithoutColour(t *testing.T) {
 }
 
 func TestGoldenEnvironmentPicker(t *testing.T) {
-	m := press(t, plain(t, withEnvs(stagingFake(), "local")), "ctrl+e", "down")
+	m := press(t, plain(t, withEnvs(stagingFake(), "local")), "ctrl+e")
 	teatest.RequireEqualOutput(t, []byte(view(m)))
 }
 

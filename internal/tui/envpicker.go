@@ -58,15 +58,30 @@ func (m Model) pickEnv() (Model, tea.Cmd) {
 // less a space on each side.
 func (m Model) envFilterWidth() int { return min(dialogWidth, m.width-4) - 4 }
 
-// gotEnvList shows the environments listed, unless they are for a picker
-// that has gone.
+// gotEnvList shows the environments listed, the cursor on the active one,
+// unless they are for a picker that has gone.
 func (m Model) gotEnvList(msg envListMsg) Model {
 	d, ok := m.dlg.(envPicker)
 	if !ok || d.gen != msg.gen {
 		return m
 	}
 	d.loading, d.names, d.err = false, msg.names, msg.err
-	return m.keepDialog(d.refilter())
+	d = d.refilter()
+	for at, i := range d.shown {
+		if d.isActive(i) {
+			d.cursor = at
+		}
+	}
+	return m.keepDialog(d)
+}
+
+// isActive reports whether item i is the active environment: none when
+// none is.
+func (d envPicker) isActive(i int) bool {
+	if i == 0 {
+		return d.active == ""
+	}
+	return d.names[i-1] == d.active
 }
 
 // label is item i of the picker: none, or an environment's name.
@@ -272,7 +287,7 @@ func (d envPicker) line(st styles, it int, selected bool, w int) string {
 		mark = " > "
 	}
 	label := truncate(clean(d.label(it)), w-6)
-	if it > 0 && d.names[it-1] == d.active {
+	if d.isActive(it) {
 		label = st.env.Render(label + " ✓")
 	}
 	if selected {
