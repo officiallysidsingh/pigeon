@@ -1,0 +1,56 @@
+package tui
+
+import tea "charm.land/bubbletea/v2"
+
+// This file is the only one that tells the program to quit: every way out
+// saves the open request first, or asks before dropping its edits.
+
+// quit saves the open request and quits. When it cannot be saved, or a
+// change is still running, it asks whether to drop the edits.
+func (m Model) quit() (Model, tea.Cmd) {
+	if !m.modified() {
+		return m, tea.Quit
+	}
+	e, _ := m.ed()
+	if m.busy || e.work.Validate() != nil {
+		m.dlg = m.discard()
+		return m, nil
+	}
+	return m.startSave(e.work, func(m Model) (Model, tea.Cmd) { return m, tea.Quit }, true)
+}
+
+// interrupt is ctrl+c: quit as q does, or, when the discard question is
+// already asked, quit without the edits.
+func (m Model) interrupt() (Model, tea.Cmd) {
+	if _, asking := m.dlg.(discardDialog); asking {
+		return m, tea.Quit
+	}
+	return m.quit()
+}
+
+// discard is the question asked before quitting without the edits.
+func (m Model) discard() discardDialog { return discardDialog{name: clean(m.open.req.Name)} }
+
+// discardDialog asks whether to quit without saving the edits.
+type discardDialog struct{ name string }
+
+func (discardDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
+	m.dlg = nil
+	if msg.String() == "y" {
+		return m, tea.Quit
+	}
+	return m, nil
+}
+
+// view asks the question on one line, cutting the name to make it fit.
+func (d discardDialog) view(st styles, w int) (string, []string) {
+	before, after := ` Discard unsaved changes to "`, `"? y/n`
+	name := truncate(d.name, w-displayWidth(before)-displayWidth(after))
+	return "Unsaved changes", []string{"", before + name + after, "", hintLine(st, "discard", "   ")}
+}
+
+func (discardDialog) typing() bool { return false }
+
+func (discardDialog) context() string { return "discard" }
+
+func (discardDialog) caret() *tea.Cursor { return nil }

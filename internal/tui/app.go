@@ -180,10 +180,7 @@ func (m Model) key(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	k := msg.String()
 	switch {
 	case k == "ctrl+c":
-		if _, asking := m.dlg.(discardDialog); asking {
-			return m, tea.Quit
-		}
-		return m.quit()
+		return m.interrupt()
 	case m.layout.TooSmall:
 		return m.tooSmallKey(k)
 	case m.dlg != nil:
@@ -229,7 +226,8 @@ func (m Model) helpKey(k string) (Model, tea.Cmd) {
 	case "?", "esc":
 		m.help = false
 	case "q":
-		return m, tea.Quit
+		m.help = false
+		return m.quit()
 	}
 	return m, nil
 }
