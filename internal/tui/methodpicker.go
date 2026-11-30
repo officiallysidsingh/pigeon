@@ -20,6 +20,10 @@ import (
 // pickerRows is how many methods the picker shows at once.
 const pickerRows = 10
 
+// pickerWidth is how wide the picker's box is, room allowing: wide enough
+// for long names and for its keys on one line.
+const pickerWidth = 76
+
 // kindWidth is how wide a method's kind is drawn: as wide as the widest,
 // server stream.
 const kindWidth = 13
@@ -87,7 +91,8 @@ func (m Model) pick() (Model, tea.Cmd) {
 
 // openPicker opens the picker and starts discovery.
 func (m Model) openPicker() (Model, tea.Cmd) {
-	return m.discover(methodPicker{ref: m.open.ref, filter: newField(m.st, "/", "", m.promptWidth())}, false)
+	width := min(pickerWidth, m.width-4) - 4
+	return m.discover(methodPicker{ref: m.open.ref, filter: newField(m.st, "/", "", width)}, false)
 }
 
 // discover shows d discovering, as picker number gen, with a context esc
@@ -235,10 +240,10 @@ func (d methodPicker) rows(st styles, w int) []string {
 }
 
 // pickLine draws a method w cells wide: its name, cut at the start when
-// long, and its kind; the selected one is marked and on the choice's
-// ground.
+// long, and its kind, a cell from the edge; the selected one is marked and
+// on the choice's ground.
 func pickLine(st styles, it pickItem, selected bool, w int) string {
-	lw := w - 3 - 2 - kindWidth
+	lw := w - 3 - 2 - kindWidth - 1
 	mark := "   "
 	if selected {
 		mark = " > "
@@ -251,6 +256,8 @@ func pickLine(st styles, it pickItem, selected bool, w int) string {
 }
 
 func (methodPicker) typing() bool { return true }
+
+func (methodPicker) boxWidth() int { return pickerWidth }
 
 // context is the picker's entry in DialogHints: while discovering, after a
 // failure, or with methods listed.

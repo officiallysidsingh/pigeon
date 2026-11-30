@@ -32,7 +32,7 @@ func pickRow(selected bool, label, kind string) string {
 	if selected {
 		mark = " > "
 	}
-	return trimRight(mark + pad(label, 36) + "  " + kind)
+	return trimRight(mark + pad(label, 55) + "  " + kind)
 }
 
 // echoRows are the picker's rows for testCatalog, the first selected.
@@ -129,13 +129,13 @@ func TestMethodPickerDiscoveryError(t *testing.T) {
 	f.catalogErr = errors.New("connect to localhost:50051: \x1b[31mconnection refused, and a reason long enough to wrap")
 	m := press(t, openREST(t, f, notifyRef), "ctrl+p")
 	assert.Equal(t, []string{"", " /", "",
-		` connect to localhost:50051: \x1b[31mconnection`,
-		" refused, and a reason long enough to wrap",
+		` connect to localhost:50051: \x1b[31mconnection refused, and a reason long`,
+		" enough to wrap",
 		"", " ctrl+r retry · esc close"}, pickerBody(t, m))
 	assert.NotContains(t, view(m), "\x1b")
 	assert.Equal(t, " ctrl+r retry  esc close", trimRight(footer(m)))
 	m = press(t, m, "enter", "down")
-	assert.Contains(t, pickerBody(t, m)[4], "refused", "nothing to choose")
+	assert.Contains(t, pickerBody(t, m)[3], "refused", "nothing to choose")
 
 	c := start(t, Options{Backend: f}, 100, 30)
 	c = press(t, selectRef(t, c, notifyRef), "enter", "tab", "ctrl+p")
@@ -222,10 +222,10 @@ func TestMethodPickerScrolls(t *testing.T) {
 func TestMethodPickerSanitizesNames(t *testing.T) {
 	f := grpcFake()
 	mt := echoMethod("Echo")
-	mt.Service, mt.Name = "a\x1b[2Jb", "c\x07"+strings.Repeat("d", 40)
+	mt.Service, mt.Name = "a\x1b[2Jb", "c\x07"+strings.Repeat("d", 60)
 	f.catalog = &rpc.Catalog{Services: []rpc.Service{{Name: mt.Service, Methods: []rpc.Method{mt}}}}
 	m := press(t, openREST(t, f, notifyRef), "ctrl+p")
-	assert.Equal(t, pickRow(true, "…"+strings.Repeat("d", 35), "unary"), pickerBody(t, m)[3],
+	assert.Equal(t, pickRow(true, "…"+strings.Repeat("d", 54), "unary"), pickerBody(t, m)[3],
 		"a long name keeps its end")
 	m = press(t, m, "enter")
 	assert.Equal(t, "a\x1b[2Jb", work(m).GRPC.Service, "the name is kept as it is")

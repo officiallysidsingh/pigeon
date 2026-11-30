@@ -169,8 +169,17 @@ func hintLine(st styles, context, sep string) string {
 // dialogWidth is the width of a dialog box.
 const dialogWidth = 56
 
+// wideDialog is a dialog that asks for a box wider than dialogWidth.
+type wideDialog interface{ boxWidth() int }
+
 // dialogBoxWidth is how wide the dialog box is in the window.
-func (m Model) dialogBoxWidth() int { return min(dialogWidth, m.width-4) }
+func (m Model) dialogBoxWidth() int {
+	w := dialogWidth
+	if d, ok := m.dlg.(wideDialog); ok {
+		w = d.boxWidth()
+	}
+	return min(w, m.width-4)
+}
 
 // promptWidth is how wide a prompt's field is: the dialog's inside, less a
 // space on each side.
