@@ -54,21 +54,24 @@ func (m Model) gotSource(msg authSourceMsg) Model {
 }
 
 // sourceLine says where inherited auth comes from, under the auth type.
-func (m Model) sourceLine(s source) string {
+func (m Model) sourceLine(s source) string { return sourceText(m.st, s) }
+
+// sourceText says where inherited auth comes from, under the auth type.
+func sourceText(st styles, s source) string {
 	text := ""
 	switch {
 	case !s.loaded:
-		text = m.st.dim.Render("looking up…")
+		text = st.dim.Render("looking up…")
 	case s.err != nil:
-		text = m.st.err.Render(friendly(s.err))
+		text = st.err.Render(friendly(s.err))
 	case s.src.Kind == "":
-		text = m.st.dim.Render("none set above")
+		text = st.dim.Render("none set above")
 	default:
 		typ := strings.ReplaceAll(string(s.src.Type), "_", " ")
 		if s.src.Type == core.AuthNone {
 			typ = "no"
 		}
-		text = m.st.dim.Render("inherits " + clean(typ) + " auth from " + s.src.Kind + ` "` + clean(s.src.Name) + `"`)
+		text = st.dim.Render("inherits " + clean(typ) + " auth from " + s.src.Kind + ` "` + clean(s.src.Name) + `"`)
 	}
 	return pad("", valueX) + text
 }

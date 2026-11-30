@@ -300,6 +300,13 @@ func TestEveryCellHasABackground(t *testing.T) {
 		return f
 	}
 	envs := func() *fakeBackend { return withEnvs(stagingFake(), "local") }
+	settings := func() *fakeBackend {
+		f := sampleFake()
+		f.collections["orders-api"] = core.Collection{Name: "orders-api", Description: "# Orders\n\n- `a` and *b*",
+			Auth: core.Auth{Type: core.AuthBearer, Token: "t"}, Variables: []core.Variable{{Name: "s", Value: "v", Secret: true}}}
+		return f
+	}
+	open := []string{"down", "down", "e"}
 	secret := func() *fakeBackend {
 		return withAuth(sampleFake(), "orders-api/v1/get-order", core.Auth{Type: core.AuthBearer, Token: "t0k"})
 	}
@@ -360,6 +367,14 @@ func TestEveryCellHasABackground(t *testing.T) {
 				"down", "enter"}},
 			{"unresolved", varsFake, []string{"down", "down", "down", "down", "down", "enter"}},
 			{"unresolved body", varsFake, []string{"down", "down", "down", "down", "down", "enter", "tab", "down", "down"}},
+			{"settings", settings, open},
+			{"settings loading", settings, []string{"down", "down", "e"}},
+			{"settings description", settings, append(slices.Clone(open), "enter", "x")},
+			{"settings token", settings, append(slices.Clone(open), "down", "down", "v")},
+			{"settings token editing", settings, append(slices.Clone(open), "down", "down", "enter")},
+			{"settings variable", settings, append(slices.Clone(open), "down", "down", "down", "right", "enter")},
+			{"settings discard", settings, append(slices.Clone(open), "down", "right", "esc")},
+			{"folder settings", settings, []string{"down", "down", "down", "e"}},
 			{"env picker", envs, []string{"ctrl+e", "down"}},
 			{"env picker empty", populated, []string{"ctrl+e"}},
 			{"env name", envs, []string{"ctrl+e", "ctrl+n", "x"}},

@@ -61,6 +61,7 @@ type Model struct {
 	envGen      int          // the number of the last environment picker
 	chooseGen   int          // the number of the last environment chosen
 	known       knownVars    // the variables the open request can see
+	settingsGen int          // the number of the last settings dialog
 	busy        bool         // a change is in flight
 	dlg         dialog
 
@@ -146,7 +147,7 @@ func (m Model) more(msg tea.Msg) (Model, tea.Cmd) {
 	case editorExitMsg:
 		return m, readBack(msg)
 	case editedMsg:
-		m = m.gotEdited(msg)
+		return m.gotEditedText(msg)
 	default:
 		return m.grpcMsg(msg)
 	}
@@ -189,6 +190,22 @@ func (m Model) envMsg(msg tea.Msg) (Model, tea.Cmd) {
 		return m.gotEnvDeleted(msg)
 	case knownMsg:
 		m = m.gotKnown(msg)
+	default:
+		return m.settingsMsg(msg)
+	}
+	return m, nil
+}
+
+// settingsMsg handles the messages of the settings of collections and
+// folders.
+func (m Model) settingsMsg(msg tea.Msg) (Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case settingsLoadedMsg:
+		m = m.gotSettingsLoaded(msg)
+	case settingsSavedMsg:
+		return m.gotSettingsSaved(msg)
+	case descRenderedMsg:
+		m = m.gotDescRendered(msg)
 	}
 	return m, nil
 }

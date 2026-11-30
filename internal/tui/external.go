@@ -12,10 +12,12 @@ import (
 	"github.com/officiallysidsingh/pigeon/internal/store"
 )
 
-// editorFileMsg says the body was written to path, in the private
+// editorFileMsg says the body, or the description of the settings dialog
+// number settings when that is set, was written to path, in the private
 // directory dir, to be edited.
 type editorFileMsg struct {
 	ref       store.Ref
+	settings  int
 	dir, path string
 	err       error
 }
@@ -23,15 +25,18 @@ type editorFileMsg struct {
 // editorExitMsg says the editor of the file at path finished.
 type editorExitMsg struct {
 	ref       store.Ref
+	settings  int
 	dir, path string
 	err       error
 }
 
-// editedMsg carries the body back from the external editor.
+// editedMsg carries the body back from the external editor, or the
+// description of the settings dialog number settings when that is set.
 type editedMsg struct {
-	ref  store.Ref
-	text string
-	err  error
+	ref      store.Ref
+	settings int
+	text     string
+	err      error
 }
 
 // editorOf is the command that edits a file: o.Editor, or else the
@@ -107,7 +112,7 @@ func (m Model) runEditor(msg editorFileMsg) (Model, tea.Cmd) {
 		return m, nil
 	}
 	return m, m.exec(m.editor(msg.path), func(err error) tea.Msg {
-		return editorExitMsg{ref: msg.ref, dir: msg.dir, path: msg.path, err: err}
+		return editorExitMsg{ref: msg.ref, settings: msg.settings, dir: msg.dir, path: msg.path, err: err}
 	})
 }
 
@@ -117,11 +122,20 @@ func readBack(msg editorExitMsg) tea.Cmd {
 	return func() tea.Msg {
 		defer func() { _ = os.RemoveAll(msg.dir) }()
 		if msg.err != nil {
-			return editedMsg{ref: msg.ref, err: msg.err}
+			return editedMsg{ref: msg.ref, settings: msg.settings, err: msg.err}
 		}
 		data, err := os.ReadFile(msg.path)
-		return editedMsg{ref: msg.ref, text: string(data), err: err}
+		return editedMsg{ref: msg.ref, settings: msg.settings, text: string(data), err: err}
 	}
+}
+
+// gotEditedText puts the text back from the external editor: the
+// description of a settings dialog, or the body.
+func (m Model) gotEditedText(msg editedMsg) (Model, tea.Cmd) {
+	if msg.settings != 0 && msg.err == nil {
+		return m.gotDescription(msg)
+	}
+	return m.gotEdited(msg), nil
 }
 
 // gotEdited puts the edited text in the body, dropping a final newline
@@ -131,6 +145,7 @@ func (m Model) gotEdited(msg editedMsg) Model {
 	switch {
 	case msg.err != nil:
 		m.fail(msg.err)
+	case msg.settings != 0:
 	case ok && m.open.ref == msg.ref:
 		t := texts[e.textStop()]
 		text := msg.text

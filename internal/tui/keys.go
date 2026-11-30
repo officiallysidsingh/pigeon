@@ -74,6 +74,7 @@ const (
 	actStopLookup = "stop looking up the method"
 	actEnvPicker  = "pick the environment"
 	actReveal     = "reveal or hide the focused secret"
+	actSettings   = "edit the settings of the collection or folder"
 )
 
 // Keys is every key the interface responds to outside a prompt. The footer
@@ -101,6 +102,7 @@ var Keys = []KeyBinding{
 	{Keys: []string{"c"}, Pane: paneSidebar, Action: actCopy, Hint: "copy"},
 	{Keys: []string{"m"}, Pane: paneSidebar, Action: actMove, Hint: "move"},
 	{Keys: []string{"d"}, Pane: paneSidebar, Action: actDelete, Hint: "delete"},
+	{Keys: []string{"e"}, Pane: paneSidebar, Action: actSettings},
 	{Keys: []string{"up", "k"}, Pane: paneRequest, Action: actRowUp},
 	{Keys: []string{"down", "j"}, Pane: paneRequest, Action: actRowDown},
 	{Keys: []string{"["}, Pane: paneRequest, Action: actTabPrev},
@@ -181,6 +183,7 @@ var actions = map[string]handler{
 	actStopLookup: Model.stopLookup,
 	actEnvPicker:  Model.pickEnv,
 	actReveal:     Model.revealSecret,
+	actSettings:   Model.openSettings,
 }
 
 // scrolling is the handler that scrolls the response as how says.
@@ -269,6 +272,13 @@ var DialogHints = []HintSet{
 	{Context: "env-editor", Hints: []string{"↑/↓ move", "enter edit", "a add", "x remove", "s secret", "v reveal",
 		"ctrl+s save", "esc close"}},
 	{Context: "env-edit", Hints: []string{"enter done", "esc done", "ctrl+s save"}},
+	{Context: "settings", Hints: []string{"↑/↓ move", "enter edit", "←/→ choose", "a add", "x remove", "s secret",
+		"v reveal", "ctrl+o editor", "ctrl+s save", "esc close"}},
+	{Context: "folder-settings", Hints: []string{"↑/↓ move", "enter edit", "←/→ choose", "v reveal", "ctrl+o editor",
+		"ctrl+s save", "esc close"}},
+	{Context: "settings-edit", Hints: []string{"enter done", "esc done", "ctrl+s save"}},
+	{Context: "settings-text", Hints: []string{"esc done", "ctrl+o editor", "ctrl+s save"}},
+	{Context: "settings-busy", Hints: []string{"esc close"}},
 }
 
 // dialogHints is the hints DialogHints lists for context.
