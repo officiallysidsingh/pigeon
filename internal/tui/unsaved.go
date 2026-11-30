@@ -55,6 +55,15 @@ func (editsQuestion) context() string { return "discard" }
 
 func (editsQuestion) caret() *tea.Cursor { return nil }
 
+// resized fits the dialog waiting behind the question to the window, so
+// that it comes back laid out for the window it returns to.
+func (q editsQuestion) resized(m Model) dialog {
+	if r, ok := q.back.(resizer); ok {
+		q.back, _ = r.resized(m).(guarded)
+	}
+	return q
+}
+
 // leadsTo is the question's next step: back to its dialog.
 func (editsQuestion) leadsTo(next dialog) bool {
 	_, ok := next.(guarded)

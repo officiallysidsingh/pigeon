@@ -158,3 +158,21 @@ func TestQuitAsksAboutTheDialogThenTheRequest(t *testing.T) {
 	assert.True(t, strings.Contains(view(res.m), `Discard unsaved changes to "List orders"? y/n`))
 	assert.True(t, send(t, res.m, keyMsg("y")).quit)
 }
+
+func TestDialogBehindAQuestionFollowsTheWindow(t *testing.T) {
+	m := changedEnv(t, stagingFake(), 70, 20)
+	m = press(t, m, "ctrl+c")
+	m = send(t, m, tea.WindowSizeMsg{Width: 100, Height: 30}).m
+	m = press(t, m, "n")
+	require.IsType(t, envEditor{}, m.dlg)
+	box := m.dialogBox()
+	assert.Len(t, box, 28, "as tall as the window now allows")
+	assert.Equal(t, 96, displayWidth(box[0]))
+	fresh := send(t, changedEnv(t, stagingFake(), 70, 20), tea.WindowSizeMsg{Width: 100, Height: 30}).m
+	assert.Equal(t, fresh.dialogBox(), box, "laid out as an editor resized while it was shown")
+
+	s := changedSettings(t, sampleFake(), 70, 20)
+	s = send(t, press(t, s, "ctrl+c"), tea.WindowSizeMsg{Width: 100, Height: 30}).m
+	s = press(t, s, "n")
+	assert.Len(t, s.dialogBox(), 28)
+}
