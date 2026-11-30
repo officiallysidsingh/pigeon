@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"os/exec"
 	"slices"
 	"strings"
 	"time"
@@ -20,6 +21,11 @@ type Options struct {
 	// Clipboard copies text to the clipboard; nil uses the terminal's
 	// OSC 52 escape and the system clipboard.
 	Clipboard func(text string) error
+	// Editor is the command that edits the file at path; nil uses the
+	// command in $EDITOR, or vi.
+	Editor func(path string) *exec.Cmd
+	// Getenv reads the environment; nil means an empty one.
+	Getenv func(string) string
 }
 
 // Model is the interface's state. It implements tea.Model.
@@ -58,6 +64,9 @@ type Model struct {
 	expanded bool                                                 // the response fills the window
 	copy     func(string) tea.Cmd                                 // copies to the clipboard
 	every    func(time.Duration, func(time.Time) tea.Msg) tea.Cmd // the clock: tea.Tick
+	editor   func(string) *exec.Cmd                               // edits a file
+	exec     func(*exec.Cmd, tea.ExecCallback) tea.Cmd            // runs the editor: tea.ExecProcess
+	tempDir  string                                               // where the file to edit goes; empty for the system's
 }
 
 // New returns the interface for o, before it has a window.
@@ -70,6 +79,8 @@ func New(o Options) Model {
 		collapsed: map[store.Ref]bool{},
 		every:     tea.Tick,
 		copy:      clipboardOf(o.Clipboard),
+		editor:    editorOf(o),
+		exec:      tea.ExecProcess,
 	}
 }
 
@@ -121,6 +132,12 @@ func (m Model) more(msg tea.Msg) (Model, tea.Cmd) {
 		return m.gotTick(msg)
 	case copiedMsg:
 		m = m.gotCopied(msg)
+	case editorFileMsg:
+		return m.runEditor(msg)
+	case editorExitMsg:
+		return m, readBack(msg)
+	case editedMsg:
+		m = m.gotEdited(msg)
 	}
 	return m, nil
 }

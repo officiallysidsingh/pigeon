@@ -67,6 +67,7 @@ const (
 	actRespNext = "next response tab"
 	actZoom     = "expand the response to the whole window, or restore it"
 	actYank     = "copy the body"
+	actExternal = "edit the body in $EDITOR"
 )
 
 // Keys is every key the interface responds to outside a prompt. The footer
@@ -101,6 +102,7 @@ var Keys = []KeyBinding{
 	{Keys: []string{"right"}, Pane: paneRequest, Action: actRight},
 	{Keys: []string{"a"}, Pane: paneRequest, Action: actAddRow, Hint: "add"},
 	{Keys: []string{"x"}, Pane: paneRequest, Action: actDelRow, Hint: "remove"},
+	{Keys: []string{"ctrl+o"}, Pane: paneRequest, Action: actExternal, Hint: "editor"},
 	{Keys: []string{"up", "k"}, Pane: paneResponse, Action: actScrollUp},
 	{Keys: []string{"down", "j"}, Pane: paneResponse, Action: actScrollDn},
 	{Keys: []string{"pgup"}, Pane: paneResponse, Action: actPageUp},
@@ -160,6 +162,7 @@ var actions = map[string]handler{
 	actRespNext: func(m Model) (Model, tea.Cmd) { return m.turnResponse(1), nil },
 	actZoom:     func(m Model) (Model, tea.Cmd) { return m.toggleExpanded(), nil },
 	actYank:     Model.copyBody,
+	actExternal: Model.openEditor,
 }
 
 // scrolling is the handler that scrolls the response as how says.
@@ -277,7 +280,7 @@ var DialogHints = []HintSet{
 	{Context: "delete", Hints: []string{"y delete", "n cancel"}},
 	{Context: "help", Hints: []string{"esc or ? close"}},
 	{Context: "edit", Hints: []string{"esc done", "enter done", "ctrl+s send"}},
-	{Context: "text", Hints: []string{"esc done", "ctrl+s send"}},
+	{Context: "text", Hints: []string{"esc done", "ctrl+s send", "ctrl+o editor"}},
 	{Context: "discard", Hints: []string{"y discard", "n keep"}},
 }
 

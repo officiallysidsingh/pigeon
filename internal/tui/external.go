@@ -1,0 +1,129 @@
+package tui
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/officiallysidsingh/pigeon/internal/core"
+	"github.com/officiallysidsingh/pigeon/internal/store"
+)
+
+// editorFileMsg says the body was written to path, in the private
+// directory dir, to be edited.
+type editorFileMsg struct {
+	ref       store.Ref
+	dir, path string
+	err       error
+}
+
+// editorExitMsg says the editor of the file at path finished.
+type editorExitMsg struct {
+	ref       store.Ref
+	dir, path string
+	err       error
+}
+
+// editedMsg carries the body back from the external editor.
+type editedMsg struct {
+	ref  store.Ref
+	text string
+	err  error
+}
+
+// editorOf is the command that edits a file: o.Editor, or else the
+// command in $EDITOR, split on spaces, or else vi.
+func editorOf(o Options) func(path string) *exec.Cmd {
+	if o.Editor != nil {
+		return o.Editor
+	}
+	var words []string
+	if o.Getenv != nil {
+		words = strings.Fields(o.Getenv("EDITOR"))
+	}
+	if len(words) == 0 {
+		words = []string{"vi"}
+	}
+	return func(path string) *exec.Cmd {
+		return exec.Command(words[0], append(words[1:], path)...) //nolint:noctx // runs until the user leaves it, as from a shell
+	}
+}
+
+// openEditor writes the body to a file only the user can read, in a
+// private temporary directory, for the external editor. While the text
+// area is open it closes first, keeping its text.
+func (m Model) openEditor() (Model, tea.Cmd) {
+	e, ok := m.ed()
+	if !ok || e.at().kind != stopText {
+		return m, nil
+	}
+	if e.edit.on {
+		m = m.stopEdit()
+		e, _ = m.ed()
+	}
+	ext := ".txt"
+	if e.work.REST.Body.Type == core.BodyJSON {
+		ext = ".json"
+	}
+	ref, root, body := m.open.ref, m.tempDir, e.work.REST.Body.Content
+	return m, func() tea.Msg {
+		dir, path, err := writeTemp(root, "body"+ext, body)
+		return editorFileMsg{ref: ref, dir: dir, path: path, err: err}
+	}
+}
+
+// writeTemp writes data to a file called name, readable by the user only,
+// in a new private directory under root.
+func writeTemp(root, name, data string) (dir, path string, err error) {
+	dir, err = os.MkdirTemp(root, "pigeon-")
+	if err == nil {
+		path = filepath.Join(dir, name)
+		err = os.WriteFile(path, []byte(data), 0o600)
+	}
+	return dir, path, err
+}
+
+// runEditor runs the editor on the file written, with the terminal
+// released to it.
+func (m Model) runEditor(msg editorFileMsg) (Model, tea.Cmd) {
+	if msg.err != nil {
+		m.fail(msg.err)
+		return m, nil
+	}
+	return m, m.exec(m.editor(msg.path), func(err error) tea.Msg {
+		return editorExitMsg{ref: msg.ref, dir: msg.dir, path: msg.path, err: err}
+	})
+}
+
+// readBack reads the file the editor finished with and removes its
+// directory.
+func readBack(msg editorExitMsg) tea.Cmd {
+	return func() tea.Msg {
+		defer func() { _ = os.RemoveAll(msg.dir) }()
+		if msg.err != nil {
+			return editedMsg{ref: msg.ref, err: msg.err}
+		}
+		data, err := os.ReadFile(msg.path)
+		return editedMsg{ref: msg.ref, text: string(data), err: err}
+	}
+}
+
+// gotEdited puts the edited text in the body, dropping a final newline
+// the editor added; a failure keeps the text as it was and says why.
+func (m Model) gotEdited(msg editedMsg) Model {
+	e, ok := m.ed()
+	switch {
+	case msg.err != nil:
+		m.fail(msg.err)
+	case ok && m.open.ref == msg.ref:
+		text := msg.text
+		if !strings.HasSuffix(e.work.REST.Body.Content, "\n") {
+			text = strings.TrimSuffix(text, "\n")
+		}
+		m.setEd(e.change(func(r *core.Request) { r.REST.Body.Content = text }))
+	}
+	return m
+}
