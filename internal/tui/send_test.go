@@ -422,3 +422,23 @@ func TestDeletingTheOpenRequestDropsItsResponse(t *testing.T) {
 	assert.True(t, cancelled, "the send was cancelled")
 	assert.Equal(t, []string{"No response yet."}, trimAll(responsePane(m)), "its answer is dropped")
 }
+
+func TestReloadKeepsARunningSend(t *testing.T) {
+	f := sampleFake()
+	var cancelled bool
+	f.sendHook = func(ctx context.Context) (core.Result, error) {
+		cancelled = ctx.Err() != nil
+		return created(), nil
+	}
+	m := openREST(t, f, "orders-api/create-order")
+	next, cmd := m.Update(keyMsg("ctrl+s"))
+	m = next.(Model)
+	must(f.CreateCollection("zeta"))
+	m = send(t, m, reload(f, "", false, m.gen+1)).m
+	require.NotNil(t, m.open)
+	assert.True(t, m.resp.sending)
+	assert.Equal(t, []string{"Sending… 0.0s"}, trimAll(responsePane(m)))
+	m = settle(t, m, cmd).m
+	assert.False(t, cancelled, "the send was not cancelled")
+	assert.Contains(t, responseTop(m), "201 Created")
+}
