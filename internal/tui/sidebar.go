@@ -70,14 +70,18 @@ func methodLabel(label string) string {
 // text is how r reads in the sidebar, without the selection marker: a
 // request's label in its method's colour, and the marker of a broken file
 // in the error style.
-func (r row) text(st styles) string {
+func (r row) text(st styles, modified bool) string {
 	indent := strings.Repeat("  ", r.depth)
 	if !r.container() {
 		label := st.method(r.label).Render(methodLabel(r.label))
 		if r.err != nil {
 			label = st.err.Render(methodLabel("!"))
 		}
-		return indent + label + " " + r.name
+		mark := ""
+		if modified {
+			mark = st.modified.Render(modifiedMark) + " "
+		}
+		return indent + label + " " + mark + r.name
 	}
 	arrow, bang := "▾ ", ""
 	if !r.expanded {
@@ -218,9 +222,13 @@ func (m Model) enter() (Model, tea.Cmd) {
 	return m.expand(), nil
 }
 
-// load starts loading the request at ref to open it. Only the latest load
-// is shown, however the loads finish.
+// load starts loading the request at ref to open it, after saving the
+// open one when it is another. Only the latest load is shown, however the
+// loads finish.
 func (m Model) load(ref store.Ref) (Model, tea.Cmd) {
+	if !m.isOpen(ref) && m.modified() {
+		return m.save(func(m Model) (Model, tea.Cmd) { return m.load(ref) })
+	}
 	m.gen++
 	m.opening, m.openGen = ref, m.gen
 	return m, openRequest(m.backend, ref, m.gen)
@@ -233,7 +241,14 @@ func (m Model) gotOpened(msg openedMsg) (Model, tea.Cmd) {
 	if m.opening == "" || msg.gen != m.openGen {
 		return m, nil
 	}
-	m.open = &opened{ref: m.opening, req: msg.req, err: msg.err, ed: newEditor(msg.req)}
+	if e, ok := m.ed(); ok && m.open.ref == m.opening && msg.err == nil {
+		// the same request read again, as after a rename: the edits stay
+		e.saved, e.work.Name = cloneRequest(msg.req), msg.req.Name
+		m.setEd(e)
+		m.open.req = msg.req
+	} else {
+		m.open = &opened{ref: m.opening, req: msg.req, err: msg.err, ed: newEditor(msg.req)}
+	}
 	m.opening = ""
 	return m, m.sourceCmd()
 }
@@ -389,8 +404,9 @@ func (m Model) sidebarBody(w int) []string {
 // rowLine draws row i, marking it when selected.
 func (m Model) rowLine(i, w int) string {
 	r := m.rows[i]
+	text := r.text(m.st, m.isOpen(r.ref) && m.modified())
 	if i != m.cursor {
-		return fit("  "+r.text(m.st), w)
+		return fit("  "+text, w)
 	}
-	return m.st.paint(m.st.selection, fit("> "+r.text(m.st), w))
+	return m.st.paint(m.st.selection, fit("> "+text, w))
 }

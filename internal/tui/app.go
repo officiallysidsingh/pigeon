@@ -99,8 +99,11 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 
 // more handles the messages of the request editor and the response.
 func (m Model) more(msg tea.Msg) (Model, tea.Cmd) {
-	if msg, ok := msg.(authSourceMsg); ok {
+	switch msg := msg.(type) {
+	case authSourceMsg:
 		m = m.gotSource(msg)
+	case savedMsg:
+		return m.gotSaved(msg)
 	}
 	return m, nil
 }
@@ -143,7 +146,10 @@ func (m Model) key(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	k := msg.String()
 	switch {
 	case k == "ctrl+c":
-		return m, tea.Quit
+		if _, asking := m.dlg.(discardDialog); asking {
+			return m, tea.Quit
+		}
+		return m.quit()
 	case m.layout.TooSmall:
 		return m.tooSmallKey(k)
 	case m.dlg != nil:
@@ -175,7 +181,7 @@ const working = "working…"
 // tooSmallKey ignores every key but quit.
 func (m Model) tooSmallKey(k string) (Model, tea.Cmd) {
 	if k == "q" && !m.typing() {
-		return m, tea.Quit
+		return m.quit()
 	}
 	return m, nil
 }
@@ -313,7 +319,11 @@ func (m Model) title(p Pane) string {
 	if p != PaneRequest || m.open == nil || m.open.err != nil {
 		return paneTitle(p)
 	}
-	return paneTitle(p) + " · " + clean(m.open.req.Name)
+	mark := ""
+	if m.modified() {
+		mark = modifiedMark + " "
+	}
+	return paneTitle(p) + " · " + mark + clean(m.open.req.Name)
 }
 
 // requestBody is what the request pane shows, w cells wide and h high: the

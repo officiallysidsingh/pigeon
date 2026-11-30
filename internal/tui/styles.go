@@ -24,8 +24,9 @@ type styles struct {
 	window, bar, dialog, selection, choice string
 
 	text, dim, key, app, env, err, busy lipgloss.Style
-	// The active tab and the others, and a {{variable}} reference.
-	tabOn, tabOff, variable lipgloss.Style
+	// The active tab and the others, a {{variable}} reference, and the mark
+	// of a request with edits not saved.
+	tabOn, tabOff, variable, modified lipgloss.Style
 	// The border and title of a pane without focus, of the pane with focus,
 	// and of a dialog.
 	border, title, focusBorder, focusTitle, dialogBorder, dialogTitle lipgloss.Style
@@ -65,6 +66,7 @@ func newStyles(noColor bool) styles {
 		tabOn:        fg(t.Mauve).Bold(true),
 		tabOff:       fg(t.Overlay1),
 		variable:     fg(t.Flamingo),
+		modified:     fg(t.Peach),
 	}
 }
 
@@ -89,6 +91,9 @@ func (st styles) method(label string) lipgloss.Style {
 	}
 	return st.text.Foreground(MethodColor(st.theme, label))
 }
+
+// modifiedMark marks a request with edits not saved.
+const modifiedMark = "●"
 
 // varRef matches a {{variable}} reference.
 var varRef = regexp.MustCompile(`\{\{[^{}]*\}\}`)

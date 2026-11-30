@@ -94,7 +94,7 @@ type handler func(Model) (Model, tea.Cmd)
 var actions = map[string]handler{
 	actNextPane: func(m Model) (Model, tea.Cmd) { return m.cycle(1), nil },
 	actPrevPane: func(m Model) (Model, tea.Cmd) { return m.cycle(paneCount - 1), nil },
-	actQuit:     func(m Model) (Model, tea.Cmd) { return m, tea.Quit },
+	actQuit:     Model.quit,
 	actHelp:     func(m Model) (Model, tea.Cmd) { m.help = true; return m, nil },
 	actUp:       func(m Model) (Model, tea.Cmd) { return m.moveBy(-1), nil },
 	actDown:     func(m Model) (Model, tea.Cmd) { return m.moveBy(1), nil },
@@ -230,6 +230,7 @@ var DialogHints = []HintSet{
 	{Context: "help", Hints: []string{"esc or ? close"}},
 	{Context: "edit", Hints: []string{"esc done", "enter done", "ctrl+s send"}},
 	{Context: "text", Hints: []string{"esc done", "ctrl+s send"}},
+	{Context: "discard", Hints: []string{"y discard", "n keep"}},
 }
 
 // dialogHints is the hints DialogHints lists for context.

@@ -300,6 +300,9 @@ func TestEveryCellHasABackground(t *testing.T) {
 				"down", "right", "down", "enter", "{", "enter", "x", "esc"}},
 			{"body editing", populated, []string{"down", "down", "down", "down", "down", "down", "enter", "tab", "down",
 				"down", "right", "down", "enter", "{", "enter", "x"}},
+			{"modified", populated, []string{"down", "down", "down", "down", "enter", "tab", "right"}},
+			{"discard", populated, []string{"down", "down", "down", "down", "enter", "tab", "down", "enter", "ctrl+u",
+				"enter", "q"}},
 			{"form", populated, []string{"down", "down", "down", "down", "down", "down", "enter", "tab", "down",
 				"down", "right", "right", "right", "down", "a", "right"}},
 		} {

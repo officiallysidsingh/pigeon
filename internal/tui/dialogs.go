@@ -40,7 +40,11 @@ func (st styles) frameStyles(l look) (border, heading lipgloss.Style) {
 func box(st styles, w, h int, title string, l look, body []string) []string {
 	border, heading := st.frameStyles(l)
 	title = truncate(title, w-6)
-	top := border.Render("┌─ ") + heading.Render(title) +
+	head := heading.Render(title)
+	if before, after, ok := strings.Cut(title, modifiedMark+" "); ok {
+		head = heading.Render(before) + st.modified.Render(modifiedMark) + heading.Render(" "+after)
+	}
+	top := border.Render("┌─ ") + head +
 		border.Render(" "+strings.Repeat("─", w-5-displayWidth(title))+"┐")
 	out := []string{top}
 	side := border.Render("│")
@@ -167,6 +171,9 @@ type changeSpec struct {
 	run  func() (store.Ref, error)
 	open bool
 	from store.Ref
+	// target is the request the change works on, saved first when it is
+	// the open one.
+	target store.Ref
 }
 
 // change runs c, then reads the tree again, as tree number gen. A failure
@@ -183,8 +190,12 @@ func change(b Backend, c changeSpec, gen int) tea.Cmd {
 	}
 }
 
-// startChange issues c. Until its result arrives no other change starts.
+// startChange issues c, after saving the open request when c works on it.
+// Until its result arrives no other change starts.
 func (m Model) startChange(c changeSpec) (Model, tea.Cmd) {
+	if c.target != "" && m.isOpen(c.target) && m.modified() {
+		return m.save(func(m Model) (Model, tea.Cmd) { return m.startChange(c) })
+	}
 	m.busy = true
 	m.gen++
 	return m, change(m.backend, c, m.gen)
@@ -391,7 +402,8 @@ func (d moveDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	case "enter":
 		m.dlg = nil
 		b, ref, to := m.backend, d.ref, d.dests[d.cursor].ref
-		return m.startChange(changeSpec{run: func() (store.Ref, error) { return b.Move(ref, to) }, open: d.reopen, from: ref})
+		return m.startChange(changeSpec{run: func() (store.Ref, error) { return b.Move(ref, to) }, open: d.reopen, from: ref,
+			target: ref})
 	}
 	return m, nil
 }
@@ -452,7 +464,8 @@ func (m Model) rename() (Model, tea.Cmd) {
 	if r, ok := m.selected(); ok {
 		b, reopen := m.backend, m.isOpen(r.ref)
 		m.dlg = m.newPrompt("Rename", "", r.raw, func(name string) changeSpec {
-			return changeSpec{run: func() (store.Ref, error) { return b.Rename(r.ref, name) }, open: reopen, from: r.ref}
+			return changeSpec{run: func() (store.Ref, error) { return b.Rename(r.ref, name) }, open: reopen, from: r.ref,
+				target: r.ref}
 		})
 	}
 	return m, nil
@@ -469,7 +482,7 @@ func (m Model) duplicate() (Model, tea.Cmd) {
 		return m, nil
 	}
 	b := m.backend
-	return m.startChange(changeSpec{run: func() (store.Ref, error) { return b.Duplicate(r.ref) }})
+	return m.startChange(changeSpec{run: func() (store.Ref, error) { return b.Duplicate(r.ref) }, target: r.ref})
 }
 
 // move asks where to move the selected request or folder.

@@ -173,6 +173,9 @@ func (f *fakeBackend) SaveRequest(ref store.Ref, r core.Request) error {
 		return err
 	}
 	f.reqs[ref] = r
+	if n := f.node(ref); n != nil && r.REST != nil {
+		n.Label = r.REST.Method
+	}
 	return nil
 }
 

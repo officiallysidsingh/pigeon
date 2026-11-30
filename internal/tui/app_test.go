@@ -182,7 +182,8 @@ func TestNoColorEmitsNoEscapes(t *testing.T) {
 		{"enter", "tab"}, {"enter", "tab", "down", "enter"}, {"enter", "tab", "]"}, {"enter", "tab", "]", "]"},
 		{"enter", "tab", "[", "["}, {"enter", "tab", "[", "down", "down"},
 		{"enter", "tab", "down", "down", "right", "down", "enter", "{", "enter"},
-		{"enter", "tab", "down", "down", "right", "right", "right", "down", "a", "enter"}} {
+		{"enter", "tab", "down", "down", "right", "right", "right", "down", "a", "enter"},
+		{"enter", "tab", "right"}, {"enter", "tab", "down", "enter", "ctrl+u", "enter", "q"}} {
 		m := press(t, m, keys...)
 		assert.NotContains(t, view(m), "\x1b", "after %v", keys)
 	}
