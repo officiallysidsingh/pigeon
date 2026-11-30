@@ -73,7 +73,7 @@ func (d settingsDialog) navKey(m Model, k string) (Model, tea.Cmd) {
 	switch k {
 	case "esc":
 		if d.modified() {
-			return m.keepDialog(settingsDiscardDialog{d: d}), nil
+			return m.askDiscard(d, false), nil
 		}
 		return m.closeDialog(), nil
 	case "ctrl+s":

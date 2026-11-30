@@ -54,8 +54,9 @@ func TestOnlyQuitFileQuits(t *testing.T) {
 // saved.
 func invalidDraft(t *testing.T, o Options) Model {
 	t.Helper()
-	f := sampleFake()
-	o.Backend = f
+	if o.Backend == nil {
+		o.Backend = sampleFake()
+	}
 	m := start(t, o, 100, 30)
 	m = press(t, selectRef(t, m, "orders-api/list-orders"), "enter", "tab")
 	return setURL(t, m, "")
@@ -110,7 +111,9 @@ func TestDiscardQuestionInATinyWindow(t *testing.T) {
 func TestSmallWindowIsPainted(t *testing.T) {
 	m := invalidDraft(t, Options{})
 	m = send(t, m, tea.WindowSizeMsg{Width: 60, Height: 10}).m
-	for _, state := range []Model{m, press(t, m, "q")} {
+	env := press(t, editEnv(t, start(t, Options{Backend: stagingFake()}, 100, 30), 1), "down", "x")
+	env = send(t, env, tea.WindowSizeMsg{Width: 60, Height: 10}).m
+	for _, state := range []Model{m, press(t, m, "q"), press(t, env, "q")} {
 		rows := backgrounds(t, view(state))
 		require.Len(t, rows, 10)
 		for y, row := range rows {

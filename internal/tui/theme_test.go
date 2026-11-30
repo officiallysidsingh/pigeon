@@ -394,7 +394,7 @@ func TestEveryCellHasABackground(t *testing.T) {
 		} {
 			m := start(t, Options{Backend: tt.b()}, size[0], size[1])
 			m = press(t, m, tt.keys...)
-			for _, msg := range []string{"", "error", "note", "sending"} {
+			for _, msg := range []string{"", "error", "note", "sending", "saving"} {
 				m := m
 				switch msg {
 				case "error":
@@ -403,6 +403,8 @@ func TestEveryCellHasABackground(t *testing.T) {
 					m.busy = true
 				case "sending":
 					m.resp.sending = true
+				case "saving":
+					m.quitting = true
 				}
 				assertPainted(t, fmt.Sprintf("%s %v %s", tt.name, size, msg), m, size[0], size[1])
 			}

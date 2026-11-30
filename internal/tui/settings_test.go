@@ -133,7 +133,7 @@ func TestSettingsVariablesChecked(t *testing.T) {
 	assert.Equal(t, 1, m.dlg.(settingsDialog).table.row)
 	assert.NotContains(t, f.calls, "SaveCollection orders-api")
 	m = press(t, m, "x", "x", "x", "a", "esc", "esc")
-	require.IsType(t, settingsDiscardDialog{}, m.dlg)
+	require.IsType(t, editsQuestion{}, m.dlg)
 	assert.Contains(t, dialogText(m), `Discard changes to the settings of "orders-api"? y/n`)
 	m = press(t, m, "n")
 	assert.IsType(t, settingsDialog{}, m.dlg)
@@ -312,8 +312,8 @@ func TestSettingsDetails(t *testing.T) {
 	m = openSettings(t, m, "orders-api")
 	m = press(t, m, "down", "down", "enter")
 	assert.False(t, m.dlg.(settingsDialog).typing())
-	assert.False(t, settingsDiscardDialog{}.typing())
-	assert.Nil(t, settingsDiscardDialog{}.caret())
+	assert.False(t, editsQuestion{}.typing())
+	assert.Nil(t, editsQuestion{}.caret())
 }
 
 func TestSettingsKeys(t *testing.T) {

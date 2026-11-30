@@ -176,10 +176,10 @@ func (m Model) gotSettingsSaved(msg settingsSavedMsg) (Model, tea.Cmd) {
 	switch {
 	case msg.err != nil && open:
 		d.saving, d.problem = false, friendly(msg.err)
-		return m.keepDialog(d), nil
+		return m.keepDialog(d).afterDialogSave(false, nil)
 	case msg.err != nil:
 		m.fail(msg.err)
-		return m, nil
+		return m.afterDialogSave(false, nil)
 	case open:
 		m = m.closeDialog()
 	}
@@ -187,7 +187,8 @@ func (m Model) gotSettingsSaved(msg settingsSavedMsg) (Model, tea.Cmd) {
 	m.gen++
 	b, gen := m.backend, m.gen
 	tree := func() tea.Msg { return reload(b, "", false, gen) }
-	return m, tea.Batch(tree, m.sourceCmd(), m.loadKnown())
+	reread := tea.Batch(tree, m.sourceCmd(), m.loadKnown())
+	return m.afterDialogSave(true, reread)
 }
 
 // render renders the description again, in a command, after it changed.
@@ -228,38 +229,17 @@ func (settingsDialog) boxWidth() int { return 1 << 16 }
 // leadsTo is the dialog's next step: the question before discarding its
 // changes.
 func (settingsDialog) leadsTo(next dialog) bool {
-	_, ok := next.(settingsDiscardDialog)
+	_, ok := next.(editsQuestion)
 	return ok
 }
 
-// settingsDiscardDialog asks before closing settings with changes not
-// saved.
-type settingsDiscardDialog struct{ d settingsDialog }
+// unsaved reports whether the settings have changes not saved.
+func (d settingsDialog) unsaved() bool { return d.modified() }
 
-func (q settingsDiscardDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
-	if msg.String() == "y" {
-		return m.closeDialog(), nil
-	}
-	return m.keepDialog(q.d), nil
-}
+// busySaving reports whether the settings are being saved.
+func (d settingsDialog) busySaving() bool { return d.saving }
 
-// question is what the dialog asks.
-func (q settingsDiscardDialog) question() string {
-	return `Discard changes to the settings of "` + clean(q.d.name) + `"? y/n`
-}
-
-func (q settingsDiscardDialog) view(st styles, w int) (string, []string) {
-	return "Unsaved changes", []string{"", " " + truncate(q.question(), w-1), "", hintLine(st, "discard", "   ")}
-}
-
-func (settingsDiscardDialog) typing() bool { return false }
-
-func (settingsDiscardDialog) context() string { return "discard" }
-
-func (settingsDiscardDialog) caret() *tea.Cursor { return nil }
-
-// leadsTo is the question's next step: back to the settings.
-func (settingsDiscardDialog) leadsTo(next dialog) bool {
-	_, ok := next.(settingsDialog)
-	return ok
+// discardQuestion is asked before dropping the changes.
+func (d settingsDialog) discardQuestion() string {
+	return `Discard changes to the settings of "` + clean(d.name) + `"? y/n`
 }

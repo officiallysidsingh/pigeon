@@ -64,6 +64,7 @@ type Model struct {
 	settingsGen int          // the number of the last settings dialog
 	hist        historyState // the history, when the sidebar shows it
 	busy        bool         // a change is in flight
+	quitting    bool         // a quit waits for a dialog's save
 	dlg         dialog
 
 	message string // shown in the footer until the next key
@@ -444,6 +445,8 @@ func (m Model) frame() string {
 // working, or the method is being looked up.
 func (m Model) note() string {
 	switch {
+	case m.quitting:
+		return savingText
 	case m.busy:
 		return working
 	case m.tmpl.on:

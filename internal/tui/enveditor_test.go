@@ -141,9 +141,9 @@ func TestEnvironmentEditorDiscardsOnlyWhenAsked(t *testing.T) {
 
 	m = editEnv(t, m, 1)
 	m = press(t, m, "down", "x", "esc")
-	require.IsType(t, envDiscardDialog{}, m.dlg)
+	require.IsType(t, editsQuestion{}, m.dlg)
 	assert.Contains(t, dialogText(m), `Discard changes to environment "staging"? y/n`)
-	assert.Equal(t, `Discard changes to environment "staging"? y/n`, m.dlg.(envDiscardDialog).question())
+	assert.Equal(t, `Discard changes to environment "staging"? y/n`, m.dlg.(editsQuestion).question())
 	m = press(t, m, "n")
 	require.IsType(t, envEditor{}, m.dlg, "back to the editor, changes kept")
 	assert.NotContains(t, dialogText(m), "base_url")
@@ -154,7 +154,7 @@ func TestEnvironmentEditorDiscardsOnlyWhenAsked(t *testing.T) {
 	m = press(t, m, "ctrl+e", "ctrl+n")
 	m = typeText(t, m, "fresh")
 	m = press(t, m, "enter", "esc")
-	assert.IsType(t, envDiscardDialog{}, m.dlg, "a new environment is a change")
+	assert.IsType(t, editsQuestion{}, m.dlg, "a new environment is a change")
 	m = press(t, m, "y", "ctrl+e", "ctrl+n", "esc")
 	assert.Nil(t, m.dlg)
 }
@@ -258,7 +258,7 @@ func TestEnvironmentEditorWidgets(t *testing.T) {
 	assert.Contains(t, dialogText(m), f.envs[0].Variables[30].Name)
 	assert.NotContains(t, dialogText(m), "base_url")
 	m = press(t, m, "x", "x", "up", "a", "esc", "esc")
-	assert.IsType(t, envDiscardDialog{}, m.dlg)
+	assert.IsType(t, editsQuestion{}, m.dlg)
 }
 
 func TestEnvironmentEditorWaitsForItsSave(t *testing.T) {
@@ -342,11 +342,11 @@ func TestEnvironmentDialogDetails(t *testing.T) {
 	small := send(t, m, tea.WindowSizeMsg{Width: 60, Height: 20}).m
 	assert.Contains(t, view(small), `Discard changes to environment "pasted"? y/n`)
 	assert.Nil(t, press(t, small, "y").dlg)
-	for _, d := range []dialog{envDiscardDialog{}, envDeleteDialog{}, envEditor{}} {
+	for _, d := range []dialog{editsQuestion{}, envDeleteDialog{}, envEditor{}} {
 		assert.False(t, d.typing(), "%T", d)
 	}
 	assert.True(t, envNamePrompt{}.typing())
 	assert.True(t, envEditor{edit: lineEdit{on: true}}.typing())
 	assert.Nil(t, envDeleteDialog{}.caret())
-	assert.Nil(t, envDiscardDialog{}.caret())
+	assert.Nil(t, editsQuestion{}.caret())
 }

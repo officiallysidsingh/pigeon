@@ -121,7 +121,7 @@ func (d envEditor) navKey(m Model, k string) (Model, tea.Cmd) {
 	switch k {
 	case "esc":
 		if d.modified() {
-			return m.keepDialog(envDiscardDialog{ed: d}), nil
+			return m.askDiscard(d, false), nil
 		}
 		return m.closeDialog(), nil
 	case "ctrl+s":
@@ -258,10 +258,10 @@ func (m Model) gotEnvSaved(msg envSavedMsg) (Model, tea.Cmd) {
 		if errors.Is(msg.err, store.ErrExists) {
 			d.focus = 0
 		}
-		return m.keepDialog(d), nil
+		return m.keepDialog(d).afterDialogSave(false, nil)
 	case msg.err != nil:
 		m.fail(msg.err)
-		return m, nil
+		return m.afterDialogSave(false, nil)
 	case open:
 		m = m.closeDialog()
 	}
@@ -269,7 +269,8 @@ func (m Model) gotEnvSaved(msg envSavedMsg) (Model, tea.Cmd) {
 		m.env = msg.env.Name
 	}
 	m.message = `saved environment "` + clean(msg.env.Name) + `"`
-	return m, m.loadKnown()
+	known := m.loadKnown()
+	return m.afterDialogSave(true, known)
 }
 
 func (d envEditor) view(st styles, w int) (string, []string) {
@@ -325,43 +326,23 @@ func (d envEditor) caret() *tea.Cursor {
 // leadsTo is the editor's next step: the question before discarding its
 // changes.
 func (envEditor) leadsTo(next dialog) bool {
-	_, ok := next.(envDiscardDialog)
+	_, ok := next.(editsQuestion)
 	return ok
 }
 
-// envDiscardDialog asks before closing an editor with changes not saved.
-type envDiscardDialog struct{ ed envEditor }
+// unsaved reports whether the environment has changes not saved.
+func (d envEditor) unsaved() bool { return d.modified() }
 
-func (d envDiscardDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
-	if msg.String() == "y" {
-		return m.closeDialog(), nil
-	}
-	return m.keepDialog(d.ed), nil
-}
+// busySaving reports whether the environment is being saved.
+func (d envEditor) busySaving() bool { return d.saving }
 
-// question is what the dialog asks.
-func (d envDiscardDialog) question() string {
-	name := d.ed.old
+// discardQuestion is asked before dropping the changes.
+func (d envEditor) discardQuestion() string {
+	name := d.old
 	if name == "" {
-		name = d.ed.name
+		name = d.name
 	}
 	return `Discard changes to environment "` + clean(name) + `"? y/n`
-}
-
-func (d envDiscardDialog) view(st styles, w int) (string, []string) {
-	return "Unsaved changes", []string{"", " " + truncate(d.question(), w-1), "", hintLine(st, "discard", "   ")}
-}
-
-func (envDiscardDialog) typing() bool { return false }
-
-func (envDiscardDialog) context() string { return "discard" }
-
-func (envDiscardDialog) caret() *tea.Cursor { return nil }
-
-// leadsTo is the question's next step: back to the editor.
-func (envDiscardDialog) leadsTo(next dialog) bool {
-	_, ok := next.(envEditor)
-	return ok
 }
 
 // envNamePrompt asks for the name of a new environment, as editor number
