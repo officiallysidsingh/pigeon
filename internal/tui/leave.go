@@ -18,7 +18,7 @@ func (m Model) leave(p pendingAction) (Model, tea.Cmd) {
 		m.resp.stream.pending = p
 		return m, nil
 	case m.resp.stream.phase == streamOpen:
-		return m.openDialog(leaveDialog{then: p}), nil
+		return m.ask(leaveDialog{then: p}), nil
 	}
 	return p.run(m)
 }

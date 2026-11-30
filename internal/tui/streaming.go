@@ -217,7 +217,8 @@ func (m Model) gotRecorded(msg streamRecordedMsg) (Model, tea.Cmd) {
 	if p.run == nil {
 		return m, nil
 	}
-	return p.run(m)
+	// what waited takes over: a dialog opened meanwhile gives way to it
+	return p.run(m.closeDialog())
 }
 
 // endingLines say how a stream that ended with res went wrong, if it did:

@@ -19,7 +19,7 @@ func (m Model) quit() (Model, tea.Cmd) {
 	}
 	e, _ := m.ed()
 	if m.busy || e.work.Validate() != nil {
-		m = m.openDialog(m.discard())
+		m = m.ask(m.discard())
 		return m, nil
 	}
 	return m.startSave(e.work, func(m Model) (Model, tea.Cmd) { return m, tea.Quit }, true)

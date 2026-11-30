@@ -150,3 +150,23 @@ func TestRemovedWhileClosing(t *testing.T) {
 	assert.Len(t, s.records, 1)
 	assert.True(t, s.drained())
 }
+
+func TestWaitingQuitClosesAnotherDialog(t *testing.T) {
+	s := newFakeStream()
+	m, read := cancelledStream(t, streamFake("Count", s), s)
+	m = press(t, m, "q", "down", "down", "r")
+	require.IsType(t, promptDialog{}, m.dlg, "a rename prompt on another item")
+	m, read = drive(t, m, read) // Done
+	m, record := drive(t, m, read)
+	res := settle(t, m, record)
+	assert.True(t, res.quit, "the prompt is closed and the quit goes on")
+	assert.Nil(t, res.m.dlg)
+	assert.Len(t, s.records, 1)
+}
+
+func TestRefusedQuestionIsSaid(t *testing.T) {
+	m := press(t, plain(t, sampleFake()), "d")
+	m = m.ask(kindDialog{})
+	assert.IsType(t, confirmDialog{}, m.dlg)
+	assert.Equal(t, " answer the open question first", trimRight(footer(m)))
+}

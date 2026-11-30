@@ -115,7 +115,7 @@ func (m Model) gotTemplate(msg templateMsg) Model {
 	case strings.TrimSpace(e.work.GRPC.Message) == "":
 		m = m.replaceMessage(msg.skeleton)
 	default:
-		m = m.openDialog(templateDialog{ref: msg.ref, skeleton: msg.skeleton})
+		m, _ = m.openDialog(templateDialog{ref: msg.ref, skeleton: msg.skeleton}) // unchangedSince: none open
 	}
 	return m
 }

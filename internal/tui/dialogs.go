@@ -167,14 +167,31 @@ func hintLine(st styles, context, sep string) string {
 	return " " + st.hints(dialogHints(context), sep)
 }
 
-// openDialog shows d. It never replaces a dialog already open: then it
-// changes nothing. Opening a dialog cancels a running method look-up.
-func (m Model) openDialog(d dialog) Model {
+// openDialog shows d and reports true. It never replaces a dialog already
+// open: then it changes nothing and reports false. Opening a dialog
+// cancels a running method look-up. Callers that a dialog cannot be open
+// for (the keys of the panes, which an open dialog takes first, and
+// callers that check) ignore the result; any other caller uses ask.
+func (m Model) openDialog(d dialog) (Model, bool) {
 	if m.dlg != nil {
-		return m
+		return m, false
 	}
 	m = m.cancelLookup()
 	m.dlg = d
+	return m, true
+}
+
+// refusedText is what the footer says when a question cannot be asked
+// because another is open.
+const refusedText = "answer the open question first"
+
+// ask opens d, or, when another dialog is open, says to answer that one
+// first.
+func (m Model) ask(d dialog) Model {
+	m, ok := m.openDialog(d)
+	if !ok {
+		m.message, m.failed = refusedText, true
+	}
 	return m
 }
 
@@ -519,7 +536,7 @@ func (m Model) newRequest() (Model, tea.Cmd) {
 		m.message = "create a collection first (N)"
 		return m, nil
 	}
-	m = m.openDialog(kindDialog{parent: containerOf(r)})
+	m, _ = m.openDialog(kindDialog{parent: containerOf(r)})
 	return m, nil
 }
 
@@ -534,19 +551,20 @@ func (m Model) newFolder() (Model, tea.Cmd) {
 	if ok {
 		title, hint = "New folder", "start with / for a collection"
 	}
-	return m.openDialog(m.newPrompt(title, hint, "", func(name string) changeSpec {
+	m, _ = m.openDialog(m.newPrompt(title, hint, "", func(name string) changeSpec {
 		if col, slash := strings.CutPrefix(name, "/"); slash || !ok {
 			return changeSpec{run: func() (store.Ref, error) { return b.CreateCollection(col) }}
 		}
 		return changeSpec{run: func() (store.Ref, error) { return b.CreateFolder(parent, name) }}
-	})), nil
+	}))
+	return m, nil
 }
 
 // rename asks for a new name for the selected item.
 func (m Model) rename() (Model, tea.Cmd) {
 	if r, ok := m.selected(); ok {
 		b, reopen := m.backend, m.isOpen(r.ref)
-		m = m.openDialog(m.newPrompt("Rename", "", r.raw, func(name string) changeSpec {
+		m, _ = m.openDialog(m.newPrompt("Rename", "", r.raw, func(name string) changeSpec {
 			return changeSpec{run: func() (store.Ref, error) { return b.Rename(r.ref, name) }, open: reopen, from: r.ref,
 				target: r.ref}
 		}))
@@ -577,7 +595,7 @@ func (m Model) move() (Model, tea.Cmd) {
 	case r.typ == store.NodeCollection:
 		m.message = "collections cannot be moved"
 	default:
-		m = m.openDialog(moveDialog{ref: r.ref, name: r.name, dests: destinations(m.nodes, r.ref, ""), reopen: m.isOpen(r.ref)})
+		m, _ = m.openDialog(moveDialog{ref: r.ref, name: r.name, dests: destinations(m.nodes, r.ref, ""), reopen: m.isOpen(r.ref)})
 	}
 	return m, nil
 }
@@ -585,7 +603,7 @@ func (m Model) move() (Model, tea.Cmd) {
 // remove asks before deleting the selected item.
 func (m Model) remove() (Model, tea.Cmd) {
 	if r, ok := m.selected(); ok {
-		m = m.openDialog(confirmDialog{ref: r.ref, name: r.name, container: r.container()})
+		m, _ = m.openDialog(confirmDialog{ref: r.ref, name: r.name, container: r.container()})
 	}
 	return m, nil
 }

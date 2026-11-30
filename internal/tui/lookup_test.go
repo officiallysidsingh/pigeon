@@ -228,8 +228,12 @@ func TestPickerCancelledWheneverItCloses(t *testing.T) {
 func TestDialogsNeverReplaceEachOther(t *testing.T) {
 	m := press(t, plain(t, sampleFake()), "d")
 	require.IsType(t, confirmDialog{}, m.dlg)
-	assert.IsType(t, confirmDialog{}, m.openDialog(kindDialog{}).dlg)
-	assert.IsType(t, kindDialog{}, m.closeDialog().openDialog(kindDialog{}).dlg)
+	refused, ok := m.openDialog(kindDialog{})
+	assert.False(t, ok)
+	assert.IsType(t, confirmDialog{}, refused.dlg)
+	opened, ok := m.closeDialog().openDialog(kindDialog{})
+	assert.True(t, ok)
+	assert.IsType(t, kindDialog{}, opened.dlg)
 
 	// only a dialog's own next step replaces it
 	assert.IsType(t, confirmDialog{}, m.keepDialog(kindDialog{}).dlg, "an unrelated dialog is refused")

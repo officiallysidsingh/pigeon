@@ -109,7 +109,7 @@ func (m Model) discover(d methodPicker, again bool) (Model, tea.Cmd) {
 	if again {
 		m = m.keepDialog(d.refilter())
 	} else {
-		m = m.openDialog(d.refilter())
+		m, _ = m.openDialog(d.refilter()) // openPicker checked that no dialog is open
 	}
 	b, ref, env, gen := m.backend, d.ref, m.env, d.gen
 	return m, func() tea.Msg {
