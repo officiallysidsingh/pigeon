@@ -63,10 +63,11 @@ opens a full-screen interface in the terminal. Quitting with `q` or
   runs the bottom line says `working…` and the keys that would start
   another change (`n`, `N`, `r`, `c`, `m`, `d`, `ctrl+s`) do nothing;
   moving around, filtering and help still work.
-- While a gRPC stream is open, opening another request, renaming, moving,
-  duplicating or deleting the open request (or a folder or collection
+- While a gRPC stream is open, opening or creating another request,
+  renaming, moving or deleting the open request (or a folder or collection
   holding it) and quitting first ask `A stream is open. Cancel it? y/n`
-  (see [leaving a stream](#leaving-an-open-stream)).
+  (see [leaving a stream](#leaving-an-open-stream)). Duplicating it does
+  not ask and leaves the stream alone.
 
 The interface is drawn in the Catppuccin Mocha theme and the pane with
 focus has a mauve border. pigeon paints its own dark background on every
@@ -94,6 +95,7 @@ question asked.
 | `ctrl+s` | anywhere | send the request, saving it first; on a stream, the message |
 | `ctrl+x` | anywhere | cancel the request being sent, or the stream |
 | `ctrl+d` | anywhere | close the sending side of the stream |
+| `esc` | anywhere | stop looking up the method |
 | `up` / `k` | sidebar | move the selection up |
 | `down` / `j` | sidebar | move the selection down |
 | `left` / `h` | sidebar | collapse, or go to the container |
@@ -368,10 +370,16 @@ input: every field at its zero value, as in `pigeon run`'s templates.
 Otherwise it is kept, and the bottom line says
 `ctrl+g replaces the message with a template`.
 
-`ctrl+g` puts that template in the message at any time: an empty message
-is filled at once, and another one is replaced after
-`Replace the message with a template? y/n`. With no method chosen it says
-`pick a method first (ctrl+p)`.
+`ctrl+g` puts that template in the message: it saves the request and
+looks the method up, and while it does the bottom line says
+`looking up the method…`; `ctrl+x` or `esc` stops it, and another
+`ctrl+g` does nothing. Then an empty message is filled at once, and another
+one is replaced after `Replace the message with a template? y/n`. The
+result is dropped, changing nothing, if anything moved on meanwhile: another
+request or method was chosen, a dialog opened, or a send started; opening a
+dialog, another request, a send or quitting also stops the look-up. With no
+method chosen `ctrl+g` says `pick a method first (ctrl+p)`, and while a
+stream is open it says `ctrl+g works once the stream has ended`.
 
 #### Unary calls
 
@@ -425,7 +433,8 @@ failed without a status shows `Failed:` and why, and the title
 the messages kept; a failure to record is shown in the bottom line.
 
 `ctrl+x` cancels the stream (the title says `closing…` until its last
-events are in). While it is open the request's fields other than the
+events are in). Until the stream has closed and been recorded the bottom
+line says `finishing the stream…`. While it is open the request's fields other than the
 message cannot be changed: the bottom line says
 `cancel the stream (ctrl+x) to edit the request`. Edits to the message
 are kept and saved once the stream has ended.
@@ -436,21 +445,31 @@ For client streaming and bidirectional methods the Message tab composes the
 next message. `ctrl+s`, in the tab or while editing the message, sends it on
 the open stream without saving anything, and the text stays for the next
 one. A message that is not valid for the method shows
-`invalid message: <reason>` in the bottom line and the stream stays open;
-once the sending side is closed `ctrl+s` says `the stream has ended`.
+`invalid message: <reason>` in the bottom line and the stream stays open.
 `ctrl+d` closes the sending side (`sending side closed`), which tells the
-server you are done. A server-streaming method takes only its first
-message, so there `ctrl+s` says `this method takes a single request message`.
+server you are done; after it `ctrl+s` sends nothing and says
+`sending side closed`. Sends and the close happen one at a time, in the
+order you pressed the keys, however quickly; `ctrl+x` drops any still
+waiting. A server-streaming method takes only its first message, so there
+`ctrl+s` and `ctrl+d` say `this method takes a single request message`.
 
 #### Leaving an open stream
 
-Opening another request, renaming, moving, duplicating or deleting the open
+Opening or creating another request, renaming, moving or deleting the open
 request (or what holds it), and quitting all ask
 `A stream is open. Cancel it? y/n` first. `y` cancels the stream, waits
-for it to close (further attempts to leave are ignored meanwhile), records
-it, and only then goes on; when quitting, unsaved edits are saved or asked
-about after that. `n` stays. If the open request is deleted from outside
-pigeon while its stream is open, the stream is cancelled and not recorded.
+for it to close and be recorded, and only then goes on; when quitting,
+unsaved edits are saved or asked about after that. `n` stays. Duplicating
+the open request does not ask.
+
+While a stream is finishing (closing after `ctrl+x`, or being recorded
+after it ended) those actions do not ask: the bottom line says
+`finishing the stream…` and the latest one waits, then runs once the
+stream is recorded. `q` or `ctrl+c` again does not quit sooner. If the open
+request is removed meanwhile, a waiting quit still happens, while a
+waiting change to that request is dropped and the bottom line says so. If
+the open request is deleted from outside pigeon while its stream is open,
+the stream is cancelled and not recorded.
 
 ## pigeon run
 
