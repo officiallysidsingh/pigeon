@@ -32,6 +32,8 @@ func grpcStates(t *testing.T, noColor bool, w, h int) map[string]Model {
 	next, _ = discovering.Update(keyMsg("ctrl+s"))
 	out["call discovering"] = next.(Model)
 	out["template question"] = open(withMessage(grpcFake(), "{}"), "ctrl+g")
+	next, _ = open(grpcFake()).Update(keyMsg("ctrl+g"))
+	out["looking up the method"] = next.(Model)
 
 	ok := grpcFake()
 	ok.result = grpcOK()

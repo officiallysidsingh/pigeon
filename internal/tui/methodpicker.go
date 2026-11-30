@@ -89,8 +89,12 @@ func (m Model) pick() (Model, tea.Cmd) {
 	return m.save(Model.openPicker)
 }
 
-// openPicker opens the picker and starts discovery.
+// openPicker opens the picker and starts discovery, unless another dialog
+// is open.
 func (m Model) openPicker() (Model, tea.Cmd) {
+	if m.dlg != nil {
+		return m, nil
+	}
 	width := min(pickerWidth, m.width-4) - 4
 	return m.discover(methodPicker{ref: m.open.ref, filter: newField(m.st, "/", "", width)}, false)
 }
@@ -98,13 +102,15 @@ func (m Model) openPicker() (Model, tea.Cmd) {
 // discover shows d discovering, as picker number gen, with a context esc
 // cancels, forgetting what was discovered before when again is set.
 func (m Model) discover(d methodPicker, again bool) (Model, tea.Cmd) {
-	if d.cancel != nil {
-		d.cancel()
-	}
+	d.release()
 	ctx, cancel := context.WithCancel(context.Background())
 	m.pickGen++
 	d.gen, d.cancel, d.loading, d.err, d.items = m.pickGen, cancel, true, nil, nil
-	m.dlg = d.refilter()
+	if again {
+		m = m.keepDialog(d.refilter())
+	} else {
+		m = m.openDialog(d.refilter())
+	}
 	b, ref, env, gen := m.backend, d.ref, m.env, d.gen
 	return m, func() tea.Msg {
 		if again {
@@ -128,7 +134,7 @@ func (m Model) gotCatalog(msg catalogMsg) Model {
 		return m
 	}
 	d.loading, d.items, d.err = false, msg.items, msg.err
-	m.dlg = d.refilter()
+	m = m.keepDialog(d.refilter())
 	return m
 }
 
@@ -155,9 +161,7 @@ func (d methodPicker) refilter() methodPicker {
 func (d methodPicker) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
-		d.cancel()
-		m.dlg = nil
-		return m, nil
+		return m.closeDialog(), nil
 	case "enter":
 		return d.choose(m)
 	case "ctrl+r":
@@ -169,10 +173,10 @@ func (d methodPicker) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	default:
 		var cmd tea.Cmd
 		d.filter, cmd = d.filter.Update(msg)
-		m.dlg = d.refilter()
+		m = m.keepDialog(d.refilter())
 		return m, cmd
 	}
-	m.dlg = d
+	m = m.keepDialog(d)
 	return m, nil
 }
 
@@ -183,12 +187,8 @@ func (d methodPicker) choose(m Model) (Model, tea.Cmd) {
 	if len(d.shown) == 0 {
 		return m, nil
 	}
-	d.cancel()
-	m.dlg = nil
-	e, ok := m.ed()
-	if !ok || m.open.ref != d.ref {
-		return m, nil
-	}
+	m = m.closeDialog()
+	e, _ := m.ed()
 	it := d.items[d.shown[d.cursor]]
 	blank := strings.TrimSpace(e.work.GRPC.Message) == ""
 	m.setEd(e.change(func(r *core.Request) {
@@ -256,6 +256,16 @@ func pickLine(st styles, it pickItem, selected bool, w int) string {
 }
 
 func (methodPicker) typing() bool { return true }
+
+// release cancels discovery, when the picker closes or discovers again.
+func (d methodPicker) release() {
+	if d.cancel != nil {
+		d.cancel()
+	}
+}
+
+// request is the request the picker picks a method for.
+func (d methodPicker) request() store.Ref { return d.ref }
 
 func (methodPicker) boxWidth() int { return pickerWidth }
 

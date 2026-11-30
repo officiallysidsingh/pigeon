@@ -47,15 +47,17 @@ type Model struct {
 	cursor      int // index of sel in rows
 	offset      int // first row shown
 	filter      string
-	filtering   bool      // the filter is being typed
-	filterField field     // where it is typed
-	open        *opened   // the request shown in the request pane
-	opening     store.Ref // the request last asked to be opened
-	openGen     int       // the load of opening
-	gen         int       // the number given to the last load or change issued
-	pickGen     int       // the number of the last method picker
-	treeGen     int       // the number of the tree shown
-	busy        bool      // a change is in flight
+	filtering   bool         // the filter is being typed
+	filterField field        // where it is typed
+	open        *opened      // the request shown in the request pane
+	opening     store.Ref    // the request last asked to be opened
+	openGen     int          // the load of opening
+	gen         int          // the number given to the last load or change issued
+	pickGen     int          // the number of the last method picker
+	tmpl        methodLookup // the method looked up for a template
+	lookupGen   int          // the number of the last look-up
+	treeGen     int          // the number of the tree shown
+	busy        bool         // a change is in flight
 	dlg         dialog
 
 	message string // shown in the footer until the next key
@@ -180,7 +182,7 @@ func (m Model) resize(w, h int) Model {
 	}
 	if d, ok := m.dlg.(promptDialog); ok {
 		d.field = d.field.resize(m.promptWidth())
-		m.dlg = d
+		m = m.keepDialog(d)
 	}
 	return m
 }
@@ -376,11 +378,23 @@ func (m Model) frame() string {
 		rows = append(rows, m.st.paint(m.st.window, r))
 	}
 	message := m.message
-	if message == "" && m.busy {
-		message = working
+	if message == "" {
+		message = m.note()
 	}
 	rows = append(rows, footerLine(m.st, m.width, message, m.failed, m.footerHints()))
 	return strings.Join(rows, "\n")
+}
+
+// note is what the footer says when it has no message: that a change is
+// working, or the method is being looked up.
+func (m Model) note() string {
+	switch {
+	case m.busy:
+		return working
+	case m.tmpl.on:
+		return lookingUpText
+	}
+	return ""
 }
 
 // footerHints is the keys that work now: those of the open prompt or

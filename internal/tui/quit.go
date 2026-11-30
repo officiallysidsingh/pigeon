@@ -10,6 +10,7 @@ import tea "charm.land/bubbletea/v2"
 // request cannot be saved, or a change is still running, it asks whether
 // to drop the edits.
 func (m Model) quit() (Model, tea.Cmd) {
+	m = m.cancelLookup()
 	if m.streaming() {
 		return m.leave(Model.quit)
 	}
@@ -18,7 +19,7 @@ func (m Model) quit() (Model, tea.Cmd) {
 	}
 	e, _ := m.ed()
 	if m.busy || e.work.Validate() != nil {
-		m.dlg = m.discard()
+		m = m.openDialog(m.discard())
 		return m, nil
 	}
 	return m.startSave(e.work, func(m Model) (Model, tea.Cmd) { return m, tea.Quit }, true)
@@ -35,7 +36,7 @@ func (m Model) interrupt() (Model, tea.Cmd) {
 	case asking:
 		return m, tea.Quit
 	}
-	return m.quit()
+	return m.closeDialog().quit()
 }
 
 // discard is the question asked before quitting without the edits.
@@ -45,7 +46,7 @@ func (m Model) discard() discardDialog { return discardDialog{name: clean(m.open
 type discardDialog struct{ name string }
 
 func (discardDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
-	m.dlg = nil
+	m = m.closeDialog()
 	if msg.String() == "y" {
 		return m, tea.Quit
 	}

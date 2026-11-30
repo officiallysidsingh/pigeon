@@ -13,7 +13,7 @@ const leaveQuestion = "A stream is open. Cancel it? y/n"
 // the stream is closing it does nothing: then is already waiting.
 func (m Model) leave(then afterSave) (Model, tea.Cmd) {
 	if m.resp.stream.phase == streamOpen {
-		m.dlg = leaveDialog{then: then}
+		m = m.openDialog(leaveDialog{then: then})
 	}
 	return m, nil
 }
@@ -37,7 +37,7 @@ func under(ref, above store.Ref) bool {
 type leaveDialog struct{ then afterSave }
 
 func (d leaveDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
-	m.dlg = nil
+	m = m.closeDialog()
 	switch {
 	case msg.String() != "y":
 		return m, nil

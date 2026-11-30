@@ -52,6 +52,7 @@ func (m Model) send() (Model, tea.Cmd) {
 // begin starts something new in the response pane, as send number gen,
 // saying it is doing it, with a context ctrl+x cancels; the clock starts.
 func (m Model) begin(doing string) (Model, context.Context, int) {
+	m = m.cancelLookup()
 	ctx, cancel := context.WithCancel(context.Background())
 	gen := m.resp.gen + 1
 	m.resp = response{sending: true, doing: doing, gen: gen, cancel: cancel, tab: m.resp.tab}
@@ -79,6 +80,7 @@ func (m Model) sendCmd(ctx context.Context, gen int) tea.Cmd {
 // cancelSend cancels the send that is running, or the open stream, if
 // any; what comes back is shown as usual.
 func (m Model) cancelSend() (Model, tea.Cmd) {
+	m = m.cancelLookup()
 	switch {
 	case m.resp.sending:
 		m.resp.cancel()

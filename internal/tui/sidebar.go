@@ -233,6 +233,7 @@ func (m Model) load(ref store.Ref) (Model, tea.Cmd) {
 	if !m.isOpen(ref) && m.modified() {
 		return m.save(func(m Model) (Model, tea.Cmd) { return m.load(ref) })
 	}
+	m = m.cancelLookup()
 	m.gen++
 	m.opening, m.openGen = ref, m.gen
 	return m, openRequest(m.backend, ref, m.gen)
@@ -350,6 +351,10 @@ func (m *Model) rebase(from, to store.Ref) {
 func (m *Model) forgetGone() tea.Cmd {
 	var drop tea.Cmd
 	if m.open != nil && !contains(m.nodes, m.open.ref) {
+		if d, ok := m.dlg.(interface{ request() store.Ref }); ok && d.request() == m.open.ref {
+			*m = m.closeDialog()
+		}
+		*m = m.cancelLookup()
 		m.open = nil
 		drop = m.dropResponse()
 	}

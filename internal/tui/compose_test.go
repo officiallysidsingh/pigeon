@@ -119,15 +119,15 @@ func TestFieldsReadOnlyWhileStreaming(t *testing.T) {
 	moved := press(t, m, "]", "down", "down")
 	assert.Equal(t, 2, moved.open.ed.focus, "moving about still works")
 
-	// the message can be edited, and a template put in it, without saving
+	// the message can be edited without saving; a template waits for the end
 	m = press(t, m, "down", "down", "enter", "end")
 	m = typeText(t, m, "x")
 	m = press(t, m, "esc")
 	assert.Equal(t, "{}x", work(m).GRPC.Message)
 	f.calls = nil
-	m = press(t, m, "ctrl+g", "y")
-	assert.Equal(t, []string{"MethodOf go-notify/notify "}, f.calls, "nothing is saved while streaming")
-	assert.Equal(t, rpc.Skeleton(echoMethod("Chat").Input), work(m).GRPC.Message)
+	m = press(t, m, "ctrl+g")
+	assert.Empty(t, f.calls, "nothing is saved or looked up while streaming")
+	assert.Equal(t, " ctrl+g works once the stream has ended", trimRight(footer(m)))
 	assert.True(t, m.modified())
 
 	// once the stream has ended the edits are saved as usual
@@ -137,5 +137,5 @@ func TestFieldsReadOnlyWhileStreaming(t *testing.T) {
 	f.calls = nil
 	m = press(t, m, "shift+tab", "down", "down", "down", "enter")
 	assert.Equal(t, "SaveRequest go-notify/notify", f.calls[0])
-	assert.Equal(t, rpc.Skeleton(echoMethod("Chat").Input), f.reqs[notifyRef].GRPC.Message)
+	assert.Equal(t, "{}x", f.reqs[notifyRef].GRPC.Message)
 }
