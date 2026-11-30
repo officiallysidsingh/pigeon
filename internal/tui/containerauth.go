@@ -15,7 +15,7 @@ func (d settingsDialog) authView(st styles, w int) []string {
 	at := d.at()
 	typ := strings.ReplaceAll(clean(string(d.auth.Type)), "_", " ")
 	out := []string{d.labelled(st, "Auth", typ, at.kind == setType, false)}
-	if inherits := d.auth.Type == "inherit"; inherits && d.folder {
+	if inherits := d.auth.Type == core.AuthInherit; inherits && d.folder {
 		out = append(out, sourceText(st, d.src))
 	} else if inherits {
 		out = append(out, pad("", valueX)+st.dim.Render("a collection that inherits has no auth"))
