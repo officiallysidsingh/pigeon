@@ -21,9 +21,9 @@ type editing struct {
 	orig    string // the value before editing
 }
 
-// ed is the editor of the open request, when it is a REST request.
+// ed is the editor of the open request, when one is open.
 func (m Model) ed() (editor, bool) {
-	if m.open == nil || m.open.err != nil || m.open.req.Kind != core.KindREST {
+	if m.open == nil || m.open.err != nil {
 		return editor{}, false
 	}
 	return m.open.ed, true
@@ -42,14 +42,18 @@ func (m Model) editing() bool {
 	return ok && e.edit.on
 }
 
-// withEditor applies f to the editor, when a REST request is open. Auth
-// changed to inherit is looked up again.
+// withEditor applies f to the editor, when a request is open. While a
+// stream is open only the focus and the tab may change. Auth changed to
+// inherit is looked up again.
 func (m Model) withEditor(f func(editor) editor) (Model, tea.Cmd) {
 	e, ok := m.ed()
 	if !ok {
 		return m, nil
 	}
 	after := f(e).fix()
+	if !sameRequest(after.work, e.work) && m.readOnly() {
+		return m, nil
+	}
 	m.setEd(after)
 	if !inherits(e.work) && inherits(after.work) {
 		return m, m.sourceCmd()
@@ -95,13 +99,18 @@ func (m Model) activate() (Model, tea.Cmd) {
 	case stopChoice, stopToggle:
 		return m.withEditor(editor.space)
 	case stopField, stopRow:
+		if m.readOnly() {
+			return m, nil
+		}
 		m.setEd(m.openField(e))
 	case stopText:
-		if err := areaRefusal(e.work.REST.Body.Content); err != nil {
+		if err := areaRefusal(e.value(e.at(), 0)); err != nil {
 			m.fail(err)
 			return m, nil
 		}
 		m.setEd(m.openArea(e))
+	case stopPick:
+		return m.pick()
 	}
 	return m, nil
 }
@@ -111,7 +120,7 @@ func (m Model) openField(e editor) editor {
 	s := e.at()
 	orig := e.value(s, e.col)
 	_, _, w := m.place(e, s, e.col)
-	f := newField(m.st, "", orig, w)
+	f := newField(m.st, "", orig, w).withPlaceholder(placeholders[s.what])
 	e.edit = editing{on: true, at: s, col: e.col, line: f, initial: f.Value(), orig: orig}
 	return e
 }
@@ -127,7 +136,7 @@ func (m Model) openArea(e editor) editor {
 }
 
 // editCommands are the keys that keep their meaning while typing.
-var editCommands = []string{"ctrl+s", "ctrl+x", "ctrl+o"}
+var editCommands = []string{"ctrl+s", "ctrl+x", "ctrl+o", "ctrl+p", "ctrl+g", "ctrl+d"}
 
 // editKey handles a key while a field or the text area is being edited:
 // esc, and enter in a field, stop editing and keep the text; tab does
@@ -170,10 +179,14 @@ func (m Model) typeInto(msg tea.Msg) (Model, tea.Cmd) {
 	return m, cmd
 }
 
-// stopEdit stops editing, keeping the text, or saying why it was refused.
+// stopEdit stops editing, keeping the text, or saying why it was refused
+// and putting back the value from before editing.
 func (m Model) stopEdit() Model {
 	e, _ := m.ed()
 	e, err := e.write(e.widgetValue())
+	if err != nil {
+		e, _ = e.write(e.edit.initial)
+	}
 	m.fail(err)
 	e.edit = editing{}
 	m.setEd(e)

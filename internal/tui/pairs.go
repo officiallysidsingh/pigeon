@@ -6,16 +6,22 @@ import (
 	"github.com/officiallysidsingh/pigeon/internal/core"
 )
 
-// grid is a table of a request: the parameters, the headers, the form or
-// the multipart parts. Each row has text cells and an enabled mark.
+// grid is a table of a request: the parameters, the headers, the form,
+// the multipart parts, the gRPC metadata or a list of paths. Each row has
+// text cells and, when the table has marks, an enabled mark.
 type grid interface {
+	rows() int
 	cols() int
 	cell(i, c int) string
 	setCell(i, c int, v string)
-	on(i int) bool
-	toggle(i int)
 	insert(at int)
 	remove(i int)
+}
+
+// marks is a table whose rows can be enabled and disabled.
+type marks interface {
+	on(i int) bool
+	toggle(i int)
 }
 
 // gridOf is the table w of r, changed in place.
@@ -27,12 +33,20 @@ func gridOf(r *core.Request, w what) grid {
 		return pairGrid{&r.REST.Headers}
 	case wForm:
 		return pairGrid{&r.REST.Body.Form}
+	case wMetadata:
+		return pairGrid{&r.GRPC.Metadata}
+	case wProtoFiles:
+		return pathGrid{&r.GRPC.Discovery.ProtoFiles}
+	case wImportPaths:
+		return pathGrid{&r.GRPC.Discovery.ImportPaths}
 	}
 	return partGrid{&r.REST.Body.Parts}
 }
 
 // pairGrid is a table of names and values.
 type pairGrid struct{ p *[]core.Pair }
+
+func (g pairGrid) rows() int { return len(*g.p) }
 
 func (g pairGrid) cols() int { return 2 }
 
@@ -55,6 +69,8 @@ func (g pairGrid) remove(i int) { *g.p = slices.Delete(*g.p, i, i+1) }
 // partGrid is the parts of a multipart body: a name, a value and a file.
 type partGrid struct{ p *[]core.Part }
 
+func (g partGrid) rows() int { return len(*g.p) }
+
 func (g partGrid) cols() int { return 3 }
 
 func (g partGrid) cell(i, c int) string {
@@ -73,16 +89,36 @@ func (g partGrid) insert(at int) { *g.p = slices.Insert(*g.p, at, core.Part{Enab
 
 func (g partGrid) remove(i int) { *g.p = slices.Delete(*g.p, i, i+1) }
 
+// pathGrid is a list of paths, one a row, with no enabled mark: the proto
+// files or the import paths of a gRPC request.
+type pathGrid struct{ p *[]string }
+
+func (g pathGrid) rows() int { return len(*g.p) }
+
+func (g pathGrid) cols() int { return 1 }
+
+func (g pathGrid) cell(i, _ int) string { return (*g.p)[i] }
+
+func (g pathGrid) setCell(i, _ int, v string) { (*g.p)[i] = v }
+
+func (g pathGrid) insert(at int) { *g.p = slices.Insert(*g.p, at, "") }
+
+func (g pathGrid) remove(i int) { *g.p = slices.Delete(*g.p, i, i+1) }
+
 // rowX is where a table row's first cell starts: after a space, the
 // enabled mark and a space.
 const rowX = 5
 
 // cellWidths are the widths of a table's cells in a pane w cells wide,
-// each with its gutter and the space after it: a third for the name of a
-// pair, a quarter for the name of a part and the rest shared.
+// each with its gutter and the space after it: all of it for a path, a
+// third for the name of a pair, a quarter for the name of a part and the
+// rest shared.
 func cellWidths(cols, w int) []int {
 	avail := w - rowX
-	if cols == 2 {
+	switch cols {
+	case 1:
+		return []int{avail}
+	case 2:
 		return []int{avail / 3, avail - avail/3}
 	}
 	name, value := avail/4, avail*3/8
@@ -124,10 +160,15 @@ func (e editor) deleteRow() editor {
 	return e.change(func(r *core.Request) { gridOf(r, s.what).remove(s.i) }).fix()
 }
 
-// toggleRow enables or disables the focused row of a table.
+// toggleRow enables or disables the focused row of a table that has
+// marks.
 func (e editor) toggleRow() editor {
 	s := e.at()
-	return e.change(func(r *core.Request) { gridOf(r, s.what).toggle(s.i) })
+	return e.change(func(r *core.Request) {
+		if mk, ok := gridOf(r, s.what).(marks); ok {
+			mk.toggle(s.i)
+		}
+	})
 }
 
 // moveCell moves to the cell n places across in a table, staying inside
@@ -142,7 +183,11 @@ func (e editor) moveCell(n int) editor {
 // col when focused.
 func (m Model) tableRow(e editor, i int, s stop, w int) string {
 	g := gridOf(&e.work, s.what)
-	line := " " + check(g.on(s.i)) + " "
+	mark := "   "
+	if mk, ok := g.(marks); ok {
+		mark = check(mk.on(s.i))
+	}
+	line := " " + mark + " "
 	for c, cw := range cellWidths(g.cols(), w) {
 		focused := e.focus == i && e.col == c
 		text := fit(m.st.vars(clean(g.cell(s.i, c))), cw-2)

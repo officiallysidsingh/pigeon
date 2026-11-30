@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
+	"github.com/officiallysidsingh/pigeon/internal/rpc"
 	"github.com/officiallysidsingh/pigeon/internal/store"
 )
 
@@ -29,6 +30,21 @@ type fakeBackend struct {
 	result   core.Result
 	sendErr  error
 	sendHook func(ctx context.Context) (core.Result, error)
+	// catalog and catalogErr are what Catalog returns; catalogHook, when
+	// set, is called instead.
+	catalog     *rpc.Catalog
+	catalogErr  error
+	catalogHook func(ctx context.Context) (*rpc.Catalog, error)
+	// method and methodErr are what MethodOf returns; methodHook, when set,
+	// is called instead.
+	method     rpc.Method
+	methodErr  error
+	methodHook func(ctx context.Context) (rpc.Method, error)
+	// stream and openErr are what OpenStream returns; openHook, when set,
+	// is called instead.
+	stream   *fakeStream
+	openErr  error
+	openHook func(ctx context.Context) (Stream, error)
 }
 
 func newFake() *fakeBackend {
@@ -318,4 +334,49 @@ func (f *fakeBackend) Send(ctx context.Context, ref store.Ref, env string) (core
 		return hook(ctx)
 	}
 	return res, err
+}
+
+func (f *fakeBackend) Catalog(ctx context.Context, ref store.Ref, env string) (*rpc.Catalog, error) {
+	f.mu.Lock()
+	f.calls = append(f.calls, "Catalog "+string(ref)+" "+env)
+	hook, cat, err := f.catalogHook, f.catalog, f.catalogErr
+	f.mu.Unlock()
+	switch {
+	case hook != nil:
+		return hook(ctx)
+	case cat == nil && err == nil:
+		return &rpc.Catalog{}, nil
+	}
+	return cat, err
+}
+
+func (f *fakeBackend) ForgetCatalog(ref store.Ref, env string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.called("ForgetCatalog", string(ref), env)
+}
+
+func (f *fakeBackend) MethodOf(ctx context.Context, ref store.Ref, env string) (rpc.Method, error) {
+	f.mu.Lock()
+	f.calls = append(f.calls, "MethodOf "+string(ref)+" "+env)
+	hook, mt, err := f.methodHook, f.method, f.methodErr
+	f.mu.Unlock()
+	if hook != nil {
+		return hook(ctx)
+	}
+	return mt, err
+}
+
+func (f *fakeBackend) OpenStream(ctx context.Context, ref store.Ref, env string) (Stream, error) {
+	f.mu.Lock()
+	f.calls = append(f.calls, "OpenStream "+string(ref)+" "+env)
+	hook, s, err := f.openHook, f.stream, f.openErr
+	f.mu.Unlock()
+	switch {
+	case hook != nil:
+		return hook(ctx)
+	case err != nil:
+		return nil, err
+	}
+	return s, nil
 }

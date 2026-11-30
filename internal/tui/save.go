@@ -52,12 +52,14 @@ func problems(err error) string {
 }
 
 // save saves the open request when it has edits and then does then; with
-// no edits it does then at once. A request that is not valid, or a save
-// that fails, keeps the edits, says why in the footer and does not do
-// then. Saving is a change: while another runs it does nothing.
+// no edits, or while a stream is open, it does then at once: the edits
+// made to the message while streaming are saved once the stream has
+// ended. A request that is not valid, or a save that fails, keeps the
+// edits, says why in the footer and does not do then. Saving is a change:
+// while another runs it does nothing.
 func (m Model) save(then afterSave) (Model, tea.Cmd) {
 	switch {
-	case !m.modified():
+	case !m.modified(), m.streaming():
 		return then(m)
 	case m.busy:
 		return m, nil
@@ -93,7 +95,7 @@ func (m Model) gotSaved(msg savedMsg) (Model, tea.Cmd) {
 	m.busy = false
 	switch {
 	case msg.err != nil && msg.quit:
-		m.dlg = m.discard()
+		m = m.ask(m.discard())
 		return m, nil
 	case msg.err != nil:
 		m.message, m.failed = problems(msg.err), true

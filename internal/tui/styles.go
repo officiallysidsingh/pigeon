@@ -24,11 +24,14 @@ type styles struct {
 	window, bar, dialog, selection, choice string
 
 	text, dim, key, app, env, err, busy lipgloss.Style
-	// The active tab and the others, a {{variable}} reference, and the mark
-	// of a request with edits not saved.
-	tabOn, tabOff, variable, modified lipgloss.Style
-	// A status of each class: 2xx, 3xx, 4xx and 5xx.
-	ok, redirect, clientErr, serverErr lipgloss.Style
+	// The active tab and the others, a {{variable}} reference, the mark of
+	// a request with edits not saved, and a gRPC method's kind.
+	tabOn, tabOff, variable, modified, kind lipgloss.Style
+	// A stream message sent and received, and its time.
+	sent, received, stamp lipgloss.Style
+	// A status of each class: 2xx, 3xx, 4xx and 5xx; and a gRPC status, OK
+	// or any other.
+	ok, redirect, clientErr, serverErr, codeOK, codeErr lipgloss.Style
 	// Syntax colouring: strings, numbers, true, false and null, object keys
 	// and the names of tags and attributes, keywords, punctuation and
 	// comments. Everything else is text.
@@ -73,6 +76,7 @@ func newStyles(noColor bool) styles {
 		tabOff:       fg(t.Overlay1),
 		variable:     fg(t.Flamingo),
 		modified:     fg(t.Peach),
+		kind:         fg(t.Overlay1),
 	}
 	return st.withContent(t)
 }
@@ -82,6 +86,8 @@ func newStyles(noColor bool) styles {
 func (st styles) withContent(t Theme) styles {
 	fg := lipgloss.NewStyle().Foreground
 	st.ok, st.redirect, st.clientErr, st.serverErr = fg(t.Green), fg(t.Sky), fg(t.Peach), fg(t.Red)
+	st.codeOK, st.codeErr = fg(t.Green), fg(t.Red)
+	st.sent, st.received, st.stamp = fg(t.Sapphire), fg(t.Green), fg(t.Overlay1)
 	st.synString, st.synNumber, st.synConst = fg(t.Green), fg(t.Peach), fg(t.Peach)
 	st.synName, st.synKeyword = fg(t.Blue), fg(t.Mauve)
 	st.synPunct, st.synComment = fg(t.Overlay2), fg(t.Overlay0)

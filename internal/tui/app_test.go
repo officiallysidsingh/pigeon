@@ -120,12 +120,10 @@ func TestHelpListsKeysForPane(t *testing.T) {
 			for _, b := range Keys {
 				line := helpLine(newStyles(true), b, keyColumn(p))
 				switch {
-				case b.Pane == paneAnywhere:
+				case b.Pane == paneAnywhere, b.Pane == paneName(p):
 					// a short window packs them
 					assert.True(t, strings.Contains(v, line) || strings.Contains(v, anywhereItem(b)),
 						"%v pane %d: %q", size, p, line)
-				case b.Pane == paneName(p):
-					assert.Contains(t, v, line, "%v pane %d", size, p)
 				default:
 					assert.NotContains(t, v, line, "%v pane %d", size, p)
 				}
@@ -210,6 +208,12 @@ func TestNoColorEmitsNoEscapes(t *testing.T) {
 	spr.REST.Body = core.Body{Type: core.BodyText, Content: "a\tb\r\n\x1b[31mc"}
 	sp.reqs["orders-api/list-orders"] = spr
 	assert.NotContains(t, view(press(t, openREST(t, sp, "orders-api/list-orders"), "down", "down", "down", "enter")), "\x1b")
+	g := selectRef(t, plain(t, sampleFake()), "go-notify/notify")
+	for _, keys := range [][]string{{"enter", "tab"}, {"enter", "tab", "down", "down", "enter", "{"},
+		{"enter", "tab", "]", "down", "down", "a"}, {"enter", "tab", "[", "["}, {"enter", "tab", "[", "down", "down", "down",
+			"space", "down", "a"}, {"enter", "tab", "[", "down", "down", "down", "down", "enter"}} {
+		assert.NotContains(t, view(press(t, g, keys...)), "\x1b", "after %v", keys)
+	}
 	sending := r
 	sending.resp.sending = true
 	assert.NotContains(t, view(sending), "\x1b")

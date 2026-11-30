@@ -12,6 +12,8 @@ import (
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
 	"github.com/officiallysidsingh/pigeon/internal/engine"
+	"github.com/officiallysidsingh/pigeon/internal/rpc"
+	"github.com/officiallysidsingh/pigeon/internal/rpc/rpctest"
 	"github.com/officiallysidsingh/pigeon/internal/store"
 )
 
@@ -108,5 +110,91 @@ func TestBackendSend(t *testing.T) {
 	assert.Equal(t, string(ref), h[0].Ref)
 
 	_, err = b.Send(context.Background(), ref, "nowhere")
+	require.ErrorContains(t, err, `environment "nowhere" not found`)
+}
+
+func TestBackendCatalog(t *testing.T) {
+	srv, target, dial := rpctest.StartServer(t, rpctest.WithReflection())
+	st, err := store.Open(filepath.Join(t.TempDir(), "ws"))
+	require.NoError(t, err)
+	b := NewBackend(&engine.Engine{Store: st, RPC: &rpc.Client{Dial: dial}})
+	col, err := b.CreateCollection("c")
+	require.NoError(t, err)
+	g := core.NewGRPC("g")
+	g.GRPC.Target = target
+	ref, err := b.CreateRequest(col, g)
+	require.NoError(t, err)
+
+	cat, err := b.Catalog(context.Background(), ref, "")
+	require.NoError(t, err)
+	m, err := cat.Method(echoService, "Chat")
+	require.NoError(t, err)
+	assert.Equal(t, rpc.Bidi, m.Kind)
+	calls := srv.ReflectionCalls()
+	require.NoError(t, b.ForgetCatalog(ref, ""))
+	_, err = b.Catalog(context.Background(), ref, "")
+	require.NoError(t, err)
+	assert.Greater(t, srv.ReflectionCalls(), calls, "discovered again")
+
+	_, err = b.Catalog(context.Background(), ref, "nowhere")
+	require.ErrorContains(t, err, `environment "nowhere" not found`)
+	require.ErrorContains(t, b.ForgetCatalog(ref, "nowhere"), `environment "nowhere" not found`)
+}
+
+func TestBackendMethodOf(t *testing.T) {
+	_, target, dial := rpctest.StartServer(t, rpctest.WithReflection())
+	st, err := store.Open(filepath.Join(t.TempDir(), "ws"))
+	require.NoError(t, err)
+	b := NewBackend(&engine.Engine{Store: st, RPC: &rpc.Client{Dial: dial}})
+	col, err := b.CreateCollection("c")
+	require.NoError(t, err)
+	g := core.NewGRPC("g")
+	g.GRPC.Target, g.GRPC.Service, g.GRPC.Method = target, echoService, "Count"
+	ref, err := b.CreateRequest(col, g)
+	require.NoError(t, err)
+
+	m, err := b.MethodOf(context.Background(), ref, "")
+	require.NoError(t, err)
+	assert.Equal(t, rpc.ServerStream, m.Kind)
+	assert.Equal(t, "CountRequest", string(m.Input.Name()))
+
+	_, err = b.MethodOf(context.Background(), ref, "nowhere")
+	require.ErrorContains(t, err, `environment "nowhere" not found`)
+}
+
+func TestBackendOpenStream(t *testing.T) {
+	_, target, dial := rpctest.StartServer(t, rpctest.WithReflection())
+	st, err := store.Open(filepath.Join(t.TempDir(), "ws"))
+	require.NoError(t, err)
+	b := NewBackend(&engine.Engine{Store: st, RPC: &rpc.Client{Dial: dial}, NewID: func() string { return "id" }})
+	col, err := b.CreateCollection("c")
+	require.NoError(t, err)
+	g := core.NewGRPC("g")
+	g.GRPC.Target, g.GRPC.Service, g.GRPC.Method, g.GRPC.Message = target, echoService, "Count", `{"n":2}`
+	ref, err := b.CreateRequest(col, g)
+	require.NoError(t, err)
+
+	s, err := b.OpenStream(context.Background(), ref, "")
+	require.NoError(t, err)
+	var msgs []core.StreamMessage
+	var done *core.Result
+	for ev := range s.Events() {
+		if ev.Done != nil {
+			done = ev.Done
+			continue
+		}
+		msgs = append(msgs, *ev.Message)
+	}
+	require.NotNil(t, done)
+	assert.Equal(t, "OK", done.GRPC.Code)
+	require.Len(t, msgs, 3, "the request sent, then two")
+	require.NoError(t, s.Record(*done, msgs))
+	h, err := st.History(10)
+	require.NoError(t, err)
+	require.Len(t, h, 1, "the stream is recorded")
+	assert.Equal(t, string(ref), h[0].Ref)
+	require.Len(t, h[0].Result.GRPC.Messages, 3)
+
+	_, err = b.OpenStream(context.Background(), ref, "nowhere")
 	require.ErrorContains(t, err, `environment "nowhere" not found`)
 }

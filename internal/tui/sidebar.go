@@ -223,13 +223,17 @@ func (m Model) enter() (Model, tea.Cmd) {
 	return m.expand(), nil
 }
 
-// load starts loading the request at ref to open it, after saving the
-// open one when it is another. Only the latest load is shown, however the
+// load starts loading the request at ref to open it, after leaving an open
+// stream and saving the open request when it is another. Only the latest load is shown, however the
 // loads finish.
 func (m Model) load(ref store.Ref) (Model, tea.Cmd) {
+	if !m.isOpen(ref) && m.streamBusy() {
+		return m.leave(pendingAction{run: func(m Model) (Model, tea.Cmd) { return m.load(ref) }})
+	}
 	if !m.isOpen(ref) && m.modified() {
 		return m.save(func(m Model) (Model, tea.Cmd) { return m.load(ref) })
 	}
+	m = m.cancelLookup()
 	m.gen++
 	m.opening, m.openGen = ref, m.gen
 	return m, openRequest(m.backend, ref, m.gen)
@@ -242,17 +246,18 @@ func (m Model) gotOpened(msg openedMsg) (Model, tea.Cmd) {
 	if m.opening == "" || msg.gen != m.openGen {
 		return m, nil
 	}
+	var drop tea.Cmd
 	if e, ok := m.ed(); ok && m.open.ref == m.opening && msg.err == nil {
 		// the same request read again, as after a rename: the edits stay
 		e.saved, e.work.Name = cloneRequest(msg.req), msg.req.Name
 		m.setEd(e)
 		m.open.req = msg.req
 	} else {
-		m.dropResponse()
+		drop = m.dropResponse()
 		m.open = &opened{ref: m.opening, req: msg.req, err: msg.err, ed: newEditor(msg.req)}
 	}
 	m.opening = ""
-	return m, m.sourceCmd()
+	return m, tea.Batch(drop, m.sourceCmd())
 }
 
 // startFilter opens the filter for editing, holding the filter there is.
@@ -310,15 +315,16 @@ func (m Model) showTree(msg treeMsg) (Model, tea.Cmd) {
 	if msg.from != "" {
 		m.rebase(msg.from, msg.sel)
 	}
-	m.forgetGone()
+	drop := m.forgetGone()
 	if msg.sel == "" {
-		return m, nil
+		return m, drop
 	}
 	m.reveal(msg.sel)
 	if msg.open {
-		return m.load(msg.sel)
+		m, cmd := m.load(msg.sel)
+		return m, tea.Batch(drop, cmd)
 	}
-	return m, nil
+	return m, drop
 }
 
 // rebase follows a rename or move from one reference to another: the open
@@ -340,16 +346,25 @@ func (m *Model) rebase(from, to store.Ref) {
 }
 
 // forgetGone closes the open request, dropping its response and cancelling
-// a send that is running, and stops opening one, when it is no longer in
-// the tree.
-func (m *Model) forgetGone() {
+// a send or stream that is running, and stops opening one, when it is no
+// longer in the tree. It returns the command that drains a stream, and
+// what a leave question that was open asked to do.
+func (m *Model) forgetGone() tea.Cmd {
+	var drop tea.Cmd
 	if m.open != nil && !contains(m.nodes, m.open.ref) {
+		if d, ok := m.dlg.(interface{ request() store.Ref }); ok && d.request() == m.open.ref {
+			*m = m.closeDialog()
+		}
+		*m = m.cancelLookup()
 		m.open = nil
-		m.dropResponse()
+		drop = m.dropResponse()
+		m.dropPendingOnOpen()
+		drop = tea.Batch(drop, m.answerForGone())
 	}
 	if !contains(m.nodes, m.opening) {
 		m.opening = ""
 	}
+	return drop
 }
 
 // reveal selects ref and makes sure it is shown: every container above it

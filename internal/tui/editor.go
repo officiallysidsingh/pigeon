@@ -4,21 +4,36 @@ import (
 	"github.com/officiallysidsingh/pigeon/internal/core"
 )
 
-// tab is one of the request pane's tabs.
+// tab is one of the request pane's tabs, by its place in the row.
 type tab int
 
-// The tabs, in order.
-const (
-	tabBody tab = iota
-	tabParams
-	tabHeaders
-	tabAuth
-	tabSettings
-	tabCount
-)
+// tabSpec is one tab of the request pane: its name, its stops, and the
+// table whose enabled rows its label counts, if any.
+type tabSpec struct {
+	name  string
+	stops func(core.Request) []stop
+	count func(core.Request) []core.Pair
+}
 
-// tabNames are the tabs' labels.
-var tabNames = [tabCount]string{"Body", "Params", "Headers", "Auth", "Settings"}
+// restTabs and grpcTabs are the tabs of each kind of request, in order.
+var (
+	restTabs = []tabSpec{
+		{name: "Body", stops: bodyStops},
+		{name: "Params", stops: tableOf(wParams), count: func(r core.Request) []core.Pair { return r.REST.Params }},
+		{name: "Headers", stops: tableOf(wHeaders), count: func(r core.Request) []core.Pair { return r.REST.Headers }},
+		{name: "Auth", stops: authStops},
+		{name: "Settings", stops: func(core.Request) []stop {
+			return []stop{{kind: stopField, what: wTimeout}, {kind: stopToggle, what: wFollow},
+				{kind: stopToggle, what: wVerify}}
+		}},
+	}
+	grpcTabs = []tabSpec{
+		{name: "Message", stops: func(core.Request) []stop { return []stop{{kind: stopText, what: wMessage}} }},
+		{name: "Metadata", stops: tableOf(wMetadata), count: func(r core.Request) []core.Pair { return r.GRPC.Metadata }},
+		{name: "Auth", stops: authStops},
+		{name: "Settings", stops: grpcSettingsStops},
+	}
+)
 
 // stopKind is what kind of thing a focus stop is.
 type stopKind int
@@ -31,6 +46,7 @@ const (
 	stopRow                    // a row of a table
 	stopEmpty                  // an empty table, where a adds the first row
 	stopText                   // the body's text, edited in a text area
+	stopPick                   // the gRPC method, picked from those discovered
 )
 
 // stop is one place the focus can be in the request pane.
@@ -40,10 +56,11 @@ type stop struct {
 	i    int // the row, in a table
 }
 
-// headStops are the stops of the first line: the method and the URL.
+// headStops are the stops of the first line: the method and the URL, or
+// the target and the gRPC method.
 const headStops = 2
 
-// editor is the state of the request pane for an open REST request: the
+// editor is the state of the request pane for an open request: the
 // request as last loaded or saved, the working copy being edited, and
 // where the focus is.
 type editor struct {
@@ -61,23 +78,30 @@ func newEditor(r core.Request) editor {
 	return editor{saved: cloneRequest(r), work: cloneRequest(r)}
 }
 
-// stops lists every place the focus can go, in order: the method, the URL,
-// then the rows of the active tab.
-func (e editor) stops() []stop {
-	out := []stop{{kind: stopField, what: wMethod}, {kind: stopField, what: wURL}}
-	return append(out, tabStops[e.tab](e.work)...)
+// grpc reports whether the request being edited is a gRPC request.
+func (e editor) grpc() bool { return e.work.Kind == core.KindGRPC }
+
+// tabs are the tabs of the request being edited.
+func (e editor) tabs() []tabSpec {
+	if e.grpc() {
+		return grpcTabs
+	}
+	return restTabs
 }
 
-// tabStops lists the stops of each tab.
-var tabStops = [tabCount]func(core.Request) []stop{
-	bodyStops,
-	func(r core.Request) []stop { return tableStops(wParams, len(r.REST.Params)) },
-	func(r core.Request) []stop { return tableStops(wHeaders, len(r.REST.Headers)) },
-	authStops,
-	func(core.Request) []stop {
-		return []stop{{kind: stopField, what: wTimeout}, {kind: stopToggle, what: wFollow},
-			{kind: stopToggle, what: wVerify}}
-	},
+// stops lists every place the focus can go, in order: the two stops of the
+// first line, then the rows of the active tab.
+func (e editor) stops() []stop {
+	out := []stop{{kind: stopField, what: wMethod}, {kind: stopField, what: wURL}}
+	if e.grpc() {
+		out = []stop{{kind: stopField, what: wTarget}, {kind: stopPick, what: wRPC}}
+	}
+	return append(out, e.tabs()[e.tab].stops(e.work)...)
+}
+
+// tableOf is the stops of the table w.
+func tableOf(w what) func(core.Request) []stop {
+	return func(r core.Request) []stop { return tableStops(w, gridOf(&r, w).rows()) }
 }
 
 // bodyStops are the type, then what the type takes.
@@ -86,15 +110,16 @@ func bodyStops(r core.Request) []stop {
 	switch r.REST.Body.Type {
 	case core.BodyJSON, core.BodyText:
 		out = append(out, stop{kind: stopText, what: wBodyText})
-	case core.BodyForm:
-		out = append(out, tableStops(wForm, len(r.REST.Body.Form))...)
-	case core.BodyMultipart:
-		out = append(out, tableStops(wParts, len(r.REST.Body.Parts))...)
+	case core.BodyForm, core.BodyMultipart:
+		out = append(out, tableOf(tables[r.REST.Body.Type])(r)...)
 	case core.BodyFile:
 		out = append(out, stop{kind: stopField, what: wBodyFile})
 	}
 	return out
 }
+
+// tables are the tables of the body types that have one.
+var tables = map[core.BodyType]what{core.BodyForm: wForm, core.BodyMultipart: wParts}
 
 // authFields are the fields each kind of auth takes.
 var authFields = map[core.AuthType][]what{
@@ -157,7 +182,8 @@ func (e editor) move(n int) editor {
 // turn shows the tab n places away. Focus in a tab goes to the first row
 // of the new one; on the first line it stays.
 func (e editor) turn(n int) editor {
-	e.tab = (e.tab + tab(n) + tabCount) % tabCount
+	count := tab(len(e.tabs()))
+	e.tab = (e.tab + tab(n) + count) % count
 	if e.focus >= headStops {
 		e.focus, e.col = headStops, 0
 	}

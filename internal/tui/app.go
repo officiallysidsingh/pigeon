@@ -47,14 +47,17 @@ type Model struct {
 	cursor      int // index of sel in rows
 	offset      int // first row shown
 	filter      string
-	filtering   bool      // the filter is being typed
-	filterField field     // where it is typed
-	open        *opened   // the request shown in the request pane
-	opening     store.Ref // the request last asked to be opened
-	openGen     int       // the load of opening
-	gen         int       // the number given to the last load or change issued
-	treeGen     int       // the number of the tree shown
-	busy        bool      // a change is in flight
+	filtering   bool         // the filter is being typed
+	filterField field        // where it is typed
+	open        *opened      // the request shown in the request pane
+	opening     store.Ref    // the request last asked to be opened
+	openGen     int          // the load of opening
+	gen         int          // the number given to the last load or change issued
+	pickGen     int          // the number of the last method picker
+	tmpl        methodLookup // the method looked up for a template
+	lookupGen   int          // the number of the last look-up
+	treeGen     int          // the number of the tree shown
+	busy        bool         // a change is in flight
 	dlg         dialog
 
 	message string // shown in the footer until the next key
@@ -67,6 +70,7 @@ type Model struct {
 	editor   func(string) *exec.Cmd                               // edits a file
 	exec     func(*exec.Cmd, tea.ExecCallback) tea.Cmd            // runs the editor: tea.ExecProcess
 	tempDir  string                                               // where the file to edit goes; empty for the system's
+	zone     *time.Location                                       // the zone times are shown in
 }
 
 // New returns the interface for o, before it has a window.
@@ -81,6 +85,7 @@ func New(o Options) Model {
 		copy:      clipboardOf(o.Clipboard),
 		editor:    editorOf(o),
 		exec:      tea.ExecProcess,
+		zone:      time.Local,
 	}
 }
 
@@ -138,6 +143,29 @@ func (m Model) more(msg tea.Msg) (Model, tea.Cmd) {
 		return m, readBack(msg)
 	case editedMsg:
 		m = m.gotEdited(msg)
+	default:
+		return m.grpcMsg(msg)
+	}
+	return m, nil
+}
+
+// grpcMsg handles the messages of gRPC discovery and calls.
+func (m Model) grpcMsg(msg tea.Msg) (Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case catalogMsg:
+		m = m.gotCatalog(msg)
+	case templateMsg:
+		m = m.gotTemplate(msg)
+	case methodMsg:
+		return m.gotMethod(msg)
+	case streamOpenedMsg:
+		return m.gotStream(msg)
+	case streamEventMsg:
+		return m.gotEvent(msg)
+	case streamRecordedMsg:
+		return m.gotRecorded(msg)
+	case writtenMsg:
+		return m.gotWritten(msg)
 	}
 	return m, nil
 }
@@ -152,7 +180,7 @@ func (m Model) resize(w, h int) Model {
 	}
 	if d, ok := m.dlg.(promptDialog); ok {
 		d.field = d.field.resize(m.promptWidth())
-		m.dlg = d
+		m = m.keepDialog(d)
 	}
 	return m
 }
@@ -209,31 +237,38 @@ func (m Model) bound(k string) (Model, tea.Cmd) {
 // working is what the footer says while a change is in flight.
 const working = "working…"
 
-// tooSmallKey ignores every key but quit.
+// asker is a dialog that asks a yes or no question, which a window too
+// small for dialogs still shows.
+type asker interface {
+	dialog
+	question() string
+}
+
+// tooSmallKey ignores every key but quit, and y and n while a question is
+// asked.
 func (m Model) tooSmallKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
-	switch d := m.dlg.(type) {
-	case discardDialog:
+	if d, ok := m.dlg.(asker); ok {
 		if k := msg.String(); k == "y" || k == "n" {
 			return d.key(m, msg)
 		}
-	default:
-		if msg.String() == "q" && !m.typing() {
-			return m.quit()
-		}
+		return m, nil
+	}
+	if msg.String() == "q" && !m.typing() {
+		return m.quit()
 	}
 	return m, nil
 }
 
 // tooSmall is what a window below the smallest size shows: a message
-// asking for a larger one and, when the discard question is pending, the
-// question and its keys, each line cut to the window. With a size known,
+// asking for a larger one and, when a question is pending, the question
+// and its keys, each line cut to the window. With a size known,
 // every cell is painted.
 func (m Model) tooSmall() string {
 	rows := []string{fmt.Sprintf("pigeon needs a window of at least %d×%d (now %d×%d)", minWidth, minHeight, m.width, m.height)}
 	if m.width <= 0 || m.height <= 0 {
 		return rows[0]
 	}
-	if d, ok := m.dlg.(discardDialog); ok {
+	if d, ok := m.dlg.(asker); ok {
 		rows = append(rows, d.question(), m.st.hints(dialogHints(d.context()), "   "))
 	}
 	out := make([]string, m.height)
@@ -341,11 +376,25 @@ func (m Model) frame() string {
 		rows = append(rows, m.st.paint(m.st.window, r))
 	}
 	message := m.message
-	if message == "" && m.busy {
-		message = working
+	if message == "" {
+		message = m.note()
 	}
 	rows = append(rows, footerLine(m.st, m.width, message, m.failed, m.footerHints()))
 	return strings.Join(rows, "\n")
+}
+
+// note is what the footer says when it has no message: that a change is
+// working, or the method is being looked up.
+func (m Model) note() string {
+	switch {
+	case m.busy:
+		return working
+	case m.tmpl.on:
+		return lookingUpText
+	case m.finishing():
+		return finishingText
+	}
+	return ""
 }
 
 // footerHints is the keys that work now: those of the open prompt or
@@ -416,10 +465,8 @@ func (m Model) requestBody(w, h int) []string {
 	case m.open.err != nil:
 		return m.errorLines(m.open.err, w)
 	}
-	if e, ok := m.ed(); ok {
-		return m.restBody(e, w, h)
-	}
-	return append(summary(m.st, m.open.req), " "+m.st.dim.Render("gRPC editing arrives in the next update."))
+	e, _ := m.ed()
+	return m.editorBody(e, w, h)
 }
 
 // errorLines shows err wrapped to w cells in the error style.
@@ -441,15 +488,4 @@ func (m Model) editCursor() (c *tea.Cursor, x, y int) {
 		c = e.edit.area.Cursor()
 	}
 	return c, m.layout.Request.X + 1 + ex, m.layout.Request.Y + 1 + ey
-}
-
-// summary describes a gRPC request in two lines: its name, then its
-// target and method.
-func summary(st styles, r core.Request) []string {
-	method := "pick a method"
-	if r.GRPC.Service != "" && r.GRPC.Method != "" {
-		method = r.GRPC.Service + "/" + r.GRPC.Method
-	}
-	where := clean(r.GRPC.Target) + "  " + st.method("gRPC").Render(clean(method))
-	return []string{" " + clean(r.Name), " " + where}
 }

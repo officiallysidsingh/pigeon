@@ -37,7 +37,7 @@ run: build
 # Time zones the time-sensitive packages are tested in: UTC (CI), one with a
 # half-hour offset and one behind UTC.
 ZONES := UTC Asia/Kolkata America/Los_Angeles
-ZONE_PKGS := ./internal/store/... ./internal/core/... ./internal/engine/... ./internal/cli/...
+ZONE_PKGS := ./internal/store/... ./internal/core/... ./internal/engine/... ./internal/cli/... ./internal/tui/...
 
 # Run the time-sensitive packages' tests in several time zones
 test-zones:

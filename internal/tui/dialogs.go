@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"unicode"
@@ -89,15 +90,20 @@ func overlay(st styles, frame string, width int, box []string) string {
 
 // helpBox is the help overlay for the focused pane. A window too short
 // for every key on a line of its own gets the keys that work anywhere
-// packed into a few lines.
+// packed into a few lines, then loses the blank lines, then gets the
+// pane's own keys packed too.
 func (m Model) helpBox() []string {
-	body := m.helpBody(false)
-	if len(body)+2 > m.height-2 {
-		body = m.helpBody(true)
+	fits := func(body []string) bool { return len(body)+2 <= m.height-2 }
+	noBlanks := func(body []string) []string { return slices.DeleteFunc(body, func(l string) bool { return l == "" }) }
+	body := m.helpBody(helpFull)
+	if !fits(body) {
+		body = m.helpBody(helpPackAnywhere)
 	}
-	if len(body)+2 > m.height-2 {
-		// a short window loses the blank lines first
-		body = slices.DeleteFunc(body, func(l string) bool { return l == "" })
+	if !fits(body) {
+		body = noBlanks(body)
+	}
+	if !fits(body) {
+		body = noBlanks(m.helpBody(helpPackAll))
 	}
 	w := 0
 	for _, l := range body {
@@ -112,14 +118,24 @@ func (m Model) helpBox() []string {
 	return dialogFrame(m.st, w, h, "Help · "+paneTitle(m.focus), padded)
 }
 
-// helpBody is the help overlay's lines; compact packs the keys that work
-// anywhere.
-func (m Model) helpBody(compact bool) []string {
+// How tightly help is packed: a key on each line, the keys that work
+// anywhere packed, or every key packed.
+const (
+	helpFull = iota
+	helpPackAnywhere
+	helpPackAll
+)
+
+// helpBody is the help overlay's lines, packed as level says.
+func (m Model) helpBody(level int) []string {
 	width := min(m.width-8, helpWrap)
 	keys := helpLines(m.st, m.focus)
-	if compact {
+	switch level {
+	case helpPackAnywhere:
 		keys = slices.Concat(helpLines(m.st, m.focus, paneName(m.focus)), []string{""},
 			anywhereHelp(m.st, width))
+	case helpPackAll:
+		keys = slices.Concat(paneHelp(m.st, m.focus, width), anywhereHelp(m.st, width))
 	}
 	return slices.Concat(keys, []string{""}, fieldHelp(m.st, width), []string{"", m.st.hints(dialogHints("help"), " · ")})
 }
@@ -151,11 +167,83 @@ func hintLine(st styles, context, sep string) string {
 	return " " + st.hints(dialogHints(context), sep)
 }
 
+// openDialog shows d and reports true. It never replaces a dialog already
+// open: then it changes nothing and reports false. Opening a dialog
+// cancels a running method look-up. Callers that a dialog cannot be open
+// for (the keys of the panes, which an open dialog takes first, and
+// callers that check) ignore the result; any other caller uses ask.
+func (m Model) openDialog(d dialog) (Model, bool) {
+	if m.dlg != nil {
+		return m, false
+	}
+	m = m.cancelLookup()
+	m.dlg = d
+	return m, true
+}
+
+// refusedText is what the footer says when a question cannot be asked
+// because another is open.
+const refusedText = "answer the open question first"
+
+// ask opens d, or, when another dialog is open, says to answer that one
+// first.
+func (m Model) ask(d dialog) Model {
+	m, ok := m.openDialog(d)
+	if !ok {
+		m.message, m.failed = refusedText, true
+	}
+	return m
+}
+
+// keepDialog puts d in the open dialog's place when it is the same kind of
+// dialog, changed, or a next step the open dialog declares. Anything else,
+// or no dialog open, changes nothing.
+func (m Model) keepDialog(d dialog) Model {
+	if m.dlg == nil {
+		return m
+	}
+	s, steps := m.dlg.(stepper)
+	if reflect.TypeOf(m.dlg) == reflect.TypeOf(d) || (steps && s.leadsTo(d)) {
+		m.dlg = d
+	}
+	return m
+}
+
+// stepper is a dialog that leads on to another kind of dialog.
+type stepper interface{ leadsTo(next dialog) bool }
+
+// leadsTo is the kind question's next step: the name of the request.
+func (kindDialog) leadsTo(next dialog) bool {
+	_, ok := next.(promptDialog)
+	return ok
+}
+
+// owner is a dialog that owns something to release when it closes.
+type owner interface{ release() }
+
+// closeDialog closes the open dialog, releasing what it owns.
+func (m Model) closeDialog() Model {
+	if o, ok := m.dlg.(owner); ok {
+		o.release()
+	}
+	m.dlg = nil
+	return m
+}
+
 // dialogWidth is the width of a dialog box.
 const dialogWidth = 56
 
+// wideDialog is a dialog that asks for a box wider than dialogWidth.
+type wideDialog interface{ boxWidth() int }
+
 // dialogBoxWidth is how wide the dialog box is in the window.
-func (m Model) dialogBoxWidth() int { return min(dialogWidth, m.width-4) }
+func (m Model) dialogBoxWidth() int {
+	w := dialogWidth
+	if d, ok := m.dlg.(wideDialog); ok {
+		w = d.boxWidth()
+	}
+	return min(w, m.width-4)
+}
 
 // promptWidth is how wide a prompt's field is: the dialog's inside, less a
 // space on each side.
@@ -178,6 +266,11 @@ type changeSpec struct {
 	// target is the request the change works on, saved first when it is
 	// the open one.
 	target store.Ref
+	// removes is what the change deletes.
+	removes store.Ref
+	// copies marks a copy of target, which leaves target and its stream
+	// alone.
+	copies bool
 }
 
 // change runs c, then reads the tree again, as tree number gen. A failure
@@ -194,9 +287,13 @@ func change(b Backend, c changeSpec, gen int) tea.Cmd {
 	}
 }
 
-// startChange issues c, after saving the open request when c works on it.
-// Until its result arrives no other change starts.
+// startChange issues c, after leaving an open stream and saving the open
+// request when c works on it. Until its result arrives no other change
+// starts.
 func (m Model) startChange(c changeSpec) (Model, tea.Cmd) {
+	if m.streamBusy() && m.affects(c) {
+		return m.leave(pendingAction{run: func(m Model) (Model, tea.Cmd) { return m.startChange(c) }, needsOpen: true})
+	}
 	if c.target != "" && m.isOpen(c.target) && m.modified() {
 		return m.save(func(m Model) (Model, tea.Cmd) { return m.startChange(c) })
 	}
@@ -223,18 +320,18 @@ type kindDialog struct {
 }
 
 func (d kindDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
-	m.dlg = d
+	m = m.keepDialog(d)
 	switch msg.String() {
 	case "left", "r":
 		d.grpc = false
-		m.dlg = d
+		m = m.keepDialog(d)
 	case "right", "g":
 		d.grpc = true
-		m.dlg = d
+		m = m.keepDialog(d)
 	case "enter":
-		m.dlg = m.newRequestPrompt(d.parent, d.grpc)
+		m = m.keepDialog(m.newRequestPrompt(d.parent, d.grpc))
 	case "esc":
-		m.dlg = nil
+		m = m.closeDialog()
 	}
 	return m, nil
 }
@@ -283,13 +380,13 @@ func (m Model) newPrompt(title, hint, value string, submit func(string) changeSp
 func (d promptDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
-		m.dlg = nil
+		m = m.closeDialog()
 	case "enter":
 		v := d.field.Value()
 		if strings.TrimSpace(v) == "" {
 			return m, nil
 		}
-		m.dlg = nil
+		m = m.closeDialog()
 		if v == d.initial {
 			return m, nil
 		}
@@ -297,7 +394,7 @@ func (d promptDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	default:
 		var cmd tea.Cmd
 		d.field, cmd = d.field.Update(msg)
-		m.dlg = d
+		m = m.keepDialog(d)
 		return m, cmd
 	}
 	return m, nil
@@ -334,12 +431,12 @@ type confirmDialog struct {
 }
 
 func (d confirmDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
-	m.dlg = nil
+	m = m.closeDialog()
 	if msg.String() != "y" {
 		return m, nil
 	}
 	b, ref := m.backend, d.ref
-	return m.startChange(changeSpec{run: func() (store.Ref, error) { return "", b.Delete(ref) }})
+	return m.startChange(changeSpec{run: func() (store.Ref, error) { return "", b.Delete(ref) }, removes: ref})
 }
 
 // view asks the question on one line, cutting the name to make it fit,
@@ -393,18 +490,18 @@ type moveDialog struct {
 }
 
 func (d moveDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
-	m.dlg = d
+	m = m.keepDialog(d)
 	switch msg.String() {
 	case "up", "k":
 		d.cursor = max(d.cursor-1, 0)
-		m.dlg = d
+		m = m.keepDialog(d)
 	case "down", "j":
 		d.cursor = min(d.cursor+1, len(d.dests)-1)
-		m.dlg = d
+		m = m.keepDialog(d)
 	case "esc":
-		m.dlg = nil
+		m = m.closeDialog()
 	case "enter":
-		m.dlg = nil
+		m = m.closeDialog()
 		b, ref, to := m.backend, d.ref, d.dests[d.cursor].ref
 		return m.startChange(changeSpec{run: func() (store.Ref, error) { return b.Move(ref, to) }, open: d.reopen, from: ref,
 			target: ref})
@@ -439,7 +536,7 @@ func (m Model) newRequest() (Model, tea.Cmd) {
 		m.message = "create a collection first (N)"
 		return m, nil
 	}
-	m.dlg = kindDialog{parent: containerOf(r)}
+	m, _ = m.openDialog(kindDialog{parent: containerOf(r)})
 	return m, nil
 }
 
@@ -454,12 +551,12 @@ func (m Model) newFolder() (Model, tea.Cmd) {
 	if ok {
 		title, hint = "New folder", "start with / for a collection"
 	}
-	m.dlg = m.newPrompt(title, hint, "", func(name string) changeSpec {
+	m, _ = m.openDialog(m.newPrompt(title, hint, "", func(name string) changeSpec {
 		if col, slash := strings.CutPrefix(name, "/"); slash || !ok {
 			return changeSpec{run: func() (store.Ref, error) { return b.CreateCollection(col) }}
 		}
 		return changeSpec{run: func() (store.Ref, error) { return b.CreateFolder(parent, name) }}
-	})
+	}))
 	return m, nil
 }
 
@@ -467,10 +564,10 @@ func (m Model) newFolder() (Model, tea.Cmd) {
 func (m Model) rename() (Model, tea.Cmd) {
 	if r, ok := m.selected(); ok {
 		b, reopen := m.backend, m.isOpen(r.ref)
-		m.dlg = m.newPrompt("Rename", "", r.raw, func(name string) changeSpec {
+		m, _ = m.openDialog(m.newPrompt("Rename", "", r.raw, func(name string) changeSpec {
 			return changeSpec{run: func() (store.Ref, error) { return b.Rename(r.ref, name) }, open: reopen, from: r.ref,
 				target: r.ref}
-		})
+		}))
 	}
 	return m, nil
 }
@@ -486,7 +583,8 @@ func (m Model) duplicate() (Model, tea.Cmd) {
 		return m, nil
 	}
 	b := m.backend
-	return m.startChange(changeSpec{run: func() (store.Ref, error) { return b.Duplicate(r.ref) }, target: r.ref})
+	return m.startChange(changeSpec{run: func() (store.Ref, error) { return b.Duplicate(r.ref) }, target: r.ref,
+		copies: true})
 }
 
 // move asks where to move the selected request or folder.
@@ -497,7 +595,7 @@ func (m Model) move() (Model, tea.Cmd) {
 	case r.typ == store.NodeCollection:
 		m.message = "collections cannot be moved"
 	default:
-		m.dlg = moveDialog{ref: r.ref, name: r.name, dests: destinations(m.nodes, r.ref, ""), reopen: m.isOpen(r.ref)}
+		m, _ = m.openDialog(moveDialog{ref: r.ref, name: r.name, dests: destinations(m.nodes, r.ref, ""), reopen: m.isOpen(r.ref)})
 	}
 	return m, nil
 }
@@ -505,7 +603,7 @@ func (m Model) move() (Model, tea.Cmd) {
 // remove asks before deleting the selected item.
 func (m Model) remove() (Model, tea.Cmd) {
 	if r, ok := m.selected(); ok {
-		m.dlg = confirmDialog{ref: r.ref, name: r.name, container: r.container()}
+		m, _ = m.openDialog(confirmDialog{ref: r.ref, name: r.name, container: r.container()})
 	}
 	return m, nil
 }
@@ -515,7 +613,10 @@ func (m Model) remove() (Model, tea.Cmd) {
 func (m Model) paste(msg tea.PasteMsg) Model {
 	if d, ok := m.dlg.(promptDialog); ok {
 		d.field, _ = d.field.Update(msg)
-		m.dlg = d
+		m = m.keepDialog(d)
+	} else if d, ok := m.dlg.(methodPicker); ok {
+		d.filter, _ = d.filter.Update(msg)
+		m = m.keepDialog(d.refilter())
 	} else if m.filtering {
 		m.filterField, _ = m.filterField.Update(msg)
 		m.filter = m.filterField.Value()

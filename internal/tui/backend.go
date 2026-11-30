@@ -5,6 +5,7 @@ import (
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
 	"github.com/officiallysidsingh/pigeon/internal/engine"
+	"github.com/officiallysidsingh/pigeon/internal/rpc"
 	"github.com/officiallysidsingh/pigeon/internal/store"
 )
 
@@ -30,7 +31,19 @@ type Backend interface {
 	// environment env, which may be empty, and records it in the history.
 	// An error means nothing was sent.
 	Send(ctx context.Context, ref store.Ref, env string) (core.Result, error)
-	// later tasks add OpenStream, Discover, environments and history
+	// Catalog discovers the services of the server the saved gRPC request
+	// at ref calls, with the variables of env, from the cache when it can.
+	Catalog(ctx context.Context, ref store.Ref, env string) (*rpc.Catalog, error)
+	// ForgetCatalog drops the cached discovery of the saved gRPC request
+	// at ref, so that the next Catalog asks again.
+	ForgetCatalog(ref store.Ref, env string) error
+	// MethodOf discovers the method the saved gRPC request at ref calls,
+	// with the variables of env, from the cache when it can.
+	MethodOf(ctx context.Context, ref store.Ref, env string) (rpc.Method, error)
+	// OpenStream opens a stream of the saved gRPC request at ref, which
+	// calls a streaming method, with the variables of env. An error means
+	// nothing was opened.
+	OpenStream(ctx context.Context, ref store.Ref, env string) (Stream, error)
 }
 
 // storeBackend is a Backend over the engine and its store.
@@ -55,4 +68,53 @@ func (b storeBackend) AuthSource(ref store.Ref) (store.AuthSource, error) {
 func (b storeBackend) Send(ctx context.Context, ref store.Ref, env string) (core.Result, error) {
 	_, res, err := b.engine.Send(ctx, engine.SendOptions{Ref: ref, Env: env})
 	return res, err
+}
+
+// Catalog prepares the request at ref and discovers its server's services.
+func (b storeBackend) Catalog(ctx context.Context, ref store.Ref, env string) (*rpc.Catalog, error) {
+	p, err := b.engine.Prepare(engine.SendOptions{Ref: ref, Env: env})
+	if err != nil {
+		return nil, err
+	}
+	return b.engine.Catalog(ctx, p)
+}
+
+// ForgetCatalog prepares the request at ref and forgets its discovery.
+func (b storeBackend) ForgetCatalog(ref store.Ref, env string) error {
+	p, err := b.engine.Prepare(engine.SendOptions{Ref: ref, Env: env})
+	if err != nil {
+		return err
+	}
+	return b.engine.Forget(p)
+}
+
+// MethodOf prepares the request at ref and discovers the method it calls.
+func (b storeBackend) MethodOf(ctx context.Context, ref store.Ref, env string) (rpc.Method, error) {
+	p, err := b.engine.Prepare(engine.SendOptions{Ref: ref, Env: env})
+	if err != nil {
+		return rpc.Method{}, err
+	}
+	return b.engine.Method(ctx, p)
+}
+
+// OpenStream opens a stream of the request at ref through the engine.
+func (b storeBackend) OpenStream(ctx context.Context, ref store.Ref, env string) (Stream, error) {
+	p, s, err := b.engine.OpenStream(ctx, engine.SendOptions{Ref: ref, Env: env})
+	if err != nil {
+		return nil, err
+	}
+	return engineStream{Session: s, engine: b.engine, prepared: p}, nil
+}
+
+// engineStream is an engine session with the send it opened, which Record
+// gives to the engine.
+type engineStream struct {
+	engine.Session
+	engine   *engine.Engine
+	prepared engine.Prepared
+}
+
+// Record appends the stream to the history.
+func (s engineStream) Record(result core.Result, messages []core.StreamMessage) error {
+	return s.engine.Record(s.prepared, result, messages)
 }

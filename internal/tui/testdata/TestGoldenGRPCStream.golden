@@ -1,0 +1,30 @@
+ pigeon                                                                          env: local  ? help 
+┌─ Collections ─────────┐┌─ ▶ Request · Notify ────────────────────────────────────────────────────┐
+│  ▾ go-notify          ││ localhost:50051                        notify.v1.Notifier/Send [ Send ] │
+│>   gRPC Notify        ││[Message]  Metadata   Auth   Settings                                    │
+│  ▾ orders-api         ││>{                                                                       │
+│    ▾ v1               ││   "text": "hello"                                                       │
+│      GET  Get order   ││ }                                                                       │
+│    GET  List orders   ││                                                                         │
+│    POST Create order  ││                                                                         │
+│                       ││                                                                         │
+│                       ││                                                                         │
+│                       ││                                                                         │
+│                       ││                                                                         │
+│                       ││                                                                         │
+│                       │└─────────────────────────────────────────────────────────────────────────┘
+│                       │┌─ Response ────────────────────────────────────── streaming · 4 messages ┐
+│                       ││[Messages]                                                               │
+│                       ││ #1  10:00:00.120  ↑                                                     │
+│                       ││   {                                                                     │
+│                       ││     "text": "hello"                                                     │
+│                       ││   }                                                                     │
+│                       ││                                                                         │
+│                       ││ #2  10:00:00.245  ↓                                                     │
+│                       ││   {                                                                     │
+│                       ││     "text": "hello",                                                    │
+│                       ││     "metadataKeys": [                                                   │
+│                       ││       "user-agent"                                                      │
+│                       ││     ]                                                                   │
+└───────────────────────┘└─────────────────────────────────────────────────────────────────────────┘
+ ] tab  enter edit  a add  x remove  ctrl+o editor  ctrl+p method  ctrl+g template  tab pane  q quit

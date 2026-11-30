@@ -44,10 +44,10 @@ opens a full-screen interface in the terminal. Quitting with `q` or
   `▸` a closed one; requests show their method (or `gRPC`). The selected
   row starts with `>`. A file that cannot be read is marked `!`, and
   selecting it shows the problem in the request pane.
-- **Request**, top right, is an editor for the REST request opened with
-  `enter` (see [editing a request](#editing-a-request)); its name is in
-  the pane's title. A gRPC request shows its name, target and
-  `service/method`; editing gRPC requests comes in a later release.
+- **Request**, top right, is an editor for the request opened with
+  `enter` (see [editing a request](#editing-a-request) and
+  [gRPC in the interface](#grpc-in-the-interface)); its name is in the
+  pane's title.
 - **Response**, bottom right, shows what came back from the last send (see
   [the response](#the-response)).
 - The bottom line lists the keys that work right now: those of the pane
@@ -63,6 +63,11 @@ opens a full-screen interface in the terminal. Quitting with `q` or
   runs the bottom line says `working…` and the keys that would start
   another change (`n`, `N`, `r`, `c`, `m`, `d`, `ctrl+s`) do nothing;
   moving around, filtering and help still work.
+- While a gRPC stream is open, opening or creating another request,
+  renaming, moving or deleting the open request (or a folder or collection
+  holding it) and quitting first ask `A stream is open. Cancel it? y/n`
+  (see [leaving a stream](#leaving-an-open-stream)). Duplicating it does
+  not ask and leaves the stream alone.
 
 The interface is drawn in the Catppuccin Mocha theme and the pane with
 focus has a mauve border. pigeon paints its own dark background on every
@@ -87,8 +92,10 @@ question asked.
 | `shift+tab` | anywhere | previous pane |
 | `q`, `ctrl+c` | anywhere | quit (`q` does nothing while typing in a field) |
 | `?` | anywhere | toggle help |
-| `ctrl+s` | anywhere | send the request, saving it first |
-| `ctrl+x` | anywhere | cancel the request being sent |
+| `ctrl+s` | anywhere | send the request, saving it first; on a stream, the message |
+| `ctrl+x` | anywhere | cancel the request being sent, or the stream |
+| `ctrl+d` | anywhere | close the sending side of the stream |
+| `esc` | anywhere | stop looking up the method |
 | `up` / `k` | sidebar | move the selection up |
 | `down` / `j` | sidebar | move the selection down |
 | `left` / `h` | sidebar | collapse, or go to the container |
@@ -112,6 +119,8 @@ question asked.
 | `a` | request | add a row below |
 | `x` | request | delete the row |
 | `ctrl+o` | request | edit the body in $EDITOR |
+| `ctrl+p` | request | pick a gRPC method |
+| `ctrl+g` | request | replace the gRPC message with a template |
 | `up` / `k` | response | scroll up |
 | `down` / `j` | response | scroll down |
 | `pgup` | response | scroll up a page |
@@ -123,11 +132,13 @@ question asked.
 | `[` | response | previous response tab |
 | `]` | response | next response tab |
 | `z` | response | expand the response to the whole window, or restore it |
-| `y` | response | copy the body |
+| `y` | response | copy the body, or the gRPC message |
 
 `?` shows the same list for the pane with focus; in a short window the
-keys that work anywhere are packed onto a few lines. The bottom line shows
-as many of the pane's hints as fit.
+keys that work anywhere are packed onto a few lines, and in a shorter one
+the pane's own keys are packed too. The bottom line shows as many of the
+pane's hints as fit. `ctrl+p`, `ctrl+g`, `ctrl+d`, `ctrl+s` and `ctrl+x`
+also work while a field or the text area is being edited.
 
 Prompts take their own keys, which they and the bottom line show:
 
@@ -146,6 +157,13 @@ Prompts take their own keys, which they and the bottom line show:
   shortened with `…`), and the last line reads `y delete   n cancel`.
   `y` deletes; any other key cancels. Deleting a collection or folder
   deletes everything in it.
+- **Pick a method** (`ctrl+p`, gRPC): typing filters the list, `up`/`down`
+  choose, `enter` picks, `ctrl+r` discovers again and `esc` closes; see
+  [picking a method](#picking-a-method).
+- **Template** (`ctrl+g`, gRPC): `Replace the message with a template? y/n`;
+  `y` replaces it, any other key keeps it.
+- **Open stream**: `A stream is open. Cancel it? y/n`; `y` cancels the
+  stream, `n` (or any other key) stays.
 
 While a prompt or the filter is open, letters go into it: `q` types a `q`.
 The terminal's cursor shows where, and these keys edit the text:
@@ -287,6 +305,176 @@ the bottom line says `copied`, or why it failed.
 When nothing was sent (a missing variable, a body that is not valid JSON,
 an environment that does not exist) the pane says `Not sent:` and why;
 when the request did not complete it says `Failed:` and the error.
+
+### gRPC in the interface
+
+A gRPC request opens in the same editor as a REST request, and is saved,
+marked `●` and checked the same way.
+
+```
+┌─ Request · Notify ──────────────────────────────────────────────────────┐
+│>localhost:50051                        notify.v1.Notifier/Send [ Send ] │
+│[Message]  Metadata (1)   Auth   Settings                                │
+│ {                                                                       │
+│   "text": "hello"                                                       │
+│ }                                                                       │
+└─────────────────────────────────────────────────────────────────────────┘
+```
+
+The first line holds the target, the method as `service/method` (or
+`pick a method` when none is chosen) and `[ Send ]`. When the pane is too
+narrow the method loses the start of its service, as `…Notifier/Send`, so
+that its own name stays visible. `enter` on the target edits it; `enter`
+on the method opens the picker. The tabs are:
+
+- **Message**: the request message as JSON, coloured, in the same text area
+  as a REST body and under the same rule: a message the text area cannot
+  hold exactly is edited only with `ctrl+o`.
+- **Metadata**: a table of names, values and enabled marks, as headers are.
+- **Auth**: as for REST.
+- **Settings**: the TLS mode (plaintext, tls or tls insecure), the discovery
+  source (reflection or proto), and, for proto, the proto files and the
+  import paths, one path a row (`a` adds, `x` deletes; `{{variables}}`
+  may be used), then the timeout. A blank timeout means none for a stream
+  and 30 seconds for a unary call, as the field says when it is empty.
+
+#### Picking a method
+
+`ctrl+p` saves the request (a request that cannot be saved says why in the
+bottom line instead) and opens **Pick a method**, which shows
+`Discovering…` while it asks the server by reflection, or reads the proto
+files; `esc` cancels it. Then it lists every method as `service/method`,
+with its kind beside it (`unary`, `server stream`, `client stream` or
+`bidi`), in the order the server gives them:
+
+```
+┌─ Pick a method ──────────────────────────────────────────────────────────┐
+│                                                                          │
+│ /                                                                        │
+│                                                                          │
+│ > notify.v1.Notifier/Send                                  unary         │
+│   notify.v1.Notifier/Watch                                 server stream │
+│                                                                          │
+│ type to filter · ↑/↓ choose · enter pick · ctrl+r rediscover · esc close │
+└──────────────────────────────────────────────────────────────────────────┘
+```
+
+Typing filters the list to the names that hold the text, ignoring case.
+What discovery learned is kept for the session; `ctrl+r` forgets it and
+asks again. A failure, such as a server that is down, is shown in the
+picker, with `ctrl+r retry`.
+
+Picking a method sets the request's service and method. When the message
+is empty (or only spaces) it is filled with a template of the method's
+input: every field at its zero value, as in `pigeon run`'s templates.
+Otherwise it is kept, and the bottom line says
+`ctrl+g replaces the message with a template`.
+
+`ctrl+g` puts that template in the message: it saves the request and
+looks the method up, and while it does the bottom line says
+`looking up the method…`; `ctrl+x` or `esc` stops it, and another
+`ctrl+g` does nothing. Then an empty message is filled at once, and another
+one is replaced after `Replace the message with a template? y/n`. The
+result is dropped, changing nothing, if anything moved on meanwhile: another
+request or method was chosen, a dialog opened, or a send started; opening a
+dialog, another request, a send or quitting also stops the look-up. With no
+method chosen `ctrl+g` says `pick a method first (ctrl+p)`, and while a
+stream is open it says `ctrl+g works once the stream has ended`.
+
+#### Unary calls
+
+`ctrl+s` saves the request and finds out what kind of method it calls,
+showing `Discovering…` (`ctrl+x` cancels); a unary method is then sent as
+a REST request is, and recorded in the history. A request with no method
+says `Not sent: pick a method first (ctrl+p)`.
+
+The response's title shows the status and the time taken, as
+`OK · 12ms` (OK in green, any other code in red). Its tabs are
+**Message**, **Headers** and **Trailers**. The message is indented and
+coloured; for an error status the Message tab shows the status's message
+and then each detail, indented when it is JSON. `y` copies the message as
+it came, or the status's message and details.
+
+#### Streams
+
+For a streaming method `ctrl+s` opens a stream (the title says
+`opening…`), and the response pane shows its messages as they arrive:
+
+```
+┌─ Response ────────────────────────────────────── streaming · 4 messages ┐
+│[Messages]                                                               │
+│ #1  10:00:00.120  ↑                                                     │
+│   {                                                                     │
+│     "text": "hello"                                                     │
+│   }                                                                     │
+│                                                                         │
+│ #2  10:00:00.245  ↓                                                     │
+│   {                                                                     │
+│     "text": "hello",                                                    │
+│     "metadataKeys": [                                                   │
+└─────────────────────────────────────────────────────────────────────────┘
+```
+
+Each message has its number, counted from 1 across both directions, its
+time in your time zone, and `↑` for a message sent (sapphire) or `↓` for one
+received (green), then its JSON, indented. A message larger than 64 KiB is
+shown cut, uncoloured, with `… message truncated for display (<size>)`.
+The view follows the newest message until you scroll up; `G` or `end`
+follows it again, and so does scrolling down to the end. The newest 10,000
+messages are kept; once more have arrived the first line says how many
+earlier ones were dropped, and the numbers go on counting.
+
+While the stream is open only the **Messages** tab exists. When it ends
+the title shows the status, how many messages there were and how long it
+took (`OK · 4 messages · 1500ms`), and **Headers** and **Trailers** appear;
+an error status's message and details follow the messages. A stream that
+failed without a status shows `Failed:` and why, and the title
+`ended · <n> messages`. The stream is then recorded in the history, with
+the messages kept; a failure to record is shown in the bottom line.
+
+`ctrl+x` cancels the stream (the title says `closing…` until its last
+events are in). Until the stream has closed and been recorded the bottom
+line says `finishing the stream…`. While it is open the request's fields other than the
+message cannot be changed: the bottom line says
+`cancel the stream (ctrl+x) to edit the request`. Edits to the message
+are kept and saved once the stream has ended.
+
+#### Composing messages
+
+For client streaming and bidirectional methods the Message tab composes the
+next message. `ctrl+s`, in the tab or while editing the message, sends it on
+the open stream without saving anything, and the text stays for the next
+one. A message that is not valid for the method shows
+`invalid message: <reason>` in the bottom line and the stream stays open.
+`ctrl+d` closes the sending side (`sending side closed`), which tells the
+server you are done; after it `ctrl+s` sends nothing and says
+`sending side closed`. Sends and the close happen one at a time, in the
+order you pressed the keys, however quickly; `ctrl+x` drops any still
+waiting. A server-streaming method takes only its first message, so there
+`ctrl+s` and `ctrl+d` say `this method takes a single request message`.
+
+#### Leaving an open stream
+
+Opening or creating another request, renaming, moving or deleting the open
+request (or what holds it), and quitting all ask
+`A stream is open. Cancel it? y/n` first. `y` cancels the stream, waits
+for it to close and be recorded, and only then goes on; when quitting,
+unsaved edits are saved or asked about after that. `n` stays. Duplicating
+the open request does not ask.
+
+While a stream is finishing (closing after `ctrl+x`, or being recorded
+after it ended) those actions do not ask: the bottom line says
+`finishing the stream…` and the latest one waits, then runs once the
+stream is recorded, closing any prompt you opened meanwhile. `q` or
+`ctrl+c` again does not quit sooner, and `ctrl+s` sends nothing until the
+stream is recorded. If the open
+request is removed meanwhile, a waiting quit still happens, while a
+waiting change to that request is dropped and the bottom line says so. If
+the open request is deleted from outside pigeon while its stream is open,
+the stream is cancelled and not recorded; a leave question that was open
+is closed, and the quit or the other request it was asked for goes on.
+When a question cannot be shown because another is open, the bottom line
+says `answer the open question first`.
 
 ## pigeon run
 

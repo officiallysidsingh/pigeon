@@ -231,10 +231,12 @@ func TestOpenRequest(t *testing.T) {
 	assert.True(t, strings.HasPrefix(requestPane(m), " GET      https://example.test/orders "), requestPane(m))
 
 	m = press(t, m, "k", "k", "k", "k", "k", "enter")
-	assert.Equal(t, " Notify\n localhost:50051  notify.v1.Notifier/Send\n gRPC editing arrives in the next update.",
-		requestPane(m))
+	assert.True(t, strings.HasPrefix(requestPane(m), " localhost:50051 "), requestPane(m))
+	assert.Contains(t, lines(m)[1], "Request · Notify")
 	m = press(t, m, "j", "enter")
-	assert.True(t, strings.HasPrefix(requestPane(m), " Pick\n dns:///api:443  pick a method\n"), requestPane(m))
+	assert.True(t, strings.HasPrefix(requestPane(m), " dns:///api:443 "), requestPane(m))
+	assert.Contains(t, paneLines(m)[0], "pick a method [ Send ]")
+	assert.Contains(t, lines(m)[1], "Request · Pick")
 
 	// a request that fails to load shows why
 	f.fail["LoadRequest"] = errors.New("gone")

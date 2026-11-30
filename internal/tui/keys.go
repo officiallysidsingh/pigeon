@@ -27,47 +27,51 @@ const (
 
 // The actions, as help shows them.
 const (
-	actNextPane = "next pane"
-	actPrevPane = "previous pane"
-	actQuit     = "quit"
-	actHelp     = "toggle help"
-	actUp       = "move the selection up"
-	actDown     = "move the selection down"
-	actCollapse = "collapse, or go to the container"
-	actExpand   = "expand"
-	actEnter    = "open the request, or toggle a folder"
-	actFilter   = "filter by name; esc clears"
-	actNew      = "new request (asks REST or gRPC, then the name)"
-	actFolder   = "new folder; with nothing selected, new collection"
-	actRename   = "rename"
-	actCopy     = "duplicate"
-	actMove     = "move (pick a destination folder)"
-	actDelete   = "delete, after a confirmation naming the item"
-	actRowUp    = "move to the row above"
-	actRowDown  = "move to the row below"
-	actTabPrev  = "previous tab"
-	actTabNext  = "next tab"
-	actActivate = "edit the field, or change the setting"
-	actSpace    = "toggle the row or setting"
-	actLeft     = "previous method or choice; the cell to the left"
-	actRight    = "next method or choice; the cell to the right"
-	actAddRow   = "add a row below"
-	actDelRow   = "delete the row"
-	actSend     = "send the request, saving it first"
-	actCancel   = "cancel the request being sent"
-	actScrollUp = "scroll up"
-	actScrollDn = "scroll down"
-	actPageUp   = "scroll up a page"
-	actPageDown = "scroll down a page"
-	actTop      = "go to the top"
-	actBottom   = "go to the end"
-	actScrollL  = "scroll left"
-	actScrollR  = "scroll right"
-	actRespPrev = "previous response tab"
-	actRespNext = "next response tab"
-	actZoom     = "expand the response to the whole window, or restore it"
-	actYank     = "copy the body"
-	actExternal = "edit the body in $EDITOR"
+	actNextPane   = "next pane"
+	actPrevPane   = "previous pane"
+	actQuit       = "quit"
+	actHelp       = "toggle help"
+	actUp         = "move the selection up"
+	actDown       = "move the selection down"
+	actCollapse   = "collapse, or go to the container"
+	actExpand     = "expand"
+	actEnter      = "open the request, or toggle a folder"
+	actFilter     = "filter by name; esc clears"
+	actNew        = "new request (asks REST or gRPC, then the name)"
+	actFolder     = "new folder; with nothing selected, new collection"
+	actRename     = "rename"
+	actCopy       = "duplicate"
+	actMove       = "move (pick a destination folder)"
+	actDelete     = "delete, after a confirmation naming the item"
+	actRowUp      = "move to the row above"
+	actRowDown    = "move to the row below"
+	actTabPrev    = "previous tab"
+	actTabNext    = "next tab"
+	actActivate   = "edit the field, or change the setting"
+	actSpace      = "toggle the row or setting"
+	actLeft       = "previous method or choice; the cell to the left"
+	actRight      = "next method or choice; the cell to the right"
+	actAddRow     = "add a row below"
+	actDelRow     = "delete the row"
+	actSend       = "send the request, saving it first; on a stream, the message"
+	actCancel     = "cancel the request being sent, or the stream"
+	actScrollUp   = "scroll up"
+	actScrollDn   = "scroll down"
+	actPageUp     = "scroll up a page"
+	actPageDown   = "scroll down a page"
+	actTop        = "go to the top"
+	actBottom     = "go to the end"
+	actScrollL    = "scroll left"
+	actScrollR    = "scroll right"
+	actRespPrev   = "previous response tab"
+	actRespNext   = "next response tab"
+	actZoom       = "expand the response to the whole window, or restore it"
+	actYank       = "copy the body, or the gRPC message"
+	actExternal   = "edit the body in $EDITOR"
+	actPick       = "pick a gRPC method"
+	actTemplate   = "replace the gRPC message with a template"
+	actCloseSend  = "close the sending side of the stream"
+	actStopLookup = "stop looking up the method"
 )
 
 // Keys is every key the interface responds to outside a prompt. The footer
@@ -80,6 +84,8 @@ var Keys = []KeyBinding{
 	{Keys: []string{"?"}, Pane: paneAnywhere, Action: actHelp, Hint: "help"},
 	{Keys: []string{"ctrl+s"}, Pane: paneAnywhere, Action: actSend, Hint: "send"},
 	{Keys: []string{"ctrl+x"}, Pane: paneAnywhere, Action: actCancel},
+	{Keys: []string{"ctrl+d"}, Pane: paneAnywhere, Action: actCloseSend},
+	{Keys: []string{"esc"}, Pane: paneAnywhere, Action: actStopLookup},
 	{Keys: []string{"up", "k"}, Pane: paneSidebar, Action: actUp},
 	{Keys: []string{"down", "j"}, Pane: paneSidebar, Action: actDown},
 	{Keys: []string{"left", "h"}, Pane: paneSidebar, Action: actCollapse},
@@ -103,6 +109,8 @@ var Keys = []KeyBinding{
 	{Keys: []string{"a"}, Pane: paneRequest, Action: actAddRow, Hint: "add"},
 	{Keys: []string{"x"}, Pane: paneRequest, Action: actDelRow, Hint: "remove"},
 	{Keys: []string{"ctrl+o"}, Pane: paneRequest, Action: actExternal, Hint: "editor"},
+	{Keys: []string{"ctrl+p"}, Pane: paneRequest, Action: actPick, Hint: "method"},
+	{Keys: []string{"ctrl+g"}, Pane: paneRequest, Action: actTemplate, Hint: "template"},
 	{Keys: []string{"up", "k"}, Pane: paneResponse, Action: actScrollUp},
 	{Keys: []string{"down", "j"}, Pane: paneResponse, Action: actScrollDn},
 	{Keys: []string{"pgup"}, Pane: paneResponse, Action: actPageUp},
@@ -122,47 +130,51 @@ type handler func(Model) (Model, tea.Cmd)
 
 // actions maps every action in Keys to its handler.
 var actions = map[string]handler{
-	actNextPane: func(m Model) (Model, tea.Cmd) { return m.cycle(1), nil },
-	actPrevPane: func(m Model) (Model, tea.Cmd) { return m.cycle(paneCount - 1), nil },
-	actQuit:     Model.quit,
-	actHelp:     func(m Model) (Model, tea.Cmd) { m.help = true; return m, nil },
-	actUp:       func(m Model) (Model, tea.Cmd) { return m.moveBy(-1), nil },
-	actDown:     func(m Model) (Model, tea.Cmd) { return m.moveBy(1), nil },
-	actCollapse: func(m Model) (Model, tea.Cmd) { return m.collapse(), nil },
-	actExpand:   func(m Model) (Model, tea.Cmd) { return m.expand(), nil },
-	actEnter:    Model.enter,
-	actFilter:   Model.startFilter,
-	actNew:      Model.newRequest,
-	actFolder:   Model.newFolder,
-	actRename:   Model.rename,
-	actCopy:     Model.duplicate,
-	actMove:     Model.move,
-	actDelete:   Model.remove,
-	actRowUp:    func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.move(-1) }) },
-	actRowDown:  func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.move(1) }) },
-	actTabPrev:  func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.turn(-1) }) },
-	actTabNext:  func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.turn(1) }) },
-	actActivate: Model.activate,
-	actSpace:    func(m Model) (Model, tea.Cmd) { return m.withEditor(editor.space) },
-	actLeft:     func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.side(-1) }) },
-	actRight:    func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.side(1) }) },
-	actAddRow:   func(m Model) (Model, tea.Cmd) { return m.withEditor(editor.addRow) },
-	actDelRow:   func(m Model) (Model, tea.Cmd) { return m.withEditor(editor.deleteRow) },
-	actSend:     Model.send,
-	actCancel:   Model.cancelSend,
-	actScrollUp: scrolling("up"),
-	actScrollDn: scrolling("down"),
-	actPageUp:   scrolling("pgup"),
-	actPageDown: scrolling("pgdown"),
-	actTop:      scrolling("top"),
-	actBottom:   scrolling("bottom"),
-	actScrollL:  scrolling("left"),
-	actScrollR:  scrolling("right"),
-	actRespPrev: func(m Model) (Model, tea.Cmd) { return m.turnResponse(-1), nil },
-	actRespNext: func(m Model) (Model, tea.Cmd) { return m.turnResponse(1), nil },
-	actZoom:     func(m Model) (Model, tea.Cmd) { return m.toggleExpanded(), nil },
-	actYank:     Model.copyBody,
-	actExternal: Model.openEditor,
+	actNextPane:   func(m Model) (Model, tea.Cmd) { return m.cycle(1), nil },
+	actPrevPane:   func(m Model) (Model, tea.Cmd) { return m.cycle(paneCount - 1), nil },
+	actQuit:       Model.quit,
+	actHelp:       func(m Model) (Model, tea.Cmd) { m.help = true; return m, nil },
+	actUp:         func(m Model) (Model, tea.Cmd) { return m.moveBy(-1), nil },
+	actDown:       func(m Model) (Model, tea.Cmd) { return m.moveBy(1), nil },
+	actCollapse:   func(m Model) (Model, tea.Cmd) { return m.collapse(), nil },
+	actExpand:     func(m Model) (Model, tea.Cmd) { return m.expand(), nil },
+	actEnter:      Model.enter,
+	actFilter:     Model.startFilter,
+	actNew:        Model.newRequest,
+	actFolder:     Model.newFolder,
+	actRename:     Model.rename,
+	actCopy:       Model.duplicate,
+	actMove:       Model.move,
+	actDelete:     Model.remove,
+	actRowUp:      func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.move(-1) }) },
+	actRowDown:    func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.move(1) }) },
+	actTabPrev:    func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.turn(-1) }) },
+	actTabNext:    func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.turn(1) }) },
+	actActivate:   Model.activate,
+	actSpace:      func(m Model) (Model, tea.Cmd) { return m.withEditor(editor.space) },
+	actLeft:       func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.side(-1) }) },
+	actRight:      func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.side(1) }) },
+	actAddRow:     func(m Model) (Model, tea.Cmd) { return m.withEditor(editor.addRow) },
+	actDelRow:     func(m Model) (Model, tea.Cmd) { return m.withEditor(editor.deleteRow) },
+	actSend:       Model.send,
+	actCancel:     Model.cancelSend,
+	actScrollUp:   scrolling("up"),
+	actScrollDn:   scrolling("down"),
+	actPageUp:     scrolling("pgup"),
+	actPageDown:   scrolling("pgdown"),
+	actTop:        scrolling("top"),
+	actBottom:     scrolling("bottom"),
+	actScrollL:    scrolling("left"),
+	actScrollR:    scrolling("right"),
+	actRespPrev:   func(m Model) (Model, tea.Cmd) { return m.turnResponse(-1), nil },
+	actRespNext:   func(m Model) (Model, tea.Cmd) { return m.turnResponse(1), nil },
+	actZoom:       func(m Model) (Model, tea.Cmd) { return m.toggleExpanded(), nil },
+	actYank:       Model.copyBody,
+	actExternal:   Model.openEditor,
+	actPick:       Model.pick,
+	actTemplate:   Model.template,
+	actCloseSend:  Model.closeSend,
+	actStopLookup: Model.stopLookup,
 }
 
 // scrolling is the handler that scrolls the response as how says.
@@ -248,19 +260,31 @@ func helpLines(st styles, p Pane, only ...string) []string {
 	return out
 }
 
-// anywhereItem is how a key that works anywhere reads when packed.
+// anywhereItem is how a key reads when packed.
 func anywhereItem(b KeyBinding) string { return strings.Join(b.Keys, " / ") + " " + b.Action }
 
 // anywhereHelp is the keys that work anywhere, packed into lines at most
 // width cells wide.
 func anywhereHelp(st styles, width int) []string {
+	return pack("Anywhere:", packedKeys(st, paneAnywhere), width)
+}
+
+// paneHelp is the keys of p's own, packed into lines at most width cells
+// wide.
+func paneHelp(st styles, p Pane, width int) []string {
+	return pack(paneTitle(p)+":", packedKeys(st, paneName(p)), width)
+}
+
+// packedKeys is each key of pane as packed help shows it: its keys in the
+// key style, then its action.
+func packedKeys(st styles, pane string) []string {
 	var items []string
 	for _, b := range Keys {
-		if b.Pane == paneAnywhere {
+		if b.Pane == pane {
 			items = append(items, st.key.Render(strings.Join(b.Keys, " / "))+" "+b.Action)
 		}
 	}
-	return pack("Anywhere:", items, width)
+	return items
 }
 
 // HintSet is what the footer shows while a prompt or overlay has the keys.
@@ -282,6 +306,11 @@ var DialogHints = []HintSet{
 	{Context: "edit", Hints: []string{"esc done", "enter done", "ctrl+s send"}},
 	{Context: "text", Hints: []string{"esc done", "ctrl+s send", "ctrl+o editor"}},
 	{Context: "discard", Hints: []string{"y discard", "n cancel"}},
+	{Context: "picker", Hints: []string{"type to filter", "↑/↓ choose", "enter pick", "ctrl+r rediscover", "esc close"}},
+	{Context: "picker-busy", Hints: []string{"esc close"}},
+	{Context: "picker-failed", Hints: []string{"ctrl+r retry", "esc close"}},
+	{Context: "template", Hints: []string{"y replace", "n keep"}},
+	{Context: "leave", Hints: []string{"y cancel", "n stay"}},
 }
 
 // dialogHints is the hints DialogHints lists for context.

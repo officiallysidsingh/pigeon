@@ -9,10 +9,10 @@ import (
 	"github.com/officiallysidsingh/pigeon/internal/core"
 )
 
-// what names a part of a REST request that the editor shows.
+// what names a part of a request that the editor shows.
 type what int
 
-// The parts of a REST request.
+// The parts of a request.
 const (
 	wMethod what = iota
 	wURL
@@ -32,14 +32,26 @@ const (
 	wTimeout
 	wFollow
 	wVerify
+	wTarget
+	wRPC
+	wMessage
+	wMetadata
+	wTLS
+	wSource
+	wProtoFiles
+	wImportPaths
+	wGRPCTimeout
 )
 
 // labels are the names shown before the rows that have one.
 var labels = map[what]string{
 	wBodyType: "Type", wBodyFile: "File", wAuthType: "Type", wToken: "Token", wUsername: "Username",
 	wPassword: "Password", wKeyName: "Header", wKeyValue: "Value", wTimeout: "Timeout",
-	wFollow: "Follow redirects", wVerify: "Verify TLS",
+	wFollow: "Follow redirects", wVerify: "Verify TLS", wTLS: "TLS", wSource: "Discovery", wGRPCTimeout: "Timeout",
 }
+
+// placeholders are what an empty field shows instead of its value.
+var placeholders = map[what]string{wGRPCTimeout: "none for streams, 30s for unary"}
 
 // text reads and writes one text of a request. set refuses a value that
 // does not fit, leaving the request as it was.
@@ -72,15 +84,52 @@ var texts = map[what]text{
 	wKeyValue: {func(r core.Request) string { return r.Auth.HeaderValue },
 		func(r *core.Request, v string) error { r.Auth.HeaderValue = v; return nil }},
 	wTimeout: {func(r core.Request) string { return r.REST.Timeout.String() }, setTimeout},
+	wTarget: {func(r core.Request) string { return r.GRPC.Target },
+		func(r *core.Request, v string) error { r.GRPC.Target = v; return nil }},
+	wMessage: {func(r core.Request) string { return r.GRPC.Message },
+		func(r *core.Request, v string) error { r.GRPC.Message = v; return nil }},
+	wGRPCTimeout: {grpcTimeout, setGRPCTimeout},
 }
 
 // setTimeout sets the timeout from text such as 30s.
 func setTimeout(r *core.Request, v string) error {
-	d, err := time.ParseDuration(strings.TrimSpace(v))
-	if err != nil || d < 0 {
-		return errTimeout
+	d, err := parseTimeout(v)
+	if err != nil {
+		return err
 	}
 	r.REST.Timeout = d
+	return nil
+}
+
+// parseTimeout reads a timeout such as 30s.
+func parseTimeout(v string) (time.Duration, error) {
+	d, err := time.ParseDuration(strings.TrimSpace(v))
+	if err != nil || d < 0 {
+		return 0, errTimeout
+	}
+	return d, nil
+}
+
+// grpcTimeout is the gRPC timeout as text: empty when there is none.
+func grpcTimeout(r core.Request) string {
+	if r.GRPC.Timeout == 0 {
+		return ""
+	}
+	return r.GRPC.Timeout.String()
+}
+
+// setGRPCTimeout sets the gRPC timeout from text such as 30s; blank text
+// means none.
+func setGRPCTimeout(r *core.Request, v string) error {
+	if strings.TrimSpace(v) == "" {
+		r.GRPC.Timeout = 0
+		return nil
+	}
+	d, err := parseTimeout(v)
+	if err != nil {
+		return err
+	}
+	r.GRPC.Timeout = d
 	return nil
 }
 
@@ -103,6 +152,12 @@ var choices = map[what]choice{
 	wAuthType: {[]string{"inherit", "none", "bearer", "basic", "api_key"},
 		func(r core.Request) string { return string(r.Auth.Type) },
 		func(r *core.Request, v string) { r.Auth.Type = core.AuthType(v) }},
+	wTLS: {[]string{"plaintext", "tls", "tls_insecure"},
+		func(r core.Request) string { return string(r.GRPC.TLS) },
+		func(r *core.Request, v string) { r.GRPC.TLS = core.TLSMode(v) }},
+	wSource: {[]string{"reflection", "proto"},
+		func(r core.Request) string { return string(r.GRPC.Discovery.Source) },
+		func(r *core.Request, v string) { r.GRPC.Discovery.Source = core.DiscoverySource(v) }},
 }
 
 // next is the value n places after cur in values, going round; a value
@@ -121,15 +176,21 @@ var toggles = map[what]func(r *core.Request) *bool{
 	wVerify: func(r *core.Request) *bool { return &r.REST.VerifyTLS },
 }
 
-// cloneRequest copies r deeply enough that changing the copy's REST spec
-// leaves r alone. Empty lists become nil, so that copies compare by what
-// they hold.
+// cloneRequest copies r deeply enough that changing the copy's REST or
+// gRPC spec leaves r alone. Empty lists become nil, so that copies compare
+// by what they hold.
 func cloneRequest(r core.Request) core.Request {
 	if r.REST != nil {
 		s := *r.REST
 		s.Params, s.Headers = cloneList(s.Params), cloneList(s.Headers)
 		s.Body.Form, s.Body.Parts = cloneList(s.Body.Form), cloneList(s.Body.Parts)
 		r.REST = &s
+	}
+	if r.GRPC != nil {
+		g := *r.GRPC
+		g.Metadata = cloneList(g.Metadata)
+		g.Discovery.ProtoFiles, g.Discovery.ImportPaths = cloneList(g.Discovery.ProtoFiles), cloneList(g.Discovery.ImportPaths)
+		r.GRPC = &g
 	}
 	return r
 }

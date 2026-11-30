@@ -114,10 +114,11 @@ func (a area) View() []string {
 // cell.
 func (a area) Cursor() *tea.Cursor { return a.ta.Cursor() }
 
-// bodyLines draws the body's text, which is not being edited, w cells
-// wide: each line made safe to draw, its tabs as spaces.
-func (m Model) bodyLines(e editor, focused bool, w int) []string {
-	content := e.work.REST.Body.Content
+// bodyLines draws the text of s, the body or the gRPC message, which is not
+// being edited, w cells wide: each line made safe to draw, its tabs as
+// spaces. A gRPC message is coloured as JSON unless it is very large.
+func (m Model) bodyLines(e editor, s stop, focused bool, w int) []string {
+	content := e.value(s, 0)
 	if content == "" {
 		return []string{gutter(focused) + m.st.dim.Render("Empty. Press enter to type.")}
 	}
@@ -125,10 +126,19 @@ func (m Model) bodyLines(e editor, focused bool, w int) []string {
 	rows := strings.SplitN(content, "\n", max(m.layout.Request.H, 1)+1)
 	rows = rows[:min(len(rows), max(m.layout.Request.H, 1))]
 	for i, r := range rows {
-		rows[i] = gutter(focused && i == 0) + m.st.element(fit(displayLine(r), w-1), focused)
+		rows[i] = displayLine(r)
+	}
+	if s.what == wMessage && len(content) <= maxDisplayMessage {
+		rows = highlight(m.st, jsonType, rows)[:len(rows)]
+	}
+	for i, r := range rows {
+		rows[i] = gutter(focused && i == 0) + m.st.element(fit(r, w-1), focused)
 	}
 	return rows
 }
+
+// jsonType is the content type of a gRPC message, as JSON.
+const jsonType = "application/json"
 
 // displayLine makes one line of text from a file or the network safe to
 // draw: control characters become visible text and tabs become spaces.
