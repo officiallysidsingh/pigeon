@@ -93,7 +93,7 @@ func TestBodyTextArea(t *testing.T) {
 }
 
 func TestSpecialBodiesAreNotEditedInPlace(t *testing.T) {
-	for _, body := range []string{"a\r\nb\r\n", "a\tb", "a\x1b[2Jb", "a\x00b", "a\xffb"} {
+	for _, body := range []string{"a\r\nb\r\n", "a\tb", "a\x1b[2Jb", "a\x00b", "a\xffb", "a\uFFFDb"} {
 		f := sampleFake()
 		r := f.reqs["orders-api/create-order"]
 		r.REST.Body = core.Body{Type: core.BodyText, Content: body}
@@ -227,4 +227,49 @@ func TestVeryLongBodyIsEditedOutside(t *testing.T) {
 	assert.False(t, m.typing())
 	assert.Contains(t, footer(m), "too long to edit here; ctrl+o opens your editor")
 	assert.Len(t, paneLines(m), 12)
+}
+
+func TestAreaRoundTripDecidesEditability(t *testing.T) {
+	long := strings.Repeat("abc ", 5000)
+	cases := map[string]string{
+		"plain ASCII": "hello", "multi-line": "one\ntwo\nthree", "trailing newline": "x\n",
+		"leading and trailing spaces": "  x  ", "empty": "", "only newlines": "\n\n\n",
+		"non-ASCII letters": "ünïcödé ñ 漢字", "emoji with ZWJ": "👩‍💻 done", "combining marks": "éä",
+		"very long line": long, "CRLF": "a\r\nb", "tab": "a\tb", "ESC": "a\x1bb", "NUL": "a\x00b", "DEL": "a\x7fb",
+		"C1 control": "a\u0085b", "U+FFFD": "a\uFFFDb", "U+2028": "a\u2028b", "BOM": "\uFEFFa",
+		"invalid UTF-8": "a\xffb",
+	}
+	editable := map[string]bool{}
+	for name, body := range cases {
+		a := newArea(newStyles(true), body, 40, 5)
+		same := a.Value() == body
+		editable[name] = areaRefusal(body) == nil
+		assert.Equal(t, same, editable[name], "%s: editable ⇔ the text area holds it exactly", name)
+		if !editable[name] {
+			continue
+		}
+		// opening the area and leaving it changes nothing
+		f := sampleFake()
+		r := f.reqs["orders-api/create-order"]
+		r.REST.Body = core.Body{Type: core.BodyText, Content: body}
+		f.reqs["orders-api/create-order"] = r
+		m := openREST(t, f, "orders-api/create-order")
+		m = press(t, m, "down", "down", "down", "enter")
+		require.True(t, m.typing(), name)
+		m = press(t, m, "esc")
+		assert.Equal(t, body, work(m).REST.Body.Content, name)
+		assert.False(t, m.modified(), name)
+	}
+	var yes, no []string
+	for name, ok := range editable {
+		if ok {
+			yes = append(yes, name)
+		} else {
+			no = append(no, name)
+		}
+	}
+	slices.Sort(yes)
+	slices.Sort(no)
+	t.Logf("editable in place: %q", yes)
+	t.Logf("external editor only: %q", no)
 }

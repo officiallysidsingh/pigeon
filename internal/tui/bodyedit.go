@@ -4,7 +4,6 @@ import (
 	"errors"
 	"strings"
 	"unicode"
-	"unicode/utf8"
 
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/textarea"
@@ -149,18 +148,24 @@ var (
 )
 
 // areaRefusal says why the text area cannot hold content exactly, or nil
-// when it can: too many lines, or a carriage return, a tab, another
-// control character than a newline, or bytes that are not UTF-8, which the
-// component would rewrite.
+// when it can: too many lines, or text the component would change. The
+// second is decided by loading content into a text area set up as the
+// editor sets one up and reading it back, so the rule follows what the
+// component really does; it runs only when editing starts, after the
+// cheap line limit.
 func areaRefusal(content string) error {
 	switch {
 	case strings.Count(content, "\n") >= maxAreaLines:
 		return errTooLong
-	case !utf8.ValidString(content) || strings.ContainsFunc(content, special):
+	case newArea(styles{plain: true}, content, roundTripWidth, 1).Value() != content:
 		return errSpecial
 	}
 	return nil
 }
+
+// roundTripWidth is the width of the text area that checks a body; the
+// text it holds does not depend on it.
+const roundTripWidth = 80
 
 // special reports whether the text area would rewrite r.
 func special(r rune) bool { return r != '\n' && unicode.IsControl(r) }

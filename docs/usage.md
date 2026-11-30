@@ -242,9 +242,10 @@ stays as it was and the bottom line says why. The temporary directory is
 removed in every case.
 
 Some bodies are edited only this way, because the text area could not
-hold them exactly: a body of 10,000 lines or more, and a body with a
+hold them exactly: a body of 10,000 lines or more, and a body the text
+area would change in any way when loading it, for example one with a
 carriage return (as in Windows line endings), a tab, another control
-character or bytes that are not UTF-8. On such a body `enter` and `i`
+character, the replacement character U+FFFD or bytes that are not UTF-8. On such a body `enter` and `i`
 leave it as it is and the bottom line says
 `this body has tabs or special characters: press ctrl+o to edit it in your editor`
 (or that it is too long). It is shown read-only, with tabs as spaces and
