@@ -28,6 +28,8 @@ type styles struct {
 	tabOn, tabOff, variable, modified, kind lipgloss.Style
 	// A secret value drawn masked, and a {{variable}} that has no value.
 	secret, unresolved lipgloss.Style
+	// A history entry whose call failed.
+	failed lipgloss.Style
 	// A stream message sent and received, and its time.
 	sent, received, stamp lipgloss.Style
 	// A status of each class: 2xx, 3xx, 4xx and 5xx; and a gRPC status, OK
@@ -80,6 +82,7 @@ func newStyles(noColor bool) styles {
 		kind:         fg(t.Overlay1),
 		secret:       fg(t.Overlay0),
 		unresolved:   fg(t.Red),
+		failed:       fg(t.Red),
 	}
 	return st.withContent(t)
 }

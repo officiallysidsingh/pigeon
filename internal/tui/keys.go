@@ -8,7 +8,8 @@ import (
 )
 
 // KeyBinding is one row of the key table: the keys, the pane they work in
-// (anywhere, sidebar, request or response), what they do, and the short
+// (anywhere, sidebar, request, response, or history: the sidebar while it
+// shows the history), what they do, and the short
 // hint the footer shows for them (empty to leave them out of the footer).
 type KeyBinding struct {
 	Keys   []string
@@ -23,6 +24,7 @@ const (
 	paneSidebar  = "sidebar"
 	paneRequest  = "request"
 	paneResponse = "response"
+	paneHistory  = "history"
 )
 
 // The actions, as help shows them.
@@ -71,10 +73,15 @@ const (
 	actPick       = "pick a gRPC method"
 	actTemplate   = "replace the gRPC message with a template"
 	actCloseSend  = "close the sending side of the stream"
-	actStopLookup = "stop looking up the method"
+	actStopLookup = "stop looking up the method; in the history, go back to the collections"
 	actEnvPicker  = "pick the environment"
 	actReveal     = "reveal or hide the focused secret"
 	actSettings   = "edit the settings of the collection or folder"
+	actHistory    = "show the history"
+	actHistUp     = "select the newer entry"
+	actHistDown   = "select the older entry"
+	actHistFilter = "filter by the text shown; esc clears"
+	actHistBack   = "go back to the collections"
 )
 
 // Keys is every key the interface responds to outside a prompt. The footer
@@ -103,6 +110,11 @@ var Keys = []KeyBinding{
 	{Keys: []string{"m"}, Pane: paneSidebar, Action: actMove, Hint: "move"},
 	{Keys: []string{"d"}, Pane: paneSidebar, Action: actDelete, Hint: "delete"},
 	{Keys: []string{"e"}, Pane: paneSidebar, Action: actSettings},
+	{Keys: []string{"H"}, Pane: paneSidebar, Action: actHistory},
+	{Keys: []string{"up", "k"}, Pane: paneHistory, Action: actHistUp},
+	{Keys: []string{"down", "j"}, Pane: paneHistory, Action: actHistDown},
+	{Keys: []string{"/"}, Pane: paneHistory, Action: actHistFilter, Hint: "filter"},
+	{Keys: []string{"H"}, Pane: paneHistory, Action: actHistBack, Hint: "back"},
 	{Keys: []string{"up", "k"}, Pane: paneRequest, Action: actRowUp},
 	{Keys: []string{"down", "j"}, Pane: paneRequest, Action: actRowDown},
 	{Keys: []string{"["}, Pane: paneRequest, Action: actTabPrev},
@@ -184,6 +196,11 @@ var actions = map[string]handler{
 	actEnvPicker:  Model.pickEnv,
 	actReveal:     Model.revealSecret,
 	actSettings:   Model.openSettings,
+	actHistory:    Model.showHistory,
+	actHistUp:     func(m Model) (Model, tea.Cmd) { return m.histMove(-1) },
+	actHistDown:   func(m Model) (Model, tea.Cmd) { return m.histMove(1) },
+	actHistFilter: Model.startHistFilter,
+	actHistBack:   Model.hideHistory,
 }
 
 // scrolling is the handler that scrolls the response as how says.
@@ -193,7 +210,7 @@ func scrolling(how string) handler {
 
 // paneName is the name Keys uses for p.
 func paneName(p Pane) string {
-	return [...]string{paneSidebar, paneRequest, paneResponse}[p]
+	return [...]string{paneSidebar, paneRequest, paneResponse, paneHistory}[p]
 }
 
 // applies reports whether b works while p has focus.

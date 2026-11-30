@@ -89,7 +89,7 @@ func overlay(st styles, frame string, width int, box []string) string {
 
 // paneTitle is the title shown on p.
 func paneTitle(p Pane) string {
-	return [...]string{"Collections", "Request", "Response"}[p]
+	return [...]string{"Collections", "Request", "Response", "History"}[p]
 }
 
 // dialog is a prompt drawn over the frame that takes every key until it
@@ -575,19 +575,23 @@ func (m Model) paste(msg tea.PasteMsg) Model {
 	if d, ok := m.dlg.(paster); ok {
 		return d.paste(m, msg)
 	}
-	if d, ok := m.dlg.(promptDialog); ok {
-		d.field, _ = d.field.Update(msg)
-		m = m.keepDialog(d)
-	} else if d, ok := m.dlg.(methodPicker); ok {
-		d.filter, _ = d.filter.Update(msg)
-		m = m.keepDialog(d.refilter())
-	} else if m.filtering {
+	switch {
+	case m.filtering:
 		m.filterField, _ = m.filterField.Update(msg)
 		m.filter = m.filterField.Value()
-	} else if m.editing() {
+	case m.hist.filtering:
+		m.hist.field, _ = m.hist.field.Update(msg)
+		m.hist.filter = m.hist.field.Value()
+	case m.editing():
 		m, _ = m.typeInto(msg)
 	}
 	return m
+}
+
+// paste puts pasted text in the prompt's field.
+func (d promptDialog) paste(m Model, msg tea.PasteMsg) Model {
+	d.field, _ = d.field.Update(msg)
+	return m.keepDialog(d)
 }
 
 // paster is a dialog that takes pasted text itself.

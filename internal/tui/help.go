@@ -25,9 +25,9 @@ type helpSection struct {
 // helpSections are the sections of help for the focused pane: the keys
 // that work anywhere, the pane's own and those of text fields.
 func (m Model) helpSections() []helpSection {
-	panes := []helpSection{{heading: "Anywhere"}, {heading: paneTitle(m.focus)}}
+	panes := []helpSection{{heading: "Anywhere"}, {heading: paneTitle(m.keyPane())}}
 	for _, b := range Keys {
-		for i, pane := range []string{paneAnywhere, paneName(m.focus)} {
+		for i, pane := range []string{paneAnywhere, paneName(m.keyPane())} {
 			if b.Pane == pane {
 				panes[i].rows = append(panes[i].rows, helpRow{helpKeys(b.Keys), b.Action})
 			}
@@ -149,5 +149,5 @@ func (m Model) helpBox() []string {
 	if !m.helpView.vp.AtBottom() {
 		keys = " " + m.st.dim.Render("↓ more") + "   " + strings.TrimPrefix(keys, " ")
 	}
-	return dialogFrame(m.st, w, h, "Help · "+paneTitle(m.focus), append(body, keys))
+	return dialogFrame(m.st, w, h, "Help · "+paneTitle(m.keyPane()), append(body, keys))
 }

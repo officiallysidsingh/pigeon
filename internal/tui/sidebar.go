@@ -165,6 +165,7 @@ func (m *Model) sync() {
 	m.offset = scroll(m.offset, m.cursor, len(m.rows), m.listHeight())
 	m.syncEditor()
 	m.syncResponse()
+	m.syncHistory()
 	m.fitHelp()
 }
 
@@ -397,6 +398,9 @@ func ancestors(nodes []store.Node, ref store.Ref) []store.Ref {
 
 // sidebarBody is what the sidebar shows inside its border, w cells wide.
 func (m Model) sidebarBody(w int) []string {
+	if m.hist.on {
+		return m.historyBody(w)
+	}
 	var out []string
 	switch {
 	case m.filtering:

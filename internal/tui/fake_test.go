@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path"
 	"slices"
 	"strings"
@@ -484,7 +485,7 @@ func (f *fakeBackend) KnownVariables(ref store.Ref, env string) ([]core.Variable
 func (f *fakeBackend) History(limit int) ([]core.HistoryEntry, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if err := f.called("History"); err != nil {
+	if err := f.called("History", fmt.Sprint(limit)); err != nil {
 		return nil, err
 	}
 	return slices.Clone(f.history[:min(limit, len(f.history))]), nil

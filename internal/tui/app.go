@@ -62,6 +62,7 @@ type Model struct {
 	chooseGen   int          // the number of the last environment chosen
 	known       knownVars    // the variables the open request can see
 	settingsGen int          // the number of the last settings dialog
+	hist        historyState // the history, when the sidebar shows it
 	busy        bool         // a change is in flight
 	dlg         dialog
 
@@ -171,8 +172,12 @@ func (m Model) grpcMsg(msg tea.Msg) (Model, tea.Cmd) {
 		return m.gotRecorded(msg)
 	case writtenMsg:
 		return m.gotWritten(msg)
+	case historyMsg:
+		m = m.gotHistory(msg)
+	default:
+		return m.envMsg(msg)
 	}
-	return m.envMsg(msg)
+	return m, nil
 }
 
 // envMsg handles the messages of environments.
@@ -217,6 +222,9 @@ func (m Model) resize(w, h int) Model {
 	m.layout = ComputeLayout(w, h, m.expanded)
 	if m.filtering {
 		m.filterField = m.filterField.resize(m.filterWidth())
+	}
+	if m.hist.filtering {
+		m.hist.field = m.hist.field.resize(m.filterWidth())
 	}
 	if d, ok := m.dlg.(promptDialog); ok {
 		d.field = d.field.resize(m.promptWidth())
@@ -268,6 +276,8 @@ func (m Model) key(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		return m.helpKey(k)
 	case m.filtering:
 		return m.filterKey(msg)
+	case m.hist.filtering:
+		return m.histFilterKey(msg)
 	case m.editing():
 		return m.editKey(msg)
 	}
@@ -278,7 +288,7 @@ func (m Model) key(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 // in flight, keys that would start another do nothing; the footer says
 // the change is still working.
 func (m Model) bound(k string) (Model, tea.Cmd) {
-	a, ok := lookup(m.focus, k)
+	a, ok := lookup(m.keyPane(), k)
 	if !ok || (m.busy && changes[a]) {
 		return m, nil
 	}
@@ -334,7 +344,9 @@ func (m Model) tooSmall() string {
 }
 
 // typing reports whether keys are going into a text field.
-func (m Model) typing() bool { return m.filtering || (m.dlg != nil && m.dlg.typing()) || m.editing() }
+func (m Model) typing() bool {
+	return m.filtering || m.hist.filtering || (m.dlg != nil && m.dlg.typing()) || m.editing()
+}
 
 // cycle moves focus by n panes, restoring the response first when it
 // fills the window.
@@ -371,6 +383,9 @@ func (m Model) terminalCursor() *tea.Cursor {
 		x, y = x+1, y+1 // the border
 	case m.filtering:
 		c = m.filterField.Cursor()
+		x, y = m.filterRow()
+	case m.hist.filtering:
+		c = m.hist.field.Cursor()
 		x, y = m.filterRow()
 	case m.editing():
 		c, x, y = m.editCursor()
@@ -445,12 +460,12 @@ func (m Model) footerHints() []string {
 		return dialogHints(m.dlg.context())
 	case m.help:
 		return dialogHints("help")
-	case m.filtering:
+	case m.filtering, m.hist.filtering:
 		return dialogHints("filter")
 	case m.editing():
 		return m.editHints()
 	}
-	return hintsFor(m.focus)
+	return hintsFor(m.keyPane())
 }
 
 // pane draws one pane, marking it when it has focus.
@@ -485,6 +500,9 @@ type opened struct {
 // title is the title of pane p: its name, and for the request pane the
 // name of the open request.
 func (m Model) title(p Pane) string {
+	if p == PaneSidebar {
+		return paneTitle(m.keyPaneOf(p))
+	}
 	if p != PaneRequest || m.open == nil || m.open.err != nil {
 		return paneTitle(p)
 	}
