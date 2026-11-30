@@ -53,6 +53,7 @@ type Model struct {
 	opening     store.Ref // the request last asked to be opened
 	openGen     int       // the load of opening
 	gen         int       // the number given to the last load or change issued
+	pickGen     int       // the number of the last method picker
 	treeGen     int       // the number of the tree shown
 	busy        bool      // a change is in flight
 	dlg         dialog
@@ -138,6 +139,16 @@ func (m Model) more(msg tea.Msg) (Model, tea.Cmd) {
 		return m, readBack(msg)
 	case editedMsg:
 		m = m.gotEdited(msg)
+	default:
+		return m.grpcMsg(msg)
+	}
+	return m, nil
+}
+
+// grpcMsg handles the messages of gRPC discovery and calls.
+func (m Model) grpcMsg(msg tea.Msg) (Model, tea.Cmd) {
+	if msg, ok := msg.(catalogMsg); ok {
+		m = m.gotCatalog(msg)
 	}
 	return m, nil
 }

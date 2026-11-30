@@ -516,6 +516,9 @@ func (m Model) paste(msg tea.PasteMsg) Model {
 	if d, ok := m.dlg.(promptDialog); ok {
 		d.field, _ = d.field.Update(msg)
 		m.dlg = d
+	} else if d, ok := m.dlg.(methodPicker); ok {
+		d.filter, _ = d.filter.Update(msg)
+		m.dlg = d.refilter()
 	} else if m.filtering {
 		m.filterField, _ = m.filterField.Update(msg)
 		m.filter = m.filterField.Value()

@@ -362,23 +362,30 @@ func TestEveryCellHasABackground(t *testing.T) {
 				case "sending":
 					m.resp.sending = true
 				}
-				rows := backgrounds(t, view(m))
-				require.Len(t, rows, size[1], "%s %v", tt.name, size)
-				for y, row := range rows {
-					require.Len(t, row, size[0], "%s %v %s row %d", tt.name, size, msg, y)
-					for x, bg := range row {
-						require.NotEmpty(t, bg, "%s %v %s: cell %d,%d has no background", tt.name, size, msg, x, y)
-					}
-				}
-				bar := hex(Mocha.Mantle)
-				for x := range size[0] {
-					assert.Equal(t, bar, rows[0][x], "%s header cell %d", tt.name, x)
-					assert.Equal(t, bar, rows[size[1]-1][x], "%s footer cell %d", tt.name, x)
-				}
-				assert.Equal(t, hex(Mocha.Base), rows[size[1]-2][size[0]-1], tt.name)
+				assertPainted(t, fmt.Sprintf("%s %v %s", tt.name, size, msg), m, size[0], size[1])
 			}
 		}
 	}
+}
+
+// assertPainted checks that every cell of m's view, w by h, has a
+// background, and that the header and footer are on the bar's.
+func assertPainted(t *testing.T, name string, m Model, w, h int) {
+	t.Helper()
+	rows := backgrounds(t, view(m))
+	require.Len(t, rows, h, name)
+	for y, row := range rows {
+		require.Len(t, row, w, "%s row %d", name, y)
+		for x, bg := range row {
+			require.NotEmpty(t, bg, "%s: cell %d,%d has no background", name, x, y)
+		}
+	}
+	bar := hex(Mocha.Mantle)
+	for x := range w {
+		assert.Equal(t, bar, rows[0][x], "%s header cell %d", name, x)
+		assert.Equal(t, bar, rows[h-1][x], "%s footer cell %d", name, x)
+	}
+	assert.Equal(t, hex(Mocha.Base), rows[h-2][w-1], name)
 }
 
 func TestDialogsHaveTheirOwnBackground(t *testing.T) {

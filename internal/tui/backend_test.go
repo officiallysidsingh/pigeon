@@ -12,6 +12,8 @@ import (
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
 	"github.com/officiallysidsingh/pigeon/internal/engine"
+	"github.com/officiallysidsingh/pigeon/internal/rpc"
+	"github.com/officiallysidsingh/pigeon/internal/rpc/rpctest"
 	"github.com/officiallysidsingh/pigeon/internal/store"
 )
 
@@ -109,4 +111,32 @@ func TestBackendSend(t *testing.T) {
 
 	_, err = b.Send(context.Background(), ref, "nowhere")
 	require.ErrorContains(t, err, `environment "nowhere" not found`)
+}
+
+func TestBackendCatalog(t *testing.T) {
+	srv, target, dial := rpctest.StartServer(t, rpctest.WithReflection())
+	st, err := store.Open(filepath.Join(t.TempDir(), "ws"))
+	require.NoError(t, err)
+	b := NewBackend(&engine.Engine{Store: st, RPC: &rpc.Client{Dial: dial}})
+	col, err := b.CreateCollection("c")
+	require.NoError(t, err)
+	g := core.NewGRPC("g")
+	g.GRPC.Target = target
+	ref, err := b.CreateRequest(col, g)
+	require.NoError(t, err)
+
+	cat, err := b.Catalog(context.Background(), ref, "")
+	require.NoError(t, err)
+	m, err := cat.Method(echoService, "Chat")
+	require.NoError(t, err)
+	assert.Equal(t, rpc.Bidi, m.Kind)
+	calls := srv.ReflectionCalls()
+	require.NoError(t, b.ForgetCatalog(ref, ""))
+	_, err = b.Catalog(context.Background(), ref, "")
+	require.NoError(t, err)
+	assert.Greater(t, srv.ReflectionCalls(), calls, "discovered again")
+
+	_, err = b.Catalog(context.Background(), ref, "nowhere")
+	require.ErrorContains(t, err, `environment "nowhere" not found`)
+	require.ErrorContains(t, b.ForgetCatalog(ref, "nowhere"), `environment "nowhere" not found`)
 }

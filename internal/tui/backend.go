@@ -5,6 +5,7 @@ import (
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
 	"github.com/officiallysidsingh/pigeon/internal/engine"
+	"github.com/officiallysidsingh/pigeon/internal/rpc"
 	"github.com/officiallysidsingh/pigeon/internal/store"
 )
 
@@ -30,7 +31,12 @@ type Backend interface {
 	// environment env, which may be empty, and records it in the history.
 	// An error means nothing was sent.
 	Send(ctx context.Context, ref store.Ref, env string) (core.Result, error)
-	// later tasks add OpenStream, Discover, environments and history
+	// Catalog discovers the services of the server the saved gRPC request
+	// at ref calls, with the variables of env, from the cache when it can.
+	Catalog(ctx context.Context, ref store.Ref, env string) (*rpc.Catalog, error)
+	// ForgetCatalog drops the cached discovery of the saved gRPC request
+	// at ref, so that the next Catalog asks again.
+	ForgetCatalog(ref store.Ref, env string) error
 }
 
 // storeBackend is a Backend over the engine and its store.
@@ -55,4 +61,22 @@ func (b storeBackend) AuthSource(ref store.Ref) (store.AuthSource, error) {
 func (b storeBackend) Send(ctx context.Context, ref store.Ref, env string) (core.Result, error) {
 	_, res, err := b.engine.Send(ctx, engine.SendOptions{Ref: ref, Env: env})
 	return res, err
+}
+
+// Catalog prepares the request at ref and discovers its server's services.
+func (b storeBackend) Catalog(ctx context.Context, ref store.Ref, env string) (*rpc.Catalog, error) {
+	p, err := b.engine.Prepare(engine.SendOptions{Ref: ref, Env: env})
+	if err != nil {
+		return nil, err
+	}
+	return b.engine.Catalog(ctx, p)
+}
+
+// ForgetCatalog prepares the request at ref and forgets its discovery.
+func (b storeBackend) ForgetCatalog(ref store.Ref, env string) error {
+	p, err := b.engine.Prepare(engine.SendOptions{Ref: ref, Env: env})
+	if err != nil {
+		return err
+	}
+	return b.engine.Forget(p)
 }

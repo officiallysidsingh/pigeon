@@ -57,7 +57,7 @@ func TestGRPCHeadWithoutAMethod(t *testing.T) {
 	m := openREST(t, withNotify(func(r *core.Request) { r.GRPC.Service, r.GRPC.Method = "", "" }), notifyRef)
 	assert.Equal(t, ">localhost:50051"+strings.Repeat(" ", 34)+"pick a method [ Send ]", paneLines(m)[0])
 	// the method takes no typing and no choice
-	m = press(t, m, "down", "enter", "space", "left", "right")
+	m = press(t, m, "down", "space", "left", "right")
 	assert.False(t, m.typing())
 	assert.False(t, m.modified())
 	assert.Equal(t, " localhost:50051"+strings.Repeat(" ", 33)+">pick a method [ Send ]", paneLines(m)[0])

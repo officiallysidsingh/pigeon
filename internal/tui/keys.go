@@ -68,6 +68,7 @@ const (
 	actZoom     = "expand the response to the whole window, or restore it"
 	actYank     = "copy the body"
 	actExternal = "edit the body in $EDITOR"
+	actPick     = "pick a gRPC method from those the server has"
 )
 
 // Keys is every key the interface responds to outside a prompt. The footer
@@ -103,6 +104,7 @@ var Keys = []KeyBinding{
 	{Keys: []string{"a"}, Pane: paneRequest, Action: actAddRow, Hint: "add"},
 	{Keys: []string{"x"}, Pane: paneRequest, Action: actDelRow, Hint: "remove"},
 	{Keys: []string{"ctrl+o"}, Pane: paneRequest, Action: actExternal, Hint: "editor"},
+	{Keys: []string{"ctrl+p"}, Pane: paneRequest, Action: actPick, Hint: "method"},
 	{Keys: []string{"up", "k"}, Pane: paneResponse, Action: actScrollUp},
 	{Keys: []string{"down", "j"}, Pane: paneResponse, Action: actScrollDn},
 	{Keys: []string{"pgup"}, Pane: paneResponse, Action: actPageUp},
@@ -163,6 +165,7 @@ var actions = map[string]handler{
 	actZoom:     func(m Model) (Model, tea.Cmd) { return m.toggleExpanded(), nil },
 	actYank:     Model.copyBody,
 	actExternal: Model.openEditor,
+	actPick:     Model.pick,
 }
 
 // scrolling is the handler that scrolls the response as how says.
@@ -282,6 +285,9 @@ var DialogHints = []HintSet{
 	{Context: "edit", Hints: []string{"esc done", "enter done", "ctrl+s send"}},
 	{Context: "text", Hints: []string{"esc done", "ctrl+s send", "ctrl+o editor"}},
 	{Context: "discard", Hints: []string{"y discard", "n cancel"}},
+	{Context: "picker", Hints: []string{"type to filter", "↑/↓ choose", "enter pick", "ctrl+r rediscover", "esc close"}},
+	{Context: "picker-busy", Hints: []string{"esc close"}},
+	{Context: "picker-failed", Hints: []string{"ctrl+r retry", "esc close"}},
 }
 
 // dialogHints is the hints DialogHints lists for context.

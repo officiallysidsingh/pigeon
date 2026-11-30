@@ -24,9 +24,9 @@ type styles struct {
 	window, bar, dialog, selection, choice string
 
 	text, dim, key, app, env, err, busy lipgloss.Style
-	// The active tab and the others, a {{variable}} reference, and the mark
-	// of a request with edits not saved.
-	tabOn, tabOff, variable, modified lipgloss.Style
+	// The active tab and the others, a {{variable}} reference, the mark of
+	// a request with edits not saved, and a gRPC method's kind.
+	tabOn, tabOff, variable, modified, kind lipgloss.Style
 	// A status of each class: 2xx, 3xx, 4xx and 5xx.
 	ok, redirect, clientErr, serverErr lipgloss.Style
 	// Syntax colouring: strings, numbers, true, false and null, object keys
@@ -73,6 +73,7 @@ func newStyles(noColor bool) styles {
 		tabOff:       fg(t.Overlay1),
 		variable:     fg(t.Flamingo),
 		modified:     fg(t.Peach),
+		kind:         fg(t.Overlay1),
 	}
 	return st.withContent(t)
 }
