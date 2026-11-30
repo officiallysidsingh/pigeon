@@ -196,7 +196,7 @@ func TestNoColorEmitsNoEscapes(t *testing.T) {
 	f := sampleFake()
 	f.result = created()
 	r := openREST(t, f, "orders-api/list-orders")
-	for _, keys := range [][]string{{"ctrl+s"}, {"ctrl+s", "tab", "]"}} {
+	for _, keys := range [][]string{{"ctrl+s"}, {"ctrl+s", "tab", "]"}, {"ctrl+s", "tab", "z"}} {
 		assert.NotContains(t, view(press(t, r, keys...)), "\x1b", "after %v", keys)
 	}
 	f.result = core.Result{Kind: core.KindREST, Err: "refused"}

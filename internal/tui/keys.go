@@ -65,6 +65,8 @@ const (
 	actScrollR  = "scroll right"
 	actRespPrev = "previous response tab"
 	actRespNext = "next response tab"
+	actZoom     = "expand the response to the whole window, or restore it"
+	actYank     = "copy the body"
 )
 
 // Keys is every key the interface responds to outside a prompt. The footer
@@ -109,6 +111,8 @@ var Keys = []KeyBinding{
 	{Keys: []string{"right"}, Pane: paneResponse, Action: actScrollR},
 	{Keys: []string{"["}, Pane: paneResponse, Action: actRespPrev},
 	{Keys: []string{"]"}, Pane: paneResponse, Action: actRespNext, Hint: "tab"},
+	{Keys: []string{"z"}, Pane: paneResponse, Action: actZoom, Hint: "expand"},
+	{Keys: []string{"y"}, Pane: paneResponse, Action: actYank, Hint: "copy"},
 }
 
 // handler carries out an action.
@@ -154,6 +158,8 @@ var actions = map[string]handler{
 	actScrollR:  scrolling("right"),
 	actRespPrev: func(m Model) (Model, tea.Cmd) { return m.turnResponse(-1), nil },
 	actRespNext: func(m Model) (Model, tea.Cmd) { return m.turnResponse(1), nil },
+	actZoom:     func(m Model) (Model, tea.Cmd) { return m.toggleExpanded(), nil },
+	actYank:     Model.copyBody,
 }
 
 // scrolling is the handler that scrolls the response as how says.

@@ -17,6 +17,9 @@ type Options struct {
 	Backend Backend
 	// NoColor draws without any colour or text attribute.
 	NoColor bool
+	// Clipboard copies text to the clipboard; nil uses the terminal's
+	// OSC 52 escape and the system clipboard.
+	Clipboard func(text string) error
 }
 
 // Model is the interface's state. It implements tea.Model.
@@ -51,8 +54,10 @@ type Model struct {
 	message string // shown in the footer until the next key
 	failed  bool   // message is an error
 
-	resp  response
-	every func(time.Duration, func(time.Time) tea.Msg) tea.Cmd // the clock: tea.Tick
+	resp     response
+	expanded bool                                                 // the response fills the window
+	copy     func(string) tea.Cmd                                 // copies to the clipboard
+	every    func(time.Duration, func(time.Time) tea.Msg) tea.Cmd // the clock: tea.Tick
 }
 
 // New returns the interface for o, before it has a window.
@@ -64,6 +69,7 @@ func New(o Options) Model {
 		layout:    ComputeLayout(0, 0, false),
 		collapsed: map[store.Ref]bool{},
 		every:     tea.Tick,
+		copy:      clipboardOf(o.Clipboard),
 	}
 }
 
@@ -113,6 +119,8 @@ func (m Model) more(msg tea.Msg) (Model, tea.Cmd) {
 		m = m.gotSent(msg)
 	case tickMsg:
 		return m.gotTick(msg)
+	case copiedMsg:
+		m = m.gotCopied(msg)
 	}
 	return m, nil
 }
@@ -121,7 +129,7 @@ func (m Model) more(msg tea.Msg) (Model, tea.Cmd) {
 // field being edited to it.
 func (m Model) resize(w, h int) Model {
 	m.width, m.height = w, h
-	m.layout = ComputeLayout(w, h, false)
+	m.layout = ComputeLayout(w, h, m.expanded)
 	if m.filtering {
 		m.filterField = m.filterField.resize(m.filterWidth())
 	}
@@ -209,8 +217,12 @@ func (m Model) helpKey(k string) (Model, tea.Cmd) {
 	return m, nil
 }
 
-// cycle moves focus by n panes.
+// cycle moves focus by n panes, restoring the response first when it
+// fills the window.
 func (m Model) cycle(n int) Model {
+	if m.expanded {
+		m = m.toggleExpanded()
+	}
 	m.focus = (m.focus + Pane(n)) % paneCount
 	return m
 }
@@ -265,16 +277,23 @@ func (m Model) render() string {
 	return frame
 }
 
-// frame is the header, the three panes and the footer.
+// frame is the header, the three panes, or the response alone when it is
+// expanded, and the footer.
 func (m Model) frame() string {
 	l := m.layout
-	side := m.pane(l.Sidebar, PaneSidebar, m.sidebarBody(l.Sidebar.W-2))
-	req := m.pane(l.Request, PaneRequest, m.requestBody(l.Request.W-2, l.Request.H-2))
 	resp := m.pane(l.Response, PaneResponse, m.responseBody(l.Response.W-2))
-	right := slices.Concat(req, resp)
+	body := resp
+	if !m.expanded {
+		side := m.pane(l.Sidebar, PaneSidebar, m.sidebarBody(l.Sidebar.W-2))
+		right := slices.Concat(m.pane(l.Request, PaneRequest, m.requestBody(l.Request.W-2, l.Request.H-2)), resp)
+		for i := range side {
+			side[i] += right[i]
+		}
+		body = side
+	}
 	rows := []string{headerLine(m.st, m.width, m.env)}
-	for i := range side {
-		rows = append(rows, m.st.paint(m.st.window, side[i]+right[i]))
+	for _, r := range body {
+		rows = append(rows, m.st.paint(m.st.window, r))
 	}
 	message := m.message
 	if message == "" && m.busy {

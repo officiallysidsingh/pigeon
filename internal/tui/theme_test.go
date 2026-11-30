@@ -320,19 +320,23 @@ func TestEveryCellHasABackground(t *testing.T) {
 			{"response", answered, sendKeys},
 			{"response scrolled", answered, append(slices.Clone(sendKeys), "right", "down")},
 			{"response headers", answered, append(slices.Clone(sendKeys), "]")},
+			{"expanded", answered, append(slices.Clone(sendKeys), "z")},
+			{"expanded headers", answered, append(slices.Clone(sendKeys), "z", "]")},
 			{"failed", failing, sendKeys},
 			{"form", populated, []string{"down", "down", "down", "down", "down", "down", "enter", "tab", "down",
 				"down", "right", "right", "right", "down", "a", "right"}},
 		} {
 			m := start(t, Options{Backend: tt.b()}, size[0], size[1])
 			m = press(t, m, tt.keys...)
-			for _, msg := range []string{"", "error", "note"} {
+			for _, msg := range []string{"", "error", "note", "sending"} {
 				m := m
 				switch msg {
 				case "error":
 					m = send(t, m, errMsg{err: store.ErrExists}).m
 				case "note":
 					m.busy = true
+				case "sending":
+					m.resp.sending = true
 				}
 				rows := backgrounds(t, view(m))
 				require.Len(t, rows, size[1], "%s %v", tt.name, size)
