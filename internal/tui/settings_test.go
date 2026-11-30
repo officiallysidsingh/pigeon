@@ -62,7 +62,7 @@ func TestCollectionSettingsSaveAuthAndVariables(t *testing.T) {
 	assert.Nil(t, m.dlg)
 	assert.Contains(t, footer(m), `saved the settings of "orders-api"`)
 	assert.Equal(t, core.Collection{Name: "orders-api", Description: "Orders.",
-		Auth: core.Auth{Type: core.AuthBearer, Token: "s3cret"},
+		Auth:      core.Auth{Type: core.AuthBearer, Token: "s3cret"},
 		Variables: []core.Variable{{Name: "id", Value: "1"}, {Name: "key", Value: "k3y", Secret: true}}}, f.collections["orders-api"])
 	assert.NotContains(t, footer(m), "s3cret")
 }
