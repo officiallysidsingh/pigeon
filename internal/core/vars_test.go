@@ -99,3 +99,53 @@ func TestMissingVariablesError(t *testing.T) {
 	err := &core.MissingVariablesError{Names: []string{"a", "b"}}
 	require.Equal(t, "missing variables: a, b", err.Error())
 }
+
+func TestReferences(t *testing.T) {
+	for _, tc := range []struct {
+		in   string
+		want []core.Reference
+	}{
+		{"no variables", nil},
+		{"x{{a}}y", []core.Reference{{Start: 1, End: 6, Name: "a"}}},
+		{"{{ a }}{{b}}", []core.Reference{{Start: 0, End: 7, Name: "a"}, {Start: 7, End: 12, Name: "b"}}},
+		{"{{dotted.name-x}}", []core.Reference{{Start: 0, End: 17, Name: "dotted.name-x"}}},
+		{"{{$uuid}} {{1a}} {{}} {{a b}} {{a", nil},
+	} {
+		require.Equal(t, tc.want, core.References(tc.in), tc.in)
+	}
+}
+
+func TestValidVariableName(t *testing.T) {
+	for _, name := range []string{"a", "_x", "base_url", "a.b-c", "A9"} {
+		require.True(t, core.ValidVariableName(name), name)
+	}
+	for _, name := range []string{"", "1a", "$uuid", "a b", "a}", "-a", "a\n"} {
+		require.False(t, core.ValidVariableName(name), name)
+	}
+}
+
+func TestRequestVariableNames(t *testing.T) {
+	r := core.NewREST("n {{name}}")
+	r.REST.Method = "{{method}}"
+	r.REST.URL = "https://{{host}}/{{path}}"
+	r.REST.Params = []core.Pair{{Name: "{{p}}", Value: "{{host}}"}}
+	r.REST.Headers = []core.Pair{{Name: "h", Value: "{{h}}", Enabled: false}}
+	r.REST.Body = core.Body{Type: core.BodyJSON, Content: `{"a": "{{b}}"}`, File: "{{file}}",
+		Form: []core.Pair{{Name: "f", Value: "{{f}}"}}, Parts: []core.Part{{Name: "{{pn}}", Value: "v", File: "{{pf}}"}}}
+	r.Auth = core.Auth{Type: core.AuthBasic, Username: "{{user}}", Password: "{{ pass }}"}
+	require.Equal(t, []string{"host", "path", "p", "h", "b", "file", "f", "pn", "pf", "user", "pass"}, r.VariableNames())
+
+	r.Auth.Type = core.AuthInherit
+	require.NotContains(t, r.VariableNames(), "user", "inherited auth is not the request's own")
+
+	g := core.NewGRPC("g")
+	g.GRPC.Target = "{{target}}"
+	g.GRPC.Service = "{{svc}}"
+	g.GRPC.Message = `{"x": "{{m}}"}`
+	g.GRPC.Metadata = []core.Pair{{Name: "k", Value: "{{md}}"}}
+	g.GRPC.Discovery.ProtoFiles = []string{"{{proto}}"}
+	g.GRPC.Discovery.ImportPaths = []string{"{{imp}}"}
+	g.Auth = core.Auth{Type: core.AuthAPIKey, HeaderName: "{{hn}}", HeaderValue: "{{hv}}"}
+	require.Equal(t, []string{"target", "m", "md", "proto", "imp", "hn", "hv"}, g.VariableNames())
+	require.Empty(t, core.NewREST("x").VariableNames())
+}

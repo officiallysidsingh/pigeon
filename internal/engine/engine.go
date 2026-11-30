@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -240,4 +241,33 @@ func (e *Engine) PruneHistory() {
 	if err != nil {
 		e.logger().Warn("prune history", "err", err)
 	}
+}
+
+// Variables lists the variables a {{name}} in the request at ref could
+// take its value from with the environment env, in lookup order: the
+// environment's, then the collection's, each name once, as the first of
+// that name. Env "" means no environment; one that does not exist is an
+// error.
+func (e *Engine) Variables(ref store.Ref, env string) ([]core.Variable, error) {
+	en, err := e.environment(env)
+	if err != nil {
+		return nil, err
+	}
+	col, err := e.Store.LoadCollection(collectionOf(ref))
+	if err != nil {
+		return nil, err
+	}
+	var all []core.Variable
+	if en != nil {
+		all = en.Variables
+	}
+	var out []core.Variable
+	seen := map[string]bool{}
+	for _, v := range append(slices.Clone(all), col.Variables...) {
+		if !seen[v.Name] {
+			seen[v.Name] = true
+			out = append(out, v)
+		}
+	}
+	return out, nil
 }

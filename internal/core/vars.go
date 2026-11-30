@@ -6,7 +6,10 @@ import (
 )
 
 // reference matches {{name}}, with optional spaces inside the braces.
-var reference = regexp.MustCompile(`\{\{ *([A-Za-z_][A-Za-z0-9_.-]*) *\}\}`)
+var reference = regexp.MustCompile(`\{\{ *(` + namePattern + `) *\}\}`)
+
+// namePattern is what a variable's name may be.
+const namePattern = `[A-Za-z_][A-Za-z0-9_.-]*`
 
 // MissingVariablesError means a request used variables that have no value.
 type MissingVariablesError struct {
@@ -90,4 +93,46 @@ func appendOnce(list []string, v string) []string {
 		}
 	}
 	return append(list, v)
+}
+
+// Reference is one {{name}} in a text: the bytes from Start to End, and the
+// name it refers to.
+type Reference struct {
+	Start, End int
+	Name       string
+}
+
+// References finds every {{name}} in s that Expand replaces, in order.
+// Other text in braces, such as {{$uuid}}, is not a reference.
+func References(s string) []Reference {
+	var out []Reference
+	for _, m := range reference.FindAllStringSubmatchIndex(s, -1) {
+		out = append(out, Reference{Start: m[0], End: m[1], Name: s[m[2]:m[3]]})
+	}
+	return out
+}
+
+// ValidVariableName reports whether a variable called name can be
+// referred to as {{name}}.
+func ValidVariableName(name string) bool { return variableName.MatchString(name) }
+
+// variableName matches a whole variable name.
+var variableName = regexp.MustCompile(`^` + namePattern + `$`)
+
+// VariableNames lists the names r refers to, de-duplicated in first-seen
+// order: in every text that is expanded when r is sent, and in its own
+// auth unless it inherits.
+func (r Request) VariableNames() []string {
+	var names []string
+	collect := func(in string) string {
+		for _, ref := range References(in) {
+			names = appendOnce(names, ref.Name)
+		}
+		return in
+	}
+	mapRequest(r, collect)
+	if r.Auth.Type != AuthInherit {
+		mapAuth(r.Auth, collect)
+	}
+	return names
 }
