@@ -125,6 +125,8 @@ func TestInvalidRequestIsNotLost(t *testing.T) {
 	require.NotNil(t, m.dlg)
 	assert.Contains(t, view(m), `Discard unsaved changes to "List orders"? y/n`)
 	assert.Equal(t, " y discard  n keep", trimRight(footer(m)))
+	assert.False(t, m.typing())
+	assert.Nil(t, m.View().Cursor)
 	m = press(t, m, "n")
 	assert.Nil(t, m.dlg)
 	assert.True(t, m.modified())

@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -87,6 +88,7 @@ func TestSendShowsResponse(t *testing.T) {
 
 	m = press(t, m, "]")
 	assert.Equal(t, []string{" Body  [Headers (1)]", " Content-Type: application/json"}, responsePane(m))
+
 	m = press(t, m, "[")
 	assert.Equal(t, "[Body]  Headers (1)", responsePane(m)[0])
 	assert.Contains(t, footer(m), "] tab")
@@ -390,4 +392,16 @@ func TestGoldenRESTRequestAndResponse(t *testing.T) {
 	tm.Send(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	waitFor(t, tm, "201 Created")
 	teatest.RequireEqualOutput(t, finalView(t, tm))
+}
+
+func TestHeadersScroll(t *testing.T) {
+	f := sampleFake()
+	f.result = created()
+	for i := range 30 {
+		f.result.REST.Headers = append(f.result.REST.Headers, core.Pair{Name: fmt.Sprintf("X-%02d", i), Value: "v"})
+	}
+	m := press(t, sendPlain(t, f), "]", "down")
+	assert.Equal(t, " X-00: v", responsePane(m)[1])
+	m = press(t, m, "[")
+	assert.Equal(t, " {", responsePane(m)[1], "the body keeps its place")
 }

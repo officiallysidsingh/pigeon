@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -86,14 +87,7 @@ func (m Model) place(e editor, s stop, col int) (x, y, width int) {
 }
 
 // stopIndex is the index of s among the editor's stops.
-func (m Model) stopIndex(e editor, s stop) int {
-	for i, t := range e.stops() {
-		if t == s {
-			return i
-		}
-	}
-	return 0
-}
+func (m Model) stopIndex(e editor, s stop) int { return slices.Index(e.stops(), s) }
 
 // areaHeight is how many lines the text area gets: from where the body's
 // text starts to the bottom of the pane.
