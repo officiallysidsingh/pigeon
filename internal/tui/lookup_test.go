@@ -150,8 +150,10 @@ func TestTemplateResultAppliedOnlyWhenNothingChanged(t *testing.T) {
 	gen, ref := m.tmpl.gen, m.open.ref
 	result := templateMsg{gen: gen, ref: ref, skeleton: skeleton()}
 
-	// a dialog open
-	d := m.keepDialog(confirmDialog{name: "x"})
+	// a dialog open: every way of opening one cancels the look-up, so this
+	// sets it directly to check the last guard
+	d := m
+	d.dlg = confirmDialog{name: "x"}
 	assert.IsType(t, confirmDialog{}, send(t, d, result).m.dlg)
 
 	// another method chosen meanwhile
@@ -228,6 +230,16 @@ func TestDialogsNeverReplaceEachOther(t *testing.T) {
 	require.IsType(t, confirmDialog{}, m.dlg)
 	assert.IsType(t, confirmDialog{}, m.openDialog(kindDialog{}).dlg)
 	assert.IsType(t, kindDialog{}, m.closeDialog().openDialog(kindDialog{}).dlg)
+
+	// only a dialog's own next step replaces it
+	assert.IsType(t, confirmDialog{}, m.keepDialog(kindDialog{}).dlg, "an unrelated dialog is refused")
+	assert.IsType(t, confirmDialog{}, m.keepDialog(confirmDialog{name: "x"}).dlg)
+	assert.Equal(t, "x", m.keepDialog(confirmDialog{name: "x"}).dlg.(confirmDialog).name, "the same kind, changed")
+	assert.Nil(t, m.closeDialog().keepDialog(kindDialog{}).dlg, "nothing open, nothing kept")
+	k := press(t, plain(t, sampleFake()), "down", "n")
+	require.IsType(t, kindDialog{}, k.dlg)
+	assert.IsType(t, promptDialog{}, k.keepDialog(promptDialog{}).dlg, "the kind leads to the name")
+	assert.IsType(t, kindDialog{}, k.keepDialog(confirmDialog{}).dlg)
 }
 
 // TestOnlyDialogHelpersSetTheDialog checks that every dialog is opened,

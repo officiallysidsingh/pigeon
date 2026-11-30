@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"unicode"
@@ -177,11 +178,27 @@ func (m Model) openDialog(d dialog) Model {
 	return m
 }
 
-// keepDialog puts d in the open dialog's place: the same dialog changed,
-// or its next step.
+// keepDialog puts d in the open dialog's place when it is the same kind of
+// dialog, changed, or a next step the open dialog declares. Anything else,
+// or no dialog open, changes nothing.
 func (m Model) keepDialog(d dialog) Model {
-	m.dlg = d
+	if m.dlg == nil {
+		return m
+	}
+	s, steps := m.dlg.(stepper)
+	if reflect.TypeOf(m.dlg) == reflect.TypeOf(d) || (steps && s.leadsTo(d)) {
+		m.dlg = d
+	}
 	return m
+}
+
+// stepper is a dialog that leads on to another kind of dialog.
+type stepper interface{ leadsTo(next dialog) bool }
+
+// leadsTo is the kind question's next step: the name of the request.
+func (kindDialog) leadsTo(next dialog) bool {
+	_, ok := next.(promptDialog)
+	return ok
 }
 
 // owner is a dialog that owns something to release when it closes.
