@@ -234,6 +234,9 @@ type changeSpec struct {
 	target store.Ref
 	// removes is what the change deletes.
 	removes store.Ref
+	// copies marks a copy of target, which leaves target and its stream
+	// alone.
+	copies bool
 }
 
 // change runs c, then reads the tree again, as tree number gen. A failure
@@ -545,7 +548,8 @@ func (m Model) duplicate() (Model, tea.Cmd) {
 		return m, nil
 	}
 	b := m.backend
-	return m.startChange(changeSpec{run: func() (store.Ref, error) { return b.Duplicate(r.ref) }, target: r.ref})
+	return m.startChange(changeSpec{run: func() (store.Ref, error) { return b.Duplicate(r.ref) }, target: r.ref,
+		copies: true})
 }
 
 // move asks where to move the selected request or folder.

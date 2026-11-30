@@ -24,9 +24,9 @@ func (m Model) leave(p pendingAction) (Model, tea.Cmd) {
 }
 
 // affects reports whether c changes the open request, or something it is
-// in.
+// in; a copy of it changes neither.
 func (m Model) affects(c changeSpec) bool {
-	return m.open != nil && (under(m.open.ref, c.target) || under(m.open.ref, c.removes))
+	return m.open != nil && !c.copies && (under(m.open.ref, c.target) || under(m.open.ref, c.removes))
 }
 
 // under reports whether above is ref, or a container of ref; nothing is

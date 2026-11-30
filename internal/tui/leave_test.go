@@ -163,3 +163,19 @@ func TestLeaveQuestionInASmallWindow(t *testing.T) {
 	m, _ = drive(t, next.(Model), cancel)
 	assert.True(t, settle(t, m, read).quit)
 }
+
+func TestDuplicateDuringAStream(t *testing.T) {
+	s := newFakeStream()
+	f := streamFake("Count", s)
+	m, read := streamingIn(t, f)
+	f.calls = nil
+	m = press(t, m, "c")
+	assert.Nil(t, m.dlg, "nothing to ask")
+	assert.Equal(t, 1, count(f.calls, "Duplicate go-notify/notify"))
+	assert.Zero(t, count(f.calls, "SaveRequest"))
+	assert.True(t, m.streaming())
+	assert.False(t, s.wasCancelled())
+	assert.Equal(t, notifyRef, m.open.ref)
+	s.Cancel()
+	_ = settle(t, m, read)
+}
