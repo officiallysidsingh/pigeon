@@ -39,8 +39,10 @@ func (m Model) tick(gen int) tea.Cmd {
 func (m Model) send() (Model, tea.Cmd) {
 	e, ok := m.ed()
 	switch {
-	case !ok || m.resp.sending || m.streaming():
+	case !ok || m.resp.sending:
 		return m, nil
+	case m.streaming():
+		return m.sendMessage()
 	case e.grpc():
 		return m.save(Model.startCall)
 	}

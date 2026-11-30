@@ -160,6 +160,10 @@ func (m Model) grpcMsg(msg tea.Msg) (Model, tea.Cmd) {
 		return m.gotStream(msg)
 	case streamEventMsg:
 		return m.gotEvent(msg)
+	case composedMsg:
+		m = m.gotComposed(msg)
+	case sendClosedMsg:
+		m = m.gotSendClosed(msg)
 	}
 	return m, nil
 }

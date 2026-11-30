@@ -76,7 +76,7 @@ type methodPicker struct {
 // opens the picker. A request that cannot be saved says why instead.
 func (m Model) pick() (Model, tea.Cmd) {
 	e, ok := m.ed()
-	if !ok || !e.grpc() {
+	if !ok || !e.grpc() || m.readOnly() {
 		return m, nil
 	}
 	if e.edit.on {

@@ -42,14 +42,18 @@ func (m Model) editing() bool {
 	return ok && e.edit.on
 }
 
-// withEditor applies f to the editor, when a request is open. Auth
-// changed to inherit is looked up again.
+// withEditor applies f to the editor, when a request is open. While a
+// stream is open only the focus and the tab may change. Auth changed to
+// inherit is looked up again.
 func (m Model) withEditor(f func(editor) editor) (Model, tea.Cmd) {
 	e, ok := m.ed()
 	if !ok {
 		return m, nil
 	}
 	after := f(e).fix()
+	if !sameRequest(after.work, e.work) && m.readOnly() {
+		return m, nil
+	}
 	m.setEd(after)
 	if !inherits(e.work) && inherits(after.work) {
 		return m, m.sourceCmd()
@@ -95,6 +99,9 @@ func (m Model) activate() (Model, tea.Cmd) {
 	case stopChoice, stopToggle:
 		return m.withEditor(editor.space)
 	case stopField, stopRow:
+		if m.readOnly() {
+			return m, nil
+		}
 		m.setEd(m.openField(e))
 	case stopText:
 		if err := areaRefusal(e.value(e.at(), 0)); err != nil {
@@ -129,7 +136,7 @@ func (m Model) openArea(e editor) editor {
 }
 
 // editCommands are the keys that keep their meaning while typing.
-var editCommands = []string{"ctrl+s", "ctrl+x", "ctrl+o", "ctrl+p", "ctrl+g"}
+var editCommands = []string{"ctrl+s", "ctrl+x", "ctrl+o", "ctrl+p", "ctrl+g", "ctrl+d"}
 
 // editKey handles a key while a field or the text area is being edited:
 // esc, and enter in a field, stop editing and keep the text; tab does
