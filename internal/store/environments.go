@@ -107,18 +107,9 @@ func (s *Store) Environments() ([]string, error) {
 // replaces another environment: then it fails with ErrExists and changes
 // nothing. When config.yaml names old, it names e afterwards.
 func (s *Store) RenameEnvironment(old string, e core.Environment) error {
-	to, err := s.environmentPath(e.Name)
+	to, moves, err := s.renameTarget(old, e.Name)
 	if err != nil {
 		return err
-	}
-	moves := old != "" && Slug(old) != Slug(e.Name)
-	switch {
-	case old == "" && exists(to), moves && exists(to):
-		return ErrExists
-	case moves:
-		if _, err := s.environmentPath(old); err != nil {
-			return err
-		}
 	}
 	if err := writeYAML(to, environmentToFile(e)); err != nil {
 		return err
@@ -132,6 +123,26 @@ func (s *Store) RenameEnvironment(old string, e core.Environment) error {
 		}
 	}
 	return s.followConfig(old, e.Name)
+}
+
+// renameTarget is the file an environment called old is written to when
+// it is called name, and whether that is another file than old's. A file
+// that belongs to another environment is ErrExists.
+func (s *Store) renameTarget(old, name string) (string, bool, error) {
+	to, err := s.environmentPath(name)
+	if err != nil {
+		return "", false, err
+	}
+	moves := old != "" && Slug(old) != Slug(name)
+	if (old == "" || moves) && exists(to) {
+		return "", false, ErrExists
+	}
+	if moves {
+		if _, err := s.environmentPath(old); err != nil {
+			return "", false, err
+		}
+	}
+	return to, moves, nil
 }
 
 // followConfig makes config.yaml name the environment called name, or none
