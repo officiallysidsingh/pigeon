@@ -225,7 +225,7 @@ your edits. Quitting then asks `Discard unsaved changes to "<name>"? y/n`;
 it, keeps the edits.
 
 `ctrl+o` on the body's text, or while editing it, opens the text in your
-editor: the command in `$EDITOR` (for example `code --wait`), or `vi`. The
+editor (a body of 10,000 lines or more is edited only this way): the command in `$EDITOR` (for example `code --wait`), or `vi`. The
 text is written to a file only you can read, in a new private temporary
 directory, and the terminal is handed to the editor; when it exits the
 file is read back and the directory deleted. If the editor fails, the text
