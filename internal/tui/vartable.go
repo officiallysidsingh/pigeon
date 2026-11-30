@@ -105,7 +105,7 @@ func (t varTable) set(s string) varTable {
 
 // editsHidden reports whether the focused cell is edited with bullets: a
 // secret value that is not revealed.
-func (t varTable) editsHidden() bool { return t.col == 1 && t.vars[t.row].Secret && !t.reveal }
+func (t varTable) editsHidden() bool { return typedHidden(t.col == 1 && t.vars[t.row].Secret, t.reveal) }
 
 // tableTail is what each row of the table ends with after its value: the
 // secret mark; and the heading over it.

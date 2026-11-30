@@ -186,7 +186,7 @@ func (d settingsDialog) activate(m Model) (Model, tea.Cmd) {
 		d = d.side(1)
 	case setField:
 		v := authText(d.auth, s.what)
-		d.edit = startEdit(m.st, v, w, secretFields[s.what] && !d.shown && !revealsNothing(v))
+		d.edit = startEdit(m.st, v, w, typedHidden(secretFields[s.what], d.shown))
 	case setRow:
 		d.edit = startEdit(m.st, d.table.cell(), w, d.table.editsHidden())
 	}

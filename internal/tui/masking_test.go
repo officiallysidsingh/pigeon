@@ -63,9 +63,10 @@ func TestAuthSecretsThatShowNothing(t *testing.T) {
 	assert.Equal(t, []string{" Username         ann", " Password         {{pass}}"}, paneLines(m)[3:5],
 		"a single reference is not masked")
 	m = press(t, m, "down", "down", "down", "down", "enter")
-	assert.Contains(t, paneLines(m)[4], "{{pass}}", "nor edited masked")
+	assert.NotContains(t, paneLines(m)[4], "{{pass}}", "but edited masked: what is typed over it may be a secret")
 	m = press(t, m, "ctrl+u")
 	m = typeText(t, m, "pw")
+	assert.NotContains(t, view(m), "pw")
 	m = press(t, m, "enter")
 	assert.Equal(t, ">Password         ••••••••", strings.TrimRight(paneLines(m)[4], " "), "once typed, it is masked")
 	m = press(t, m, "enter")
@@ -87,4 +88,31 @@ func TestMaskedFieldsWithoutColour(t *testing.T) {
 	for _, keys := range [][]string{nil, {"v"}, {"enter"}, {"v", "enter"}} {
 		assert.NotContains(t, view(press(t, m, keys...)), "\x1b", "after %v", keys)
 	}
+}
+
+func TestSecretTypedOverAReferenceIsHidden(t *testing.T) {
+	f := withAuth(sampleFake(), listOrders, core.Auth{Type: core.AuthBearer, Token: "{{token}}"})
+	m := press(t, openREST(t, f, listOrders), "[", "[", "down", "down", "down")
+	assert.Contains(t, paneLines(m)[3], "{{token}}", "shown while not edited")
+	m = press(t, m, "enter", "ctrl+u")
+	m = typeText(t, m, "L1teral")
+	assert.NotContains(t, view(m), "L1teral")
+	m = press(t, m, "esc", "v", "enter", "end")
+	m = typeText(t, m, "2")
+	assert.Contains(t, view(m), "L1teral2", "revealed first, it is typed in clear")
+
+	g := sampleFake()
+	g.collections["orders-api"] = core.Collection{Name: "orders-api", Auth: core.Auth{Type: core.AuthBearer, Token: "{{tok}}"},
+		Variables: []core.Variable{{Name: "s", Value: "{{x}}", Secret: true}}}
+	s := openSettings(t, plain(t, g), "orders-api")
+	assert.Contains(t, dialogText(s), "{{tok}}")
+	s = press(t, s, "down", "down", "enter", "ctrl+u")
+	s = typeText(t, s, "L1teral")
+	assert.NotContains(t, view(s), "L1teral", "settings auth")
+	s = press(t, s, "enter", "down", "right", "enter", "ctrl+u")
+	s = typeText(t, s, "V4lue")
+	assert.NotContains(t, view(s), "V4lue", "a secret variable")
+	s = press(t, s, "esc", "v", "enter", "end")
+	s = typeText(t, s, "!")
+	assert.Contains(t, view(s), "V4lue!")
 }

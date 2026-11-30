@@ -22,6 +22,13 @@ func revealsNothing(v string) bool {
 // value that is not a single reference, and not revealed.
 func hides(v string, revealed bool) bool { return !revealed && v != "" && !revealsNothing(v) }
 
+// typedHidden reports whether a field is edited with a bullet for each
+// character: it holds a secret and was not revealed before editing began.
+// Its value does not matter: whatever is typed over a single reference may
+// be a secret. The request's Auth tab, the settings and the variable
+// tables all ask this.
+func typedHidden(secret, revealed bool) bool { return secret && !revealed }
+
 // masked draws a secret value: the mask, or v drawn by show when it is
 // revealed, empty or a single reference.
 func masked(st styles, v string, revealed bool, show func(string) string) string {
