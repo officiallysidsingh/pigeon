@@ -322,7 +322,7 @@ func TestSettingsKeys(t *testing.T) {
 	for i := range lines {
 		lines[i] = "line " + string(rune('a'+i%26))
 	}
-	f.collections["orders-api"] = core.Collection{Name: "orders-api", Description: strings.Join(lines, "\n"),
+	f.collections["orders-api"] = core.Collection{Name: "orders-api", Description: strings.Join(lines, "\n\n"),
 		Auth: core.Auth{Type: core.AuthBearer}}
 	m := openSettings(t, plain(t, f), "orders-api")
 	assert.Contains(t, dialogText(m), "line a")

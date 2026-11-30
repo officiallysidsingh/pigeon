@@ -208,14 +208,6 @@ func (m Model) gotDescRendered(msg descRenderedMsg) Model {
 	return m.keepDialog(d)
 }
 
-// renderDescription makes a description ready to show w cells wide.
-func renderDescription(_ styles, text string, _ int) []string {
-	if text == "" {
-		return nil
-	}
-	return bodyText(text)
-}
-
 // resized fits the dialog to the window, and what is being edited.
 func (d settingsDialog) resized(m Model) dialog {
 	d.height, d.cw = m.height-4, m.width-6
