@@ -187,7 +187,7 @@ func TestAreaKeysAreTheComponentsOnly(t *testing.T) {
 		assert.Contains(t, bound, k)
 	}
 	for _, forbidden := range []string{"ctrl+e", "ctrl+s", "ctrl+x", "ctrl+o", "ctrl+p", "ctrl+r", "ctrl+d", "ctrl+c",
-		"tab"} {
+		"ctrl+g", "tab"} {
 		assert.NotContains(t, bound, forbidden)
 	}
 	assert.False(t, a.ta.VirtualCursor())
