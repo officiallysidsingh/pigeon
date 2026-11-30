@@ -20,7 +20,7 @@ func TestFooterShowsKeysForTheContext(t *testing.T) {
 		{[]string{"n", "enter"}, " enter confirm  esc cancel"},
 		{[]string{"m"}, " ↑/↓ choose  enter move  esc cancel"},
 		{[]string{"d"}, " y delete  n cancel"},
-		{[]string{"?"}, " esc or ? close"},
+		{[]string{"?"}, " ↑/↓ scroll  esc or ? close"},
 	} {
 		m := press(t, base, tt.keys...)
 		assert.Equal(t, tt.want, trimRight(footer(m)), "%v", tt.keys)

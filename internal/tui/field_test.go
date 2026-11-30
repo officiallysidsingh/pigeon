@@ -302,20 +302,3 @@ func TestFieldKeysWorkInPromptsAndTheFilter(t *testing.T) {
 	m = press(t, m, "ctrl+k")
 	assert.Equal(t, "", m.filter)
 }
-
-func TestHelpListsFieldKeys(t *testing.T) {
-	for _, size := range [][2]int{{80, 24}, {100, 30}} {
-		for range paneCount {
-			m := start(t, Options{Backend: sampleFake(), NoColor: true}, size[0], size[1])
-			for p := range paneCount {
-				v := view(press(t, m, "?"))
-				assert.Contains(t, v, "In text fields", "%v pane %d", size, p)
-				for _, k := range FieldKeys {
-					assert.Contains(t, v, strings.Join(k.Keys, "/")+" "+k.Hint, "%v pane %d", size, p)
-				}
-				assert.Contains(t, v, "esc or ? close", "%v pane %d", size, p)
-				m = press(t, m, "tab")
-			}
-		}
-	}
-}

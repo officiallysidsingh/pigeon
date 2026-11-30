@@ -165,6 +165,7 @@ func (m *Model) sync() {
 	m.offset = scroll(m.offset, m.cursor, len(m.rows), m.listHeight())
 	m.syncEditor()
 	m.syncResponse()
+	m.fitHelp()
 }
 
 // listHeight is how many rows the sidebar shows.

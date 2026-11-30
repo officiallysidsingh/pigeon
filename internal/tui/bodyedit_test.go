@@ -206,17 +206,6 @@ func TestAreaKeysTable(t *testing.T) {
 	}
 }
 
-func TestHelpListsAreaKeys(t *testing.T) {
-	for _, size := range [][2]int{{80, 24}, {100, 30}} {
-		m := start(t, Options{Backend: sampleFake(), NoColor: true}, size[0], size[1])
-		v := view(press(t, m, "tab", "?"))
-		assert.Contains(t, v, "In the body editor, also:")
-		for _, k := range AreaKeys {
-			assert.Contains(t, v, fieldHint(k), "%v", size)
-		}
-	}
-}
-
 func TestVeryLongBodyIsEditedOutside(t *testing.T) {
 	f := sampleFake()
 	r := f.reqs["orders-api/create-order"]

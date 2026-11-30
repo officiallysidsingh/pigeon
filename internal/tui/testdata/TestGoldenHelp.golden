@@ -1,0 +1,30 @@
+ pigeon                                                                           env: none  ? help 
+┌─ ▶ Collec┌─ Help · Collections ──────────────────────────────────────────────────────┐───────────┐
+│> ▾ go-not│ Anywhere                                                                  │           │
+│    gRPC N│   tab                 next pane                                           │           │
+│  ▾ orders│   shift+tab           previous pane                                       │           │
+│    ▾ v1  │   q / ctrl+c          quit                                                │           │
+│      GET │   ?                   toggle help                                         │           │
+│    GET  L│   ctrl+s              send the request, saving it first; on a stream, the │           │
+│    POST C│                       message                                             │           │
+│          │   ctrl+x              cancel the request being sent, or the stream        │           │
+│          │   ctrl+d              close the sending side of the stream                │           │
+│          │   esc                 stop looking up the method                          │           │
+│          │   ctrl+e              pick the environment                                │           │
+│          │                                                                           │           │
+│          │ Collections                                                               │───────────┘
+│          │   up / k              move the selection up                               │───────────┐
+│          │   down / j            move the selection down                             │           │
+│          │   left / h            collapse, or go to the container                    │           │
+│          │   right / l           expand                                              │           │
+│          │   enter               open the request, or toggle a folder                │           │
+│          │   /                   filter by name; esc clears                          │           │
+│          │   n                   new request (asks REST or gRPC, then the name)      │           │
+│          │   N                   new folder; with nothing selected, new collection   │           │
+│          │   r                   rename                                              │           │
+│          │   c                   duplicate                                           │           │
+│          │   m                   move (pick a destination folder)                    │           │
+│          │   d                   delete, after a confirmation naming the item        │           │
+│          │ ↓ more   ↑/↓ scroll · esc or ? close                                      │           │
+└──────────└───────────────────────────────────────────────────────────────────────────┘───────────┘
+ ↑/↓ scroll  esc or ? close                                                                         

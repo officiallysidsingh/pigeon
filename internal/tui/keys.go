@@ -135,7 +135,7 @@ var actions = map[string]handler{
 	actNextPane:   func(m Model) (Model, tea.Cmd) { return m.cycle(1), nil },
 	actPrevPane:   func(m Model) (Model, tea.Cmd) { return m.cycle(paneCount - 1), nil },
 	actQuit:       Model.quit,
-	actHelp:       func(m Model) (Model, tea.Cmd) { m.help = true; return m, nil },
+	actHelp:       Model.openHelp,
 	actUp:         func(m Model) (Model, tea.Cmd) { return m.moveBy(-1), nil },
 	actDown:       func(m Model) (Model, tea.Cmd) { return m.moveBy(1), nil },
 	actCollapse:   func(m Model) (Model, tea.Cmd) { return m.collapse(), nil },
@@ -236,60 +236,6 @@ func hintsFor(p Pane) []string {
 	return hints
 }
 
-// keyColumn is the width of the keys column in p's help.
-func keyColumn(p Pane) int {
-	w := 0
-	for _, b := range bindingsFor(p) {
-		w = max(w, displayWidth(strings.Join(b.Keys, " / ")))
-	}
-	return w
-}
-
-// helpLine is b's row in the help overlay, with the keys in the key style.
-func helpLine(st styles, b KeyBinding, width int) string {
-	return st.key.Render(pad(strings.Join(b.Keys, " / "), width)) + "  " + b.Action
-}
-
-// helpLines is the help overlay's content for p: a line for each key that
-// works there or, when only is given, for each key of that pane only.
-func helpLines(st styles, p Pane, only ...string) []string {
-	w := keyColumn(p)
-	var out []string
-	for _, b := range bindingsFor(p) {
-		if len(only) == 0 || b.Pane == only[0] {
-			out = append(out, helpLine(st, b, w))
-		}
-	}
-	return out
-}
-
-// anywhereItem is how a key reads when packed.
-func anywhereItem(b KeyBinding) string { return strings.Join(b.Keys, " / ") + " " + b.Action }
-
-// anywhereHelp is the keys that work anywhere, packed into lines at most
-// width cells wide.
-func anywhereHelp(st styles, width int) []string {
-	return pack("Anywhere:", packedKeys(st, paneAnywhere), width)
-}
-
-// paneHelp is the keys of p's own, packed into lines at most width cells
-// wide.
-func paneHelp(st styles, p Pane, width int) []string {
-	return pack(paneTitle(p)+":", packedKeys(st, paneName(p)), width)
-}
-
-// packedKeys is each key of pane as packed help shows it: its keys in the
-// key style, then its action.
-func packedKeys(st styles, pane string) []string {
-	var items []string
-	for _, b := range Keys {
-		if b.Pane == pane {
-			items = append(items, st.key.Render(strings.Join(b.Keys, " / "))+" "+b.Action)
-		}
-	}
-	return items
-}
-
 // HintSet is what the footer shows while a prompt or overlay has the keys.
 type HintSet struct {
 	Context string
@@ -305,7 +251,7 @@ var DialogHints = []HintSet{
 	{Context: "kind", Hints: []string{"←/→ or r/g choose", "enter confirm", "esc cancel"}},
 	{Context: "move", Hints: []string{"↑/↓ choose", "enter move", "esc cancel"}},
 	{Context: "delete", Hints: []string{"y delete", "n cancel"}},
-	{Context: "help", Hints: []string{"esc or ? close"}},
+	{Context: "help", Hints: []string{"↑/↓ scroll", "esc or ? close"}},
 	{Context: "edit", Hints: []string{"esc done", "enter done", "ctrl+s send"}},
 	{Context: "text", Hints: []string{"esc done", "ctrl+s send", "ctrl+o editor"}},
 	{Context: "discard", Hints: []string{"y discard", "n cancel"}},
@@ -328,45 +274,5 @@ func dialogHints(context string) []string {
 	return nil
 }
 
-// helpWrap is the widest the help overlay's lines on text fields get.
-const helpWrap = 72
-
 // fieldHint is k as help shows it: its keys, then its hint.
 func fieldHint(k FieldKey) string { return strings.Join(k.Keys, "/") + " " + k.Hint }
-
-// fieldHelp is the help overlay's lines on the keys of text fields and
-// of the body's text area: each row of FieldKeys, then of AreaKeys, as its
-// keys and hint, packed into lines at most width cells wide after a
-// heading.
-func fieldHelp(st styles, width int) []string {
-	return append(packHelp(st, "In text fields:", FieldKeys, width), packHelp(st, "In the body editor, also:", AreaKeys, width)...)
-}
-
-// packHelp is keys as their keys and hints, packed into lines at most
-// width cells wide after heading.
-func packHelp(st styles, heading string, keys []FieldKey, width int) []string {
-	var items []string
-	for _, k := range keys {
-		items = append(items, st.hint(fieldHint(k)))
-	}
-	return pack(heading, items, width)
-}
-
-// pack puts heading and items on lines at most width cells wide, two
-// spaces apart.
-func pack(heading string, items []string, width int) []string {
-	items = append([]string{heading}, items...)
-	var out []string
-	line := ""
-	for _, it := range items {
-		switch {
-		case line == "":
-			line = it
-		case displayWidth(line)+2+displayWidth(it) <= width:
-			line += "  " + it
-		default:
-			out, line = append(out, line), it
-		}
-	}
-	return append(out, line)
-}

@@ -38,6 +38,7 @@ type Model struct {
 	layout        Layout
 	focus         Pane
 	help          bool
+	helpView      pager // the help overlay's content, while it is shown
 	env           string
 
 	nodes       []store.Node
@@ -308,18 +309,6 @@ func (m Model) tooSmall() string {
 
 // typing reports whether keys are going into a text field.
 func (m Model) typing() bool { return m.filtering || (m.dlg != nil && m.dlg.typing()) || m.editing() }
-
-// helpKey closes help with ? or esc, and quits with q.
-func (m Model) helpKey(k string) (Model, tea.Cmd) {
-	switch k {
-	case "?", "esc":
-		m.help = false
-	case "q":
-		m.help = false
-		return m.quit()
-	}
-	return m, nil
-}
 
 // cycle moves focus by n panes, restoring the response first when it
 // fills the window.
