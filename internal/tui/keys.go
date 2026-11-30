@@ -51,6 +51,8 @@ const (
 	actSpace    = "toggle the row or setting"
 	actLeft     = "previous method or choice; the cell to the left"
 	actRight    = "next method or choice; the cell to the right"
+	actAddRow   = "add a row below"
+	actDelRow   = "delete the row"
 )
 
 // Keys is every key the interface responds to outside a prompt. The footer
@@ -81,6 +83,8 @@ var Keys = []KeyBinding{
 	{Keys: []string{"space"}, Pane: paneRequest, Action: actSpace},
 	{Keys: []string{"left"}, Pane: paneRequest, Action: actLeft},
 	{Keys: []string{"right"}, Pane: paneRequest, Action: actRight},
+	{Keys: []string{"a"}, Pane: paneRequest, Action: actAddRow, Hint: "add"},
+	{Keys: []string{"x"}, Pane: paneRequest, Action: actDelRow, Hint: "remove"},
 }
 
 // handler carries out an action.
@@ -112,6 +116,8 @@ var actions = map[string]handler{
 	actSpace:    func(m Model) (Model, tea.Cmd) { return m.withEditor(editor.space) },
 	actLeft:     func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.side(-1) }) },
 	actRight:    func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.side(1) }) },
+	actAddRow:   func(m Model) (Model, tea.Cmd) { return m.withEditor(editor.addRow) },
+	actDelRow:   func(m Model) (Model, tea.Cmd) { return m.withEditor(editor.deleteRow) },
 }
 
 // paneName is the name Keys uses for p.

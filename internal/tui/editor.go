@@ -141,10 +141,14 @@ func (e editor) fix() editor {
 	return e
 }
 
-// move moves the focus n stops, staying inside the pane.
+// move moves the focus n stops, staying inside the pane. In a table the
+// cell stays the same.
 func (e editor) move(n int) editor {
 	if i := e.focus + n; i >= 0 && i < len(e.stops()) {
 		e.focus = i
+	}
+	if s := e.at(); s.kind == stopRow {
+		return e.moveCell(0)
 	}
 	return e
 }
@@ -181,12 +185,20 @@ func (e editor) flip() editor {
 // space does what space does on the focused stop: change a choice or a
 // toggle.
 func (e editor) space() editor {
-	if e.at().kind == stopChoice {
+	switch e.at().kind {
+	case stopChoice:
 		return e.cycle(1)
+	case stopRow:
+		return e.toggleRow()
 	}
 	return e.flip()
 }
 
-// side does what left (n = -1) or right (n = 1) does: cycle the method or
-// a choice.
-func (e editor) side(n int) editor { return e.cycle(n) }
+// side does what left (n = -1) or right (n = 1) does: move between the
+// cells of a table, or cycle the method or a choice.
+func (e editor) side(n int) editor {
+	if e.at().kind == stopRow {
+		return e.moveCell(n)
+	}
+	return e.cycle(n)
+}

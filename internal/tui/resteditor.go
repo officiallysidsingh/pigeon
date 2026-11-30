@@ -56,7 +56,7 @@ func (e editor) contentLines() int { return e.lineOf(len(e.stops())) }
 
 // place is where the stop s, in cell col of a table, is drawn: its x, its
 // row inside the pane, and its width, w being the pane's inside width.
-func (m Model) place(e editor, s stop, _ int) (x, y, width int) {
+func (m Model) place(e editor, s stop, col int) (x, y, width int) {
 	w := m.layout.Request.W - 2
 	switch s.what {
 	case wMethod:
@@ -64,8 +64,12 @@ func (m Model) place(e editor, s stop, _ int) (x, y, width int) {
 	case wURL:
 		return urlX, 0, w - headSpare
 	}
-	i := m.stopIndex(e, s)
-	return valueX, paneContent + e.lineOf(i) - e.offset, w - valueX
+	y = paneContent + e.lineOf(m.stopIndex(e, s)) - e.offset
+	if s.kind == stopRow {
+		cols := gridOf(&e.work, s.what).cols()
+		return cellX(cols, col, w), y, cellWidths(cols, w)[col] - 2
+	}
+	return valueX, y, w - valueX
 }
 
 // stopIndex is the index of s among the editor's stops.
@@ -179,6 +183,10 @@ func (m Model) stopLines(e editor, i, w int) []string {
 	s := e.stops()[i]
 	var v string
 	switch s.kind {
+	case stopRow:
+		return []string{m.tableRow(e, i, s, w)}
+	case stopEmpty:
+		return []string{m.emptyLine(e.focus == i)}
 	case stopField:
 		v = m.cell(e, i, fit(m.st.vars(clean(e.value(s, 0))), w-valueX))
 	case stopChoice:

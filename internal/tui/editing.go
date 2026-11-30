@@ -48,7 +48,10 @@ func (m Model) withEditor(f func(editor) editor) (Model, tea.Cmd) {
 }
 
 // value is the text of the stop s, in cell col of a table.
-func (e editor) value(s stop, _ int) string {
+func (e editor) value(s stop, col int) string {
+	if s.kind == stopRow {
+		return gridOf(&e.work, s.what).cell(s.i, col)
+	}
 	return texts[s.what].get(e.work)
 }
 
@@ -56,12 +59,18 @@ func (e editor) value(s stop, _ int) string {
 // to what the widget started with restores the value as it was. A value
 // that does not fit is refused with the reason.
 func (e editor) write(v string) (editor, error) {
-	s := e.edit.at
+	s, col := e.edit.at, e.edit.col
 	if v == e.edit.initial {
 		v = e.edit.orig
 	}
 	var err error
-	e = e.change(func(r *core.Request) { err = texts[s.what].set(r, v) })
+	e = e.change(func(r *core.Request) {
+		if s.kind == stopRow {
+			gridOf(r, s.what).setCell(s.i, col, v)
+			return
+		}
+		err = texts[s.what].set(r, v)
+	})
 	return e, err
 }
 
@@ -77,7 +86,7 @@ func (m Model) activate() (Model, tea.Cmd) {
 		m.setEd(e.cycle(1).fix())
 	case stopToggle:
 		m.setEd(e.flip())
-	case stopField:
+	case stopField, stopRow:
 		m.setEd(m.openField(e))
 	}
 	return m, nil
