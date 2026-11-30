@@ -23,6 +23,8 @@ type fakeStream struct {
 	cancelled  bool
 	closedSend bool
 	sent       []string
+	ops        []string // every Send and CloseSend, in order
+	sendErrs   []error  // what each Send returns, in turn, before sendErr
 	sendErr    error
 	closeErr   error
 	recordErr  error
@@ -77,6 +79,14 @@ func (s *fakeStream) closeWithoutDone() {
 func (s *fakeStream) Send(text string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.ops = append(s.ops, "send "+text)
+	if len(s.sendErrs) > 0 {
+		err := s.sendErrs[0]
+		s.sendErrs = s.sendErrs[1:]
+		if err != nil {
+			return err
+		}
+	}
 	if s.sendErr != nil {
 		return s.sendErr
 	}
@@ -92,6 +102,7 @@ func (s *fakeStream) CloseSend() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.closedSend = true
+	s.ops = append(s.ops, "close")
 	return s.closeErr
 }
 

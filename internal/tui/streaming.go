@@ -50,6 +50,11 @@ type streamState struct {
 	recording bool
 	// pending is what waits for the stream to close and be recorded.
 	pending pendingAction
+	// writes are the writes waiting their turn; writing is set while one
+	// runs, and closeAsked once closing the sending side was asked for.
+	writes     []writeOp
+	writing    bool
+	closeAsked bool
 }
 
 // pendingAction is something that waits for the stream to finish: it
@@ -231,6 +236,7 @@ func endingLines(st styles, res core.Result) []string {
 // read as usual.
 func (m Model) cancelStream() (Model, tea.Cmd) {
 	m.resp.stream.phase = streamClosing
+	m.resp.stream.writes = nil
 	s := m.resp.stream.s
 	return m, func() tea.Msg {
 		s.Cancel()

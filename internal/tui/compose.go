@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"slices"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -12,15 +13,28 @@ import (
 // is edited while a stream is open.
 const readOnlyText = "cancel the stream (ctrl+x) to edit the request"
 
-// composedMsg reports a message sent on the open stream.
-type composedMsg struct{ err error }
+// writtenMsg reports one write to the stream of send number gen: a
+// message sent, or the sending side closed.
+type writtenMsg struct {
+	gen   int
+	close bool
+	err   error
+}
 
-// sendClosedMsg reports the sending side of the open stream closed.
-type sendClosedMsg struct{ err error }
+// writeOp is a write waiting its turn: a message to send, or closing the
+// sending side.
+type writeOp struct {
+	close bool
+	text  string
+}
 
-// sendMessage sends the message being composed on the open stream, in a
-// command; the text stays to be edited. A server stream takes no more
-// than its first message.
+// sendClosedText is what the footer says once the sending side is closed,
+// or closing it is asked for.
+const sendClosedText = "sending side closed"
+
+// sendMessage queues the message being composed to be sent on the open
+// stream; the text stays to be edited. A server stream takes no more than
+// its first message, and nothing is sent once closing was asked for.
 func (m Model) sendMessage() (Model, tea.Cmd) {
 	st := m.resp.stream
 	switch {
@@ -29,16 +43,59 @@ func (m Model) sendMessage() (Model, tea.Cmd) {
 	case st.kind == rpc.ServerStream:
 		m.message = "this method takes a single request message"
 		return m, nil
+	case st.closeAsked:
+		m.message = sendClosedText
+		return m, nil
 	}
-	s, text := st.s, m.open.ed.work.GRPC.Message
-	return m, func() tea.Msg { return composedMsg{err: s.Send(text)} }
+	return m.queueWrite(writeOp{text: m.open.ed.work.GRPC.Message})
 }
 
-// gotComposed says why a message was not sent: it is not valid for the
-// method, which the stream survives, or the stream has ended.
-func (m Model) gotComposed(msg composedMsg) Model {
+// closeSend queues closing the sending side of the open stream, once.
+func (m Model) closeSend() (Model, tea.Cmd) {
+	st := m.resp.stream
+	if st.phase != streamOpen || st.closeAsked {
+		return m, nil
+	}
+	m.resp.stream.closeAsked = true
+	return m.queueWrite(writeOp{close: true})
+}
+
+// queueWrite adds op to the stream's writes, which run one at a time in
+// the order asked.
+func (m Model) queueWrite(op writeOp) (Model, tea.Cmd) {
+	m.resp.stream.writes = append(slices.Clone(m.resp.stream.writes), op)
+	return m.nextWrite()
+}
+
+// nextWrite starts the first queued write, in a command, unless one is
+// running.
+func (m Model) nextWrite() (Model, tea.Cmd) {
+	st := &m.resp.stream
+	if st.writing || len(st.writes) == 0 {
+		return m, nil
+	}
+	op, s, gen := st.writes[0], st.s, m.resp.gen
+	st.writes, st.writing = st.writes[1:], true
+	return m, func() tea.Msg {
+		if op.close {
+			return writtenMsg{gen: gen, close: true, err: s.CloseSend()}
+		}
+		return writtenMsg{gen: gen, err: s.Send(op.text)}
+	}
+}
+
+// gotWritten says how a write went, then starts the next one. A message
+// that is not valid for the method is refused and the stream goes on. The
+// result of a write to a stream no longer shown is dropped.
+func (m Model) gotWritten(msg writtenMsg) (Model, tea.Cmd) {
+	if msg.gen != m.resp.gen || m.resp.stream.phase == streamNone {
+		return m, nil
+	}
+	m.resp.stream.writing = false
 	var me *rpc.MessageError
 	switch {
+	case msg.err == nil && msg.close:
+		m.message = sendClosedText
 	case msg.err == nil:
 	case errors.As(msg.err, &me):
 		m.message, m.failed = "invalid message: "+clean(me.Detail), true
@@ -47,26 +104,7 @@ func (m Model) gotComposed(msg composedMsg) Model {
 	default:
 		m.fail(msg.err)
 	}
-	return m
-}
-
-// closeSend closes the sending side of the open stream, in a command.
-func (m Model) closeSend() (Model, tea.Cmd) {
-	if m.resp.stream.phase != streamOpen {
-		return m, nil
-	}
-	s := m.resp.stream.s
-	return m, func() tea.Msg { return sendClosedMsg{err: s.CloseSend()} }
-}
-
-// gotSendClosed says the sending side is closed, or why it is not.
-func (m Model) gotSendClosed(msg sendClosedMsg) Model {
-	if msg.err != nil {
-		m.fail(msg.err)
-	} else {
-		m.message = "sending side closed"
-	}
-	return m
+	return m.nextWrite()
 }
 
 // readOnly says, while a stream is open, that the request cannot be

@@ -49,8 +49,9 @@ func TestBidiSendAndCloseSend(t *testing.T) {
 	assert.Equal(t, " sending side closed", trimRight(footer(m)))
 
 	next, send = m.Update(keyMsg("ctrl+s"))
-	m, _ = drive(t, next.(Model), send)
-	assert.Equal(t, " the stream has ended", trimRight(footer(m)))
+	assert.Nil(t, send, "nothing is sent once the sending side is closed")
+	m = next.(Model)
+	assert.Equal(t, " sending side closed", trimRight(footer(m)))
 	assert.True(t, m.streaming())
 
 	s.end(core.Result{Kind: core.KindGRPC, GRPC: &core.GRPCResult{Code: "OK"}})
