@@ -52,9 +52,7 @@ func TestFieldEditingKeys(t *testing.T) {
 		{"left", "one two three", 6},
 		{"right", "one two three", 8},
 		{"home", "one two three", 0},
-		{"ctrl+a", "one two three", 0},
 		{"end", "one two three", 13},
-		{"ctrl+e", "one two three", 13},
 		{"backspace", "one tw three", 6},
 		{"delete", "one twothree", 7},
 		{"ctrl+w", "one  three", 4},
@@ -70,7 +68,7 @@ func TestFieldEditingKeys(t *testing.T) {
 	}
 	// every key the table lists is one of those checked above
 	for _, k := range fieldKeyNames() {
-		assert.Contains(t, []string{"left", "right", "home", "ctrl+a", "end", "ctrl+e", "backspace", "delete",
+		assert.Contains(t, []string{"left", "right", "home", "end", "backspace", "delete",
 			"ctrl+w", "ctrl+u", "ctrl+k"}, k)
 	}
 }
@@ -96,7 +94,7 @@ func TestFieldKeysAreTheComponentsOnly(t *testing.T) {
 	assert.False(t, f.in.ShowSuggestions)
 
 	// keys the component binds by default do nothing here
-	for _, k := range []string{"ctrl+b", "ctrl+f", "ctrl+d", "ctrl+h", "ctrl+v", "ctrl+n", "ctrl+p",
+	for _, k := range []string{"ctrl+a", "ctrl+e", "ctrl+b", "ctrl+f", "ctrl+d", "ctrl+h", "ctrl+v", "ctrl+n", "ctrl+p",
 		"alt+left", "alt+right", "ctrl+left", "alt+b", "alt+f", "alt+d", "alt+backspace", "ctrl+delete",
 		"tab", "up", "down", "ctrl+c", "esc", "enter"} {
 		f := newField(newStyles(true), "", "one two", 20)
@@ -288,7 +286,7 @@ func TestFieldKeysWorkInPromptsAndTheFilter(t *testing.T) {
 	m = typeText(t, m, "one two")
 	m = press(t, m, "ctrl+w")
 	m = typeText(t, m, "three")
-	m = press(t, m, "home", "delete", "ctrl+e", "ctrl+a")
+	m = press(t, m, "home", "delete", "end", "home")
 	m = typeText(t, m, "O")
 	m = press(t, m, "end", "backspace", "ctrl+u")
 	assert.Equal(t, "", m.dlg.(promptDialog).field.Value())

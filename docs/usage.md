@@ -119,8 +119,8 @@ The terminal's cursor shows where, and these keys edit the text:
 | Key | Action |
 | --- | --- |
 | `left`, `right` | move the cursor one character |
-| `home`, `ctrl+a` | go to the start |
-| `end`, `ctrl+e` | go to the end |
+| `home` | go to the start |
+| `end` | go to the end |
 | `backspace`, `delete` | delete the character before or under the cursor |
 | `ctrl+w` | delete the word before the cursor |
 | `ctrl+u` | delete everything before the cursor |
