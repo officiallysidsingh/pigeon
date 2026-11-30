@@ -405,3 +405,20 @@ func TestHeadersScroll(t *testing.T) {
 	m = press(t, m, "[")
 	assert.Equal(t, " {", responsePane(m)[1], "the body keeps its place")
 }
+
+func TestDeletingTheOpenRequestDropsItsResponse(t *testing.T) {
+	f := sampleFake()
+	var cancelled bool
+	f.sendHook = func(ctx context.Context) (core.Result, error) {
+		cancelled = ctx.Err() != nil
+		return created(), nil
+	}
+	m := openREST(t, f, "orders-api/create-order")
+	next, cmd := m.Update(keyMsg("ctrl+s"))
+	m = press(t, next.(Model), "shift+tab", "d", "y")
+	require.Nil(t, m.open)
+	assert.Equal(t, []string{"No response yet."}, trimAll(responsePane(m)))
+	m = settle(t, m, cmd).m
+	assert.True(t, cancelled, "the send was cancelled")
+	assert.Equal(t, []string{"No response yet."}, trimAll(responsePane(m)), "its answer is dropped")
+}

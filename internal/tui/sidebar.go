@@ -339,11 +339,13 @@ func (m *Model) rebase(from, to store.Ref) {
 	m.collapsed = collapsed
 }
 
-// forgetGone closes the open request, and stops opening one, when it is no
-// longer in the tree.
+// forgetGone closes the open request, dropping its response and cancelling
+// a send that is running, and stops opening one, when it is no longer in
+// the tree.
 func (m *Model) forgetGone() {
 	if m.open != nil && !contains(m.nodes, m.open.ref) {
 		m.open = nil
+		m.dropResponse()
 	}
 	if !contains(m.nodes, m.opening) {
 		m.opening = ""
