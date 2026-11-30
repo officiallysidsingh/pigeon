@@ -190,7 +190,7 @@ func (m Model) streamEnded() (Model, tea.Cmd) {
 	if st.done != nil {
 		res = *st.done
 	}
-	st.phase = streamEnded
+	st.phase, st.writes, st.writing = streamEnded, nil, false
 	st.view = st.view.ending(endingLines(m.st, res), st.win.Total() > 0)
 	m.resp.stream, m.resp.res, m.resp.shown = st, res, true
 	if g := res.GRPC; g != nil {

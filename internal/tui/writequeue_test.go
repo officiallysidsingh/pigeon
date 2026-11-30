@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/officiallysidsingh/pigeon/internal/core"
 	"github.com/officiallysidsingh/pigeon/internal/rpc"
 )
 
@@ -83,4 +84,21 @@ func TestLateWriteResultIsDropped(t *testing.T) {
 	assert.Nil(t, cmd)
 	assert.Equal(t, view(m), view(next.(Model)))
 	_ = cmds
+}
+
+func TestStreamEndingDropsQueuedWrites(t *testing.T) {
+	m, s, _ := chatStream(t, `{}`)
+	read := readEvent(s, m.resp.gen)
+	m, cmds := keys(t, m, "ctrl+s", "ctrl+s")
+	require.Len(t, cmds, 1)
+	s.end(core.Result{Kind: core.KindGRPC, GRPC: &core.GRPCResult{Code: "OK"}})
+	m, read = drive(t, m, read) // Done
+	m, record := drive(t, m, read)
+	require.Equal(t, streamEnded, m.resp.stream.phase)
+	assert.Empty(t, m.resp.stream.writes, "the queue is dropped")
+	m, next := drive(t, m, cmds[0]) // the send that was running
+	assert.Nil(t, next, "nothing more is written")
+	assert.Equal(t, []string{"send {}"}, s.ops)
+	assert.NotContains(t, footer(m), "the stream has ended", "quietly")
+	_, _ = drive(t, m, record)
 }

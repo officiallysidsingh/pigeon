@@ -95,9 +95,10 @@ func (m Model) nextWrite() (Model, tea.Cmd) {
 
 // gotWritten says how a write went, then starts the next one. A message
 // that is not valid for the method is refused and the stream goes on. The
-// result of a write to a stream no longer shown is dropped.
+// result of a write to a stream that has ended, or is no longer shown, is
+// dropped quietly.
 func (m Model) gotWritten(msg writtenMsg) (Model, tea.Cmd) {
-	if msg.gen != m.resp.gen || m.resp.stream.phase == streamNone {
+	if msg.gen != m.resp.gen || m.resp.stream.phase == streamNone || m.resp.stream.phase == streamEnded {
 		return m, nil
 	}
 	m.resp.stream.writing = false
