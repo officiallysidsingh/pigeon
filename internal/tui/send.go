@@ -39,7 +39,7 @@ func (m Model) tick(gen int) tea.Cmd {
 func (m Model) send() (Model, tea.Cmd) {
 	e, ok := m.ed()
 	switch {
-	case !ok || m.resp.sending:
+	case !ok || m.resp.sending || m.resp.stream.recording:
 		return m, nil
 	case m.streaming():
 		return m.sendMessage()
@@ -51,17 +51,36 @@ func (m Model) send() (Model, tea.Cmd) {
 
 // begin starts something new in the response pane, as send number gen,
 // saying it is doing it, with a context ctrl+x cancels; the clock starts.
-func (m Model) begin(doing string) (Model, context.Context, int) {
+// While a stream is finishing nothing new starts, and ok is false.
+func (m Model) begin(doing string) (_ Model, _ context.Context, gen int, ok bool) {
+	gen = m.resp.gen + 1
+	if m, ok = m.setResponse(response{sending: true, doing: doing, gen: gen, tab: m.resp.tab}); !ok {
+		return m, nil, 0, false
+	}
 	m = m.cancelLookup()
 	ctx, cancel := context.WithCancel(context.Background())
-	gen := m.resp.gen + 1
-	m.resp = response{sending: true, doing: doing, gen: gen, cancel: cancel, tab: m.resp.tab}
-	return m, ctx, gen
+	m.resp.cancel = cancel
+	return m, ctx, gen, true
+}
+
+// setResponse is the only way the response pane's state is replaced. While
+// a stream is finishing (closing, or being recorded) it changes nothing and
+// reports false, so that the stream's recording and what waits for it are
+// never lost.
+func (m Model) setResponse(r response) (Model, bool) {
+	if m.finishing() {
+		return m, false
+	}
+	m.resp = r
+	return m, true
 }
 
 // startSend sends the open request in a command and starts the clock.
 func (m Model) startSend() (Model, tea.Cmd) {
-	m, ctx, gen := m.begin(sendingText)
+	m, ctx, gen, ok := m.begin(sendingText)
+	if !ok {
+		return m, nil
+	}
 	return m, tea.Batch(m.sendCmd(ctx, gen), m.tick(gen))
 }
 
@@ -126,6 +145,6 @@ func (m *Model) dropResponse() tea.Cmd {
 		m.resp.stream.cancel()
 		cmd = abandon(m.resp.stream.s)
 	}
-	m.resp = response{gen: m.resp.gen, tab: m.resp.tab}
+	*m, _ = m.setResponse(response{gen: m.resp.gen, tab: m.resp.tab}) // not finishing: see above
 	return cmd
 }

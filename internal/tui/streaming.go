@@ -137,7 +137,8 @@ func (m Model) gotStream(msg streamOpenedMsg) (Model, tea.Cmd) {
 		return m.gotSent(sentMsg{gen: msg.gen, err: msg.err}), nil
 	}
 	st := streamState{phase: streamOpen, s: msg.s, kind: msg.kind, cancel: m.resp.cancel, view: newStreamView()}
-	m.resp = response{gen: msg.gen, stream: st, view: respView{labels: []string{"Messages"}}}
+	// a send is running, so no stream is finishing: this always takes
+	m, _ = m.setResponse(response{gen: msg.gen, stream: st, view: respView{labels: []string{"Messages"}}})
 	return m, readEvent(msg.s, msg.gen)
 }
 

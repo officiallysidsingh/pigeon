@@ -34,10 +34,13 @@ type methodMsg struct {
 // sent.
 func (m Model) startCall() (Model, tea.Cmd) {
 	if g := m.open.ed.work.GRPC; g.Service == "" || g.Method == "" {
-		m.resp = response{gen: m.resp.gen + 1, shown: true, err: errPickMethod, tab: m.resp.tab}
+		m, _ = m.setResponse(response{gen: m.resp.gen + 1, shown: true, err: errPickMethod, tab: m.resp.tab})
 		return m, nil
 	}
-	m, ctx, gen := m.begin(discoveringText)
+	m, ctx, gen, ok := m.begin(discoveringText)
+	if !ok {
+		return m, nil
+	}
 	b, ref, env := m.backend, m.open.ref, m.env
 	call := func() tea.Msg {
 		mt, err := b.MethodOf(ctx, ref, env)
