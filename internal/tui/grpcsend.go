@@ -64,20 +64,18 @@ func (m Model) gotMethod(msg methodMsg) (Model, tea.Cmd) {
 	return m, m.sendCmd(msg.ctx, msg.gen)
 }
 
-// presentGRPC makes a gRPC status ready to show: the message, or the
-// status's message and details, then the headers and the trailers.
-func presentGRPC(st styles, g *core.GRPCResult) respView {
+// presentGRPC makes the gRPC status of res ready to show: the message, or
+// the status's message and details, then the headers and the trailers.
+func presentGRPC(st styles, res core.Result) respView {
+	g := res.GRPC
 	lines, raw := messageLines(st, g)
-	if g.Code != okCode {
+	if res.Outcome() == core.OutcomeErrorStatus {
 		lines, raw = statusLines(st, g)
 	}
 	return respView{pages: []pager{newPager(lines), newPager(headerLines(g.Headers)), newPager(headerLines(g.Trailers))},
 		labels: []string{"Message", counted("Headers", len(g.Headers)), counted("Trailers", len(g.Trailers))},
 		raw:    raw, text: true}
 }
-
-// okCode is the status of a call that worked.
-const okCode = "OK"
 
 // messageLines is the last message received, indented and coloured, and
 // its JSON as it came.

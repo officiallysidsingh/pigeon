@@ -65,10 +65,12 @@ func TestBidiSendAndCloseSend(t *testing.T) {
 func TestServerStreamTakesOneMessage(t *testing.T) {
 	s := newFakeStream()
 	m, read := openStream(t, streamFake("Count", s))
-	next, cmd := m.Update(keyMsg("ctrl+s"))
-	assert.Nil(t, cmd)
-	assert.Equal(t, " this method takes a single request message", trimRight(footer(next.(Model))))
-	assert.Empty(t, s.sent)
+	for _, k := range []string{"ctrl+s", "ctrl+d"} {
+		next, cmd := m.Update(keyMsg(k))
+		assert.Nil(t, cmd, k)
+		assert.Equal(t, " this method takes a single request message", trimRight(footer(next.(Model))), k)
+	}
+	assert.Empty(t, s.ops)
 	s.Cancel()
 	_ = settle(t, m, read)
 }

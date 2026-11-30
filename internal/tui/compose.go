@@ -28,6 +28,10 @@ type writeOp struct {
 	text  string
 }
 
+// singleMessageText is what the footer says when a server stream is asked
+// to send or close: it takes its one request message only.
+const singleMessageText = "this method takes a single request message"
+
 // sendClosedText is what the footer says once the sending side is closed,
 // or closing it is asked for.
 const sendClosedText = "sending side closed"
@@ -41,7 +45,7 @@ func (m Model) sendMessage() (Model, tea.Cmd) {
 	case st.phase != streamOpen:
 		return m, nil
 	case st.kind == rpc.ServerStream:
-		m.message = "this method takes a single request message"
+		m.message = singleMessageText
 		return m, nil
 	case st.closeAsked:
 		m.message = sendClosedText
@@ -50,10 +54,15 @@ func (m Model) sendMessage() (Model, tea.Cmd) {
 	return m.queueWrite(writeOp{text: m.open.ed.work.GRPC.Message})
 }
 
-// closeSend queues closing the sending side of the open stream, once.
+// closeSend queues closing the sending side of the open stream, once. A
+// server stream has no sending side to close.
 func (m Model) closeSend() (Model, tea.Cmd) {
 	st := m.resp.stream
-	if st.phase != streamOpen || st.closeAsked {
+	switch {
+	case st.phase != streamOpen || st.closeAsked:
+		return m, nil
+	case st.kind == rpc.ServerStream:
+		m.message = singleMessageText
 		return m, nil
 	}
 	m.resp.stream.closeAsked = true

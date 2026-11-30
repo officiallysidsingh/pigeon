@@ -222,10 +222,10 @@ func (m Model) gotRecorded(msg streamRecordedMsg) (Model, tea.Cmd) {
 // endingLines say how a stream that ended with res went wrong, if it did:
 // why it failed, or its status's message and details.
 func endingLines(st styles, res core.Result) []string {
-	switch {
-	case res.Err != "":
+	switch res.Outcome() {
+	case core.OutcomeTransport:
 		return []string{st.err.Render("Failed:"), st.err.Render(clean(res.Err))}
-	case res.GRPC.Code != okCode:
+	case core.OutcomeErrorStatus:
 		lines, _ := statusLines(st, res.GRPC)
 		return lines
 	}

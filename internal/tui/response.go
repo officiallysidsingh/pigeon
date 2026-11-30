@@ -55,7 +55,7 @@ func present(st styles, res core.Result, err error) respView {
 	case err != nil:
 		return respView{}
 	case res.GRPC != nil:
-		return presentGRPC(st, res.GRPC)
+		return presentGRPC(st, res)
 	case res.REST == nil:
 		return respView{}
 	}
