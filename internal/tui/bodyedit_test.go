@@ -92,16 +92,48 @@ func TestBodyTextArea(t *testing.T) {
 	assert.Equal(t, "one\ntwo\nthree  ", work(m).REST.Body.Content)
 }
 
-func TestBodyTextAreaKeepsTabsUntilEdited(t *testing.T) {
-	f := sampleFake()
-	r := f.reqs["orders-api/create-order"]
-	r.REST.Body = core.Body{Type: core.BodyText, Content: "a\tb"}
-	f.reqs["orders-api/create-order"] = r
-	m := openREST(t, f, "orders-api/create-order")
-	m = press(t, m, "down", "down", "down")
-	assert.Equal(t, ">a    b", paneLines(m)[3], "tabs are drawn as spaces")
-	m = press(t, m, "enter", "right", "left", "esc")
-	assert.Equal(t, "a\tb", work(m).REST.Body.Content)
+func TestSpecialBodiesAreNotEditedInPlace(t *testing.T) {
+	for _, body := range []string{"a\r\nb\r\n", "a\tb", "a\x1b[2Jb", "a\x00b", "a\xffb"} {
+		f := sampleFake()
+		r := f.reqs["orders-api/create-order"]
+		r.REST.Body = core.Body{Type: core.BodyText, Content: body}
+		f.reqs["orders-api/create-order"] = r
+		m := openREST(t, f, "orders-api/create-order")
+		m = press(t, m, "down", "down", "down")
+		for _, k := range []string{"enter", "i"} {
+			got := press(t, m, k)
+			assert.False(t, got.typing(), "%q %s", body, k)
+			assert.Equal(t, " this body has tabs or special characters: press ctrl+o to edit it in your editor",
+				trimRight(footer(got)), "%q", body)
+		}
+		assert.NotContains(t, view(m), "\x1b[2J")
+
+		// editing another field and saving keeps it byte for byte
+		m = setURL(t, m, "https://example.test/special")
+		_ = press(t, m, "ctrl+s")
+		assert.Equal(t, body, f.reqs["orders-api/create-order"].REST.Body.Content, "%q", body)
+		assert.Equal(t, "https://example.test/special", f.reqs["orders-api/create-order"].REST.URL)
+	}
+}
+
+func TestSpecialBodiesRoundTripThroughTheEditor(t *testing.T) {
+	for _, body := range []string{"a\r\nb\r\n", "a\tb", "a\x1b[2Jb", "a\x00b"} {
+		m, _ := withEditor(t, "upper", body)
+		m = press(t, m, "ctrl+o")
+		assert.Equal(t, strings.ToUpper(body), work(m).REST.Body.Content, "%q", body)
+	}
+	m, _ := withEditor(t, "upper", "a\tb")
+	m = press(t, m, "ctrl+o")
+	assert.True(t, m.modified())
+}
+
+func TestPasteIntoTheBodyIsNormalised(t *testing.T) {
+	m := jsonBody(t, sampleFake())
+	m = press(t, m, "enter")
+	m = paste(t, m, "a\r\nb\tc\rd\x1be")
+	assert.Equal(t, "a\nb  c\nde", work(m).REST.Body.Content)
+	m = press(t, m, "esc", "enter")
+	assert.True(t, m.typing(), "what was pasted can be edited in place")
 }
 
 func TestLongBodyFitsThePane(t *testing.T) {

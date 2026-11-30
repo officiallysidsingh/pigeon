@@ -203,6 +203,11 @@ func TestNoColorEmitsNoEscapes(t *testing.T) {
 	assert.NotContains(t, view(press(t, r, "ctrl+s")), "\x1b")
 	f.sendErr = errors.New("not sent")
 	assert.NotContains(t, view(press(t, r, "ctrl+s")), "\x1b")
+	sp := sampleFake()
+	spr := sp.reqs["orders-api/list-orders"]
+	spr.REST.Body = core.Body{Type: core.BodyText, Content: "a\tb\r\n\x1b[31mc"}
+	sp.reqs["orders-api/list-orders"] = spr
+	assert.NotContains(t, view(press(t, openREST(t, sp, "orders-api/list-orders"), "down", "down", "down", "enter")), "\x1b")
 	sending := r
 	sending.resp.sending = true
 	assert.NotContains(t, view(sending), "\x1b")

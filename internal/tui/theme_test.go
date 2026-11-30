@@ -286,6 +286,13 @@ func TestEveryCellHasABackground(t *testing.T) {
 		f.result = core.Result{Kind: core.KindREST, Err: "connection refused"}
 		return f
 	}
+	special := func() *fakeBackend {
+		f := sampleFake()
+		r := f.reqs["orders-api/create-order"]
+		r.REST.Body = core.Body{Type: core.BodyText, Content: "a\tb\r\n\x1b[31mc"}
+		f.reqs["orders-api/create-order"] = r
+		return f
+	}
 	sendKeys := []string{"down", "down", "down", "down", "down", "down", "enter", "ctrl+s", "tab", "tab"}
 	for _, size := range [][2]int{{80, 24}, {100, 30}} {
 		for _, tt := range []struct {
@@ -323,6 +330,8 @@ func TestEveryCellHasABackground(t *testing.T) {
 			{"expanded", answered, append(slices.Clone(sendKeys), "z")},
 			{"expanded headers", answered, append(slices.Clone(sendKeys), "z", "]")},
 			{"failed", failing, sendKeys},
+			{"special body", special, []string{"down", "down", "down", "down", "down", "down", "enter", "tab", "down",
+				"down", "down", "enter"}},
 			{"form", populated, []string{"down", "down", "down", "down", "down", "down", "enter", "tab", "down",
 				"down", "right", "right", "right", "down", "a", "right"}},
 		} {

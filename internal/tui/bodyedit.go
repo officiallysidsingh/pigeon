@@ -1,7 +1,10 @@
 package tui
 
 import (
+	"errors"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/textarea"
@@ -77,11 +80,19 @@ func (a area) resize(w, h int) area {
 	return a
 }
 
-// Update handles a key or a paste; tab inserts two spaces.
+// Update handles a key or a paste; tab inserts two spaces, and typed or
+// pasted text is made to fit first, so that the area never rewrites it.
 func (a area) Update(msg tea.Msg) (area, tea.Cmd) {
-	if k, ok := msg.(tea.KeyPressMsg); ok && k.String() == "tab" {
-		a.ta.InsertString(indent)
-		return a, nil
+	switch m := msg.(type) {
+	case tea.KeyPressMsg:
+		if m.String() == "tab" {
+			a.ta.InsertString(indent)
+			return a, nil
+		}
+		m.Text = areaText(m.Text)
+		msg = m
+	case tea.PasteMsg:
+		msg = tea.PasteMsg{Content: areaText(m.Content)}
 	}
 	var cmd tea.Cmd
 	a.ta, cmd = a.ta.Update(msg)
@@ -129,3 +140,40 @@ func displayLine(s string) string {
 // maxAreaLines is the most lines the text area holds; a longer body is
 // edited in the external editor.
 const maxAreaLines = 10000
+
+// The reasons the text area refuses a body, which it could not hold
+// exactly; the external editor takes it instead.
+var (
+	errTooLong = errors.New("the body is too long to edit here; ctrl+o opens your editor")
+	errSpecial = errors.New("this body has tabs or special characters: press ctrl+o to edit it in your editor")
+)
+
+// areaRefusal says why the text area cannot hold content exactly, or nil
+// when it can: too many lines, or a carriage return, a tab, another
+// control character than a newline, or bytes that are not UTF-8, which the
+// component would rewrite.
+func areaRefusal(content string) error {
+	switch {
+	case strings.Count(content, "\n") >= maxAreaLines:
+		return errTooLong
+	case !utf8.ValidString(content) || strings.ContainsFunc(content, special):
+		return errSpecial
+	}
+	return nil
+}
+
+// special reports whether the text area would rewrite r.
+func special(r rune) bool { return r != '\n' && unicode.IsControl(r) }
+
+// areaText makes typed or pasted text fit the text area exactly: line
+// breaks become newlines, a tab becomes two spaces as the tab key does, and
+// other control characters are dropped.
+func areaText(s string) string {
+	s = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\t", indent).Replace(s)
+	return strings.Map(func(r rune) rune {
+		if special(r) {
+			return -1
+		}
+		return r
+	}, s)
+}
