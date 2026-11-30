@@ -25,7 +25,7 @@ opens a full-screen interface in the terminal. Quitting with `q` or
 `ctrl+c` puts the terminal back as it was, and so does a crash.
 
 ```
- pigeon                                                       env: none  ? help
+ pigeon                                                  env: staging ▾  ? help
 ┌─ ▶ Collections ──────┐┌─ Request · Get order ────────────────────────────────┐
 │  ▾ go-notify         ││ GET      https://example.test/orders/1      [ Send ] │
 │    gRPC Notify       ││[Body]  Params   Headers   Auth   Settings            │
@@ -38,16 +38,19 @@ opens a full-screen interface in the terminal. Quitting with `q` or
  enter open  / filter  n new  N folder  r rename  c copy  m move  d delete
 ```
 
-- The top line shows the environment named in `config.yaml` (or `none`).
+- The top line shows the active environment, `env: <name> ▾`, or
+  `env: none`; `ctrl+e` changes it (see [environments](#environments)).
 - **Collections**, on the left, is the workspace tree: collections, then
-  their folders and requests. `▾` marks an open collection or folder and
+  their folders and requests (`H` shows the [history](#browsing-the-history)
+  there instead). `▾` marks an open collection or folder and
   `▸` a closed one; requests show their method (or `gRPC`). The selected
   row starts with `>`. A file that cannot be read is marked `!`, and
   selecting it shows the problem in the request pane.
 - **Request**, top right, is an editor for the request opened with
   `enter` (see [editing a request](#editing-a-request) and
   [gRPC in the interface](#grpc-in-the-interface)); its name is in the
-  pane's title.
+  pane's title, and on the right of the title how many of its variables
+  have no value, for example `2 unresolved variables`.
 - **Response**, bottom right, shows what came back from the last send (see
   [the response](#the-response)).
 - The bottom line lists the keys that work right now: those of the pane
@@ -95,7 +98,8 @@ question asked.
 | `ctrl+s` | anywhere | send the request, saving it first; on a stream, the message |
 | `ctrl+x` | anywhere | cancel the request being sent, or the stream |
 | `ctrl+d` | anywhere | close the sending side of the stream |
-| `esc` | anywhere | stop looking up the method |
+| `esc` | anywhere | stop looking up the method; in the history, go back to the collections |
+| `ctrl+e` | anywhere | pick the environment |
 | `up` / `k` | sidebar | move the selection up |
 | `down` / `j` | sidebar | move the selection down |
 | `left` / `h` | sidebar | collapse, or go to the container |
@@ -108,6 +112,14 @@ question asked.
 | `c` | sidebar | duplicate |
 | `m` | sidebar | move (pick a destination folder) |
 | `d` | sidebar | delete, after a confirmation naming the item |
+| `e` | sidebar | edit the settings of the collection or folder |
+| `H` | sidebar | show the history |
+| `up` / `k` | history | select the newer entry |
+| `down` / `j` | history | select the older entry |
+| `enter` | history | view the entry: the request sent and what came back |
+| `o` | history | re-open the entry as a new request |
+| `/` | history | filter by the text shown; esc clears |
+| `H` | history | go back to the collections |
 | `up` / `k` | request | move to the row above |
 | `down` / `j` | request | move to the row below |
 | `[` | request | previous tab |
@@ -121,6 +133,7 @@ question asked.
 | `ctrl+o` | request | edit the body in $EDITOR |
 | `ctrl+p` | request | pick a gRPC method |
 | `ctrl+g` | request | replace the gRPC message with a template |
+| `v` | request | reveal or hide the focused secret |
 | `up` / `k` | response | scroll up |
 | `down` / `j` | response | scroll down |
 | `pgup` | response | scroll up a page |
@@ -134,10 +147,15 @@ question asked.
 | `z` | response | expand the response to the whole window, or restore it |
 | `y` | response | copy the body, or the gRPC message |
 
-`?` shows the same list for the pane with focus; in a short window the
-keys that work anywhere are packed onto a few lines, and in a shorter one
-the pane's own keys are packed too. The bottom line shows as many of the
-pane's hints as fit. `ctrl+p`, `ctrl+g`, `ctrl+d`, `ctrl+s` and `ctrl+x`
+"history" is the sidebar while it shows the history.
+
+`?` shows help over the panes: the keys that work anywhere, then those of
+the pane with focus (the history's, while the sidebar shows it), then the
+keys of text fields and of the text area, one key on each line. When it
+does not fit the window it scrolls: `up`/`down`, `pgup`/`pgdown` and
+`home`/`end` move it, and its last line says `↓ more` while there is more
+below. `esc` or `?` closes it. The bottom line shows as many of the pane's
+hints as fit. `ctrl+p`, `ctrl+g`, `ctrl+d`, `ctrl+s`, `ctrl+x` and `ctrl+e`
 also work while a field or the text area is being edited.
 
 Prompts take their own keys, which they and the bottom line show:
@@ -164,6 +182,10 @@ Prompts take their own keys, which they and the bottom line show:
   `y` replaces it, any other key keeps it.
 - **Open stream**: `A stream is open. Cancel it? y/n`; `y` cancels the
   stream, `n` (or any other key) stays.
+- **Environment** (`ctrl+e`), the **environment editor** and the
+  **settings** of a collection or folder (`e`): see
+  [environments](#environments) and
+  [collection and folder settings](#collection-and-folder-settings).
 
 While a prompt or the filter is open, letters go into it: `q` types a `q`.
 The terminal's cursor shows where, and these keys edit the text:
@@ -221,7 +243,8 @@ tabs, where `Params` and `Headers` show how many rows are enabled. `[` and
 - **Auth**: the type (inherit, none, bearer, basic or api key) and its
   fields. With `inherit` the line below says where the auth comes from,
   for example `inherits bearer auth from collection "orders-api"`, or
-  `none set above`. Tokens and passwords are shown as typed.
+  `none set above`. The token, the password and the API key value are
+  masked (see [secrets](#secrets)).
 - **Settings**: the timeout (a duration such as `30s`), whether to follow
   redirects, and whether to verify TLS certificates.
 
@@ -236,8 +259,20 @@ HEAD and OPTIONS, and `enter` lets you type any other method. On a type or
 a yes/no setting, `enter` or `space` changes it (`left`/`right` too, for a
 type). In a table `a` adds a row below, `x` deletes the row, `space`
 enables or disables it and `left`/`right` move between its cells.
-`{{name}}` references in the URL and in tables are coloured; whether they
-have a value is not checked here.
+`{{name}}` references are coloured where the engine fills them in: the URL,
+the tables, the body's text, the gRPC target, metadata and paths, and the
+auth fields. A reference with a value in the active environment or the
+collection's variables is drawn in the variable colour, one with none in
+red, and the pane's title says how many have none, for example
+`2 unresolved variables`. A gRPC message keeps its JSON colours, so its
+references are not marked there, but they are counted in the title. Text
+in braces that is not a reference, such as `{{$uuid}}`, is left as it is.
+While a field is being edited its text is not marked. What the variables
+can be is read again when a request is opened, when the environment
+changes and when an environment or a collection's settings are saved; if
+it cannot be read the bottom line says why and nothing is marked as having
+no value. Sending still checks the variables and reports the missing ones
+(see [sending](#sending)).
 
 A request with edits not saved is marked `●` before its name, in the
 sidebar and in the pane's title; editing a value back to what it was
@@ -269,6 +304,17 @@ leave it as it is and the bottom line says
 (or that it is too long). It is shown read-only, with tabs as spaces and
 other special characters made visible as text such as `\x1b`, and it is
 saved byte for byte as it is unless your editor returns different text.
+
+#### Secrets
+
+The bearer token, the basic password and the API key value are drawn as
+`••••••••` (eight bullets, whatever their length) unless they are empty or
+hold a single reference such as `{{token}}`, which shows nothing secret and
+is drawn as it is. `v` on such a field shows it until the focus leaves it
+(another row, another tab or another pane) or `v` is pressed again. While
+a masked field is edited each character shows as a bullet, unless it was
+revealed first. Nothing secret is copied or written to a file for your
+editor: `y` and `ctrl+o` do nothing on these fields.
 
 ### Sending
 
@@ -476,6 +522,137 @@ is closed, and the quit or the other request it was asked for goes on.
 When a question cannot be shown because another is open, the bottom line
 says `answer the open question first`.
 
+### Environments
+
+`ctrl+e` opens the environment picker, anywhere (also while editing a
+field, but not over another prompt):
+
+```
+┌─ Environment ────────────────────────────────────────┐
+│                                                      │
+│ /                                                    │
+│                                                      │
+│   none                                               │
+│ > staging ✓                                          │
+│   local                                              │
+│                                                      │
+│ type to filter · ↑/↓ choose · enter select           │
+│ ctrl+n new · ctrl+t edit · ctrl+d delete · esc close │
+└──────────────────────────────────────────────────────┘
+```
+
+It lists `none`, then the environments by name; `✓` (in green) marks the
+active one. Typing filters the list, `up`/`down` choose and `enter` makes
+the chosen one active: it is written to `config.yaml`, and the top line
+changes once it is written. `ctrl+n` asks for the name of a new
+environment and opens the editor on it; `ctrl+t` opens the editor on the
+chosen environment; `ctrl+d` asks `Delete environment "<name>"? y/n` and
+deletes it on `y`. Deleting the active environment makes it `none`.
+Plain letters are typed into the filter, so these are `ctrl` keys. `esc`
+closes the picker.
+
+At start-up the environment named in `config.yaml` is used if it still
+exists; otherwise `none` is used, and `config.yaml` is left as it is until
+you pick one. The environment can be changed while a request is being sent
+or a stream is open; the change applies to the next send.
+
+The **environment editor** fills the window. It holds the name, then a
+table of variables with their name, value and whether they are secret:
+
+- `up`/`down` (or `k`/`j`) move between the name and the rows, and
+  `left`/`right` between a row's name and value.
+- `enter` (or `i`) edits the name or the cell; `enter` or `esc` stops
+  editing, keeping the text.
+- `a` adds a row below and edits its name; `x` deletes the row.
+- `space` or `s` marks the row secret, or not. A secret value is drawn as
+  `••••••••` unless it is empty or a single reference; `v` on it shows it
+  until the focus leaves the row, and while it is edited each character
+  shows as a bullet unless it was shown first.
+- `ctrl+s` saves the environment (it never sends the request while the
+  editor is open); `esc` closes the editor, asking
+  `Discard changes to environment "<name>"? y/n` when there are changes.
+
+Saving checks the environment first and highlights what is wrong: it needs
+a name, every variable needs a name that can be referred to (a letter or
+`_`, then letters, digits, `_`, `.` or `-`), and no two variables may have
+the same name. A changed name renames the environment, and the active
+environment follows it; a name another environment has is refused with
+`something with that name already exists here`. After a save, and after a
+delete, what the open request's variables can be is read again.
+
+### Collection and folder settings
+
+`e` on a collection or folder opens its settings (on a request the bottom
+line says `settings are for collections and folders`). The dialog fills
+the window and shows:
+
+- the name, which is changed with `r` in the sidebar, not here;
+- the **description**, rendered as Markdown: headings, lists, quotes, code,
+  emphasis and links, which show their text and their address. `pgup` and
+  `pgdown` scroll a long one. `enter` on it edits the Markdown as written,
+  in place, as the body's text is edited; `esc` stops and shows it
+  rendered again. `ctrl+o` edits it in your editor, in a file named
+  `description.md`, and text the text area could not hold exactly is
+  edited only that way;
+- the **auth**, as on a request's Auth tab: `left`/`right`, `space` or
+  `enter` change the type and `enter` edits a field, masked as there (`v`
+  shows it). For a folder `inherit` says where the auth comes from; for a
+  collection `inherit` means no auth;
+- for a collection, its **variables**, in the same table as the
+  environment editor (`a`, `x`, `s`, `v`).
+
+`ctrl+s` saves; `esc` closes, asking
+`Discard changes to the settings of "<name>"? y/n` when there are changes.
+Variables are checked as an environment's are. After a save the sidebar is
+read again, and so are where the open request's inherited auth comes from
+and what its variables can be.
+
+A description is made safe to draw before it is rendered: control
+characters, escape sequences among them, show as text such as `\x1b`, and
+links are never sent to the terminal as hyperlinks. With `NO_COLOR` it
+keeps its structure (`# ` before headings, `•` before list items, `│ `
+before quotes, code indented) with no colour at all.
+
+### Browsing the history
+
+`H` in the sidebar shows the [history](#history) there instead of the
+collections, read afresh each time, newest first, up to 200 entries:
+
+```
+┌─ ▶ History ─────────────────────────┐
+│── 2026-11-30 ──                     │
+│> 14:05  POST /v1/orders             │
+│  09:41  notify.v1.Notifier/Send     │
+│── 2026-11-29 ──                     │
+│  23:59  GET /v1/orders?page=2       │
+```
+
+Each entry shows the local time it was sent, then the method and the path
+and query of the address sent, or the gRPC service and method (the
+service's last name only when the pane is narrow). A line with the date
+comes before the first entry of each day. An entry whose call failed (it
+could not be completed, a status of 400 or more, or a gRPC status other
+than `OK`) is drawn in red. `up`/`down` (or `k`/`j`) select an entry,
+`/` filters by the text shown (`enter` keeps the filter, `esc` clears it),
+and `H` or `esc` goes back to the collections. An empty history says
+`No history yet. Send a request to see it here.`
+
+`enter` shows the entry: the request pane shows the request as it was
+sent, its title `History · <name> · <date time>`, and the response pane
+what came back, as after a send (a stream with the messages recorded).
+Values are shown as stored, secrets already replaced by `***`. Nothing can
+be edited or sent there: the bottom line says
+`a history entry cannot be edited; o in the history re-opens it`. Showing
+an entry follows the same rules as opening a request: edits to the open
+request are saved first, and an open stream asks first.
+
+`o` re-opens the entry as a new request, `<name> (from history)`, made from
+the request as it was saved, so its variables, such as `{{token}}`, are
+kept. It goes in the collection or folder it came from, or, when that has
+gone, in a collection named `Scratch` (created when needed). When the name
+is taken it tries `(from history 2)`, then 3, up to 20. The sidebar goes
+back to the collections with the new request selected and open.
+
 ## pigeon run
 
 Sends the saved request `<ref>` (for example `orders-api/create-order`) and
@@ -671,9 +848,9 @@ and the stream otherwise succeeded, the exit code is 2.
 
 ## History
 
-Every request that `pigeon run` sends is recorded in the workspace's
-`history/` directory, so that a later release can list and re-open past
-requests. A request that could not be completed (a refused connection, a
+Every request that `pigeon run` or the interface sends is recorded in the
+workspace's `history/` directory; the interface
+[lists and re-opens](#browsing-the-history) past requests. A request that could not be completed (a refused connection, a
 timeout, a gRPC method that cannot be discovered) is recorded too, with its
 error; a request that was never sent, because a variable is missing or the
 reference is wrong, is not. A stream is recorded once, when it ends. Pass

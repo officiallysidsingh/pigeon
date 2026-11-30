@@ -174,6 +174,11 @@ variables:
 - Listing environments returns the display names, sorted without regard to
   case. A file that cannot be loaded is left out of the list; loading it by
   name reports the error.
+- Renaming an environment (in the interface) writes the file of the new name
+  and then removes the old one; it never replaces another environment's
+  file. A new spelling of the same slug (`local` to `Local`) rewrites the
+  same file. When `config.yaml` names the environment, it names the new
+  name afterwards; deleting the environment it names clears `environment`.
 
 ## Variables
 
