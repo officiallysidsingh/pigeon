@@ -124,7 +124,7 @@ func (v streamView) fit(w, h int) streamView {
 	if v.follow {
 		v.top = bottom
 	}
-	shown := make([]string, 0, h)
+	shown := make([]string, 0, max(h, 0))
 	for i := v.top; i < min(v.top+h, v.size()); i++ {
 		shown = append(shown, v.line(i))
 	}

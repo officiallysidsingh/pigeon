@@ -193,6 +193,8 @@ type changeSpec struct {
 	// target is the request the change works on, saved first when it is
 	// the open one.
 	target store.Ref
+	// removes is what the change deletes.
+	removes store.Ref
 }
 
 // change runs c, then reads the tree again, as tree number gen. A failure
@@ -209,9 +211,13 @@ func change(b Backend, c changeSpec, gen int) tea.Cmd {
 	}
 }
 
-// startChange issues c, after saving the open request when c works on it.
-// Until its result arrives no other change starts.
+// startChange issues c, after leaving an open stream and saving the open
+// request when c works on it. Until its result arrives no other change
+// starts.
 func (m Model) startChange(c changeSpec) (Model, tea.Cmd) {
+	if m.streaming() && m.affects(c) {
+		return m.leave(func(m Model) (Model, tea.Cmd) { return m.startChange(c) })
+	}
 	if c.target != "" && m.isOpen(c.target) && m.modified() {
 		return m.save(func(m Model) (Model, tea.Cmd) { return m.startChange(c) })
 	}
@@ -354,7 +360,7 @@ func (d confirmDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		return m, nil
 	}
 	b, ref := m.backend, d.ref
-	return m.startChange(changeSpec{run: func() (store.Ref, error) { return "", b.Delete(ref) }})
+	return m.startChange(changeSpec{run: func() (store.Ref, error) { return "", b.Delete(ref) }, removes: ref})
 }
 
 // view asks the question on one line, cutting the name to make it fit,

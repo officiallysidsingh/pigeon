@@ -307,6 +307,7 @@ var DialogHints = []HintSet{
 	{Context: "picker-busy", Hints: []string{"esc close"}},
 	{Context: "picker-failed", Hints: []string{"ctrl+r retry", "esc close"}},
 	{Context: "template", Hints: []string{"y replace", "n keep"}},
+	{Context: "leave", Hints: []string{"y cancel", "n stay"}},
 }
 
 // dialogHints is the hints DialogHints lists for context.

@@ -46,6 +46,7 @@ type streamState struct {
 	win    engine.Window
 	view   streamView
 	done   *core.Result
+	then   afterSave // what to do once it has ended
 }
 
 // openingText is what the response pane says while a stream opens.
@@ -141,10 +142,13 @@ func (s streamState) add(st styles, zone timeZone, msg core.StreamMessage) strea
 }
 
 // streamEnded shows how the stream ended: its status, with the headers and
-// trailers in tabs of their own, or why it failed.
+// trailers in tabs of their own, or why it failed; then does what was
+// waiting for it to end.
 func (m Model) streamEnded() (Model, tea.Cmd) {
 	st := m.resp.stream
 	st.cancel()
+	then := st.then
+	st.then = nil
 	res := core.Result{Kind: core.KindGRPC, Err: errNoStatus.Error()}
 	if st.done != nil {
 		res = *st.done
@@ -155,6 +159,9 @@ func (m Model) streamEnded() (Model, tea.Cmd) {
 	if g := res.GRPC; g != nil {
 		m.resp.view = respView{pages: []pager{newPager(nil), newPager(headerLines(g.Headers)), newPager(headerLines(g.Trailers))},
 			labels: []string{"Messages", counted("Headers", len(g.Headers)), counted("Trailers", len(g.Trailers))}}
+	}
+	if then != nil {
+		return then(m)
 	}
 	return m, nil
 }

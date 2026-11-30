@@ -5,9 +5,14 @@ import tea "charm.land/bubbletea/v2"
 // This file is the only one that tells the program to quit: every way out
 // saves the open request first, or asks before dropping its edits.
 
-// quit saves the open request and quits. When it cannot be saved, or a
-// change is still running, it asks whether to drop the edits.
+// quit saves the open request and quits. With a stream open it asks
+// whether to cancel it first, and goes on once it has closed. When the
+// request cannot be saved, or a change is still running, it asks whether
+// to drop the edits.
 func (m Model) quit() (Model, tea.Cmd) {
+	if m.streaming() {
+		return m.leave(Model.quit)
+	}
 	if !m.modified() {
 		return m, tea.Quit
 	}

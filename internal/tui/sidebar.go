@@ -223,10 +223,13 @@ func (m Model) enter() (Model, tea.Cmd) {
 	return m.expand(), nil
 }
 
-// load starts loading the request at ref to open it, after saving the
-// open one when it is another. Only the latest load is shown, however the
+// load starts loading the request at ref to open it, after leaving an open
+// stream and saving the open request when it is another. Only the latest load is shown, however the
 // loads finish.
 func (m Model) load(ref store.Ref) (Model, tea.Cmd) {
+	if !m.isOpen(ref) && m.streaming() {
+		return m.leave(func(m Model) (Model, tea.Cmd) { return m.load(ref) })
+	}
 	if !m.isOpen(ref) && m.modified() {
 		return m.save(func(m Model) (Model, tea.Cmd) { return m.load(ref) })
 	}

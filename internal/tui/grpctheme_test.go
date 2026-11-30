@@ -81,6 +81,7 @@ func streamStates(t *testing.T, open func(*fakeBackend, ...string) Model) map[st
 	}
 	out["stream headers"] = press(t, out["stream ended"], "]")
 	out["stream closing"] = press(t, out["streaming"], "ctrl+x")
+	out["leave question"] = press(t, out["streaming"], "q")
 	dropped := out["streaming"]
 	dropped.resp.stream.view = dropped.resp.stream.view.push(dropped.st, entryLines(dropped.st, time.UTC, 9, numbered(9)), 1, 6)
 	out["stream dropped"] = press(t, dropped, "g")
