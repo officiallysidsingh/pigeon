@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"path"
 	"slices"
 	"strings"
@@ -23,6 +24,11 @@ type fakeBackend struct {
 	dupName func(string) string
 	// sources says where each request's inherited auth comes from.
 	sources map[store.Ref]authSource
+	// result and sendErr are what Send returns; sendHook, when set, is
+	// called instead.
+	result   core.Result
+	sendErr  error
+	sendHook func(ctx context.Context) (core.Result, error)
 }
 
 // authSource is what AuthSource answers for a request.
@@ -308,4 +314,15 @@ func (f *fakeBackend) AuthSource(ref store.Ref) (kind, name string, typ core.Aut
 	}
 	s := f.sources[ref]
 	return s.kind, s.name, s.typ, nil
+}
+
+func (f *fakeBackend) Send(ctx context.Context, ref store.Ref, env string) (core.Result, error) {
+	f.mu.Lock()
+	f.calls = append(f.calls, "Send "+string(ref)+" "+env)
+	hook, res, err := f.sendHook, f.result, f.sendErr
+	f.mu.Unlock()
+	if hook != nil {
+		return hook(ctx)
+	}
+	return res, err
 }

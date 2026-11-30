@@ -27,6 +27,8 @@ type styles struct {
 	// The active tab and the others, a {{variable}} reference, and the mark
 	// of a request with edits not saved.
 	tabOn, tabOff, variable, modified lipgloss.Style
+	// A status of each class: 2xx, 3xx, 4xx and 5xx.
+	ok, redirect, clientErr, serverErr lipgloss.Style
 	// The border and title of a pane without focus, of the pane with focus,
 	// and of a dialog.
 	border, title, focusBorder, focusTitle, dialogBorder, dialogTitle lipgloss.Style
@@ -67,6 +69,10 @@ func newStyles(noColor bool) styles {
 		tabOff:       fg(t.Overlay1),
 		variable:     fg(t.Flamingo),
 		modified:     fg(t.Peach),
+		ok:           fg(t.Green),
+		redirect:     fg(t.Sky),
+		clientErr:    fg(t.Peach),
+		serverErr:    fg(t.Red),
 	}
 }
 

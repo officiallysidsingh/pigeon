@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"path"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
@@ -27,14 +28,22 @@ type Backend interface {
 	// is collection or folder, and name its name, with typ the auth it
 	// sets; kind is empty when nothing above the request sets auth.
 	AuthSource(ref store.Ref) (kind, name string, typ core.AuthType, err error)
-	// later tasks add Send, OpenStream, Discover, environments and history
+	// Send sends the saved request at ref with the variables of the
+	// environment env, which may be empty, and records it in the history.
+	// An error means nothing was sent.
+	Send(ctx context.Context, ref store.Ref, env string) (core.Result, error)
+	// later tasks add OpenStream, Discover, environments and history
 }
 
-// storeBackend is a Backend over the engine's store.
-type storeBackend struct{ *store.Store }
+// storeBackend is a Backend over the engine and its store.
+type storeBackend struct {
+	*store.Store
+	engine *engine.Engine
+}
 
-// NewBackend returns a Backend that works on e's workspace.
-func NewBackend(e *engine.Engine) Backend { return storeBackend{e.Store} }
+// NewBackend returns a Backend that works on e's workspace and sends with
+// e.
+func NewBackend(e *engine.Engine) Backend { return storeBackend{e.Store, e} }
 
 // Config reads config.yaml.
 func (b storeBackend) Config() (store.Config, error) { return b.LoadConfig() }
@@ -63,4 +72,10 @@ func (b storeBackend) AuthSource(ref store.Ref) (kind, name string, typ core.Aut
 		return "folder", f.Name, chain[i].Type, nil
 	}
 	return "", "", "", nil
+}
+
+// Send sends the request at ref through the engine, which records it.
+func (b storeBackend) Send(ctx context.Context, ref store.Ref, env string) (core.Result, error) {
+	_, res, err := b.engine.Send(ctx, engine.SendOptions{Ref: ref, Env: env})
+	return res, err
 }

@@ -53,6 +53,18 @@ const (
 	actRight    = "next method or choice; the cell to the right"
 	actAddRow   = "add a row below"
 	actDelRow   = "delete the row"
+	actSend     = "send the request, saving it first"
+	actCancel   = "cancel the request being sent"
+	actScrollUp = "scroll up"
+	actScrollDn = "scroll down"
+	actPageUp   = "scroll up a page"
+	actPageDown = "scroll down a page"
+	actTop      = "go to the top"
+	actBottom   = "go to the end"
+	actScrollL  = "scroll left"
+	actScrollR  = "scroll right"
+	actRespPrev = "previous response tab"
+	actRespNext = "next response tab"
 )
 
 // Keys is every key the interface responds to outside a prompt. The footer
@@ -63,6 +75,8 @@ var Keys = []KeyBinding{
 	{Keys: []string{"shift+tab"}, Pane: paneAnywhere, Action: actPrevPane},
 	{Keys: []string{"q", "ctrl+c"}, Pane: paneAnywhere, Action: actQuit, Hint: "quit"},
 	{Keys: []string{"?"}, Pane: paneAnywhere, Action: actHelp, Hint: "help"},
+	{Keys: []string{"ctrl+s"}, Pane: paneAnywhere, Action: actSend, Hint: "send"},
+	{Keys: []string{"ctrl+x"}, Pane: paneAnywhere, Action: actCancel},
 	{Keys: []string{"up", "k"}, Pane: paneSidebar, Action: actUp},
 	{Keys: []string{"down", "j"}, Pane: paneSidebar, Action: actDown},
 	{Keys: []string{"left", "h"}, Pane: paneSidebar, Action: actCollapse},
@@ -85,6 +99,16 @@ var Keys = []KeyBinding{
 	{Keys: []string{"right"}, Pane: paneRequest, Action: actRight},
 	{Keys: []string{"a"}, Pane: paneRequest, Action: actAddRow, Hint: "add"},
 	{Keys: []string{"x"}, Pane: paneRequest, Action: actDelRow, Hint: "remove"},
+	{Keys: []string{"up", "k"}, Pane: paneResponse, Action: actScrollUp},
+	{Keys: []string{"down", "j"}, Pane: paneResponse, Action: actScrollDn},
+	{Keys: []string{"pgup"}, Pane: paneResponse, Action: actPageUp},
+	{Keys: []string{"pgdown"}, Pane: paneResponse, Action: actPageDown},
+	{Keys: []string{"home", "g"}, Pane: paneResponse, Action: actTop},
+	{Keys: []string{"end", "G"}, Pane: paneResponse, Action: actBottom},
+	{Keys: []string{"left"}, Pane: paneResponse, Action: actScrollL},
+	{Keys: []string{"right"}, Pane: paneResponse, Action: actScrollR},
+	{Keys: []string{"["}, Pane: paneResponse, Action: actRespPrev},
+	{Keys: []string{"]"}, Pane: paneResponse, Action: actRespNext, Hint: "tab"},
 }
 
 // handler carries out an action.
@@ -118,6 +142,23 @@ var actions = map[string]handler{
 	actRight:    func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.side(1) }) },
 	actAddRow:   func(m Model) (Model, tea.Cmd) { return m.withEditor(editor.addRow) },
 	actDelRow:   func(m Model) (Model, tea.Cmd) { return m.withEditor(editor.deleteRow) },
+	actSend:     Model.send,
+	actCancel:   Model.cancelSend,
+	actScrollUp: scrolling("up"),
+	actScrollDn: scrolling("down"),
+	actPageUp:   scrolling("pgup"),
+	actPageDown: scrolling("pgdown"),
+	actTop:      scrolling("top"),
+	actBottom:   scrolling("bottom"),
+	actScrollL:  scrolling("left"),
+	actScrollR:  scrolling("right"),
+	actRespPrev: func(m Model) (Model, tea.Cmd) { return m.turnResponse(-1), nil },
+	actRespNext: func(m Model) (Model, tea.Cmd) { return m.turnResponse(1), nil },
+}
+
+// scrolling is the handler that scrolls the response as how says.
+func scrolling(how string) handler {
+	return func(m Model) (Model, tea.Cmd) { return m.scrollResponse(how), nil }
 }
 
 // paneName is the name Keys uses for p.
@@ -147,7 +188,8 @@ func bindingsFor(p Pane) []KeyBinding {
 
 // changes are the actions that change the workspace, or open a dialog
 // that does. Only one change runs at a time.
-var changes = map[string]bool{actNew: true, actFolder: true, actRename: true, actCopy: true, actMove: true, actDelete: true}
+var changes = map[string]bool{actNew: true, actFolder: true, actRename: true, actCopy: true, actMove: true, actDelete: true,
+	actSend: true}
 
 // lookup finds the action key k does while p has focus.
 func lookup(p Pane, k string) (string, bool) {

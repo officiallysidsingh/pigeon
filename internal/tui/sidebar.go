@@ -164,6 +164,7 @@ func (m *Model) sync() {
 	}
 	m.offset = scroll(m.offset, m.cursor, len(m.rows), m.listHeight())
 	m.syncEditor()
+	m.syncResponse()
 }
 
 // listHeight is how many rows the sidebar shows.
@@ -247,6 +248,7 @@ func (m Model) gotOpened(msg openedMsg) (Model, tea.Cmd) {
 		m.setEd(e)
 		m.open.req = msg.req
 	} else {
+		m.dropResponse()
 		m.open = &opened{ref: m.opening, req: msg.req, err: msg.err, ed: newEditor(msg.req)}
 	}
 	m.opening = ""

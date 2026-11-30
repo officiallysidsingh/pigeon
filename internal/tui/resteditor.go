@@ -161,16 +161,7 @@ func (m Model) cell(e editor, i int, s string) string {
 func (m Model) tabBar(e editor) string {
 	cells := make([]string, tabCount)
 	for t := range tabCount {
-		label := tabLabel(e.work, t)
-		if t == e.tab {
-			open, shut := " ", " "
-			if m.st.plain {
-				open, shut = "[", "]"
-			}
-			cells[t] = m.st.tabOn.Render(open + label + shut)
-		} else {
-			cells[t] = m.st.tabOff.Render(" " + label + " ")
-		}
+		cells[t] = m.tabCell(tabLabel(e.work, t), t == e.tab)
 	}
 	return strings.Join(cells, " ")
 }

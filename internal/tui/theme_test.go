@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -18,6 +19,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/officiallysidsingh/pigeon/internal/core"
 	"github.com/officiallysidsingh/pigeon/internal/store"
 )
 
@@ -273,6 +275,18 @@ func applySGR(t *testing.T, bg, p string) string {
 
 func TestEveryCellHasABackground(t *testing.T) {
 	populated, empty := sampleFake, newFake
+	answered := func() *fakeBackend {
+		f := sampleFake()
+		f.result = created()
+		f.result.REST.Body = []byte(`{"a": [1, true, null, "x"], "long": "` + strings.Repeat("y", 120) + `"}`)
+		return f
+	}
+	failing := func() *fakeBackend {
+		f := sampleFake()
+		f.result = core.Result{Kind: core.KindREST, Err: "connection refused"}
+		return f
+	}
+	sendKeys := []string{"down", "down", "down", "down", "down", "down", "enter", "ctrl+s", "tab", "tab"}
 	for _, size := range [][2]int{{80, 24}, {100, 30}} {
 		for _, tt := range []struct {
 			name string
@@ -303,6 +317,10 @@ func TestEveryCellHasABackground(t *testing.T) {
 			{"modified", populated, []string{"down", "down", "down", "down", "enter", "tab", "right"}},
 			{"discard", populated, []string{"down", "down", "down", "down", "enter", "tab", "down", "enter", "ctrl+u",
 				"enter", "q"}},
+			{"response", answered, sendKeys},
+			{"response scrolled", answered, append(slices.Clone(sendKeys), "right", "down")},
+			{"response headers", answered, append(slices.Clone(sendKeys), "]")},
+			{"failed", failing, sendKeys},
 			{"form", populated, []string{"down", "down", "down", "down", "down", "down", "enter", "tab", "down",
 				"down", "right", "right", "right", "down", "a", "right"}},
 		} {

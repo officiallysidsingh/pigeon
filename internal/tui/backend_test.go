@@ -1,8 +1,10 @@
 package tui
 
 import (
+	"context"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -94,4 +96,32 @@ func TestAuthSource(t *testing.T) {
 
 	_, _, _, err = b.AuthSource(col + "/missing")
 	require.Error(t, err)
+}
+
+type fakeSender struct{ res core.Result }
+
+func (f fakeSender) Send(context.Context, core.Request) core.Result { return f.res }
+
+func TestBackendSend(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "ws"))
+	require.NoError(t, err)
+	want := core.Result{Kind: core.KindREST, Started: time.Unix(1, 0), REST: &core.RESTResult{Status: 201}}
+	b := NewBackend(&engine.Engine{Store: st, REST: fakeSender{want}, NewID: func() string { return "id" }})
+	col, err := b.CreateCollection("c")
+	require.NoError(t, err)
+	r := core.NewREST("r")
+	r.REST.URL = "https://example.test"
+	ref, err := b.CreateRequest(col, r)
+	require.NoError(t, err)
+
+	got, err := b.Send(context.Background(), ref, "")
+	require.NoError(t, err)
+	assert.Equal(t, want, got)
+	h, err := st.History(10)
+	require.NoError(t, err)
+	require.Len(t, h, 1, "the send is recorded")
+	assert.Equal(t, string(ref), h[0].Ref)
+
+	_, err = b.Send(context.Background(), ref, "nowhere")
+	require.ErrorContains(t, err, `environment "nowhere" not found`)
 }

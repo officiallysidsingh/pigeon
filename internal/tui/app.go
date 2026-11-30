@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -49,6 +50,9 @@ type Model struct {
 
 	message string // shown in the footer until the next key
 	failed  bool   // message is an error
+
+	resp  response
+	every func(time.Duration, func(time.Time) tea.Msg) tea.Cmd // the clock: tea.Tick
 }
 
 // New returns the interface for o, before it has a window.
@@ -59,6 +63,7 @@ func New(o Options) Model {
 		st:        newStyles(o.NoColor),
 		layout:    ComputeLayout(0, 0, false),
 		collapsed: map[store.Ref]bool{},
+		every:     tea.Tick,
 	}
 }
 
@@ -104,6 +109,10 @@ func (m Model) more(msg tea.Msg) (Model, tea.Cmd) {
 		m = m.gotSource(msg)
 	case savedMsg:
 		return m.gotSaved(msg)
+	case sentMsg:
+		m = m.gotSent(msg)
+	case tickMsg:
+		return m.gotTick(msg)
 	}
 	return m, nil
 }
@@ -261,7 +270,7 @@ func (m Model) frame() string {
 	l := m.layout
 	side := m.pane(l.Sidebar, PaneSidebar, m.sidebarBody(l.Sidebar.W-2))
 	req := m.pane(l.Request, PaneRequest, m.requestBody(l.Request.W-2, l.Request.H-2))
-	resp := m.pane(l.Response, PaneResponse, []string{" " + m.st.dim.Render("No response yet.")})
+	resp := m.pane(l.Response, PaneResponse, m.responseBody(l.Response.W-2))
 	right := slices.Concat(req, resp)
 	rows := []string{headerLine(m.st, m.width, m.env)}
 	for i := range side {
@@ -302,7 +311,11 @@ func (m Model) pane(r Rect, p Pane, body []string) []string {
 	if focused {
 		l = lookFocused
 	}
-	return box(m.st, r.W, r.H, title, l, body)
+	right := ""
+	if p == PaneResponse {
+		right = m.status()
+	}
+	return box(m.st, r.W, r.H, title, right, l, body)
 }
 
 // opened is a request loaded for the request pane.

@@ -3,6 +3,7 @@ package tui
 import (
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/require"
@@ -28,6 +29,7 @@ func keyMsg(k string) tea.KeyPressMsg {
 		"end":       {Code: tea.KeyEnd},
 		"delete":    {Code: tea.KeyDelete},
 		"pgdown":    {Code: tea.KeyPgDown},
+		"pgup":      {Code: tea.KeyPgUp},
 		"f1":        {Code: tea.KeyF1},
 	}
 	if m, ok := special[k]; ok {
@@ -104,10 +106,15 @@ func press(t *testing.T, m Model, keys ...string) Model {
 	return m
 }
 
-// start makes a model for o, runs its Init and gives it a window.
+// noTick is a ticker that never ticks: tests deliver tickMsg themselves.
+func noTick(time.Duration, func(time.Time) tea.Msg) tea.Cmd { return nil }
+
+// start makes a model for o, runs its Init and gives it a window. Its
+// clock does not tick.
 func start(t *testing.T, o Options, w, h int) Model {
 	t.Helper()
 	m := New(o)
+	m.every = noTick
 	m = settle(t, m, m.Init()).m
 	return send(t, m, tea.WindowSizeMsg{Width: w, Height: h}).m
 }

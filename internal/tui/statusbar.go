@@ -19,11 +19,15 @@ func headerLine(st styles, width int, env string) string {
 }
 
 // footerLine is the bottom row: message when there is one, in the error
-// style when failed is set and as a passing note otherwise, or else the key
-// hints.
+// style when failed is set and as a passing note otherwise, or else as many
+// of the key hints as fit whole.
 func footerLine(st styles, width int, message string, failed bool, hints []string) string {
 	if message == "" {
-		return st.paint(st.bar, fit(" "+st.hints(hints, "  "), width))
+		n := len(hints)
+		for n > 1 && 1+displayWidth(strings.Join(hints[:n], "  ")) > width {
+			n--
+		}
+		return st.paint(st.bar, fit(" "+st.hints(hints[:n], "  "), width))
 	}
 	line := fit(" "+message, width)
 	if failed {

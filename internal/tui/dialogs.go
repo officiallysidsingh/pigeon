@@ -35,18 +35,22 @@ func (st styles) frameStyles(l look) (border, heading lipgloss.Style) {
 	return st.border, st.title
 }
 
-// box draws a bordered box w by h cells with title in its top border, as l
-// says. The body is cut and padded to fit inside.
-func box(st styles, w, h int, title string, l look, body []string) []string {
+// box draws a bordered box w by h cells with title in its top border, and
+// right, already styled, at the right of it when it fits, as l says. The
+// body is cut and padded to fit inside.
+func box(st styles, w, h int, title, right string, l look, body []string) []string {
 	border, heading := st.frameStyles(l)
 	title = truncate(title, w-6)
 	head := heading.Render(title)
 	if before, after, ok := strings.Cut(title, modifiedMark+" "); ok {
 		head = heading.Render(before) + st.modified.Render(modifiedMark) + heading.Render(" "+after)
 	}
-	top := border.Render("┌─ ") + head +
-		border.Render(" "+strings.Repeat("─", w-5-displayWidth(title))+"┐")
-	out := []string{top}
+	tail := border.Render(" " + strings.Repeat("─", w-5-displayWidth(title)) + "┐")
+	if room := w - 8 - displayWidth(title); right != "" && room >= 5 {
+		right = truncate(right, room)
+		tail = border.Render(" "+strings.Repeat("─", room+1-displayWidth(right))+" ") + right + border.Render(" ┐")
+	}
+	out := []string{border.Render("┌─ ") + head + tail}
 	side := border.Render("│")
 	for i := range h - 2 {
 		line := ""
@@ -60,7 +64,7 @@ func box(st styles, w, h int, title string, l look, body []string) []string {
 
 // dialogFrame draws a dialog's box, on the dialog's own background.
 func dialogFrame(st styles, w, h int, title string, body []string) []string {
-	out := box(st, w, h, title, lookDialog, body)
+	out := box(st, w, h, title, "", lookDialog, body)
 	for i, l := range out {
 		out[i] = st.paint(st.dialog, l)
 	}
