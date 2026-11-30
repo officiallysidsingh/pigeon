@@ -2,13 +2,16 @@ package tui
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/officiallysidsingh/pigeon/internal/core"
 	"github.com/officiallysidsingh/pigeon/internal/store"
 )
 
@@ -19,7 +22,8 @@ func TestViewUsesAltScreen(t *testing.T) {
 
 func TestTooSmallMessage(t *testing.T) {
 	m := start(t, Options{Backend: newFake()}, 79, 24)
-	assert.Equal(t, "pigeon needs a window of at least 80×24 (now 79×24)", view(m))
+	assert.Equal(t, "pigeon needs a window of at least 80×24 (now 79×24)", strings.TrimRight(ansi.Strip(lines(m)[0]), " "))
+	assert.Len(t, lines(m), 24, "every row is painted")
 
 	m = press(t, m, "tab", "?")
 	assert.Equal(t, PaneSidebar, m.focus)
@@ -115,9 +119,14 @@ func TestHelpListsKeysForPane(t *testing.T) {
 			assert.Contains(t, v, "Help")
 			for _, b := range Keys {
 				line := helpLine(newStyles(true), b, keyColumn(p))
-				if b.Pane == paneAnywhere || b.Pane == paneName(p) {
+				switch {
+				case b.Pane == paneAnywhere:
+					// a short window packs them
+					assert.True(t, strings.Contains(v, line) || strings.Contains(v, anywhereItem(b)),
+						"%v pane %d: %q", size, p, line)
+				case b.Pane == paneName(p):
 					assert.Contains(t, v, line, "%v pane %d", size, p)
-				} else {
+				default:
 					assert.NotContains(t, v, line, "%v pane %d", size, p)
 				}
 			}
@@ -146,15 +155,14 @@ func TestHelpSwallowsOtherKeys(t *testing.T) {
 func TestFooterShowsHintsForPane(t *testing.T) {
 	m := plain(t, newFake())
 	for range paneCount {
+		hints := hintsFor(m.focus)
 		f := footer(m)
+		// the hints in order, cut at the window's edge
+		assert.Equal(t, footerLine(newStyles(true), 100, "", false, hints), f)
+		assert.True(t, strings.HasPrefix(f, " "+hints[0]+"  "), f)
 		for _, b := range Keys {
-			if b.Hint == "" {
-				continue
-			}
 			hint := b.Keys[0] + " " + b.Hint
-			if b.Pane == paneAnywhere || b.Pane == paneName(m.focus) {
-				assert.Contains(t, f, hint)
-			} else {
+			if b.Hint != "" && !slices.Contains(hints, hint) {
 				assert.NotContains(t, f, hint)
 			}
 		}
@@ -165,7 +173,8 @@ func TestFooterShowsHintsForPane(t *testing.T) {
 func TestFooterTruncates(t *testing.T) {
 	st := newStyles(true)
 	got := footerLine(st, 20, "", false, []string{"enter open", "n new", "q quit"})
-	assert.Equal(t, " enter open  n new …", got)
+	assert.Equal(t, " enter open  n new  ", got, "only whole hints")
+	assert.Equal(t, " a very long hint t…", footerLine(st, 20, "", false, []string{"a very long hint that is cut"}))
 	assert.Equal(t, 20, displayWidth(got))
 	assert.Equal(t, " short              ", footerLine(st, 20, "short", true, nil))
 	assert.Equal(t, " a note that is wil…", footerLine(st, 20, "a note that is wildly long", false, nil))
@@ -173,13 +182,37 @@ func TestFooterTruncates(t *testing.T) {
 
 func TestNoColorEmitsNoEscapes(t *testing.T) {
 	m := selectRef(t, plain(t, sampleFake()), "orders-api/list-orders")
-	for _, keys := range [][]string{nil, {"tab"}, {"?"}, {"N"}, {"r"}, {"n"}, {"n", "enter"}, {"m"}, {"d"}, {"/", "x"}} {
+	for _, keys := range [][]string{nil, {"tab"}, {"?"}, {"N"}, {"r"}, {"n"}, {"n", "enter"}, {"m"}, {"d"}, {"/", "x"},
+		{"enter", "tab"}, {"enter", "tab", "down", "enter"}, {"enter", "tab", "]"}, {"enter", "tab", "]", "]"},
+		{"enter", "tab", "[", "["}, {"enter", "tab", "[", "down", "down"},
+		{"enter", "tab", "down", "down", "right", "down", "enter", "{", "enter"},
+		{"enter", "tab", "down", "down", "right", "right", "right", "down", "a", "enter"},
+		{"enter", "tab", "right"}, {"enter", "tab", "down", "enter", "ctrl+u", "enter", "q"}} {
 		m := press(t, m, keys...)
 		assert.NotContains(t, view(m), "\x1b", "after %v", keys)
 	}
 	m = press(t, m, "?", "esc")
 	m = send(t, m, errMsg{err: errors.New("boom")}).m
 	assert.NotContains(t, view(m), "\x1b")
+
+	f := sampleFake()
+	f.result = created()
+	r := openREST(t, f, "orders-api/list-orders")
+	for _, keys := range [][]string{{"ctrl+s"}, {"ctrl+s", "tab", "]"}, {"ctrl+s", "tab", "z"}} {
+		assert.NotContains(t, view(press(t, r, keys...)), "\x1b", "after %v", keys)
+	}
+	f.result = core.Result{Kind: core.KindREST, Err: "refused"}
+	assert.NotContains(t, view(press(t, r, "ctrl+s")), "\x1b")
+	f.sendErr = errors.New("not sent")
+	assert.NotContains(t, view(press(t, r, "ctrl+s")), "\x1b")
+	sp := sampleFake()
+	spr := sp.reqs["orders-api/list-orders"]
+	spr.REST.Body = core.Body{Type: core.BodyText, Content: "a\tb\r\n\x1b[31mc"}
+	sp.reqs["orders-api/list-orders"] = spr
+	assert.NotContains(t, view(press(t, openREST(t, sp, "orders-api/list-orders"), "down", "down", "down", "enter")), "\x1b")
+	sending := r
+	sending.resp.sending = true
+	assert.NotContains(t, view(sending), "\x1b")
 
 	colour := start(t, Options{Backend: sampleFake()}, 100, 30)
 	assert.Contains(t, view(colour), "\x1b[")

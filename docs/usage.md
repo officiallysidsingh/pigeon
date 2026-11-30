@@ -25,17 +25,17 @@ opens a full-screen interface in the terminal. Quitting with `q` or
 `ctrl+c` puts the terminal back as it was, and so does a crash.
 
 ```
- pigeon                                               env: none  ? help
-┌─ Collections ─────────┐┌─ Request ──────────────────────────────────┐
-│  ▾ go-notify          ││ Get order                                  │
-│    gRPC Notify        ││ GET  https://example.test/orders/1         │
-│  ▾ orders-api         ││                                            │
-│    ▾ v1               │└────────────────────────────────────────────┘
-│>     GET  Get order   │┌─ Response ─────────────────────────────────┐
-│    GET  List orders   ││ No response yet.                           │
-│    POST Create order  ││                                            │
-└───────────────────────┘└────────────────────────────────────────────┘
- enter open  / filter  n new  N folder  r rename  c copy  m move  …
+ pigeon                                                       env: none  ? help
+┌─ ▶ Collections ──────┐┌─ Request · Get order ────────────────────────────────┐
+│  ▾ go-notify         ││ GET      https://example.test/orders/1      [ Send ] │
+│    gRPC Notify       ││[Body]  Params   Headers   Auth   Settings            │
+│  ▾ orders-api        ││ Type             none                                │
+│    ▾ v1              │└──────────────────────────────────────────────────────┘
+│>     GET  Get order  │┌─ Response ───────────────────────────────────────────┐
+│    GET  List orders  ││ No response yet.                                     │
+│    POST Create order ││                                                      │
+└──────────────────────┘└──────────────────────────────────────────────────────┘
+ enter open  / filter  n new  N folder  r rename  c copy  m move  d delete
 ```
 
 - The top line shows the environment named in `config.yaml` (or `none`).
@@ -44,10 +44,12 @@ opens a full-screen interface in the terminal. Quitting with `q` or
   `▸` a closed one; requests show their method (or `gRPC`). The selected
   row starts with `>`. A file that cannot be read is marked `!`, and
   selecting it shows the problem in the request pane.
-- **Request**, top right, shows the request opened with `enter`: its name,
-  then the method and URL, or for gRPC the target and `service/method`.
-  Editing and sending come in a later release.
-- **Response**, bottom right, will show the response.
+- **Request**, top right, is an editor for the REST request opened with
+  `enter` (see [editing a request](#editing-a-request)); its name is in
+  the pane's title. A gRPC request shows its name, target and
+  `service/method`; editing gRPC requests comes in a later release.
+- **Response**, bottom right, shows what came back from the last send (see
+  [the response](#the-response)).
 - The bottom line lists the keys that work right now: those of the pane
   with focus, or, while the filter, a prompt or help is open, that
   prompt's own keys. A message takes its place until the next key.
@@ -57,10 +59,10 @@ opens a full-screen interface in the terminal. Quitting with `q` or
   the folders above it are expanded, and a filter that would hide it is
   cleared. Renaming or moving a folder keeps the request inside it open,
   and collapsed folders stay collapsed.
-- One change runs at a time. While it runs the bottom line says
-  `working…` and the keys that would start another change (`n`, `N`,
-  `r`, `c`, `m`, `d`) do nothing; moving around, filtering and help still
-  work.
+- One change runs at a time, and saving a request counts as one. While it
+  runs the bottom line says `working…` and the keys that would start
+  another change (`n`, `N`, `r`, `c`, `m`, `d`, `ctrl+s`) do nothing;
+  moving around, filtering and help still work.
 
 The interface is drawn in the Catppuccin Mocha theme and the pane with
 focus has a mauve border. pigeon paints its own dark background on every
@@ -70,7 +72,12 @@ with `▶`.
 
 The window must be at least 80 columns by 24 rows; a smaller one shows only
 a message asking for a larger window, and every key except `q` and
-`ctrl+c` is ignored until it is resized.
+`ctrl+c` is ignored until it is resized. Quitting there still saves the
+open request first. When it cannot be saved, the question
+`Discard unsaved changes to "<name>"? y/n` and `y discard   n cancel`
+appear under the message (cut to the window's width): `y` quits without
+the edits, `n` keeps them, and pressing `q` or `ctrl+c` again leaves the
+question asked.
 
 ### Keys
 
@@ -80,6 +87,8 @@ a message asking for a larger window, and every key except `q` and
 | `shift+tab` | anywhere | previous pane |
 | `q`, `ctrl+c` | anywhere | quit (`q` does nothing while typing in a field) |
 | `?` | anywhere | toggle help |
+| `ctrl+s` | anywhere | send the request, saving it first |
+| `ctrl+x` | anywhere | cancel the request being sent |
 | `up` / `k` | sidebar | move the selection up |
 | `down` / `j` | sidebar | move the selection down |
 | `left` / `h` | sidebar | collapse, or go to the container |
@@ -92,8 +101,33 @@ a message asking for a larger window, and every key except `q` and
 | `c` | sidebar | duplicate |
 | `m` | sidebar | move (pick a destination folder) |
 | `d` | sidebar | delete, after a confirmation naming the item |
+| `up` / `k` | request | move to the row above |
+| `down` / `j` | request | move to the row below |
+| `[` | request | previous tab |
+| `]` | request | next tab |
+| `enter` / `i` | request | edit the field, or change the setting |
+| `space` | request | toggle the row or setting |
+| `left` | request | previous method or choice; the cell to the left |
+| `right` | request | next method or choice; the cell to the right |
+| `a` | request | add a row below |
+| `x` | request | delete the row |
+| `ctrl+o` | request | edit the body in $EDITOR |
+| `up` / `k` | response | scroll up |
+| `down` / `j` | response | scroll down |
+| `pgup` | response | scroll up a page |
+| `pgdown` | response | scroll down a page |
+| `home` / `g` | response | go to the top |
+| `end` / `G` | response | go to the end |
+| `left` | response | scroll left |
+| `right` | response | scroll right |
+| `[` | response | previous response tab |
+| `]` | response | next response tab |
+| `z` | response | expand the response to the whole window, or restore it |
+| `y` | response | copy the body |
 
-`?` shows the same list for the pane with focus.
+`?` shows the same list for the pane with focus; in a short window the
+keys that work anywhere are packed onto a few lines. The bottom line shows
+as many of the pane's hints as fit.
 
 Prompts take their own keys, which they and the bottom line show:
 
@@ -119,18 +153,140 @@ The terminal's cursor shows where, and these keys edit the text:
 | Key | Action |
 | --- | --- |
 | `left`, `right` | move the cursor one character |
-| `home`, `ctrl+a` | go to the start |
-| `end`, `ctrl+e` | go to the end |
+| `home` | go to the start |
+| `end` | go to the end |
 | `backspace`, `delete` | delete the character before or under the cursor |
 | `ctrl+w` | delete the word before the cursor |
 | `ctrl+u` | delete everything before the cursor |
 | `ctrl+k` | delete everything after the cursor |
 
+In the body's text area these work too:
+
+| Key | Action |
+| --- | --- |
+| `up`, `down` | move the cursor a line |
+| `enter` | start a new line |
+| `tab` | insert two spaces |
+
 Help lists them too. Text longer than the field scrolls inside it. Pasted
 text goes into the name prompts and the filter at the cursor, on one line:
 line breaks and tabs become spaces and other control characters are
-dropped. A paste with no prompt or filter open is ignored. `ctrl+c` always
-quits.
+dropped. A paste into the body's text area keeps its lines: `\r\n` and
+`\r` become line breaks, tabs become two spaces (as the `tab` key types)
+and other control characters are dropped. A paste with nothing being
+edited is ignored. `ctrl+c` always quits, after saving or asking as `q`
+does.
+
+### Editing a request
+
+```
+┌─ Request · ● Create order ─────────────────────────────────────────────┐
+│ POST     {{base_url}}/v1/orders                               [ Send ] │
+│[Body]  Params   Headers (2)   Auth   Settings                          │
+│ Type             json                                                  │
+│>{                                                                      │
+│   "item": "book",                                                      │
+│   "qty": 2                                                             │
+│ }                                                                      │
+└────────────────────────────────────────────────────────────────────────┘
+```
+
+The first line holds the method, the URL and `[ Send ]`; the second the
+tabs, where `Params` and `Headers` show how many rows are enabled. `[` and
+`]` change tab. The rest of the pane is the active tab:
+
+- **Body**: the type (none, json, text, form, multipart or file), then the
+  JSON or text in a text area, the form or the multipart parts in a
+  table, or the path of the file to send. Changing the type keeps what the
+  other types held.
+- **Params** and **Headers**: tables of name, value and an enabled mark.
+- **Auth**: the type (inherit, none, bearer, basic or api key) and its
+  fields. With `inherit` the line below says where the auth comes from,
+  for example `inherits bearer auth from collection "orders-api"`, or
+  `none set above`. Tokens and passwords are shown as typed.
+- **Settings**: the timeout (a duration such as `30s`), whether to follow
+  redirects, and whether to verify TLS certificates.
+
+`up`/`down` (or `k`/`j`) move between the method, the URL and the rows of
+the tab; the row with focus starts with `>`. `enter` or `i` edits the text
+there, with the terminal's cursor in it, and `esc` stops editing, keeping
+the text (in a one-line field `enter` stops too). While editing, letters
+are typed, `tab` does nothing in a field and indents in the text area, and
+only `ctrl+s`, `ctrl+x`, `ctrl+o`, `ctrl+c` and `esc` act as commands. On
+the method, `left`/`right` cycle through GET, POST, PUT, PATCH, DELETE,
+HEAD and OPTIONS, and `enter` lets you type any other method. On a type or
+a yes/no setting, `enter` or `space` changes it (`left`/`right` too, for a
+type). In a table `a` adds a row below, `x` deletes the row, `space`
+enables or disables it and `left`/`right` move between its cells.
+`{{name}}` references in the URL and in tables are coloured; whether they
+have a value is not checked here.
+
+A request with edits not saved is marked `●` before its name, in the
+sidebar and in the pane's title; editing a value back to what it was
+clears the mark. Edits are saved when the request is sent, when another
+request is opened, before the request is renamed, moved or duplicated, and
+when quitting; deleting it drops them. A request that is not valid (for
+example with no URL) is not saved: the bottom line shows the first
+problem, and how many more there are, and you stay on the request with
+your edits. Quitting (from any pane, help included) then asks
+`Discard unsaved changes to "<name>"? y/n`; `y` quits without them, and
+`n` or any other key keeps them. Renaming or moving the request, or a folder above
+it, keeps the edits.
+
+`ctrl+o` on the body's text, or while editing it, opens the text in your
+editor: the command in `$EDITOR` (for example `code --wait`), or `vi`. The
+text is written to a file only you can read, in a new private temporary
+directory, and the terminal is handed to the editor; when it exits the
+file is read back and the directory deleted. If the editor fails, the text
+stays as it was and the bottom line says why. The temporary directory is
+removed in every case.
+
+Some bodies are edited only this way, because the text area could not
+hold them exactly: a body of 10,000 lines or more, and a body the text
+area would change in any way when loading it, for example one with a
+carriage return (as in Windows line endings), a tab, another control
+character, the replacement character U+FFFD or bytes that are not UTF-8. On such a body `enter` and `i`
+leave it as it is and the bottom line says
+`this body has tabs or special characters: press ctrl+o to edit it in your editor`
+(or that it is too long). It is shown read-only, with tabs as spaces and
+other special characters made visible as text such as `\x1b`, and it is
+saved byte for byte as it is unless your editor returns different text.
+
+### Sending
+
+`ctrl+s` saves the open request and sends it with the environment shown
+at the top, then records it in the [history](#history) as `pigeon run`
+does. While it runs the response pane shows `Sending…` and the time
+taken; `ctrl+x` cancels it, and a second `ctrl+s` does nothing. Opening
+another request cancels a send that is running.
+
+### The response
+
+The response pane's title shows the status, coloured by its class (2xx
+green, 3xx sky, 4xx peach, 5xx red), the time taken and the size, as in
+`201 Created · 48ms · 212 B`. Its tabs are **Body** and **Headers**
+(`[`/`]`):
+
+- The body is formatted for its type (JSON is indented) and coloured when
+  it is JSON, XML, HTML or another type the interface knows, unless it is
+  larger than 1 MiB. A body that is not text reads
+  `binary body, <content type>, <size>`, and one cut at 10 MB starts with
+  `showing the first 10 MB of <size>`.
+- The headers are one `Name: value` line each.
+
+Control characters and escape sequences in the response are shown as
+text (`\x1b`), never sent to the terminal. Lines are not wrapped:
+`up`/`down`, `pgup`/`pgdown`, `home`/`end` (or `g`/`G`) scroll, and
+`left`/`right` scroll sideways. `z` expands the response to the whole
+window and restores it; `tab` restores it and moves on.
+
+`y` copies the body as it came (indented when it is JSON) to the
+clipboard, with the terminal's OSC 52 escape and the system clipboard;
+the bottom line says `copied`, or why it failed.
+
+When nothing was sent (a missing variable, a body that is not valid JSON,
+an environment that does not exist) the pane says `Not sent:` and why;
+when the request did not complete it says `Failed:` and the error.
 
 ## pigeon run
 

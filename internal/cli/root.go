@@ -168,10 +168,11 @@ func exitFor(o core.Outcome) int {
 
 // DefaultTUI returns the function that runs the terminal interface on d's
 // standard input and output, in the Catppuccin Mocha theme, or without
-// colour when NO_COLOR is set.
+// colour when NO_COLOR is set. It edits bodies with $EDITOR and copies
+// with the default clipboard.
 func DefaultTUI(d Deps) func(ctx context.Context, e *engine.Engine) error {
 	return func(ctx context.Context, e *engine.Engine) error {
-		o := tui.Options{Backend: tui.NewBackend(e), NoColor: d.Getenv("NO_COLOR") != ""}
+		o := tui.Options{Backend: tui.NewBackend(e), NoColor: d.Getenv("NO_COLOR") != "", Getenv: d.Getenv}
 		return tui.Run(ctx, o, d.Stdin, d.Stdout)
 	}
 }

@@ -19,8 +19,8 @@ type FieldKey struct {
 // and ctrl+c keep their meaning in each prompt.
 var FieldKeys = []FieldKey{
 	{Keys: []string{"left", "right"}, Action: "move the cursor one character", Hint: "move"},
-	{Keys: []string{"home", "ctrl+a"}, Action: "go to the start", Hint: "start"},
-	{Keys: []string{"end", "ctrl+e"}, Action: "go to the end", Hint: "end"},
+	{Keys: []string{"home"}, Action: "go to the start", Hint: "start"},
+	{Keys: []string{"end"}, Action: "go to the end", Hint: "end"},
 	{Keys: []string{"backspace", "delete"}, Action: "delete the character before or under the cursor", Hint: "delete"},
 	{Keys: []string{"ctrl+w"}, Action: "delete the word before the cursor", Hint: "delete-word"},
 	{Keys: []string{"ctrl+u"}, Action: "delete everything before the cursor", Hint: "delete-before"},
@@ -29,7 +29,8 @@ var FieldKeys = []FieldKey{
 
 // fieldKeyMap binds the keys FieldKeys lists and nothing else: the
 // component's other default bindings, such as suggestions and word motion,
-// are left unbound. Paste in particular stays unbound on purpose, so that
+// are left unbound, and so are ctrl+a and ctrl+e, which other parts of the
+// interface keep for themselves. Paste in particular stays unbound on purpose, so that
 // Update never reads the system clipboard; terminal pastes still arrive as
 // tea.PasteMsg.
 func fieldKeyMap() textinput.KeyMap {
@@ -37,8 +38,8 @@ func fieldKeyMap() textinput.KeyMap {
 	return textinput.KeyMap{
 		CharacterForward:        bind("right"),
 		CharacterBackward:       bind("left"),
-		LineStart:               bind("home", "ctrl+a"),
-		LineEnd:                 bind("end", "ctrl+e"),
+		LineStart:               bind("home"),
+		LineEnd:                 bind("end"),
 		DeleteCharacterBackward: bind("backspace"),
 		DeleteCharacterForward:  bind("delete"),
 		DeleteWordBackward:      bind("ctrl+w"),

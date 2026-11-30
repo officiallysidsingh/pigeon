@@ -70,14 +70,18 @@ func methodLabel(label string) string {
 // text is how r reads in the sidebar, without the selection marker: a
 // request's label in its method's colour, and the marker of a broken file
 // in the error style.
-func (r row) text(st styles) string {
+func (r row) text(st styles, modified bool) string {
 	indent := strings.Repeat("  ", r.depth)
 	if !r.container() {
 		label := st.method(r.label).Render(methodLabel(r.label))
 		if r.err != nil {
 			label = st.err.Render(methodLabel("!"))
 		}
-		return indent + label + " " + r.name
+		mark := ""
+		if modified {
+			mark = st.modified.Render(modifiedMark) + " "
+		}
+		return indent + label + " " + mark + r.name
 	}
 	arrow, bang := "▾ ", ""
 	if !r.expanded {
@@ -159,6 +163,8 @@ func (m *Model) sync() {
 		m.sel = r.ref
 	}
 	m.offset = scroll(m.offset, m.cursor, len(m.rows), m.listHeight())
+	m.syncEditor()
+	m.syncResponse()
 }
 
 // listHeight is how many rows the sidebar shows.
@@ -217,22 +223,36 @@ func (m Model) enter() (Model, tea.Cmd) {
 	return m.expand(), nil
 }
 
-// load starts loading the request at ref to open it. Only the latest load
-// is shown, however the loads finish.
+// load starts loading the request at ref to open it, after saving the
+// open one when it is another. Only the latest load is shown, however the
+// loads finish.
 func (m Model) load(ref store.Ref) (Model, tea.Cmd) {
+	if !m.isOpen(ref) && m.modified() {
+		return m.save(func(m Model) (Model, tea.Cmd) { return m.load(ref) })
+	}
 	m.gen++
 	m.opening, m.openGen = ref, m.gen
 	return m, openRequest(m.backend, ref, m.gen)
 }
 
 // gotOpened shows a loaded request, unless another load was asked for
-// since or the request has gone.
-func (m Model) gotOpened(msg openedMsg) Model {
-	if m.opening != "" && msg.gen == m.openGen {
-		m.open = &opened{ref: m.opening, req: msg.req, err: msg.err}
-		m.opening = ""
+// since or the request has gone, and asks where its inherited auth comes
+// from.
+func (m Model) gotOpened(msg openedMsg) (Model, tea.Cmd) {
+	if m.opening == "" || msg.gen != m.openGen {
+		return m, nil
 	}
-	return m
+	if e, ok := m.ed(); ok && m.open.ref == m.opening && msg.err == nil {
+		// the same request read again, as after a rename: the edits stay
+		e.saved, e.work.Name = cloneRequest(msg.req), msg.req.Name
+		m.setEd(e)
+		m.open.req = msg.req
+	} else {
+		m.dropResponse()
+		m.open = &opened{ref: m.opening, req: msg.req, err: msg.err, ed: newEditor(msg.req)}
+	}
+	m.opening = ""
+	return m, m.sourceCmd()
 }
 
 // startFilter opens the filter for editing, holding the filter there is.
@@ -265,8 +285,19 @@ func (m Model) filterKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	return m, nil
 }
 
-// gotTree shows a newly read tree.
+// gotTree shows a newly read tree. After a rename or move it asks again
+// where the open request's inherited auth comes from, since names may have
+// changed.
 func (m Model) gotTree(msg treeMsg) (Model, tea.Cmd) {
+	m, cmd := m.showTree(msg)
+	if msg.from != "" {
+		return m, tea.Batch(cmd, m.sourceCmd())
+	}
+	return m, cmd
+}
+
+// showTree shows a newly read tree.
+func (m Model) showTree(msg treeMsg) (Model, tea.Cmd) {
 	m.busy = m.busy && !msg.change
 	switch {
 	case msg.gen < m.treeGen:
@@ -308,11 +339,13 @@ func (m *Model) rebase(from, to store.Ref) {
 	m.collapsed = collapsed
 }
 
-// forgetGone closes the open request, and stops opening one, when it is no
-// longer in the tree.
+// forgetGone closes the open request, dropping its response and cancelling
+// a send that is running, and stops opening one, when it is no longer in
+// the tree.
 func (m *Model) forgetGone() {
 	if m.open != nil && !contains(m.nodes, m.open.ref) {
 		m.open = nil
+		m.dropResponse()
 	}
 	if !contains(m.nodes, m.opening) {
 		m.opening = ""
@@ -375,8 +408,9 @@ func (m Model) sidebarBody(w int) []string {
 // rowLine draws row i, marking it when selected.
 func (m Model) rowLine(i, w int) string {
 	r := m.rows[i]
+	text := r.text(m.st, m.isOpen(r.ref) && m.modified())
 	if i != m.cursor {
-		return fit("  "+r.text(m.st), w)
+		return fit("  "+text, w)
 	}
-	return m.st.paint(m.st.selection, fit("> "+r.text(m.st), w))
+	return m.st.paint(m.st.selection, fit("> "+text, w))
 }

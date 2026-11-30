@@ -2,8 +2,10 @@ package tui
 
 import (
 	"fmt"
+	"os/exec"
 	"slices"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -16,6 +18,14 @@ type Options struct {
 	Backend Backend
 	// NoColor draws without any colour or text attribute.
 	NoColor bool
+	// Clipboard copies text to the clipboard; nil uses the terminal's
+	// OSC 52 escape and the system clipboard.
+	Clipboard func(text string) error
+	// Editor is the command that edits the file at path; nil uses the
+	// command in $EDITOR, or vi.
+	Editor func(path string) *exec.Cmd
+	// Getenv reads the environment; nil means an empty one.
+	Getenv func(string) string
 }
 
 // Model is the interface's state. It implements tea.Model.
@@ -49,6 +59,14 @@ type Model struct {
 
 	message string // shown in the footer until the next key
 	failed  bool   // message is an error
+
+	resp     response
+	expanded bool                                                 // the response fills the window
+	copy     func(string) tea.Cmd                                 // copies to the clipboard
+	every    func(time.Duration, func(time.Time) tea.Msg) tea.Cmd // the clock: tea.Tick
+	editor   func(string) *exec.Cmd                               // edits a file
+	exec     func(*exec.Cmd, tea.ExecCallback) tea.Cmd            // runs the editor: tea.ExecProcess
+	tempDir  string                                               // where the file to edit goes; empty for the system's
 }
 
 // New returns the interface for o, before it has a window.
@@ -59,6 +77,10 @@ func New(o Options) Model {
 		st:        newStyles(o.NoColor),
 		layout:    ComputeLayout(0, 0, false),
 		collapsed: map[store.Ref]bool{},
+		every:     tea.Tick,
+		copy:      clipboardOf(o.Clipboard),
+		editor:    editorOf(o),
+		exec:      tea.ExecProcess,
 	}
 }
 
@@ -85,12 +107,37 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 	case treeMsg:
 		return m.gotTree(msg)
 	case openedMsg:
-		m = m.gotOpened(msg)
+		return m.gotOpened(msg)
 	case configMsg:
 		m.gotConfig(msg)
 	case errMsg:
 		m.busy = m.busy && !msg.change
 		m.fail(msg.err)
+	default:
+		return m.more(msg)
+	}
+	return m, nil
+}
+
+// more handles the messages of the request editor and the response.
+func (m Model) more(msg tea.Msg) (Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case authSourceMsg:
+		m = m.gotSource(msg)
+	case savedMsg:
+		return m.gotSaved(msg)
+	case sentMsg:
+		m = m.gotSent(msg)
+	case tickMsg:
+		return m.gotTick(msg)
+	case copiedMsg:
+		m = m.gotCopied(msg)
+	case editorFileMsg:
+		return m.runEditor(msg)
+	case editorExitMsg:
+		return m, readBack(msg)
+	case editedMsg:
+		m = m.gotEdited(msg)
 	}
 	return m, nil
 }
@@ -99,7 +146,7 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 // field being edited to it.
 func (m Model) resize(w, h int) Model {
 	m.width, m.height = w, h
-	m.layout = ComputeLayout(w, h, false)
+	m.layout = ComputeLayout(w, h, m.expanded)
 	if m.filtering {
 		m.filterField = m.filterField.resize(m.filterWidth())
 	}
@@ -133,15 +180,17 @@ func (m Model) key(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	k := msg.String()
 	switch {
 	case k == "ctrl+c":
-		return m, tea.Quit
+		return m.interrupt()
 	case m.layout.TooSmall:
-		return m.tooSmallKey(k)
+		return m.tooSmallKey(msg)
 	case m.dlg != nil:
 		return m.dlg.key(m, msg)
 	case m.help:
 		return m.helpKey(k)
 	case m.filtering:
 		return m.filterKey(msg)
+	case m.editing():
+		return m.editKey(msg)
 	}
 	return m.bound(k)
 }
@@ -161,15 +210,45 @@ func (m Model) bound(k string) (Model, tea.Cmd) {
 const working = "working…"
 
 // tooSmallKey ignores every key but quit.
-func (m Model) tooSmallKey(k string) (Model, tea.Cmd) {
-	if k == "q" && !m.typing() {
-		return m, tea.Quit
+func (m Model) tooSmallKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
+	switch d := m.dlg.(type) {
+	case discardDialog:
+		if k := msg.String(); k == "y" || k == "n" {
+			return d.key(m, msg)
+		}
+	default:
+		if msg.String() == "q" && !m.typing() {
+			return m.quit()
+		}
 	}
 	return m, nil
 }
 
+// tooSmall is what a window below the smallest size shows: a message
+// asking for a larger one and, when the discard question is pending, the
+// question and its keys, each line cut to the window. With a size known,
+// every cell is painted.
+func (m Model) tooSmall() string {
+	rows := []string{fmt.Sprintf("pigeon needs a window of at least %d×%d (now %d×%d)", minWidth, minHeight, m.width, m.height)}
+	if m.width <= 0 || m.height <= 0 {
+		return rows[0]
+	}
+	if d, ok := m.dlg.(discardDialog); ok {
+		rows = append(rows, d.question(), m.st.hints(dialogHints(d.context()), "   "))
+	}
+	out := make([]string, m.height)
+	for i := range out {
+		line := ""
+		if i < len(rows) {
+			line = rows[i]
+		}
+		out[i] = m.st.paint(m.st.window, fit(line, m.width))
+	}
+	return strings.Join(out, "\n")
+}
+
 // typing reports whether keys are going into a text field.
-func (m Model) typing() bool { return m.filtering || (m.dlg != nil && m.dlg.typing()) }
+func (m Model) typing() bool { return m.filtering || (m.dlg != nil && m.dlg.typing()) || m.editing() }
 
 // helpKey closes help with ? or esc, and quits with q.
 func (m Model) helpKey(k string) (Model, tea.Cmd) {
@@ -177,13 +256,18 @@ func (m Model) helpKey(k string) (Model, tea.Cmd) {
 	case "?", "esc":
 		m.help = false
 	case "q":
-		return m, tea.Quit
+		m.help = false
+		return m.quit()
 	}
 	return m, nil
 }
 
-// cycle moves focus by n panes.
+// cycle moves focus by n panes, restoring the response first when it
+// fills the window.
 func (m Model) cycle(n int) Model {
+	if m.expanded {
+		m = m.toggleExpanded()
+	}
 	m.focus = (m.focus + Pane(n)) % paneCount
 	return m
 }
@@ -213,6 +297,8 @@ func (m Model) terminalCursor() *tea.Cursor {
 	case m.filtering:
 		c = m.filterField.Cursor()
 		x, y = m.filterRow()
+	case m.editing():
+		c, x, y = m.editCursor()
 	}
 	if c == nil {
 		return nil
@@ -224,7 +310,7 @@ func (m Model) terminalCursor() *tea.Cursor {
 
 func (m Model) render() string {
 	if m.layout.TooSmall {
-		return fmt.Sprintf("pigeon needs a window of at least %d×%d (now %d×%d)", minWidth, minHeight, m.width, m.height)
+		return m.tooSmall()
 	}
 	frame := m.frame()
 	switch {
@@ -236,16 +322,23 @@ func (m Model) render() string {
 	return frame
 }
 
-// frame is the header, the three panes and the footer.
+// frame is the header, the three panes, or the response alone when it is
+// expanded, and the footer.
 func (m Model) frame() string {
 	l := m.layout
-	side := m.pane(l.Sidebar, PaneSidebar, m.sidebarBody(l.Sidebar.W-2))
-	req := m.pane(l.Request, PaneRequest, m.requestBody(l.Request.W-2))
-	resp := m.pane(l.Response, PaneResponse, []string{" " + m.st.dim.Render("No response yet.")})
-	right := slices.Concat(req, resp)
+	resp := m.pane(l.Response, PaneResponse, m.responseBody(l.Response.W-2))
+	body := resp
+	if !m.expanded {
+		side := m.pane(l.Sidebar, PaneSidebar, m.sidebarBody(l.Sidebar.W-2))
+		right := slices.Concat(m.pane(l.Request, PaneRequest, m.requestBody(l.Request.W-2, l.Request.H-2)), resp)
+		for i := range side {
+			side[i] += right[i]
+		}
+		body = side
+	}
 	rows := []string{headerLine(m.st, m.width, m.env)}
-	for i := range side {
-		rows = append(rows, m.st.paint(m.st.window, side[i]+right[i]))
+	for _, r := range body {
+		rows = append(rows, m.st.paint(m.st.window, r))
 	}
 	message := m.message
 	if message == "" && m.busy {
@@ -265,6 +358,8 @@ func (m Model) footerHints() []string {
 		return dialogHints("help")
 	case m.filtering:
 		return dialogHints("filter")
+	case m.editing():
+		return m.editHints()
 	}
 	return hintsFor(m.focus)
 }
@@ -272,7 +367,7 @@ func (m Model) footerHints() []string {
 // pane draws one pane, marking it when it has focus.
 // Without colour, focus is a ▶ before the title.
 func (m Model) pane(r Rect, p Pane, body []string) []string {
-	title, focused := paneTitle(p), m.focus == p
+	title, focused := m.title(p), m.focus == p
 	if focused && m.st.plain {
 		title = "▶ " + title
 	}
@@ -280,7 +375,11 @@ func (m Model) pane(r Rect, p Pane, body []string) []string {
 	if focused {
 		l = lookFocused
 	}
-	return box(m.st, r.W, r.H, title, l, body)
+	right := ""
+	if p == PaneResponse {
+		right = m.status()
+	}
+	return box(m.st, r.W, r.H, title, right, l, body)
 }
 
 // opened is a request loaded for the request pane.
@@ -288,11 +387,26 @@ type opened struct {
 	ref store.Ref
 	req core.Request
 	err error
+	ed  editor
 }
 
-// requestBody is what the request pane shows, w cells wide: the problem
-// with a broken selected file, the open request, or how to open one.
-func (m Model) requestBody(w int) []string {
+// title is the title of pane p: its name, and for the request pane the
+// name of the open request.
+func (m Model) title(p Pane) string {
+	if p != PaneRequest || m.open == nil || m.open.err != nil {
+		return paneTitle(p)
+	}
+	mark := ""
+	if m.modified() {
+		mark = modifiedMark + " "
+	}
+	return paneTitle(p) + " · " + mark + clean(m.open.req.Name)
+}
+
+// requestBody is what the request pane shows, w cells wide and h high: the
+// problem with a broken selected file, the open request, or how to open
+// one.
+func (m Model) requestBody(w, h int) []string {
 	if r, ok := m.selected(); ok && r.err != nil {
 		return m.errorLines(r.err, w)
 	}
@@ -302,7 +416,10 @@ func (m Model) requestBody(w int) []string {
 	case m.open.err != nil:
 		return m.errorLines(m.open.err, w)
 	}
-	return summary(m.st, m.open.req)
+	if e, ok := m.ed(); ok {
+		return m.restBody(e, w, h)
+	}
+	return append(summary(m.st, m.open.req), " "+m.st.dim.Render("gRPC editing arrives in the next update."))
 }
 
 // errorLines shows err wrapped to w cells in the error style.
@@ -314,18 +431,25 @@ func (m Model) errorLines(err error, w int) []string {
 	return out
 }
 
-// summary describes a request in two lines: its name, then where it goes,
-// with the method in its label's colour.
-func summary(st styles, r core.Request) []string {
-	var where string
-	if r.Kind == core.KindGRPC {
-		method := "pick a method"
-		if r.GRPC.Service != "" && r.GRPC.Method != "" {
-			method = r.GRPC.Service + "/" + r.GRPC.Method
-		}
-		where = clean(r.GRPC.Target) + "  " + st.method("gRPC").Render(clean(method))
-	} else {
-		where = st.method(r.REST.Method).Render(clean(r.REST.Method)) + "  " + clean(r.REST.URL)
+// editCursor is where the terminal's cursor goes in the widget being
+// edited, and where in the window that widget's first cell is.
+func (m Model) editCursor() (c *tea.Cursor, x, y int) {
+	e, _ := m.ed()
+	ex, ey, _ := m.place(e, e.edit.at, e.edit.col)
+	c = e.edit.line.Cursor()
+	if e.edit.multi {
+		c = e.edit.area.Cursor()
 	}
+	return c, m.layout.Request.X + 1 + ex, m.layout.Request.Y + 1 + ey
+}
+
+// summary describes a gRPC request in two lines: its name, then its
+// target and method.
+func summary(st styles, r core.Request) []string {
+	method := "pick a method"
+	if r.GRPC.Service != "" && r.GRPC.Method != "" {
+		method = r.GRPC.Service + "/" + r.GRPC.Method
+	}
+	where := clean(r.GRPC.Target) + "  " + st.method("gRPC").Render(clean(method))
 	return []string{" " + clean(r.Name), " " + where}
 }

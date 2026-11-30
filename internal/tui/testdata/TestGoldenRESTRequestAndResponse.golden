@@ -1,0 +1,30 @@
+ pigeon                                                                          env: local  ? help 
+┌─ ▶ Collections ───────┐┌─ Request · Create order ────────────────────────────────────────────────┐
+│  ▾ go-notify          ││ POST     {{base_url}}/v1/orders                                [ Send ] │
+│    gRPC Notify        ││[Body]  Params   Headers (2)   Auth   Settings                           │
+│  ▾ orders-api         ││ Type             json                                                   │
+│    ▾ v1               ││ {                                                                       │
+│      GET  Get order   ││   "item": "book",                                                       │
+│    GET  List orders   ││   "qty": 2                                                              │
+│>   POST Create order  ││ }                                                                       │
+│                       ││                                                                         │
+│                       ││                                                                         │
+│                       ││                                                                         │
+│                       ││                                                                         │
+│                       ││                                                                         │
+│                       │└─────────────────────────────────────────────────────────────────────────┘
+│                       │┌─ Response ────────────────────────────────── 201 Created · 48ms · 212 B ┐
+│                       ││[Body]  Headers (6)                                                      │
+│                       ││ {                                                                       │
+│                       ││   "id": "ord_81f2",                                                     │
+│                       ││   "status": "pending"                                                   │
+│                       ││ }                                                                       │
+│                       ││                                                                         │
+│                       ││                                                                         │
+│                       ││                                                                         │
+│                       ││                                                                         │
+│                       ││                                                                         │
+│                       ││                                                                         │
+│                       ││                                                                         │
+└───────────────────────┘└─────────────────────────────────────────────────────────────────────────┘
+ enter open  / filter  n new  N folder  r rename  c copy  m move  d delete  tab pane  q quit  ? help

@@ -43,6 +43,31 @@ const (
 	actCopy     = "duplicate"
 	actMove     = "move (pick a destination folder)"
 	actDelete   = "delete, after a confirmation naming the item"
+	actRowUp    = "move to the row above"
+	actRowDown  = "move to the row below"
+	actTabPrev  = "previous tab"
+	actTabNext  = "next tab"
+	actActivate = "edit the field, or change the setting"
+	actSpace    = "toggle the row or setting"
+	actLeft     = "previous method or choice; the cell to the left"
+	actRight    = "next method or choice; the cell to the right"
+	actAddRow   = "add a row below"
+	actDelRow   = "delete the row"
+	actSend     = "send the request, saving it first"
+	actCancel   = "cancel the request being sent"
+	actScrollUp = "scroll up"
+	actScrollDn = "scroll down"
+	actPageUp   = "scroll up a page"
+	actPageDown = "scroll down a page"
+	actTop      = "go to the top"
+	actBottom   = "go to the end"
+	actScrollL  = "scroll left"
+	actScrollR  = "scroll right"
+	actRespPrev = "previous response tab"
+	actRespNext = "next response tab"
+	actZoom     = "expand the response to the whole window, or restore it"
+	actYank     = "copy the body"
+	actExternal = "edit the body in $EDITOR"
 )
 
 // Keys is every key the interface responds to outside a prompt. The footer
@@ -53,6 +78,8 @@ var Keys = []KeyBinding{
 	{Keys: []string{"shift+tab"}, Pane: paneAnywhere, Action: actPrevPane},
 	{Keys: []string{"q", "ctrl+c"}, Pane: paneAnywhere, Action: actQuit, Hint: "quit"},
 	{Keys: []string{"?"}, Pane: paneAnywhere, Action: actHelp, Hint: "help"},
+	{Keys: []string{"ctrl+s"}, Pane: paneAnywhere, Action: actSend, Hint: "send"},
+	{Keys: []string{"ctrl+x"}, Pane: paneAnywhere, Action: actCancel},
 	{Keys: []string{"up", "k"}, Pane: paneSidebar, Action: actUp},
 	{Keys: []string{"down", "j"}, Pane: paneSidebar, Action: actDown},
 	{Keys: []string{"left", "h"}, Pane: paneSidebar, Action: actCollapse},
@@ -65,6 +92,29 @@ var Keys = []KeyBinding{
 	{Keys: []string{"c"}, Pane: paneSidebar, Action: actCopy, Hint: "copy"},
 	{Keys: []string{"m"}, Pane: paneSidebar, Action: actMove, Hint: "move"},
 	{Keys: []string{"d"}, Pane: paneSidebar, Action: actDelete, Hint: "delete"},
+	{Keys: []string{"up", "k"}, Pane: paneRequest, Action: actRowUp},
+	{Keys: []string{"down", "j"}, Pane: paneRequest, Action: actRowDown},
+	{Keys: []string{"["}, Pane: paneRequest, Action: actTabPrev},
+	{Keys: []string{"]"}, Pane: paneRequest, Action: actTabNext, Hint: "tab"},
+	{Keys: []string{"enter", "i"}, Pane: paneRequest, Action: actActivate, Hint: "edit"},
+	{Keys: []string{"space"}, Pane: paneRequest, Action: actSpace},
+	{Keys: []string{"left"}, Pane: paneRequest, Action: actLeft},
+	{Keys: []string{"right"}, Pane: paneRequest, Action: actRight},
+	{Keys: []string{"a"}, Pane: paneRequest, Action: actAddRow, Hint: "add"},
+	{Keys: []string{"x"}, Pane: paneRequest, Action: actDelRow, Hint: "remove"},
+	{Keys: []string{"ctrl+o"}, Pane: paneRequest, Action: actExternal, Hint: "editor"},
+	{Keys: []string{"up", "k"}, Pane: paneResponse, Action: actScrollUp},
+	{Keys: []string{"down", "j"}, Pane: paneResponse, Action: actScrollDn},
+	{Keys: []string{"pgup"}, Pane: paneResponse, Action: actPageUp},
+	{Keys: []string{"pgdown"}, Pane: paneResponse, Action: actPageDown},
+	{Keys: []string{"home", "g"}, Pane: paneResponse, Action: actTop},
+	{Keys: []string{"end", "G"}, Pane: paneResponse, Action: actBottom},
+	{Keys: []string{"left"}, Pane: paneResponse, Action: actScrollL},
+	{Keys: []string{"right"}, Pane: paneResponse, Action: actScrollR},
+	{Keys: []string{"["}, Pane: paneResponse, Action: actRespPrev},
+	{Keys: []string{"]"}, Pane: paneResponse, Action: actRespNext, Hint: "tab"},
+	{Keys: []string{"z"}, Pane: paneResponse, Action: actZoom, Hint: "expand"},
+	{Keys: []string{"y"}, Pane: paneResponse, Action: actYank, Hint: "copy"},
 }
 
 // handler carries out an action.
@@ -74,7 +124,7 @@ type handler func(Model) (Model, tea.Cmd)
 var actions = map[string]handler{
 	actNextPane: func(m Model) (Model, tea.Cmd) { return m.cycle(1), nil },
 	actPrevPane: func(m Model) (Model, tea.Cmd) { return m.cycle(paneCount - 1), nil },
-	actQuit:     func(m Model) (Model, tea.Cmd) { return m, tea.Quit },
+	actQuit:     Model.quit,
 	actHelp:     func(m Model) (Model, tea.Cmd) { m.help = true; return m, nil },
 	actUp:       func(m Model) (Model, tea.Cmd) { return m.moveBy(-1), nil },
 	actDown:     func(m Model) (Model, tea.Cmd) { return m.moveBy(1), nil },
@@ -88,6 +138,36 @@ var actions = map[string]handler{
 	actCopy:     Model.duplicate,
 	actMove:     Model.move,
 	actDelete:   Model.remove,
+	actRowUp:    func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.move(-1) }) },
+	actRowDown:  func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.move(1) }) },
+	actTabPrev:  func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.turn(-1) }) },
+	actTabNext:  func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.turn(1) }) },
+	actActivate: Model.activate,
+	actSpace:    func(m Model) (Model, tea.Cmd) { return m.withEditor(editor.space) },
+	actLeft:     func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.side(-1) }) },
+	actRight:    func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.side(1) }) },
+	actAddRow:   func(m Model) (Model, tea.Cmd) { return m.withEditor(editor.addRow) },
+	actDelRow:   func(m Model) (Model, tea.Cmd) { return m.withEditor(editor.deleteRow) },
+	actSend:     Model.send,
+	actCancel:   Model.cancelSend,
+	actScrollUp: scrolling("up"),
+	actScrollDn: scrolling("down"),
+	actPageUp:   scrolling("pgup"),
+	actPageDown: scrolling("pgdown"),
+	actTop:      scrolling("top"),
+	actBottom:   scrolling("bottom"),
+	actScrollL:  scrolling("left"),
+	actScrollR:  scrolling("right"),
+	actRespPrev: func(m Model) (Model, tea.Cmd) { return m.turnResponse(-1), nil },
+	actRespNext: func(m Model) (Model, tea.Cmd) { return m.turnResponse(1), nil },
+	actZoom:     func(m Model) (Model, tea.Cmd) { return m.toggleExpanded(), nil },
+	actYank:     Model.copyBody,
+	actExternal: Model.openEditor,
+}
+
+// scrolling is the handler that scrolls the response as how says.
+func scrolling(how string) handler {
+	return func(m Model) (Model, tea.Cmd) { return m.scrollResponse(how), nil }
 }
 
 // paneName is the name Keys uses for p.
@@ -117,7 +197,8 @@ func bindingsFor(p Pane) []KeyBinding {
 
 // changes are the actions that change the workspace, or open a dialog
 // that does. Only one change runs at a time.
-var changes = map[string]bool{actNew: true, actFolder: true, actRename: true, actCopy: true, actMove: true, actDelete: true}
+var changes = map[string]bool{actNew: true, actFolder: true, actRename: true, actCopy: true, actMove: true, actDelete: true,
+	actSend: true}
 
 // lookup finds the action key k does while p has focus.
 func lookup(p Pane, k string) (string, bool) {
@@ -154,14 +235,32 @@ func helpLine(st styles, b KeyBinding, width int) string {
 	return st.key.Render(pad(strings.Join(b.Keys, " / "), width)) + "  " + b.Action
 }
 
-// helpLines is the help overlay's content for p.
-func helpLines(st styles, p Pane) []string {
+// helpLines is the help overlay's content for p: a line for each key that
+// works there or, when only is given, for each key of that pane only.
+func helpLines(st styles, p Pane, only ...string) []string {
 	w := keyColumn(p)
 	var out []string
 	for _, b := range bindingsFor(p) {
-		out = append(out, helpLine(st, b, w))
+		if len(only) == 0 || b.Pane == only[0] {
+			out = append(out, helpLine(st, b, w))
+		}
 	}
 	return out
+}
+
+// anywhereItem is how a key that works anywhere reads when packed.
+func anywhereItem(b KeyBinding) string { return strings.Join(b.Keys, " / ") + " " + b.Action }
+
+// anywhereHelp is the keys that work anywhere, packed into lines at most
+// width cells wide.
+func anywhereHelp(st styles, width int) []string {
+	var items []string
+	for _, b := range Keys {
+		if b.Pane == paneAnywhere {
+			items = append(items, st.key.Render(strings.Join(b.Keys, " / "))+" "+b.Action)
+		}
+	}
+	return pack("Anywhere:", items, width)
 }
 
 // HintSet is what the footer shows while a prompt or overlay has the keys.
@@ -180,6 +279,9 @@ var DialogHints = []HintSet{
 	{Context: "move", Hints: []string{"↑/↓ choose", "enter move", "esc cancel"}},
 	{Context: "delete", Hints: []string{"y delete", "n cancel"}},
 	{Context: "help", Hints: []string{"esc or ? close"}},
+	{Context: "edit", Hints: []string{"esc done", "enter done", "ctrl+s send"}},
+	{Context: "text", Hints: []string{"esc done", "ctrl+s send", "ctrl+o editor"}},
+	{Context: "discard", Hints: []string{"y discard", "n cancel"}},
 }
 
 // dialogHints is the hints DialogHints lists for context.
@@ -198,14 +300,28 @@ const helpWrap = 72
 // fieldHint is k as help shows it: its keys, then its hint.
 func fieldHint(k FieldKey) string { return strings.Join(k.Keys, "/") + " " + k.Hint }
 
-// fieldHelp is the help overlay's lines on the keys of text fields: each
-// row of FieldKeys as its keys and hint, packed into lines at most width
-// cells wide after an "In text fields:" heading.
+// fieldHelp is the help overlay's lines on the keys of text fields and
+// of the body's text area: each row of FieldKeys, then of AreaKeys, as its
+// keys and hint, packed into lines at most width cells wide after a
+// heading.
 func fieldHelp(st styles, width int) []string {
-	items := []string{"In text fields:"}
-	for _, k := range FieldKeys {
+	return append(packHelp(st, "In text fields:", FieldKeys, width), packHelp(st, "In the body editor, also:", AreaKeys, width)...)
+}
+
+// packHelp is keys as their keys and hints, packed into lines at most
+// width cells wide after heading.
+func packHelp(st styles, heading string, keys []FieldKey, width int) []string {
+	var items []string
+	for _, k := range keys {
 		items = append(items, st.hint(fieldHint(k)))
 	}
+	return pack(heading, items, width)
+}
+
+// pack puts heading and items on lines at most width cells wide, two
+// spaces apart.
+func pack(heading string, items []string, width int) []string {
+	items = append([]string{heading}, items...)
 	var out []string
 	line := ""
 	for _, it := range items {

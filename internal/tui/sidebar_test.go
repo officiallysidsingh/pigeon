@@ -227,12 +227,14 @@ func TestOpenRequest(t *testing.T) {
 	require.NotNil(t, m.open)
 	assert.Equal(t, store.Ref("orders-api/list-orders"), m.open.ref)
 	assert.Equal(t, "List orders", m.open.req.Name)
-	assert.Equal(t, " List orders\n GET  https://example.test/orders", requestPane(m))
+	assert.Contains(t, lines(m)[1], "Request · List orders")
+	assert.True(t, strings.HasPrefix(requestPane(m), " GET      https://example.test/orders "), requestPane(m))
 
 	m = press(t, m, "k", "k", "k", "k", "k", "enter")
-	assert.Equal(t, " Notify\n localhost:50051  notify.v1.Notifier/Send", requestPane(m))
+	assert.Equal(t, " Notify\n localhost:50051  notify.v1.Notifier/Send\n gRPC editing arrives in the next update.",
+		requestPane(m))
 	m = press(t, m, "j", "enter")
-	assert.Equal(t, " Pick\n dns:///api:443  pick a method", requestPane(m))
+	assert.True(t, strings.HasPrefix(requestPane(m), " Pick\n dns:///api:443  pick a method\n"), requestPane(m))
 
 	// a request that fails to load shows why
 	f.fail["LoadRequest"] = errors.New("gone")
@@ -262,7 +264,7 @@ func TestSanitisesNames(t *testing.T) {
 	assert.Contains(t, v, `c\x1b]0;pwned\x07`)
 	assert.Contains(t, v, `GE\x e\x1b[2J\nn`)
 	m = press(t, m, "j", "enter")
-	assert.Contains(t, requestPane(m), `e\x1b[2J\nn`)
+	assert.Contains(t, lines(m)[1], `Request · e\x1b[2J\nn`)
 	assert.Contains(t, requestPane(m), `GE\x1bT  https://x.test/\x1b[1m`)
 	assert.NotContains(t, view(m), "\x1b")
 }

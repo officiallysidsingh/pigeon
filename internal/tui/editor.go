@@ -1,0 +1,205 @@
+package tui
+
+import (
+	"github.com/officiallysidsingh/pigeon/internal/core"
+)
+
+// tab is one of the request pane's tabs.
+type tab int
+
+// The tabs, in order.
+const (
+	tabBody tab = iota
+	tabParams
+	tabHeaders
+	tabAuth
+	tabSettings
+	tabCount
+)
+
+// tabNames are the tabs' labels.
+var tabNames = [tabCount]string{"Body", "Params", "Headers", "Auth", "Settings"}
+
+// stopKind is what kind of thing a focus stop is.
+type stopKind int
+
+// The kinds of focus stop.
+const (
+	stopField  stopKind = iota // a one-line text, edited in a field
+	stopChoice                 // a setting picked from a list
+	stopToggle                 // a yes or no setting
+	stopRow                    // a row of a table
+	stopEmpty                  // an empty table, where a adds the first row
+	stopText                   // the body's text, edited in a text area
+)
+
+// stop is one place the focus can be in the request pane.
+type stop struct {
+	kind stopKind
+	what what
+	i    int // the row, in a table
+}
+
+// headStops are the stops of the first line: the method and the URL.
+const headStops = 2
+
+// editor is the state of the request pane for an open REST request: the
+// request as last loaded or saved, the working copy being edited, and
+// where the focus is.
+type editor struct {
+	saved, work core.Request
+	tab         tab
+	focus       int // index into stops
+	col         int // the cell, in a table
+	offset      int // the first content line shown
+	edit        editing
+	source      source
+}
+
+// newEditor is the editor for r, just loaded.
+func newEditor(r core.Request) editor {
+	return editor{saved: cloneRequest(r), work: cloneRequest(r)}
+}
+
+// stops lists every place the focus can go, in order: the method, the URL,
+// then the rows of the active tab.
+func (e editor) stops() []stop {
+	out := []stop{{kind: stopField, what: wMethod}, {kind: stopField, what: wURL}}
+	return append(out, tabStops[e.tab](e.work)...)
+}
+
+// tabStops lists the stops of each tab.
+var tabStops = [tabCount]func(core.Request) []stop{
+	bodyStops,
+	func(r core.Request) []stop { return tableStops(wParams, len(r.REST.Params)) },
+	func(r core.Request) []stop { return tableStops(wHeaders, len(r.REST.Headers)) },
+	authStops,
+	func(core.Request) []stop {
+		return []stop{{kind: stopField, what: wTimeout}, {kind: stopToggle, what: wFollow},
+			{kind: stopToggle, what: wVerify}}
+	},
+}
+
+// bodyStops are the type, then what the type takes.
+func bodyStops(r core.Request) []stop {
+	out := []stop{{kind: stopChoice, what: wBodyType}}
+	switch r.REST.Body.Type {
+	case core.BodyJSON, core.BodyText:
+		out = append(out, stop{kind: stopText, what: wBodyText})
+	case core.BodyForm:
+		out = append(out, tableStops(wForm, len(r.REST.Body.Form))...)
+	case core.BodyMultipart:
+		out = append(out, tableStops(wParts, len(r.REST.Body.Parts))...)
+	case core.BodyFile:
+		out = append(out, stop{kind: stopField, what: wBodyFile})
+	}
+	return out
+}
+
+// authFields are the fields each kind of auth takes.
+var authFields = map[core.AuthType][]what{
+	core.AuthBearer: {wToken},
+	core.AuthBasic:  {wUsername, wPassword},
+	core.AuthAPIKey: {wKeyName, wKeyValue},
+}
+
+// authStops are the type, then its fields.
+func authStops(r core.Request) []stop {
+	out := []stop{{kind: stopChoice, what: wAuthType}}
+	for _, w := range authFields[r.Auth.Type] {
+		out = append(out, stop{kind: stopField, what: w})
+	}
+	return out
+}
+
+// tableStops are a table's rows, or the empty table.
+func tableStops(w what, n int) []stop {
+	if n == 0 {
+		return []stop{{kind: stopEmpty, what: w}}
+	}
+	out := make([]stop, n)
+	for i := range out {
+		out[i] = stop{kind: stopRow, what: w, i: i}
+	}
+	return out
+}
+
+// at is the stop with the focus.
+func (e editor) at() stop { return e.stops()[e.focus] }
+
+// change applies f to a copy of the working copy, so that earlier models
+// keep theirs.
+func (e editor) change(f func(r *core.Request)) editor {
+	r := cloneRequest(e.work)
+	f(&r)
+	e.work = r
+	return e
+}
+
+// fix keeps the focus on a stop that exists, after the stops changed.
+func (e editor) fix() editor {
+	e.focus = max(min(e.focus, len(e.stops())-1), 0)
+	return e
+}
+
+// move moves the focus n stops, staying inside the pane. In a table the
+// cell stays the same.
+func (e editor) move(n int) editor {
+	if i := e.focus + n; i >= 0 && i < len(e.stops()) {
+		e.focus = i
+	}
+	if s := e.at(); s.kind == stopRow {
+		return e.moveCell(0)
+	}
+	return e
+}
+
+// turn shows the tab n places away. Focus in a tab goes to the first row
+// of the new one; on the first line it stays.
+func (e editor) turn(n int) editor {
+	e.tab = (e.tab + tab(n) + tabCount) % tabCount
+	if e.focus >= headStops {
+		e.focus, e.col = headStops, 0
+	}
+	e.offset = 0
+	return e
+}
+
+// cycle changes the focused choice, or the method, by n values.
+func (e editor) cycle(n int) editor {
+	c, ok := choices[e.at().what]
+	if !ok {
+		return e
+	}
+	return e.change(func(r *core.Request) { c.set(r, next(c.values, c.get(*r), n)) })
+}
+
+// flip changes the focused yes or no setting.
+func (e editor) flip() editor {
+	t, ok := toggles[e.at().what]
+	if !ok {
+		return e
+	}
+	return e.change(func(r *core.Request) { *t(r) = !*t(r) })
+}
+
+// space does what space does on the focused stop: change a choice or a
+// toggle.
+func (e editor) space() editor {
+	switch e.at().kind {
+	case stopChoice:
+		return e.cycle(1)
+	case stopRow:
+		return e.toggleRow()
+	}
+	return e.flip()
+}
+
+// side does what left (n = -1) or right (n = 1) does: move between the
+// cells of a table, or cycle the method or a choice.
+func (e editor) side(n int) editor {
+	if e.at().kind == stopRow {
+		return e.moveCell(n)
+	}
+	return e.cycle(n)
+}

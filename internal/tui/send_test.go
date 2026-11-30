@@ -1,0 +1,444 @@
+package tui
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/exp/teatest/v2"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/officiallysidsingh/pigeon/internal/core"
+	"github.com/officiallysidsingh/pigeon/internal/store"
+)
+
+// created is the response of the design's mock-up.
+func created() core.Result {
+	return core.Result{Kind: core.KindREST, Duration: 48 * time.Millisecond, REST: &core.RESTResult{
+		Status: 201, StatusText: "Created", Proto: "HTTP/1.1",
+		Headers: []core.Pair{{Name: "Content-Type", Value: "application/json", Enabled: true}},
+		Body:    []byte(`{"id":"ord_81f2","status":"pending"}`), Size: 212,
+	}}
+}
+
+// openAndSend opens Create order in a coloured 100×30 interface whose
+// backend answers res, sends it and gives the response pane focus.
+func openAndSend(t *testing.T, res core.Result) Model {
+	t.Helper()
+	f := sampleFake()
+	f.result = res
+	m := start(t, Options{Backend: f}, 100, 30)
+	m = press(t, selectRef(t, m, "orders-api/create-order"), "enter", "ctrl+s", "tab", "tab")
+	require.Equal(t, PaneResponse, m.focus)
+	return m
+}
+
+// render is the view with each tab of the response shown.
+func render(m Model) string {
+	next, _ := m.Update(keyMsg("]"))
+	return view(m) + "\n" + view(next.(Model))
+}
+
+// responsePane is the text inside the response pane's border.
+func responsePane(m Model) []string {
+	var out []string
+	l := m.layout.Response
+	for _, r := range lines(m)[l.Y+1 : l.Y+l.H-1] {
+		out = append(out, strings.TrimRight(cut(r, l.X+1, l.X+l.W-1), " "))
+	}
+	for len(out) > 0 && out[len(out)-1] == "" {
+		out = out[:len(out)-1]
+	}
+	return out
+}
+
+// responseTop is the response pane's top border.
+func responseTop(m Model) string {
+	l := m.layout.Response
+	return cut(lines(m)[l.Y], l.X, l.X+l.W)
+}
+
+// sendPlain opens Create order in a plain interface over f, sends it and
+// gives the response pane focus.
+func sendPlain(t *testing.T, f *fakeBackend) Model {
+	t.Helper()
+	m := openREST(t, f, "orders-api/create-order")
+	return press(t, m, "ctrl+s", "tab")
+}
+
+func TestSendShowsResponse(t *testing.T) {
+	f := sampleFake()
+	f.cfg.Environment = "local"
+	f.result = created()
+	m := sendPlain(t, f)
+	assert.Contains(t, f.calls, "Send orders-api/create-order local")
+	assert.Equal(t, "┌─ ▶ Response "+strings.Repeat("─", 32)+" 201 Created · 48ms · 212 B ┐", responseTop(m))
+	assert.Equal(t, []string{
+		"[Body]  Headers (1)",
+		" {",
+		`   "id": "ord_81f2",`,
+		`   "status": "pending"`,
+		" }",
+	}, responsePane(m))
+
+	m = press(t, m, "]")
+	assert.Equal(t, []string{" Body  [Headers (1)]", " Content-Type: application/json"}, responsePane(m))
+
+	m = press(t, m, "[")
+	assert.Equal(t, "[Body]  Headers (1)", responsePane(m)[0])
+	assert.Contains(t, footer(m), "] tab")
+}
+
+func TestSendSavesFirst(t *testing.T) {
+	f := sampleFake()
+	f.result = created()
+	m := openREST(t, f, "orders-api/create-order")
+	m = setURL(t, m, "https://example.test/saved")
+	f.calls = nil
+	m = press(t, m, "ctrl+s")
+	require.Len(t, f.calls, 3)
+	assert.Equal(t, []string{"SaveRequest orders-api/create-order", "Tree", "Send orders-api/create-order "}, f.calls)
+	assert.False(t, m.modified())
+
+	// an invalid request is neither saved nor sent
+	m = setURL(t, m, "")
+	f.calls = nil
+	m = press(t, m, "ctrl+s")
+	assert.Empty(t, f.calls)
+	assert.Contains(t, footer(m), "rest: url is required")
+}
+
+func TestSendWhileEditing(t *testing.T) {
+	f := sampleFake()
+	f.result = created()
+	m := openREST(t, f, "orders-api/create-order")
+	m = press(t, m, "down", "enter", "end")
+	m = typeText(t, m, "/2")
+	m = press(t, m, "ctrl+s")
+	assert.True(t, m.typing(), "still editing")
+	assert.Equal(t, "https://example.test/orders/2", f.reqs["orders-api/create-order"].REST.URL)
+	assert.Contains(t, responseTop(m), "201 Created")
+}
+
+func TestSendWhileSendingIgnored(t *testing.T) {
+	f := sampleFake()
+	release := make(chan struct{})
+	f.sendHook = func(context.Context) (core.Result, error) { <-release; return created(), nil }
+	m := openREST(t, f, "orders-api/create-order")
+	next, cmd := m.Update(keyMsg("ctrl+s"))
+	require.NotNil(t, cmd)
+	m = next.(Model)
+	next, again := m.Update(keyMsg("ctrl+s"))
+	assert.Nil(t, again)
+	m = next.(Model)
+	close(release)
+	m = settle(t, m, cmd).m
+	assert.Equal(t, 1, count(f.calls, "Send"))
+	assert.Contains(t, responseTop(m), "201 Created")
+}
+
+func TestSendingShowsElapsed(t *testing.T) {
+	f := sampleFake()
+	f.sendHook = func(ctx context.Context) (core.Result, error) { <-ctx.Done(); return core.Result{}, nil }
+	m := openREST(t, f, "orders-api/create-order")
+	next, _ := m.Update(keyMsg("ctrl+s"))
+	m = next.(Model)
+	assert.Equal(t, []string{"Sending… 0.0s"}, trimAll(responsePane(m)))
+	for range 12 {
+		next, _ := m.Update(tickMsg{gen: m.resp.gen})
+		m = next.(Model)
+	}
+	assert.Equal(t, []string{"Sending… 1.2s"}, trimAll(responsePane(m)))
+	// a tick of an earlier send changes nothing
+	next, cmd := m.Update(tickMsg{gen: m.resp.gen - 1})
+	assert.Nil(t, cmd)
+	assert.Equal(t, view(m), view(next.(Model)))
+
+	// with colour a spinner turns
+	c := start(t, Options{Backend: f}, 100, 30)
+	c = press(t, selectRef(t, c, "orders-api/create-order"), "enter")
+	next, _ = c.Update(keyMsg("ctrl+s"))
+	c = next.(Model)
+	first := responsePane(c)[0]
+	next, _ = c.Update(tickMsg{gen: c.resp.gen})
+	assert.NotEqual(t, first, responsePane(next.(Model))[0])
+	assert.Contains(t, first, "Sending…")
+	m.resp.cancel()
+	c.resp.cancel()
+}
+
+func TestTicks(t *testing.T) {
+	m := New(Options{Backend: sampleFake()})
+	var every time.Duration
+	m.every = func(d time.Duration, fn func(time.Time) tea.Msg) tea.Cmd {
+		every = d
+		return func() tea.Msg { return fn(time.Time{}) }
+	}
+	assert.Equal(t, tickMsg{gen: 3}, m.tick(3)())
+	assert.Equal(t, 100*time.Millisecond, every)
+}
+
+func TestCancelSend(t *testing.T) {
+	f := sampleFake()
+	f.sendHook = func(ctx context.Context) (core.Result, error) {
+		<-ctx.Done()
+		return core.Result{Kind: core.KindREST, Err: `Post "https://example.test/orders": context canceled`}, nil
+	}
+	m := openREST(t, f, "orders-api/create-order")
+	next, cmd := m.Update(keyMsg("ctrl+s"))
+	m = next.(Model)
+	next, none := m.Update(keyMsg("ctrl+x"))
+	assert.Nil(t, none)
+	m = settle(t, next.(Model), cmd).m
+	assert.Equal(t, []string{"Failed:", `Post "https://example.test/orders": context canceled`}, trimAll(responsePane(m)))
+
+	// ctrl+x with nothing being sent does nothing
+	next, none = m.Update(keyMsg("ctrl+x"))
+	assert.Nil(t, none)
+	assert.Equal(t, view(m), view(next.(Model)))
+}
+
+func TestOpeningAnotherRequestCancelsTheSend(t *testing.T) {
+	f := sampleFake()
+	var cancelled bool
+	f.sendHook = func(ctx context.Context) (core.Result, error) {
+		<-ctx.Done()
+		cancelled = true
+		return created(), nil
+	}
+	m := openREST(t, f, "orders-api/create-order")
+	next, cmd := m.Update(keyMsg("ctrl+s"))
+	m = press(t, selectRef(t, press(t, next.(Model), "shift+tab"), "orders-api/list-orders"), "enter")
+	assert.Equal(t, []string{"No response yet."}, trimAll(responsePane(m)))
+	m = settle(t, m, cmd).m
+	assert.True(t, cancelled)
+	assert.Equal(t, []string{"No response yet."}, trimAll(responsePane(m)), "the old answer is dropped")
+	assert.Equal(t, store.Ref("orders-api/list-orders"), m.open.ref)
+}
+
+func TestPrepareErrorShown(t *testing.T) {
+	f := sampleFake()
+	f.sendErr = &core.MissingVariablesError{Names: []string{"base\x1b[2J", "token"}}
+	m := sendPlain(t, f)
+	rows := trimAll(responsePane(m))
+	assert.Equal(t, "Not sent:", rows[0])
+	assert.Contains(t, strings.Join(rows[1:], " "), `base\x1b[2J`)
+	assert.NotContains(t, responseTop(m), "·")
+
+	f.sendErr = errors.New("environment \"x\" not found")
+	c := start(t, Options{Backend: f}, 100, 30)
+	c = press(t, selectRef(t, c, "orders-api/create-order"), "enter", "ctrl+s")
+	assert.Contains(t, view(c), rgb(Mocha.Red)+"m")
+}
+
+func TestTransportErrorShown(t *testing.T) {
+	f := sampleFake()
+	f.result = core.Result{Kind: core.KindREST, Err: "dial tcp 127.0.0.1:1: connect: connection refused\x07"}
+	m := sendPlain(t, f)
+	assert.Equal(t, []string{"Failed:", `dial tcp 127.0.0.1:1: connect: connection refused\x07`},
+		trimAll(responsePane(m)))
+	assert.Equal(t, view(m), view(press(t, m, "]", "down", "pgdown", "end", "right")), "nothing to scroll")
+}
+
+func TestNotSentOnGRPC(t *testing.T) {
+	f := sampleFake()
+	m := press(t, selectRef(t, plain(t, f), "go-notify/notify"), "enter", "ctrl+s")
+	assert.Contains(t, footer(m), "gRPC sending arrives in the next update.")
+	assert.Zero(t, count(f.calls, "Send"))
+	_ = press(t, plain(t, f), "ctrl+s")
+	assert.Zero(t, count(f.calls, "Send"))
+}
+
+func TestBinaryBodyDescription(t *testing.T) {
+	f := sampleFake()
+	f.result = core.Result{Kind: core.KindREST, REST: &core.RESTResult{Status: 200, StatusText: "OK",
+		Headers: []core.Pair{{Name: "Content-Type", Value: "image/png\x1b", Enabled: true}},
+		Body:    []byte{0x89, 'P', 'N', 'G'}, Size: 4}}
+	m := sendPlain(t, f)
+	assert.Equal(t, `binary body, image/png\x1b, 4 B`, trimAll(responsePane(m))[1])
+
+	f.result.REST.Headers = nil
+	f.result.REST.Body = []byte{0xff}
+	m = sendPlain(t, f)
+	assert.Equal(t, `binary body, no content type, 4 B`, trimAll(responsePane(m))[1])
+}
+
+func TestEmptyBody(t *testing.T) {
+	f := sampleFake()
+	f.result = core.Result{Kind: core.KindREST, REST: &core.RESTResult{Status: 204, StatusText: "No Content"}}
+	m := sendPlain(t, f)
+	assert.Equal(t, []string{"[Body]  Headers", "Empty body."}, trimAll(responsePane(m)))
+	assert.Contains(t, responseTop(m), " 204 No Content · 0ms · 0 B ")
+}
+
+func TestTruncatedNotice(t *testing.T) {
+	f := sampleFake()
+	f.result = core.Result{Kind: core.KindREST, REST: &core.RESTResult{Status: 200, StatusText: "OK",
+		Body: []byte("abc"), Size: 15 << 20, Truncated: true}}
+	m := sendPlain(t, f)
+	assert.Equal(t, []string{"[Body]  Headers", "showing the first 10 MB of 15.0 MB", "abc"}, trimAll(responsePane(m)))
+}
+
+func TestResponseEscapesAreNeutralised(t *testing.T) {
+	m := openAndSend(t, core.Result{Kind: core.KindREST, REST: &core.RESTResult{
+		Status: 200, Headers: []core.Pair{{Name: "X-Evil", Value: "\x1b]0;pwned\x07", Enabled: true}},
+		Body: []byte("\x1b[2Jcleared"),
+	}})
+	out := render(m)
+	require.NotContains(t, out, "\x1b[2J")
+	require.NotContains(t, out, "\x1b]0;")
+	require.Contains(t, out, `\x1b[2Jcleared`)
+	require.Contains(t, out, `X-Evil: \x1b]0;pwned\x07`)
+}
+
+func TestStatusColours(t *testing.T) {
+	for status, c := range map[int]string{200: rgb(Mocha.Green), 302: rgb(Mocha.Sky), 404: rgb(Mocha.Peach),
+		503: rgb(Mocha.Red), 101: rgb(Mocha.Text)} {
+		m := openAndSend(t, core.Result{Kind: core.KindREST, REST: &core.RESTResult{Status: status, StatusText: "S"}})
+		assert.Contains(t, responseTop(m), c, status)
+	}
+}
+
+func TestResponseScroll(t *testing.T) {
+	f := sampleFake()
+	var b []string
+	for i := range 40 {
+		b = append(b, "line "+strings.Repeat("x", i*3))
+	}
+	f.result = core.Result{Kind: core.KindREST, REST: &core.RESTResult{Status: 200, StatusText: "OK",
+		Body: []byte(strings.Join(b, "\r\n") + "\tend")}}
+	m := sendPlain(t, f)
+	first := func(m Model) string { return trimAll(responsePane(m))[1] }
+	assert.Equal(t, "line", first(m))
+	m = press(t, m, "down", "j")
+	assert.Equal(t, "line xxxxxx", first(m))
+	m = press(t, m, "up")
+	assert.Equal(t, "line xxx", first(m))
+	m = press(t, m, "k", "pgdown")
+	assert.Equal(t, "line "+strings.Repeat("x", 33), first(m))
+	m = press(t, m, "pgup")
+	assert.Equal(t, "line", first(m))
+	m = press(t, m, "end")
+	rows := trimAll(responsePane(m))
+	assert.Equal(t, "line "+strings.Repeat("x", 67), rows[len(rows)-1])
+	m = press(t, m, "home")
+	assert.Equal(t, "line", first(m))
+	m = press(t, m, "G", "g")
+	assert.Equal(t, "line", first(m))
+
+	// long lines scroll sideways, no further than their end
+	m = press(t, m, "G", "right")
+	assert.True(t, strings.HasPrefix(trimAll(responsePane(m))[len(rows)-1], "xxxx"), "scrolled")
+	for range 40 {
+		m = press(t, m, "right")
+	}
+	last := trimAll(responsePane(m))
+	assert.True(t, strings.HasSuffix(last[len(last)-1], "x    end"), last[len(last)-1])
+	m = press(t, m, "left")
+	for range 40 {
+		m = press(t, m, "left")
+	}
+	assert.True(t, strings.HasPrefix(trimAll(responsePane(m))[len(rows)-1], "line"))
+	for i, row := range lines(m) {
+		assert.Equal(t, 100, displayWidth(row), "row %d", i)
+	}
+}
+
+func TestResponseKeysWithoutAResponse(t *testing.T) {
+	m := press(t, plain(t, sampleFake()), "tab", "tab")
+	for _, k := range []string{"up", "down", "pgup", "pgdown", "home", "end", "g", "G", "left", "right", "[", "]"} {
+		next, cmd := m.Update(keyMsg(k))
+		assert.Nil(t, cmd, k)
+		assert.Equal(t, view(m), view(next.(Model)), k)
+	}
+}
+
+func TestStatusTitleFitsNarrowPanes(t *testing.T) {
+	f := sampleFake()
+	f.result = created()
+	f.result.REST.StatusText = strings.Repeat("Very Long Reason ", 6)
+	for _, size := range [][2]int{{80, 24}, {100, 30}} {
+		m := start(t, Options{Backend: f, NoColor: true}, size[0], size[1])
+		m = press(t, selectRef(t, m, "orders-api/create-order"), "enter", "ctrl+s")
+		for i, row := range lines(m) {
+			assert.Equal(t, size[0], displayWidth(row), "%v row %d", size, i)
+		}
+	}
+}
+
+func TestGoldenRESTRequestAndResponse(t *testing.T) {
+	f := sampleFake()
+	f.cfg.Environment = "local"
+	r := f.reqs["orders-api/create-order"]
+	r.REST.URL = "{{base_url}}/v1/orders"
+	r.REST.Headers = []core.Pair{{Name: "Content-Type", Value: "application/json", Enabled: true},
+		{Name: "Authorization", Value: "Bearer {{token}}", Enabled: true}}
+	r.REST.Body = core.Body{Type: core.BodyJSON, Content: "{\n  \"item\": \"book\",\n  \"qty\": 2\n}"}
+	f.reqs["orders-api/create-order"] = r
+	f.result = created()
+	for _, h := range []string{"Date", "Content-Length", "Location", "Server", "Vary"} {
+		f.result.REST.Headers = append(f.result.REST.Headers, core.Pair{Name: h, Value: "x", Enabled: true})
+	}
+	tm := teatest.NewTestModel(t, New(Options{Backend: f, NoColor: true}), teatest.WithInitialTermSize(100, 30))
+	waitFor(t, tm, "orders-api")
+	tm.Type("jjjjjj")
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
+	waitFor(t, tm, "base_url")
+	tm.Send(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+	waitFor(t, tm, "201 Created")
+	teatest.RequireEqualOutput(t, finalView(t, tm))
+}
+
+func TestHeadersScroll(t *testing.T) {
+	f := sampleFake()
+	f.result = created()
+	for i := range 30 {
+		f.result.REST.Headers = append(f.result.REST.Headers, core.Pair{Name: fmt.Sprintf("X-%02d", i), Value: "v"})
+	}
+	m := press(t, sendPlain(t, f), "]", "down")
+	assert.Equal(t, " X-00: v", responsePane(m)[1])
+	m = press(t, m, "[")
+	assert.Equal(t, " {", responsePane(m)[1], "the body keeps its place")
+}
+
+func TestDeletingTheOpenRequestDropsItsResponse(t *testing.T) {
+	f := sampleFake()
+	var cancelled bool
+	f.sendHook = func(ctx context.Context) (core.Result, error) {
+		cancelled = ctx.Err() != nil
+		return created(), nil
+	}
+	m := openREST(t, f, "orders-api/create-order")
+	next, cmd := m.Update(keyMsg("ctrl+s"))
+	m = press(t, next.(Model), "shift+tab", "d", "y")
+	require.Nil(t, m.open)
+	assert.Equal(t, []string{"No response yet."}, trimAll(responsePane(m)))
+	m = settle(t, m, cmd).m
+	assert.True(t, cancelled, "the send was cancelled")
+	assert.Equal(t, []string{"No response yet."}, trimAll(responsePane(m)), "its answer is dropped")
+}
+
+func TestReloadKeepsARunningSend(t *testing.T) {
+	f := sampleFake()
+	var cancelled bool
+	f.sendHook = func(ctx context.Context) (core.Result, error) {
+		cancelled = ctx.Err() != nil
+		return created(), nil
+	}
+	m := openREST(t, f, "orders-api/create-order")
+	next, cmd := m.Update(keyMsg("ctrl+s"))
+	m = next.(Model)
+	must(f.CreateCollection("zeta"))
+	m = send(t, m, reload(f, "", false, m.gen+1)).m
+	require.NotNil(t, m.open)
+	assert.True(t, m.resp.sending)
+	assert.Equal(t, []string{"Sending… 0.0s"}, trimAll(responsePane(m)))
+	m = settle(t, m, cmd).m
+	assert.False(t, cancelled, "the send was not cancelled")
+	assert.Contains(t, responseTop(m), "201 Created")
+}

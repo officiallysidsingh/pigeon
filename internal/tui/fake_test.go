@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"path"
 	"slices"
 	"strings"
@@ -21,10 +22,17 @@ type fakeBackend struct {
 	calls []string
 	// dupName names a duplicate; nil adds " copy".
 	dupName func(string) string
+	// sources says where each request's inherited auth comes from.
+	sources map[store.Ref]store.AuthSource
+	// result and sendErr are what Send returns; sendHook, when set, is
+	// called instead.
+	result   core.Result
+	sendErr  error
+	sendHook func(ctx context.Context) (core.Result, error)
 }
 
 func newFake() *fakeBackend {
-	return &fakeBackend{reqs: map[store.Ref]core.Request{}, fail: map[string]error{}}
+	return &fakeBackend{reqs: map[store.Ref]core.Request{}, fail: map[string]error{}, sources: map[store.Ref]store.AuthSource{}}
 }
 
 // sampleFake is a workspace with two collections, a folder and four requests:
@@ -165,6 +173,9 @@ func (f *fakeBackend) SaveRequest(ref store.Ref, r core.Request) error {
 		return err
 	}
 	f.reqs[ref] = r
+	if n := f.node(ref); n != nil && r.REST != nil {
+		n.Label = r.REST.Method
+	}
 	return nil
 }
 
@@ -287,4 +298,24 @@ func (f *fakeBackend) SaveConfig(c store.Config) error {
 	}
 	f.cfg = c
 	return nil
+}
+
+func (f *fakeBackend) AuthSource(ref store.Ref) (store.AuthSource, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.called("AuthSource", string(ref)); err != nil {
+		return store.AuthSource{}, err
+	}
+	return f.sources[ref], nil
+}
+
+func (f *fakeBackend) Send(ctx context.Context, ref store.Ref, env string) (core.Result, error) {
+	f.mu.Lock()
+	f.calls = append(f.calls, "Send "+string(ref)+" "+env)
+	hook, res, err := f.sendHook, f.result, f.sendErr
+	f.mu.Unlock()
+	if hook != nil {
+		return hook(ctx)
+	}
+	return res, err
 }

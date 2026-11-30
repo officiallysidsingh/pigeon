@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -9,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -18,6 +20,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/officiallysidsingh/pigeon/internal/core"
 	"github.com/officiallysidsingh/pigeon/internal/store"
 )
 
@@ -273,6 +276,30 @@ func applySGR(t *testing.T, bg, p string) string {
 
 func TestEveryCellHasABackground(t *testing.T) {
 	populated, empty := sampleFake, newFake
+	answered := func() *fakeBackend {
+		f := sampleFake()
+		f.result = created()
+		f.result.REST.Body = []byte(`{"a": [1, true, null, "x"], "long": "` + strings.Repeat("y", 120) + `"}`)
+		return f
+	}
+	failing := func() *fakeBackend {
+		f := sampleFake()
+		f.result = core.Result{Kind: core.KindREST, Err: "connection refused"}
+		return f
+	}
+	special := func() *fakeBackend {
+		f := sampleFake()
+		r := f.reqs["orders-api/create-order"]
+		r.REST.Body = core.Body{Type: core.BodyText, Content: "a\tb\r\n\x1b[31mc"}
+		f.reqs["orders-api/create-order"] = r
+		return f
+	}
+	authBroken := func() *fakeBackend {
+		f := sampleFake()
+		f.fail["AuthSource"] = errors.New("folder.yaml: \x1b[31mbad")
+		return f
+	}
+	sendKeys := []string{"down", "down", "down", "down", "down", "down", "enter", "ctrl+s", "tab", "tab"}
 	for _, size := range [][2]int{{80, 24}, {100, 30}} {
 		for _, tt := range []struct {
 			name string
@@ -290,16 +317,42 @@ func TestEveryCellHasABackground(t *testing.T) {
 			{"help", populated, []string{"?"}},
 			{"help empty", empty, []string{"?"}},
 			{"other pane", populated, []string{"tab"}},
+			{"editor", populated, []string{"down", "down", "down", "down", "enter", "tab"}},
+			{"editing", populated, []string{"down", "down", "down", "down", "enter", "tab", "down", "enter"}},
+			{"params tab", populated, []string{"down", "down", "down", "down", "enter", "tab", "]"}},
+			{"headers tab", populated, []string{"down", "down", "down", "down", "enter", "tab", "]", "]"}},
+			{"auth tab", populated, []string{"down", "down", "down", "down", "enter", "tab", "[", "["}},
+			{"settings tab", populated, []string{"down", "down", "down", "down", "enter", "tab", "[", "down", "down"}},
+			{"body text", populated, []string{"down", "down", "down", "down", "down", "down", "enter", "tab", "down",
+				"down", "right", "down", "enter", "{", "enter", "x", "esc"}},
+			{"body editing", populated, []string{"down", "down", "down", "down", "down", "down", "enter", "tab", "down",
+				"down", "right", "down", "enter", "{", "enter", "x"}},
+			{"modified", populated, []string{"down", "down", "down", "down", "enter", "tab", "right"}},
+			{"discard", populated, []string{"down", "down", "down", "down", "enter", "tab", "down", "enter", "ctrl+u",
+				"enter", "q"}},
+			{"response", answered, sendKeys},
+			{"response scrolled", answered, append(slices.Clone(sendKeys), "right", "down")},
+			{"response headers", answered, append(slices.Clone(sendKeys), "]")},
+			{"expanded", answered, append(slices.Clone(sendKeys), "z")},
+			{"expanded headers", answered, append(slices.Clone(sendKeys), "z", "]")},
+			{"failed", failing, sendKeys},
+			{"auth error", authBroken, []string{"down", "down", "down", "down", "down", "enter", "tab", "[", "["}},
+			{"special body", special, []string{"down", "down", "down", "down", "down", "down", "enter", "tab", "down",
+				"down", "down", "enter"}},
+			{"form", populated, []string{"down", "down", "down", "down", "down", "down", "enter", "tab", "down",
+				"down", "right", "right", "right", "down", "a", "right"}},
 		} {
 			m := start(t, Options{Backend: tt.b()}, size[0], size[1])
 			m = press(t, m, tt.keys...)
-			for _, msg := range []string{"", "error", "note"} {
+			for _, msg := range []string{"", "error", "note", "sending"} {
 				m := m
 				switch msg {
 				case "error":
 					m = send(t, m, errMsg{err: store.ErrExists}).m
 				case "note":
 					m.busy = true
+				case "sending":
+					m.resp.sending = true
 				}
 				rows := backgrounds(t, view(m))
 				require.Len(t, rows, size[1], "%s %v", tt.name, size)
@@ -365,7 +418,7 @@ func TestViewDoesNotRecolourTheTerminal(t *testing.T) {
 	for _, noColor := range []bool{false, true} {
 		base := start(t, Options{Backend: sampleFake(), NoColor: noColor}, 100, 30)
 		for _, keys := range [][]string{nil, {"tab"}, {"?"}, {"N"}, {"r"}, {"n"}, {"n", "enter"}, {"m"}, {"d"},
-			{"/", "o"}, {"down", "enter"}} {
+			{"/", "o"}, {"down", "enter"}, {"down", "down", "down", "down", "enter", "tab", "down", "enter"}} {
 			v := press(t, base, keys...).View()
 			assert.Nil(t, v.BackgroundColor, "%v %v", noColor, keys)
 			assert.Nil(t, v.ForegroundColor, "%v %v", noColor, keys)

@@ -1,8 +1,11 @@
 package tui
 
 import (
+	"context"
+	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -51,4 +54,59 @@ func TestNewBackend(t *testing.T) {
 	cfg, err := b.Config()
 	require.NoError(t, err)
 	assert.Equal(t, store.Config{Environment: "local", HistoryDays: 7}, cfg)
+}
+
+func TestAuthSourceForwards(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "ws")
+	st, err := store.Open(root)
+	require.NoError(t, err)
+	b := NewBackend(&engine.Engine{Store: st})
+	col, err := b.CreateCollection("Orders API")
+	require.NoError(t, err)
+	dir, err := b.CreateFolder(col, "v1")
+	require.NoError(t, err)
+	r := core.NewREST("List")
+	r.Auth = core.Auth{Type: core.AuthNone}
+	ref, err := b.CreateRequest(dir, r)
+	require.NoError(t, err)
+	require.NoError(t, st.SaveCollection(col, core.Collection{Name: "Orders API", Auth: core.Auth{Type: core.AuthBearer}}))
+
+	// the request's own setting is left out: this is what it would inherit
+	src, err := b.AuthSource(ref)
+	require.NoError(t, err)
+	assert.Equal(t, store.AuthSource{Kind: "collection", Name: "Orders API", Type: core.AuthBearer}, src)
+
+	require.NoError(t, os.WriteFile(filepath.Join(root, "collections", "orders-api", "v1", "folder.yaml"),
+		[]byte("- nope\n"), 0o600))
+	_, err = b.AuthSource(ref)
+	var fe *store.FileError
+	require.ErrorAs(t, err, &fe, "a load error is reported")
+}
+
+type fakeSender struct{ res core.Result }
+
+func (f fakeSender) Send(context.Context, core.Request) core.Result { return f.res }
+
+func TestBackendSend(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "ws"))
+	require.NoError(t, err)
+	want := core.Result{Kind: core.KindREST, Started: time.Unix(1, 0), REST: &core.RESTResult{Status: 201}}
+	b := NewBackend(&engine.Engine{Store: st, REST: fakeSender{want}, NewID: func() string { return "id" }})
+	col, err := b.CreateCollection("c")
+	require.NoError(t, err)
+	r := core.NewREST("r")
+	r.REST.URL = "https://example.test"
+	ref, err := b.CreateRequest(col, r)
+	require.NoError(t, err)
+
+	got, err := b.Send(context.Background(), ref, "")
+	require.NoError(t, err)
+	assert.Equal(t, want, got)
+	h, err := st.History(10)
+	require.NoError(t, err)
+	require.Len(t, h, 1, "the send is recorded")
+	assert.Equal(t, string(ref), h[0].Ref)
+
+	_, err = b.Send(context.Background(), ref, "nowhere")
+	require.ErrorContains(t, err, `environment "nowhere" not found`)
 }

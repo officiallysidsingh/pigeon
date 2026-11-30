@@ -35,14 +35,22 @@ func (st styles) frameStyles(l look) (border, heading lipgloss.Style) {
 	return st.border, st.title
 }
 
-// box draws a bordered box w by h cells with title in its top border, as l
-// says. The body is cut and padded to fit inside.
-func box(st styles, w, h int, title string, l look, body []string) []string {
+// box draws a bordered box w by h cells with title in its top border, and
+// right, already styled, at the right of it when it fits, as l says. The
+// body is cut and padded to fit inside.
+func box(st styles, w, h int, title, right string, l look, body []string) []string {
 	border, heading := st.frameStyles(l)
 	title = truncate(title, w-6)
-	top := border.Render("┌─ ") + heading.Render(title) +
-		border.Render(" "+strings.Repeat("─", w-5-displayWidth(title))+"┐")
-	out := []string{top}
+	head := heading.Render(title)
+	if before, after, ok := strings.Cut(title, modifiedMark+" "); ok {
+		head = heading.Render(before) + st.modified.Render(modifiedMark) + heading.Render(" "+after)
+	}
+	tail := border.Render(" " + strings.Repeat("─", w-5-displayWidth(title)) + "┐")
+	if room := w - 8 - displayWidth(title); right != "" && room >= 5 {
+		right = truncate(right, room)
+		tail = border.Render(" "+strings.Repeat("─", room+1-displayWidth(right))+" ") + right + border.Render(" ┐")
+	}
+	out := []string{border.Render("┌─ ") + head + tail}
 	side := border.Render("│")
 	for i := range h - 2 {
 		line := ""
@@ -56,7 +64,7 @@ func box(st styles, w, h int, title string, l look, body []string) []string {
 
 // dialogFrame draws a dialog's box, on the dialog's own background.
 func dialogFrame(st styles, w, h int, title string, body []string) []string {
-	out := box(st, w, h, title, lookDialog, body)
+	out := box(st, w, h, title, "", lookDialog, body)
 	for i, l := range out {
 		out[i] = st.paint(st.dialog, l)
 	}
@@ -79,10 +87,14 @@ func overlay(st styles, frame string, width int, box []string) string {
 	return strings.Join(rows, "\n")
 }
 
-// helpBox is the help overlay for the focused pane.
+// helpBox is the help overlay for the focused pane. A window too short
+// for every key on a line of its own gets the keys that work anywhere
+// packed into a few lines.
 func (m Model) helpBox() []string {
-	body := slices.Concat(helpLines(m.st, m.focus), []string{""}, fieldHelp(m.st, min(m.width-8, helpWrap)),
-		[]string{"", m.st.hints(dialogHints("help"), " · ")})
+	body := m.helpBody(false)
+	if len(body)+2 > m.height-2 {
+		body = m.helpBody(true)
+	}
 	if len(body)+2 > m.height-2 {
 		// a short window loses the blank lines first
 		body = slices.DeleteFunc(body, func(l string) bool { return l == "" })
@@ -98,6 +110,18 @@ func (m Model) helpBox() []string {
 		padded[i] = " " + l
 	}
 	return dialogFrame(m.st, w, h, "Help · "+paneTitle(m.focus), padded)
+}
+
+// helpBody is the help overlay's lines; compact packs the keys that work
+// anywhere.
+func (m Model) helpBody(compact bool) []string {
+	width := min(m.width-8, helpWrap)
+	keys := helpLines(m.st, m.focus)
+	if compact {
+		keys = slices.Concat(helpLines(m.st, m.focus, paneName(m.focus)), []string{""},
+			anywhereHelp(m.st, width))
+	}
+	return slices.Concat(keys, []string{""}, fieldHelp(m.st, width), []string{"", m.st.hints(dialogHints("help"), " · ")})
 }
 
 // paneTitle is the title shown on p.
@@ -151,6 +175,9 @@ type changeSpec struct {
 	run  func() (store.Ref, error)
 	open bool
 	from store.Ref
+	// target is the request the change works on, saved first when it is
+	// the open one.
+	target store.Ref
 }
 
 // change runs c, then reads the tree again, as tree number gen. A failure
@@ -167,8 +194,12 @@ func change(b Backend, c changeSpec, gen int) tea.Cmd {
 	}
 }
 
-// startChange issues c. Until its result arrives no other change starts.
+// startChange issues c, after saving the open request when c works on it.
+// Until its result arrives no other change starts.
 func (m Model) startChange(c changeSpec) (Model, tea.Cmd) {
+	if c.target != "" && m.isOpen(c.target) && m.modified() {
+		return m.save(func(m Model) (Model, tea.Cmd) { return m.startChange(c) })
+	}
 	m.busy = true
 	m.gen++
 	return m, change(m.backend, c, m.gen)
@@ -375,7 +406,8 @@ func (d moveDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	case "enter":
 		m.dlg = nil
 		b, ref, to := m.backend, d.ref, d.dests[d.cursor].ref
-		return m.startChange(changeSpec{run: func() (store.Ref, error) { return b.Move(ref, to) }, open: d.reopen, from: ref})
+		return m.startChange(changeSpec{run: func() (store.Ref, error) { return b.Move(ref, to) }, open: d.reopen, from: ref,
+			target: ref})
 	}
 	return m, nil
 }
@@ -436,7 +468,8 @@ func (m Model) rename() (Model, tea.Cmd) {
 	if r, ok := m.selected(); ok {
 		b, reopen := m.backend, m.isOpen(r.ref)
 		m.dlg = m.newPrompt("Rename", "", r.raw, func(name string) changeSpec {
-			return changeSpec{run: func() (store.Ref, error) { return b.Rename(r.ref, name) }, open: reopen, from: r.ref}
+			return changeSpec{run: func() (store.Ref, error) { return b.Rename(r.ref, name) }, open: reopen, from: r.ref,
+				target: r.ref}
 		})
 	}
 	return m, nil
@@ -453,7 +486,7 @@ func (m Model) duplicate() (Model, tea.Cmd) {
 		return m, nil
 	}
 	b := m.backend
-	return m.startChange(changeSpec{run: func() (store.Ref, error) { return b.Duplicate(r.ref) }})
+	return m.startChange(changeSpec{run: func() (store.Ref, error) { return b.Duplicate(r.ref) }, target: r.ref})
 }
 
 // move asks where to move the selected request or folder.
@@ -486,6 +519,8 @@ func (m Model) paste(msg tea.PasteMsg) Model {
 	} else if m.filtering {
 		m.filterField, _ = m.filterField.Update(msg)
 		m.filter = m.filterField.Value()
+	} else if m.editing() {
+		m, _ = m.typeInto(msg)
 	}
 	return m
 }

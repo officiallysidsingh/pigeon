@@ -2,6 +2,7 @@ package tui
 
 import (
 	"image/color"
+	"regexp"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -23,6 +24,15 @@ type styles struct {
 	window, bar, dialog, selection, choice string
 
 	text, dim, key, app, env, err, busy lipgloss.Style
+	// The active tab and the others, a {{variable}} reference, and the mark
+	// of a request with edits not saved.
+	tabOn, tabOff, variable, modified lipgloss.Style
+	// A status of each class: 2xx, 3xx, 4xx and 5xx.
+	ok, redirect, clientErr, serverErr lipgloss.Style
+	// Syntax colouring: strings, numbers, true, false and null, object keys
+	// and the names of tags and attributes, keywords, punctuation and
+	// comments. Everything else is text.
+	synString, synNumber, synConst, synName, synKeyword, synPunct, synComment lipgloss.Style
 	// The border and title of a pane without focus, of the pane with focus,
 	// and of a dialog.
 	border, title, focusBorder, focusTitle, dialogBorder, dialogTitle lipgloss.Style
@@ -33,13 +43,13 @@ type styles struct {
 func newStyles(noColor bool) styles {
 	none := lipgloss.NewStyle()
 	if noColor {
-		return styles{plain: true, text: none, dim: none, key: none, app: none, env: none, err: none, busy: none,
-			border: none, title: none, focusBorder: none, focusTitle: none, dialogBorder: none, dialogTitle: none}
+		// every style is left as the zero style, which draws nothing
+		return styles{plain: true}
 	}
 	t := Mocha
 	fg := none.Foreground
 	ground := func(bg color.Color) ansi.Style { return ansi.NewStyle().BackgroundColor(bg).ForegroundColor(t.Text) }
-	return styles{
+	st := styles{
 		theme:        t,
 		window:       ground(t.Base).String(),
 		bar:          ground(t.Mantle).String(),
@@ -59,7 +69,23 @@ func newStyles(noColor bool) styles {
 		focusTitle:   fg(t.Mauve).Bold(true),
 		dialogBorder: fg(t.Lavender),
 		dialogTitle:  fg(t.Lavender).Bold(true),
+		tabOn:        fg(t.Mauve).Bold(true),
+		tabOff:       fg(t.Overlay1),
+		variable:     fg(t.Flamingo),
+		modified:     fg(t.Peach),
 	}
+	return st.withContent(t)
+}
+
+// withContent sets the styles of what the response shows: the status
+// classes and the syntax colours.
+func (st styles) withContent(t Theme) styles {
+	fg := lipgloss.NewStyle().Foreground
+	st.ok, st.redirect, st.clientErr, st.serverErr = fg(t.Green), fg(t.Sky), fg(t.Peach), fg(t.Red)
+	st.synString, st.synNumber, st.synConst = fg(t.Green), fg(t.Peach), fg(t.Peach)
+	st.synName, st.synKeyword = fg(t.Blue), fg(t.Mauve)
+	st.synPunct, st.synComment = fg(t.Overlay2), fg(t.Overlay0)
+	return st
 }
 
 // paint puts s on ground, one of the grounds in st: every cell of s that
@@ -82,6 +108,18 @@ func (st styles) method(label string) lipgloss.Style {
 		return st.text
 	}
 	return st.text.Foreground(MethodColor(st.theme, label))
+}
+
+// modifiedMark marks a request with edits not saved.
+const modifiedMark = "●"
+
+// varRef matches a {{variable}} reference.
+var varRef = regexp.MustCompile(`\{\{[^{}]*\}\}`)
+
+// vars draws s, already cleaned, with its {{variable}} references in the
+// variable style.
+func (st styles) vars(s string) string {
+	return varRef.ReplaceAllStringFunc(s, func(v string) string { return st.variable.Render(v) })
 }
 
 // splitHint splits a hint into its keys and its action. A hint is its keys,
