@@ -173,7 +173,9 @@ func TestFooterTruncates(t *testing.T) {
 
 func TestNoColorEmitsNoEscapes(t *testing.T) {
 	m := selectRef(t, plain(t, sampleFake()), "orders-api/list-orders")
-	for _, keys := range [][]string{nil, {"tab"}, {"?"}, {"N"}, {"r"}, {"n"}, {"n", "enter"}, {"m"}, {"d"}, {"/", "x"}} {
+	for _, keys := range [][]string{nil, {"tab"}, {"?"}, {"N"}, {"r"}, {"n"}, {"n", "enter"}, {"m"}, {"d"}, {"/", "x"},
+		{"enter", "tab"}, {"enter", "tab", "down", "enter"}, {"enter", "tab", "]"}, {"enter", "tab", "]", "]"},
+		{"enter", "tab", "[", "["}, {"enter", "tab", "[", "down", "down"}} {
 		m := press(t, m, keys...)
 		assert.NotContains(t, view(m), "\x1b", "after %v", keys)
 	}

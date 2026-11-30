@@ -2,6 +2,7 @@ package tui
 
 import (
 	"image/color"
+	"regexp"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -23,6 +24,8 @@ type styles struct {
 	window, bar, dialog, selection, choice string
 
 	text, dim, key, app, env, err, busy lipgloss.Style
+	// The active tab and the others, and a {{variable}} reference.
+	tabOn, tabOff, variable lipgloss.Style
 	// The border and title of a pane without focus, of the pane with focus,
 	// and of a dialog.
 	border, title, focusBorder, focusTitle, dialogBorder, dialogTitle lipgloss.Style
@@ -33,8 +36,8 @@ type styles struct {
 func newStyles(noColor bool) styles {
 	none := lipgloss.NewStyle()
 	if noColor {
-		return styles{plain: true, text: none, dim: none, key: none, app: none, env: none, err: none, busy: none,
-			border: none, title: none, focusBorder: none, focusTitle: none, dialogBorder: none, dialogTitle: none}
+		// every style is left as the zero style, which draws nothing
+		return styles{plain: true}
 	}
 	t := Mocha
 	fg := none.Foreground
@@ -59,6 +62,9 @@ func newStyles(noColor bool) styles {
 		focusTitle:   fg(t.Mauve).Bold(true),
 		dialogBorder: fg(t.Lavender),
 		dialogTitle:  fg(t.Lavender).Bold(true),
+		tabOn:        fg(t.Mauve).Bold(true),
+		tabOff:       fg(t.Overlay1),
+		variable:     fg(t.Flamingo),
 	}
 }
 
@@ -82,6 +88,15 @@ func (st styles) method(label string) lipgloss.Style {
 		return st.text
 	}
 	return st.text.Foreground(MethodColor(st.theme, label))
+}
+
+// varRef matches a {{variable}} reference.
+var varRef = regexp.MustCompile(`\{\{[^{}]*\}\}`)
+
+// vars draws s, already cleaned, with its {{variable}} references in the
+// variable style.
+func (st styles) vars(s string) string {
+	return varRef.ReplaceAllStringFunc(s, func(v string) string { return st.variable.Render(v) })
 }
 
 // splitHint splits a hint into its keys and its action. A hint is its keys,

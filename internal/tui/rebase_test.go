@@ -17,7 +17,8 @@ func TestRenameFolderKeepsOpenRequest(t *testing.T) {
 	m = press(t, m, "enter")
 	require.NotNil(t, m.open)
 	assert.Equal(t, store.Ref("orders-api/version-1/get-order"), m.open.ref)
-	assert.Equal(t, " Get order\n GET  https://example.test/orders/1", requestPane(m))
+	assert.Contains(t, lines(m)[1], "Request · Get order")
+	assert.Contains(t, requestPane(m), " GET      https://example.test/orders/1 ")
 }
 
 func TestMoveFolderKeepsOpenRequest(t *testing.T) {
@@ -27,7 +28,7 @@ func TestMoveFolderKeepsOpenRequest(t *testing.T) {
 	assert.Contains(t, f.calls, "Move orders-api/v1 go-notify")
 	require.NotNil(t, m.open)
 	assert.Equal(t, store.Ref("go-notify/v1/get-order"), m.open.ref)
-	assert.Contains(t, requestPane(m), "Get order")
+	assert.Contains(t, lines(m)[1], "Request · Get order")
 }
 
 func TestRenameKeepsCollapseState(t *testing.T) {

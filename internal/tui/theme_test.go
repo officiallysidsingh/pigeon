@@ -290,6 +290,12 @@ func TestEveryCellHasABackground(t *testing.T) {
 			{"help", populated, []string{"?"}},
 			{"help empty", empty, []string{"?"}},
 			{"other pane", populated, []string{"tab"}},
+			{"editor", populated, []string{"down", "down", "down", "down", "enter", "tab"}},
+			{"editing", populated, []string{"down", "down", "down", "down", "enter", "tab", "down", "enter"}},
+			{"params tab", populated, []string{"down", "down", "down", "down", "enter", "tab", "]"}},
+			{"headers tab", populated, []string{"down", "down", "down", "down", "enter", "tab", "]", "]"}},
+			{"auth tab", populated, []string{"down", "down", "down", "down", "enter", "tab", "[", "["}},
+			{"settings tab", populated, []string{"down", "down", "down", "down", "enter", "tab", "[", "down", "down"}},
 		} {
 			m := start(t, Options{Backend: tt.b()}, size[0], size[1])
 			m = press(t, m, tt.keys...)
@@ -365,7 +371,7 @@ func TestViewDoesNotRecolourTheTerminal(t *testing.T) {
 	for _, noColor := range []bool{false, true} {
 		base := start(t, Options{Backend: sampleFake(), NoColor: noColor}, 100, 30)
 		for _, keys := range [][]string{nil, {"tab"}, {"?"}, {"N"}, {"r"}, {"n"}, {"n", "enter"}, {"m"}, {"d"},
-			{"/", "o"}, {"down", "enter"}} {
+			{"/", "o"}, {"down", "enter"}, {"down", "down", "down", "down", "enter", "tab", "down", "enter"}} {
 			v := press(t, base, keys...).View()
 			assert.Nil(t, v.BackgroundColor, "%v %v", noColor, keys)
 			assert.Nil(t, v.ForegroundColor, "%v %v", noColor, keys)

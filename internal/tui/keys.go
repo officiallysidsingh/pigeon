@@ -43,6 +43,14 @@ const (
 	actCopy     = "duplicate"
 	actMove     = "move (pick a destination folder)"
 	actDelete   = "delete, after a confirmation naming the item"
+	actRowUp    = "move to the row above"
+	actRowDown  = "move to the row below"
+	actTabPrev  = "previous tab"
+	actTabNext  = "next tab"
+	actActivate = "edit the field, or change the setting"
+	actSpace    = "toggle the row or setting"
+	actLeft     = "previous method or choice; the cell to the left"
+	actRight    = "next method or choice; the cell to the right"
 )
 
 // Keys is every key the interface responds to outside a prompt. The footer
@@ -65,6 +73,14 @@ var Keys = []KeyBinding{
 	{Keys: []string{"c"}, Pane: paneSidebar, Action: actCopy, Hint: "copy"},
 	{Keys: []string{"m"}, Pane: paneSidebar, Action: actMove, Hint: "move"},
 	{Keys: []string{"d"}, Pane: paneSidebar, Action: actDelete, Hint: "delete"},
+	{Keys: []string{"up", "k"}, Pane: paneRequest, Action: actRowUp},
+	{Keys: []string{"down", "j"}, Pane: paneRequest, Action: actRowDown},
+	{Keys: []string{"["}, Pane: paneRequest, Action: actTabPrev},
+	{Keys: []string{"]"}, Pane: paneRequest, Action: actTabNext, Hint: "tab"},
+	{Keys: []string{"enter", "i"}, Pane: paneRequest, Action: actActivate, Hint: "edit"},
+	{Keys: []string{"space"}, Pane: paneRequest, Action: actSpace},
+	{Keys: []string{"left"}, Pane: paneRequest, Action: actLeft},
+	{Keys: []string{"right"}, Pane: paneRequest, Action: actRight},
 }
 
 // handler carries out an action.
@@ -88,6 +104,14 @@ var actions = map[string]handler{
 	actCopy:     Model.duplicate,
 	actMove:     Model.move,
 	actDelete:   Model.remove,
+	actRowUp:    func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.move(-1) }) },
+	actRowDown:  func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.move(1) }) },
+	actTabPrev:  func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.turn(-1) }) },
+	actTabNext:  func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.turn(1) }) },
+	actActivate: Model.activate,
+	actSpace:    func(m Model) (Model, tea.Cmd) { return m.withEditor(editor.space) },
+	actLeft:     func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.side(-1) }) },
+	actRight:    func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.side(1) }) },
 }
 
 // paneName is the name Keys uses for p.
@@ -180,6 +204,7 @@ var DialogHints = []HintSet{
 	{Context: "move", Hints: []string{"↑/↓ choose", "enter move", "esc cancel"}},
 	{Context: "delete", Hints: []string{"y delete", "n cancel"}},
 	{Context: "help", Hints: []string{"esc or ? close"}},
+	{Context: "edit", Hints: []string{"esc done", "enter done", "ctrl+s send"}},
 }
 
 // dialogHints is the hints DialogHints lists for context.

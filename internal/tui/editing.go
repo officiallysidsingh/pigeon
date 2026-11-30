@@ -1,0 +1,138 @@
+package tui
+
+import (
+	"slices"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/officiallysidsingh/pigeon/internal/core"
+)
+
+// editing is the field or text area being typed into, if any.
+type editing struct {
+	on      bool
+	at      stop
+	col     int
+	line    field  // the field
+	initial string // the widget's text when it opened
+	orig    string // the value before editing
+}
+
+// ed is the editor of the open request, when it is a REST request.
+func (m Model) ed() (editor, bool) {
+	if m.open == nil || m.open.err != nil || m.open.req.Kind != core.KindREST {
+		return editor{}, false
+	}
+	return m.open.ed, true
+}
+
+// setEd replaces the open request's editor, leaving earlier models theirs.
+func (m *Model) setEd(e editor) {
+	o := *m.open
+	o.ed = e
+	m.open = &o
+}
+
+// editing reports whether a field or the text area has the keys.
+func (m Model) editing() bool {
+	e, ok := m.ed()
+	return ok && e.edit.on
+}
+
+// withEditor applies f to the editor, when a REST request is open.
+func (m Model) withEditor(f func(editor) editor) (Model, tea.Cmd) {
+	if e, ok := m.ed(); ok {
+		m.setEd(f(e).fix())
+	}
+	return m, nil
+}
+
+// value is the text of the stop s, in cell col of a table.
+func (e editor) value(s stop, _ int) string {
+	return texts[s.what].get(e.work)
+}
+
+// write sets the text of the stop being edited to v; typing the text back
+// to what the widget started with restores the value as it was. A value
+// that does not fit is refused with the reason.
+func (e editor) write(v string) (editor, error) {
+	s := e.edit.at
+	if v == e.edit.initial {
+		v = e.edit.orig
+	}
+	var err error
+	e = e.change(func(r *core.Request) { err = texts[s.what].set(r, v) })
+	return e, err
+}
+
+// activate does what enter does on the focused stop: start editing a text,
+// or change a choice or a toggle.
+func (m Model) activate() (Model, tea.Cmd) {
+	e, ok := m.ed()
+	if !ok {
+		return m, nil
+	}
+	switch e.at().kind {
+	case stopChoice:
+		m.setEd(e.cycle(1).fix())
+	case stopToggle:
+		m.setEd(e.flip())
+	case stopField:
+		m.setEd(m.openField(e))
+	}
+	return m, nil
+}
+
+// openField starts editing the focused text in a field.
+func (m Model) openField(e editor) editor {
+	s := e.at()
+	orig := e.value(s, e.col)
+	_, _, w := m.place(e, s, e.col)
+	f := newField(m.st, "", orig, w)
+	e.edit = editing{on: true, at: s, col: e.col, line: f, initial: f.Value(), orig: orig}
+	return e
+}
+
+// editCommands are the keys that keep their meaning while typing.
+var editCommands = []string{"ctrl+s", "ctrl+x", "ctrl+o"}
+
+// editKey handles a key while a field or the text area is being edited:
+// esc, and enter in a field, stop editing and keep the text; tab does
+// nothing in a field; the commands still work; every other key edits.
+func (m Model) editKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
+	k := msg.String()
+	switch {
+	case k == "esc" || k == "enter":
+		return m.stopEdit(), nil
+	case k == "tab":
+		return m, nil
+	case slices.Contains(editCommands, k):
+		return m.bound(k)
+	}
+	return m.typeInto(msg)
+}
+
+// widgetValue is the text in the widget being edited.
+func (e editor) widgetValue() string { return e.edit.line.Value() }
+
+// typeInto gives a key or a paste to the widget being edited and keeps its
+// text in the working copy. Text that does not fit yet, such as half a
+// timeout, leaves the working copy as it was.
+func (m Model) typeInto(msg tea.Msg) (Model, tea.Cmd) {
+	e, _ := m.ed()
+	var cmd tea.Cmd
+	e.edit.line, cmd = e.edit.line.Update(msg)
+	e, _ = e.write(e.widgetValue())
+	m.setEd(e)
+	return m, cmd
+}
+
+// stopEdit stops editing, keeping the text, or saying why it was refused.
+func (m Model) stopEdit() Model {
+	e, _ := m.ed()
+	e, err := e.write(e.widgetValue())
+	m.fail(err)
+	e.edit = editing{}
+	m.setEd(e)
+	return m
+}

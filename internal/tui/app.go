@@ -142,6 +142,8 @@ func (m Model) key(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		return m.helpKey(k)
 	case m.filtering:
 		return m.filterKey(msg)
+	case m.editing():
+		return m.editKey(msg)
 	}
 	return m.bound(k)
 }
@@ -169,7 +171,7 @@ func (m Model) tooSmallKey(k string) (Model, tea.Cmd) {
 }
 
 // typing reports whether keys are going into a text field.
-func (m Model) typing() bool { return m.filtering || (m.dlg != nil && m.dlg.typing()) }
+func (m Model) typing() bool { return m.filtering || (m.dlg != nil && m.dlg.typing()) || m.editing() }
 
 // helpKey closes help with ? or esc, and quits with q.
 func (m Model) helpKey(k string) (Model, tea.Cmd) {
@@ -213,6 +215,8 @@ func (m Model) terminalCursor() *tea.Cursor {
 	case m.filtering:
 		c = m.filterField.Cursor()
 		x, y = m.filterRow()
+	case m.editing():
+		c, x, y = m.editCursor()
 	}
 	if c == nil {
 		return nil
@@ -240,7 +244,7 @@ func (m Model) render() string {
 func (m Model) frame() string {
 	l := m.layout
 	side := m.pane(l.Sidebar, PaneSidebar, m.sidebarBody(l.Sidebar.W-2))
-	req := m.pane(l.Request, PaneRequest, m.requestBody(l.Request.W-2))
+	req := m.pane(l.Request, PaneRequest, m.requestBody(l.Request.W-2, l.Request.H-2))
 	resp := m.pane(l.Response, PaneResponse, []string{" " + m.st.dim.Render("No response yet.")})
 	right := slices.Concat(req, resp)
 	rows := []string{headerLine(m.st, m.width, m.env)}
@@ -265,6 +269,8 @@ func (m Model) footerHints() []string {
 		return dialogHints("help")
 	case m.filtering:
 		return dialogHints("filter")
+	case m.editing():
+		return dialogHints("edit")
 	}
 	return hintsFor(m.focus)
 }
@@ -272,7 +278,7 @@ func (m Model) footerHints() []string {
 // pane draws one pane, marking it when it has focus.
 // Without colour, focus is a ▶ before the title.
 func (m Model) pane(r Rect, p Pane, body []string) []string {
-	title, focused := paneTitle(p), m.focus == p
+	title, focused := m.title(p), m.focus == p
 	if focused && m.st.plain {
 		title = "▶ " + title
 	}
@@ -288,11 +294,22 @@ type opened struct {
 	ref store.Ref
 	req core.Request
 	err error
+	ed  editor
 }
 
-// requestBody is what the request pane shows, w cells wide: the problem
-// with a broken selected file, the open request, or how to open one.
-func (m Model) requestBody(w int) []string {
+// title is the title of pane p: its name, and for the request pane the
+// name of the open request.
+func (m Model) title(p Pane) string {
+	if p != PaneRequest || m.open == nil || m.open.err != nil {
+		return paneTitle(p)
+	}
+	return paneTitle(p) + " · " + clean(m.open.req.Name)
+}
+
+// requestBody is what the request pane shows, w cells wide and h high: the
+// problem with a broken selected file, the open request, or how to open
+// one.
+func (m Model) requestBody(w, h int) []string {
 	if r, ok := m.selected(); ok && r.err != nil {
 		return m.errorLines(r.err, w)
 	}
@@ -302,7 +319,10 @@ func (m Model) requestBody(w int) []string {
 	case m.open.err != nil:
 		return m.errorLines(m.open.err, w)
 	}
-	return summary(m.st, m.open.req)
+	if e, ok := m.ed(); ok {
+		return m.restBody(e, w, h)
+	}
+	return append(summary(m.st, m.open.req), " "+m.st.dim.Render("gRPC editing arrives in the next update."))
 }
 
 // errorLines shows err wrapped to w cells in the error style.
@@ -314,18 +334,21 @@ func (m Model) errorLines(err error, w int) []string {
 	return out
 }
 
-// summary describes a request in two lines: its name, then where it goes,
-// with the method in its label's colour.
+// editCursor is where the terminal's cursor goes in the widget being
+// edited, and where in the window that widget's first cell is.
+func (m Model) editCursor() (c *tea.Cursor, x, y int) {
+	e, _ := m.ed()
+	ex, ey, _ := m.place(e, e.edit.at, e.edit.col)
+	return e.edit.line.Cursor(), m.layout.Request.X + 1 + ex, m.layout.Request.Y + 1 + ey
+}
+
+// summary describes a gRPC request in two lines: its name, then its
+// target and method.
 func summary(st styles, r core.Request) []string {
-	var where string
-	if r.Kind == core.KindGRPC {
-		method := "pick a method"
-		if r.GRPC.Service != "" && r.GRPC.Method != "" {
-			method = r.GRPC.Service + "/" + r.GRPC.Method
-		}
-		where = clean(r.GRPC.Target) + "  " + st.method("gRPC").Render(clean(method))
-	} else {
-		where = st.method(r.REST.Method).Render(clean(r.REST.Method)) + "  " + clean(r.REST.URL)
+	method := "pick a method"
+	if r.GRPC.Service != "" && r.GRPC.Method != "" {
+		method = r.GRPC.Service + "/" + r.GRPC.Method
 	}
+	where := clean(r.GRPC.Target) + "  " + st.method("gRPC").Render(clean(method))
 	return []string{" " + clean(r.Name), " " + where}
 }

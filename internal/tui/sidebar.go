@@ -159,6 +159,7 @@ func (m *Model) sync() {
 		m.sel = r.ref
 	}
 	m.offset = scroll(m.offset, m.cursor, len(m.rows), m.listHeight())
+	m.syncEditor()
 }
 
 // listHeight is how many rows the sidebar shows.
@@ -229,7 +230,7 @@ func (m Model) load(ref store.Ref) (Model, tea.Cmd) {
 // since or the request has gone.
 func (m Model) gotOpened(msg openedMsg) Model {
 	if m.opening != "" && msg.gen == m.openGen {
-		m.open = &opened{ref: m.opening, req: msg.req, err: msg.err}
+		m.open = &opened{ref: m.opening, req: msg.req, err: msg.err, ed: newEditor(msg.req)}
 		m.opening = ""
 	}
 	return m

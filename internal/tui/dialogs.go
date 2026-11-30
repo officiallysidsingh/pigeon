@@ -486,6 +486,8 @@ func (m Model) paste(msg tea.PasteMsg) Model {
 	} else if m.filtering {
 		m.filterField, _ = m.filterField.Update(msg)
 		m.filter = m.filterField.Value()
+	} else if m.editing() {
+		m, _ = m.typeInto(msg)
 	}
 	return m
 }
