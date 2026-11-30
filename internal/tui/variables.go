@@ -32,7 +32,7 @@ type knownMsg struct {
 func (m *Model) loadKnown() tea.Cmd {
 	m.known.gen++
 	m.known.loaded, m.known.names = false, nil
-	if _, ok := m.ed(); !ok {
+	if _, ok := m.ed(); !ok || m.viewingHistory() {
 		return nil
 	}
 	b, ref, env, gen := m.backend, m.open.ref, m.env, m.known.gen

@@ -117,11 +117,16 @@ func (m Model) gotWritten(msg writtenMsg) (Model, tea.Cmd) {
 	return m.nextWrite()
 }
 
-// readOnly says, while a stream is open, that the request cannot be
-// changed, and reports whether it did.
+// readOnly says, while a history entry is shown or a stream is open, that
+// the request cannot be changed, and reports whether it did.
 func (m *Model) readOnly() bool {
-	if m.streaming() {
+	switch {
+	case m.viewingHistory():
+		m.message = historyReadOnlyText
+	case m.streaming():
 		m.message = readOnlyText
+	default:
+		return false
 	}
-	return m.streaming()
+	return true
 }

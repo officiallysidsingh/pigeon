@@ -70,7 +70,7 @@ func (e editor) textStop() what {
 // area is open it closes first, keeping its text.
 func (m Model) openEditor() (Model, tea.Cmd) {
 	e, ok := m.ed()
-	if !ok || e.at().kind != stopText {
+	if !ok || e.at().kind != stopText || (m.viewingHistory() && m.readOnly()) {
 		return m, nil
 	}
 	if e.edit.on {

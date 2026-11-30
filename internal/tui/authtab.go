@@ -36,7 +36,7 @@ func loadSource(b Backend, ref store.Ref) tea.Cmd {
 // from, forgetting the last answer; nil when no REST request is open.
 func (m *Model) sourceCmd() tea.Cmd {
 	e, ok := m.ed()
-	if !ok {
+	if !ok || m.viewingHistory() {
 		return nil
 	}
 	e.source = source{}

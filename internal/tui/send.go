@@ -41,6 +41,9 @@ func (m Model) send() (Model, tea.Cmd) {
 	switch {
 	case !ok || m.resp.sending || m.resp.stream.recording:
 		return m, nil
+	case m.viewingHistory():
+		m.readOnly()
+		return m, nil
 	case m.streaming():
 		return m.sendMessage()
 	case e.grpc():

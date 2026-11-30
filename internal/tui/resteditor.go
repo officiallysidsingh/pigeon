@@ -224,7 +224,7 @@ func (m Model) fieldText(e editor, s stop) string {
 		return m.st.dim.Render(p)
 	}
 	show := func(v string) string { return m.vars(clean(v)) }
-	if secretFields[s.what] {
+	if secretFields[s.what] && !m.viewingHistory() {
 		return masked(m.st, v, e.shows(s), show)
 	}
 	return show(v)

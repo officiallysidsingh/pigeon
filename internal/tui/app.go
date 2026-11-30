@@ -211,6 +211,8 @@ func (m Model) settingsMsg(msg tea.Msg) (Model, tea.Cmd) {
 		return m.gotSettingsSaved(msg)
 	case descRenderedMsg:
 		m = m.gotDescRendered(msg)
+	case entryShownMsg:
+		m = m.gotEntryShown(msg)
 	}
 	return m, nil
 }
@@ -491,10 +493,11 @@ func (m Model) pane(r Rect, p Pane, body []string) []string {
 
 // opened is a request loaded for the request pane.
 type opened struct {
-	ref store.Ref
-	req core.Request
-	err error
-	ed  editor
+	ref  store.Ref
+	req  core.Request
+	err  error
+	ed   editor
+	hist *core.HistoryEntry // the history entry shown, read-only, instead of a request
 }
 
 // title is the title of pane p: its name, and for the request pane the
@@ -505,6 +508,9 @@ func (m Model) title(p Pane) string {
 	}
 	if p != PaneRequest || m.open == nil || m.open.err != nil {
 		return paneTitle(p)
+	}
+	if m.viewingHistory() {
+		return m.historyTitle(m.open.hist)
 	}
 	mark := ""
 	if m.modified() {

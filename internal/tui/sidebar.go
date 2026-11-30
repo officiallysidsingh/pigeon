@@ -353,7 +353,7 @@ func (m *Model) rebase(from, to store.Ref) {
 // what a leave question that was open asked to do.
 func (m *Model) forgetGone() tea.Cmd {
 	var drop tea.Cmd
-	if m.open != nil && !contains(m.nodes, m.open.ref) {
+	if m.open != nil && m.open.hist == nil && !contains(m.nodes, m.open.ref) {
 		if d, ok := m.dlg.(interface{ request() store.Ref }); ok && d.request() == m.open.ref {
 			*m = m.closeDialog()
 		}

@@ -39,7 +39,7 @@ type methodLookup struct {
 func (m Model) template() (Model, tea.Cmd) {
 	e, ok := m.ed()
 	switch {
-	case !ok || !e.grpc() || m.tmpl.on:
+	case !ok || !e.grpc() || m.tmpl.on || (m.viewingHistory() && m.readOnly()):
 		return m, nil
 	case e.work.GRPC.Service == "" || e.work.GRPC.Method == "":
 		m.message = "pick a method first (ctrl+p)"

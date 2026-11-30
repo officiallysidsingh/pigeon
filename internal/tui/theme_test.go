@@ -370,6 +370,8 @@ func TestEveryCellHasABackground(t *testing.T) {
 			{"history", historyFake, []string{"H"}},
 			{"history filter", historyFake, []string{"H", "/", "o"}},
 			{"history empty", populated, []string{"H"}},
+			{"history entry", func() *fakeBackend { f := sampleFake(); f.history = []core.HistoryEntry{tokenEntry()}; return f },
+				[]string{"H", "enter", "tab", "[", "["}},
 			{"settings", settings, open},
 			{"settings loading", settings, []string{"down", "down", "e"}},
 			{"settings description", settings, append(slices.Clone(open), "enter", "x")},

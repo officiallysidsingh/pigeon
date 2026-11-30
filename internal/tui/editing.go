@@ -92,7 +92,7 @@ func (e editor) write(v string) (editor, error) {
 // or change a choice or a toggle.
 func (m Model) activate() (Model, tea.Cmd) {
 	e, ok := m.ed()
-	if !ok {
+	if !ok || (m.viewingHistory() && m.readOnly()) {
 		return m, nil
 	}
 	switch e.at().kind {

@@ -82,6 +82,8 @@ const (
 	actHistDown   = "select the older entry"
 	actHistFilter = "filter by the text shown; esc clears"
 	actHistBack   = "go back to the collections"
+	actHistView   = "view the entry: the request sent and what came back"
+	actHistReopen = "re-open the entry as a new request"
 )
 
 // Keys is every key the interface responds to outside a prompt. The footer
@@ -113,6 +115,8 @@ var Keys = []KeyBinding{
 	{Keys: []string{"H"}, Pane: paneSidebar, Action: actHistory},
 	{Keys: []string{"up", "k"}, Pane: paneHistory, Action: actHistUp},
 	{Keys: []string{"down", "j"}, Pane: paneHistory, Action: actHistDown},
+	{Keys: []string{"enter"}, Pane: paneHistory, Action: actHistView, Hint: "view"},
+	{Keys: []string{"o"}, Pane: paneHistory, Action: actHistReopen, Hint: "reopen"},
 	{Keys: []string{"/"}, Pane: paneHistory, Action: actHistFilter, Hint: "filter"},
 	{Keys: []string{"H"}, Pane: paneHistory, Action: actHistBack, Hint: "back"},
 	{Keys: []string{"up", "k"}, Pane: paneRequest, Action: actRowUp},
@@ -201,6 +205,8 @@ var actions = map[string]handler{
 	actHistDown:   func(m Model) (Model, tea.Cmd) { return m.histMove(1) },
 	actHistFilter: Model.startHistFilter,
 	actHistBack:   Model.hideHistory,
+	actHistView:   Model.viewEntry,
+	actHistReopen: Model.reopen,
 }
 
 // scrolling is the handler that scrolls the response as how says.
@@ -236,7 +242,7 @@ func bindingsFor(p Pane) []KeyBinding {
 // changes are the actions that change the workspace, or open a dialog
 // that does. Only one change runs at a time.
 var changes = map[string]bool{actNew: true, actFolder: true, actRename: true, actCopy: true, actMove: true, actDelete: true,
-	actSend: true}
+	actSend: true, actHistReopen: true}
 
 // lookup finds the action key k does while p has focus.
 func lookup(p Pane, k string) (string, bool) {
