@@ -64,6 +64,13 @@ type streamOpenedMsg struct {
 	err  error
 }
 
+// streamRecordedMsg reports the stream of send number gen recorded in the
+// history.
+type streamRecordedMsg struct {
+	gen int
+	err error
+}
+
 // streamEventMsg is one event read from the stream of send number gen; ok
 // is false once the channel is closed.
 type streamEventMsg struct {
@@ -142,13 +149,11 @@ func (s streamState) add(st styles, zone timeZone, msg core.StreamMessage) strea
 }
 
 // streamEnded shows how the stream ended: its status, with the headers and
-// trailers in tabs of their own, or why it failed; then does what was
-// waiting for it to end.
+// trailers in tabs of their own, or why it failed; and records it, with
+// the messages kept, in a command.
 func (m Model) streamEnded() (Model, tea.Cmd) {
 	st := m.resp.stream
 	st.cancel()
-	then := st.then
-	st.then = nil
 	res := core.Result{Kind: core.KindGRPC, Err: errNoStatus.Error()}
 	if st.done != nil {
 		res = *st.done
@@ -160,10 +165,20 @@ func (m Model) streamEnded() (Model, tea.Cmd) {
 		m.resp.view = respView{pages: []pager{newPager(nil), newPager(headerLines(g.Headers)), newPager(headerLines(g.Trailers))},
 			labels: []string{"Messages", counted("Headers", len(g.Headers)), counted("Trailers", len(g.Trailers))}}
 	}
-	if then != nil {
-		return then(m)
+	s, msgs, gen := st.s, st.win.Messages(), m.resp.gen
+	return m, func() tea.Msg { return streamRecordedMsg{gen: gen, err: s.Record(res, msgs)} }
+}
+
+// gotRecorded says why the stream could not be recorded, if it could not,
+// then does what was waiting for the stream to end.
+func (m Model) gotRecorded(msg streamRecordedMsg) (Model, tea.Cmd) {
+	m.fail(msg.err)
+	then := m.resp.stream.then
+	if msg.gen != m.resp.gen || m.resp.stream.phase != streamEnded || then == nil {
+		return m, nil
 	}
-	return m, nil
+	m.resp.stream.then = nil
+	return then(m)
 }
 
 // endingLines say how a stream that ended with res went wrong, if it did:
