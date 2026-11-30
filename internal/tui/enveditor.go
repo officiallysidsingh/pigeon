@@ -1,0 +1,460 @@
+package tui
+
+import (
+	"errors"
+	"reflect"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/officiallysidsingh/pigeon/internal/core"
+	"github.com/officiallysidsingh/pigeon/internal/store"
+)
+
+// envLoadedMsg carries the environment picker number gen loaded to edit.
+type envLoadedMsg struct {
+	gen int
+	env core.Environment
+	err error
+}
+
+// envSavedMsg reports the save of editor number gen: env written in place
+// of the environment called old.
+type envSavedMsg struct {
+	gen int
+	old string
+	env core.Environment
+	err error
+}
+
+// envDeletedMsg reports the environment called name deleted.
+type envDeletedMsg struct {
+	name string
+	err  error
+}
+
+// envEditor edits an environment, as editor number gen: its name, then its
+// variables. It is as large as the window allows.
+type envEditor struct {
+	gen     int
+	old     string           // the name it was loaded with; empty for a new one
+	saved   core.Environment // as loaded
+	name    string
+	table   varTable
+	focus   int // 0 the name, 1 the table
+	edit    lineEdit
+	problem string // why the last save was refused
+	saving  bool
+	height  int // of its content
+	cw      int // the width of its content
+}
+
+// newEnvEditor edits e, called old in the store, or a new environment when
+// old is empty, in a window m.
+func (m Model) newEnvEditor(gen int, old string, e core.Environment) envEditor {
+	return envEditor{gen: gen, old: old, saved: e, name: e.Name, table: newVarTable(e.Variables), height: m.height - 4,
+		cw: m.width - 6}
+}
+
+// boxWidth asks for the whole window.
+func (envEditor) boxWidth() int { return 1 << 16 }
+
+// resized fits the editor to the window, and the field being edited.
+func (d envEditor) resized(m Model) dialog {
+	d.height, d.cw = m.height-4, m.width-6
+	if d.edit.on {
+		_, _, w := d.place(d.cw)
+		d.edit.f = d.edit.f.resize(w)
+	}
+	return d
+}
+
+// work is the environment as edited.
+func (d envEditor) work() core.Environment {
+	return core.Environment{Name: d.name, Variables: cloneList(d.table.vars)}
+}
+
+// modified reports whether there is anything to save: a new environment,
+// or one edited.
+func (d envEditor) modified() bool {
+	saved := core.Environment{Name: d.saved.Name, Variables: cloneList(d.saved.Variables)}
+	return d.old == "" || !reflect.DeepEqual(d.work(), saved)
+}
+
+// The rows of the editor's content: the name, and the table's heading.
+const (
+	envNameRow  = 1
+	envTableRow = 3
+	envLabelW   = 6
+)
+
+// tableHeight is how many lines the table has in content w cells wide:
+// its heading and its rows, above a blank line, the line for problems and
+// the lines of keys.
+func (d envEditor) tableHeight(w int) int {
+	return max(d.height-envTableRow-2-len(hintLines(styles{plain: true}, d.context(), w)), 2)
+}
+
+// place is where the field being edited goes in content w cells wide: its
+// x, its row and its width.
+func (d envEditor) place(w int) (x, y, width int) {
+	if d.focus == 0 {
+		return envLabelW + 2, envNameRow, w - envLabelW - 3
+	}
+	name, value := varCells(w)
+	y = envTableRow + 1 + d.table.row - d.table.tableStart(d.tableHeight(w)-1, true)
+	return varCellX(d.table.col, w), y, [...]int{name, value}[d.table.col]
+}
+
+func (d envEditor) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
+	switch {
+	case d.saving:
+		return m, nil
+	case d.edit.on:
+		return d.editKey(m, msg)
+	}
+	return d.navKey(m, msg.String())
+}
+
+// navKey handles a key while no field is being edited.
+func (d envEditor) navKey(m Model, k string) (Model, tea.Cmd) {
+	switch k {
+	case "esc":
+		if d.modified() {
+			return m.keepDialog(envDiscardDialog{ed: d}), nil
+		}
+		return m.closeDialog(), nil
+	case "ctrl+s":
+		return d.save(m)
+	case "enter", "i":
+		return m.keepDialog(d.startEdit(m)), nil
+	case "a":
+		d.focus, d.table = 1, d.table.add()
+		return m.keepDialog(d.startEdit(m)), nil
+	}
+	if f, ok := envMoves[k]; ok {
+		d = f(d)
+	}
+	return m.keepDialog(d), nil
+}
+
+// envMoves are the keys that move about the editor and change its table.
+var envMoves = map[string]func(envEditor) envEditor{
+	"up":    func(d envEditor) envEditor { return d.vertical(-1) },
+	"k":     func(d envEditor) envEditor { return d.vertical(-1) },
+	"down":  func(d envEditor) envEditor { return d.vertical(1) },
+	"j":     func(d envEditor) envEditor { return d.vertical(1) },
+	"left":  func(d envEditor) envEditor { return d.inTable(func(t varTable) varTable { return t.side(-1) }) },
+	"right": func(d envEditor) envEditor { return d.inTable(func(t varTable) varTable { return t.side(1) }) },
+	"x":     func(d envEditor) envEditor { return d.inTable(varTable.remove) },
+	"space": func(d envEditor) envEditor { return d.inTable(varTable.toggleSecret) },
+	"s":     func(d envEditor) envEditor { return d.inTable(varTable.toggleSecret) },
+	"v":     func(d envEditor) envEditor { return d.inTable(varTable.toggleReveal) },
+}
+
+// inTable applies f to the table when it has the focus.
+func (d envEditor) inTable(f func(varTable) varTable) envEditor {
+	if d.focus == 1 {
+		d.table = f(d.table)
+	}
+	return d
+}
+
+// vertical moves the focus a row up (n = -1) or down (n = 1): between the
+// name and the table's rows. Leaving a row hides its revealed value.
+func (d envEditor) vertical(n int) envEditor {
+	switch {
+	case d.focus == 0 && n > 0:
+		d.focus = 1
+	case d.focus == 1 && d.table.row+n < 0:
+		d.focus, d.table.reveal = 0, false
+	case d.focus == 1 && d.table.row+n < len(d.table.vars):
+		d.table = d.table.setRow(d.table.row + n)
+	}
+	return d
+}
+
+// startEdit edits the focused name or cell in a field; a secret value not
+// revealed echoes bullets.
+func (d envEditor) startEdit(m Model) envEditor {
+	_, _, w := d.place(d.cw)
+	switch {
+	case d.focus == 0:
+		d.edit = startEdit(m.st, d.name, w, false)
+	case len(d.table.vars) > 0:
+		d.edit = startEdit(m.st, d.table.cell(), w, d.table.editsHidden())
+	}
+	return d
+}
+
+// editKey handles a key while a field is being edited: esc and enter stop
+// editing, keeping the text; ctrl+s also saves; every other key edits.
+func (d envEditor) editKey(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
+	switch msg.String() {
+	case "esc", "enter":
+		return m.keepDialog(d.stopEdit()), nil
+	case "ctrl+s":
+		return d.stopEdit().save(m)
+	}
+	var cmd tea.Cmd
+	d.edit.f, cmd = d.edit.f.Update(msg)
+	return m.keepDialog(d), cmd
+}
+
+// stopEdit keeps the text of the field being edited.
+func (d envEditor) stopEdit() envEditor {
+	if d.focus == 0 {
+		d.name = d.edit.value()
+	} else {
+		d.table = d.table.set(d.edit.value())
+	}
+	d.edit = lineEdit{}
+	return d
+}
+
+// paste puts pasted text in the field being edited.
+func (d envEditor) paste(m Model, msg tea.PasteMsg) Model {
+	if d.edit.on && !d.saving {
+		d.edit.f, _ = d.edit.f.Update(msg)
+	}
+	return m.keepDialog(d)
+}
+
+// check finds why the environment cannot be saved, focusing what is wrong.
+func (d envEditor) check() (envEditor, bool) {
+	if strings.TrimSpace(d.name) == "" {
+		d.problem, d.focus = "the environment needs a name", 0
+		return d, false
+	}
+	if row, problem := checkVariables(d.table.vars); row >= 0 {
+		d.problem, d.focus, d.table = problem, 1, d.table.setRow(row)
+		return d, false
+	}
+	return d, true
+}
+
+// save writes the environment in a command, once it is valid.
+func (d envEditor) save(m Model) (Model, tea.Cmd) {
+	d, ok := d.check()
+	if !ok {
+		return m.keepDialog(d), nil
+	}
+	d.saving, d.problem = true, ""
+	b, gen, old, env := m.backend, d.gen, d.old, d.work()
+	return m.keepDialog(d), func() tea.Msg {
+		return envSavedMsg{gen: gen, old: old, env: env, err: b.SaveEnvironment(old, env)}
+	}
+}
+
+// gotEnvSaved closes the editor once its environment is written, and the
+// active environment follows a rename. A failure is shown in the editor,
+// or in the footer when the editor has gone.
+func (m Model) gotEnvSaved(msg envSavedMsg) (Model, tea.Cmd) {
+	d, open := m.dlg.(envEditor)
+	open = open && d.gen == msg.gen
+	switch {
+	case msg.err != nil && open:
+		d.saving, d.problem = false, friendly(msg.err)
+		if errors.Is(msg.err, store.ErrExists) {
+			d.focus = 0
+		}
+		return m.keepDialog(d), nil
+	case msg.err != nil:
+		m.fail(msg.err)
+		return m, nil
+	case open:
+		m = m.closeDialog()
+	}
+	if msg.old != "" && msg.old == m.env {
+		m.env = msg.env.Name
+	}
+	m.message = `saved environment "` + clean(msg.env.Name) + `"`
+	return m, nil
+}
+
+func (d envEditor) view(st styles, w int) (string, []string) {
+	nameCell := fit(clean(d.name), w-envLabelW-3)
+	if d.focus == 0 && d.edit.on {
+		nameCell = d.edit.f.View()
+	} else {
+		nameCell = st.element(nameCell, d.focus == 0)
+	}
+	body := []string{"", " " + pad("Name", envLabelW) + gutter(d.focus == 0) + nameCell, ""}
+	table := d.table.lines(st, w, d.tableHeight(w), d.focus == 1, d.edit, func(s string) string { return s })
+	for len(table) < d.tableHeight(w) {
+		table = append(table, "")
+	}
+	body = append(body, table...)
+	note := ""
+	switch {
+	case d.saving:
+		note = st.busy.Render("Saving…")
+	case d.problem != "":
+		note = st.err.Render(truncate(d.problem, w-1))
+	}
+	title := "Environment"
+	if d.old == "" {
+		title = "New environment"
+	}
+	return title, append(append(body, "", " "+note), hintLines(st, d.context(), w)...)
+}
+
+func (d envEditor) typing() bool { return d.edit.on }
+
+// context is the editor's entry in DialogHints: while a field is being
+// edited, or not.
+func (d envEditor) context() string {
+	if d.edit.on {
+		return "env-edit"
+	}
+	return "env-editor"
+}
+
+// caret is in the field being edited.
+func (d envEditor) caret() *tea.Cursor {
+	if !d.edit.on {
+		return nil
+	}
+	c := d.edit.f.Cursor()
+	x, y, _ := d.place(d.cw)
+	c.X += x
+	c.Y += y
+	return c
+}
+
+// leadsTo is the editor's next step: the question before discarding its
+// changes.
+func (envEditor) leadsTo(next dialog) bool {
+	_, ok := next.(envDiscardDialog)
+	return ok
+}
+
+// envDiscardDialog asks before closing an editor with changes not saved.
+type envDiscardDialog struct{ ed envEditor }
+
+func (d envDiscardDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
+	if msg.String() == "y" {
+		return m.closeDialog(), nil
+	}
+	return m.keepDialog(d.ed), nil
+}
+
+// question is what the dialog asks.
+func (d envDiscardDialog) question() string {
+	name := d.ed.old
+	if name == "" {
+		name = d.ed.name
+	}
+	return `Discard changes to environment "` + clean(name) + `"? y/n`
+}
+
+func (d envDiscardDialog) view(st styles, w int) (string, []string) {
+	return "Unsaved changes", []string{"", " " + truncate(d.question(), w-1), "", hintLine(st, "discard", "   ")}
+}
+
+func (envDiscardDialog) typing() bool { return false }
+
+func (envDiscardDialog) context() string { return "discard" }
+
+func (envDiscardDialog) caret() *tea.Cursor { return nil }
+
+// leadsTo is the question's next step: back to the editor.
+func (envDiscardDialog) leadsTo(next dialog) bool {
+	_, ok := next.(envEditor)
+	return ok
+}
+
+// envNamePrompt asks for the name of a new environment, as editor number
+// gen, then edits it.
+type envNamePrompt struct {
+	gen   int
+	field field
+}
+
+func (d envNamePrompt) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
+	switch msg.String() {
+	case "esc":
+		return m.closeDialog(), nil
+	case "enter":
+		if strings.TrimSpace(d.field.Value()) == "" {
+			return m, nil
+		}
+		return m.keepDialog(m.newEnvEditor(d.gen, "", core.Environment{Name: d.field.Value()})), nil
+	}
+	var cmd tea.Cmd
+	d.field, cmd = d.field.Update(msg)
+	return m.keepDialog(d), cmd
+}
+
+func (d envNamePrompt) view(st styles, _ int) (string, []string) {
+	return "New environment", []string{"", " " + d.field.View(), "", hintLine(st, "name", " · ")}
+}
+
+func (envNamePrompt) typing() bool { return true }
+
+func (envNamePrompt) context() string { return "name" }
+
+// caret is on the field, after the space before it.
+func (d envNamePrompt) caret() *tea.Cursor {
+	c := d.field.Cursor()
+	c.X++
+	c.Y += promptFieldRow
+	return c
+}
+
+// paste puts pasted text in the field.
+func (d envNamePrompt) paste(m Model, msg tea.PasteMsg) Model {
+	d.field, _ = d.field.Update(msg)
+	return m.keepDialog(d)
+}
+
+// resized fits the field to the window.
+func (d envNamePrompt) resized(m Model) dialog {
+	d.field = d.field.resize(m.promptWidth())
+	return d
+}
+
+// leadsTo is the prompt's next step: the editor.
+func (envNamePrompt) leadsTo(next dialog) bool {
+	_, ok := next.(envEditor)
+	return ok
+}
+
+// envDeleteDialog asks before deleting the environment called name.
+type envDeleteDialog struct{ name string }
+
+func (d envDeleteDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
+	m = m.closeDialog()
+	if msg.String() != "y" {
+		return m, nil
+	}
+	b, name := m.backend, d.name
+	return m, func() tea.Msg { return envDeletedMsg{name: name, err: b.DeleteEnvironment(name)} }
+}
+
+// question is what the dialog asks.
+func (d envDeleteDialog) question() string { return `Delete environment "` + clean(d.name) + `"? y/n` }
+
+func (d envDeleteDialog) view(st styles, w int) (string, []string) {
+	return "Delete", []string{"", " " + truncate(d.question(), w-1), "", hintLine(st, "delete", "   ")}
+}
+
+func (envDeleteDialog) typing() bool { return false }
+
+func (envDeleteDialog) context() string { return "delete" }
+
+func (envDeleteDialog) caret() *tea.Cursor { return nil }
+
+// gotEnvDeleted says the environment is gone; when it was the active one,
+// none is.
+func (m Model) gotEnvDeleted(msg envDeletedMsg) (Model, tea.Cmd) {
+	if msg.err != nil {
+		m.fail(msg.err)
+		return m, nil
+	}
+	if msg.name == m.env {
+		m.env = ""
+	}
+	m.message = `deleted environment "` + clean(msg.name) + `"`
+	return m, nil
+}

@@ -27,6 +27,8 @@ type styles struct {
 	// The active tab and the others, a {{variable}} reference, the mark of
 	// a request with edits not saved, and a gRPC method's kind.
 	tabOn, tabOff, variable, modified, kind lipgloss.Style
+	// A secret value drawn masked.
+	secret lipgloss.Style
 	// A stream message sent and received, and its time.
 	sent, received, stamp lipgloss.Style
 	// A status of each class: 2xx, 3xx, 4xx and 5xx; and a gRPC status, OK
@@ -77,6 +79,7 @@ func newStyles(noColor bool) styles {
 		variable:     fg(t.Flamingo),
 		modified:     fg(t.Peach),
 		kind:         fg(t.Overlay1),
+		secret:       fg(t.Overlay0),
 	}
 	return st.withContent(t)
 }

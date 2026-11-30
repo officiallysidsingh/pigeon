@@ -299,6 +299,8 @@ func TestEveryCellHasABackground(t *testing.T) {
 		f.fail["AuthSource"] = errors.New("folder.yaml: \x1b[31mbad")
 		return f
 	}
+	envs := func() *fakeBackend { return withEnvs(stagingFake(), "local") }
+	editKeys := []string{"ctrl+e", "down", "ctrl+t"}
 	sendKeys := []string{"down", "down", "down", "down", "down", "down", "enter", "ctrl+s", "tab", "tab"}
 	for _, size := range [][2]int{{80, 24}, {100, 30}} {
 		for _, tt := range []struct {
@@ -348,7 +350,16 @@ func TestEveryCellHasABackground(t *testing.T) {
 			{"grpc auth", populated, []string{"down", "enter", "tab", "[", "["}},
 			{"grpc settings", populated, []string{"down", "enter", "tab", "[", "down", "down", "down", "space", "down",
 				"a"}},
-			{"env picker", populated, []string{"ctrl+e"}},
+			{"env picker", envs, []string{"ctrl+e", "down"}},
+			{"env picker empty", populated, []string{"ctrl+e"}},
+			{"env name", envs, []string{"ctrl+e", "ctrl+n", "x"}},
+			{"env delete", envs, []string{"ctrl+e", "down", "ctrl+d"}},
+			{"env editor", envs, editKeys},
+			{"env editor name", envs, append(slices.Clone(editKeys), "enter")},
+			{"env editor secret", envs, append(slices.Clone(editKeys), "down", "down", "right", "enter")},
+			{"env editor revealed", envs, append(slices.Clone(editKeys), "down", "down", "right", "v")},
+			{"env editor problem", envs, append(slices.Clone(editKeys), "a", "esc", "ctrl+s")},
+			{"env discard", envs, append(slices.Clone(editKeys), "down", "x", "esc")},
 			{"grpc timeout", populated, []string{"down", "enter", "tab", "[", "down", "down", "down", "down", "enter"}},
 		} {
 			m := start(t, Options{Backend: tt.b()}, size[0], size[1])

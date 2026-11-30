@@ -260,8 +260,12 @@ var DialogHints = []HintSet{
 	{Context: "picker-failed", Hints: []string{"ctrl+r retry", "esc close"}},
 	{Context: "template", Hints: []string{"y replace", "n keep"}},
 	{Context: "leave", Hints: []string{"y cancel", "n stay"}},
-	{Context: "env-picker", Hints: []string{"type to filter", "↑/↓ choose", "enter select", "esc close"}},
+	{Context: "env-picker", Hints: []string{"type to filter", "↑/↓ choose", "enter select", "ctrl+n new", "ctrl+t edit",
+		"ctrl+d delete", "esc close"}},
 	{Context: "env-picker-busy", Hints: []string{"esc close"}},
+	{Context: "env-editor", Hints: []string{"↑/↓ move", "enter edit", "a add", "x remove", "s secret", "v reveal",
+		"ctrl+s save", "esc close"}},
+	{Context: "env-edit", Hints: []string{"enter done", "esc done", "ctrl+s save"}},
 }
 
 // dialogHints is the hints DialogHints lists for context.

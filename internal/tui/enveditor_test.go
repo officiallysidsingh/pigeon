@@ -1,0 +1,352 @@
+package tui
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/exp/teatest/v2"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/officiallysidsingh/pigeon/internal/core"
+	"github.com/officiallysidsingh/pigeon/internal/store"
+)
+
+// stagingFake is the sample workspace with an environment, staging, that
+// has a plain and a secret variable, and is the active one.
+func stagingFake() *fakeBackend {
+	f := sampleFake()
+	f.envs = []core.Environment{{Name: "staging", Variables: []core.Variable{
+		{Name: "base_url", Value: "https://staging.test"}, {Name: "token", Value: "s3cr3t-token", Secret: true}}}}
+	f.cfg.Environment = "staging"
+	return f
+}
+
+// editEnv opens the editor on the n-th environment of the picker.
+func editEnv(t *testing.T, m Model, n int) Model {
+	t.Helper()
+	m = press(t, m, "ctrl+e")
+	for range n {
+		m = press(t, m, "down")
+	}
+	m = press(t, m, "ctrl+t")
+	require.IsType(t, envEditor{}, m.dlg, dialogText(m))
+	return m
+}
+
+func TestEnvironmentCreateEditDelete(t *testing.T) {
+	f := withEnvs(sampleFake(), "local")
+	m := press(t, plain(t, f), "ctrl+e", "ctrl+n")
+	require.IsType(t, envNamePrompt{}, m.dlg)
+	assert.Contains(t, dialogText(m), "New environment")
+	m = press(t, m, "enter")
+	assert.IsType(t, envNamePrompt{}, m.dlg, "a name is needed")
+	m = typeText(t, m, "dev")
+	m = press(t, m, "enter")
+	require.IsType(t, envEditor{}, m.dlg)
+	assert.Contains(t, dialogText(m), "dev")
+	assert.Contains(t, dialogText(m), "No variables. Press a to add one.")
+
+	m = press(t, m, "down", "a")
+	m = typeText(t, m, "base_url")
+	m = press(t, m, "enter", "right", "enter")
+	m = typeText(t, m, "http://x")
+	m = press(t, m, "enter", "a")
+	m = typeText(t, m, "token")
+	m = press(t, m, "enter", "right", "enter")
+	m = typeText(t, m, "abc")
+	m = press(t, m, "enter", "s")
+	next, save := m.Update(keyMsg("ctrl+s"))
+	m = next.(Model)
+	assert.Contains(t, dialogText(m), "Saving…")
+	m = settle(t, m, save).m
+	assert.Nil(t, m.dlg)
+	assert.Contains(t, footer(m), `saved environment "dev"`)
+	assert.Contains(t, f.calls, "SaveEnvironment  dev")
+	require.Len(t, f.envs, 2)
+	assert.Equal(t, core.Environment{Name: "dev", Variables: []core.Variable{
+		{Name: "base_url", Value: "http://x"}, {Name: "token", Value: "abc", Secret: true}}}, f.envs[1])
+
+	// pick it, then rename it: the header follows
+	m = press(t, m, "ctrl+e", "down", "down", "enter")
+	require.Equal(t, "dev", m.env)
+	m = editEnv(t, m, 2)
+	m = press(t, m, "enter", "end")
+	m = typeText(t, m, "2")
+	m = press(t, m, "enter", "ctrl+s")
+	assert.Nil(t, m.dlg)
+	assert.Contains(t, f.calls, "SaveEnvironment dev dev2")
+	assert.Equal(t, "dev2", m.env)
+	assert.Contains(t, header(m), "env: dev2 ▾")
+
+	// delete it after a question: the active one goes back to none
+	m = press(t, m, "ctrl+e", "down", "down", "ctrl+d")
+	require.IsType(t, envDeleteDialog{}, m.dlg)
+	assert.Contains(t, dialogText(m), `Delete environment "dev2"? y/n`)
+	assert.Equal(t, dialogHints("delete"), m.footerHints())
+	m = press(t, m, "n")
+	assert.Nil(t, m.dlg)
+	require.Len(t, f.envs, 2)
+	m = press(t, m, "ctrl+e", "down", "down", "ctrl+d", "y")
+	assert.Nil(t, m.dlg)
+	assert.Len(t, f.envs, 1)
+	assert.Empty(t, m.env)
+	assert.Contains(t, header(m), "env: none")
+	assert.Contains(t, footer(m), `deleted environment "dev2"`)
+
+	// none can be neither edited nor deleted
+	m = press(t, m, "ctrl+e", "ctrl+t", "ctrl+d")
+	assert.IsType(t, envPicker{}, m.dlg)
+}
+
+func TestEnvironmentEditorFailures(t *testing.T) {
+	f := stagingFake()
+	f.fail["LoadEnvironment"] = errors.New("staging.yaml: \x1b[31mbroken")
+	m := press(t, plain(t, f), "ctrl+e", "down", "ctrl+t")
+	require.IsType(t, envPicker{}, m.dlg)
+	assert.Contains(t, dialogText(m), `staging.yaml: \x1b[31mbroken`)
+	delete(f.fail, "LoadEnvironment")
+
+	f.fail["DeleteEnvironment"] = errors.New("environments: read-only")
+	m = press(t, m, "esc", "ctrl+e", "down", "ctrl+d", "y")
+	assert.Contains(t, footer(m), "environments: read-only")
+	assert.Equal(t, "staging", m.env)
+	delete(f.fail, "DeleteEnvironment")
+
+	withEnvs(f, "local")
+	m = editEnv(t, m, 1)
+	m = press(t, m, "enter", "ctrl+u")
+	m = typeText(t, m, "local")
+	m = press(t, m, "enter", "ctrl+s")
+	require.IsType(t, envEditor{}, m.dlg)
+	assert.Contains(t, dialogText(m), "something with that name already exists here")
+	assert.Equal(t, "staging", m.env)
+
+	f.fail["SaveEnvironment"] = errors.New("disk full")
+	m = press(t, m, "enter", "ctrl+u")
+	m = typeText(t, m, "other")
+	m = press(t, m, "enter", "ctrl+s")
+	assert.Contains(t, dialogText(m), "disk full")
+	assert.NotContains(t, dialogText(m), "already exists", "only the latest problem")
+}
+
+func TestEnvironmentEditorDiscardsOnlyWhenAsked(t *testing.T) {
+	f := stagingFake()
+	m := editEnv(t, plain(t, f), 1)
+	m = press(t, m, "esc")
+	assert.Nil(t, m.dlg, "nothing changed: it closes")
+
+	m = editEnv(t, m, 1)
+	m = press(t, m, "down", "x", "esc")
+	require.IsType(t, envDiscardDialog{}, m.dlg)
+	assert.Contains(t, dialogText(m), `Discard changes to environment "staging"? y/n`)
+	assert.Equal(t, `Discard changes to environment "staging"? y/n`, m.dlg.(envDiscardDialog).question())
+	m = press(t, m, "n")
+	require.IsType(t, envEditor{}, m.dlg, "back to the editor, changes kept")
+	assert.NotContains(t, dialogText(m), "base_url")
+	m = press(t, m, "esc", "y")
+	assert.Nil(t, m.dlg)
+	assert.Len(t, f.envs[0].Variables, 2, "nothing was saved")
+
+	m = press(t, m, "ctrl+e", "ctrl+n")
+	m = typeText(t, m, "fresh")
+	m = press(t, m, "enter", "esc")
+	assert.IsType(t, envDiscardDialog{}, m.dlg, "a new environment is a change")
+	m = press(t, m, "y", "ctrl+e", "ctrl+n", "esc")
+	assert.Nil(t, m.dlg)
+}
+
+func TestDuplicateVariableRejected(t *testing.T) {
+	f := stagingFake()
+	m := editEnv(t, plain(t, f), 1)
+	m = press(t, m, "down", "down", "a")
+	m = typeText(t, m, "base_url")
+	m = press(t, m, "enter", "ctrl+s")
+	require.IsType(t, envEditor{}, m.dlg)
+	assert.Contains(t, dialogText(m), `two variables are called "base_url"`)
+	assert.Equal(t, 2, m.dlg.(envEditor).table.row, "the second of them is highlighted")
+	assert.NotContains(t, f.calls, "SaveEnvironment staging staging")
+
+	for _, tt := range []struct{ name, want string }{
+		{"", "every variable needs a name"},
+		{"1st", `"1st" cannot be referred to: start with a letter or _, then letters, digits, _, . or -`},
+	} {
+		m = press(t, m, "left", "enter", "ctrl+u")
+		m = typeText(t, m, tt.name)
+		m = press(t, m, "enter", "up", "ctrl+s")
+		assert.Contains(t, dialogText(m), tt.want)
+		assert.Equal(t, 2, m.dlg.(envEditor).table.row)
+		assert.Equal(t, 1, m.dlg.(envEditor).focus)
+	}
+
+	m = press(t, m, "x", "up", "up", "up", "enter", "ctrl+u", "enter", "down", "ctrl+s")
+	assert.Contains(t, dialogText(m), "the environment needs a name")
+	assert.Equal(t, 0, m.dlg.(envEditor).focus, "the name is highlighted")
+	m = typeText(t, m, "x")
+	assert.Empty(t, m.dlg.(envEditor).name, "keys do not type outside a field")
+}
+
+func TestSecretMaskedAndRevealed(t *testing.T) {
+	f := stagingFake()
+	f.envs[0].Variables = append(f.envs[0].Variables, core.Variable{Name: "ref", Value: "{{other}}", Secret: true},
+		core.Variable{Name: "empty", Secret: true})
+	m := editEnv(t, plain(t, f), 1)
+	box := dialogText(m)
+	assert.Contains(t, box, "https://staging.test")
+	assert.Contains(t, box, "••••••••")
+	assert.NotContains(t, box, "s3cr3t")
+	assert.Contains(t, box, "{{other}}", "a single reference reveals nothing")
+	assert.Equal(t, 1, strings.Count(box, "••••••••"), "an empty secret shows nothing")
+
+	m = press(t, m, "down", "down", "v")
+	assert.NotContains(t, dialogText(m), "s3cr3t", "the name cell does not reveal")
+	m = press(t, m, "right", "v")
+	assert.Contains(t, dialogText(m), "s3cr3t-token")
+	m = press(t, m, "left", "right")
+	assert.Contains(t, dialogText(m), "s3cr3t-token", "moving inside the row keeps it shown")
+	m = press(t, m, "down", "up")
+	assert.NotContains(t, dialogText(m), "s3cr3t", "leaving the row hides it")
+	m = press(t, m, "v", "v")
+	assert.NotContains(t, dialogText(m), "s3cr3t", "v hides it again")
+
+	// editing a hidden secret echoes bullets; a revealed one shows the text
+	m = press(t, m, "enter")
+	assert.NotContains(t, dialogText(m), "s3cr3t")
+	assert.Contains(t, dialogText(m), "••••••••••••", "one bullet a character while editing")
+	m = press(t, m, "esc", "v", "enter")
+	assert.Contains(t, dialogText(m), "s3cr3t-token")
+	m = press(t, m, "esc", "s")
+	assert.Contains(t, dialogText(m), "s3cr3t-token", "no longer secret")
+	m = press(t, m, "down", "up")
+	assert.Contains(t, dialogText(m), "s3cr3t-token")
+	assert.NotContains(t, footer(m), "s3cr3t")
+}
+
+func TestEnvironmentEditorWidgets(t *testing.T) {
+	f := stagingFake()
+	m := editEnv(t, start(t, Options{Backend: f, NoColor: true}, 80, 24), 1)
+	box := m.dialogBox()
+	assert.Len(t, box, 22, "as tall as the window allows")
+	assert.Equal(t, 76, displayWidth(box[0]))
+	assert.Nil(t, m.View().Cursor, "no field is being edited")
+	m = press(t, m, "enter")
+	assert.NotNil(t, m.View().Cursor)
+	m = send(t, m, tea.PasteMsg{Content: "-eu"}).m
+	m = press(t, m, "enter")
+	assert.Equal(t, "staging-eu", m.dlg.(envEditor).name)
+	m = press(t, m, "down", "right", "enter")
+	m = send(t, m, tea.WindowSizeMsg{Width: 100, Height: 30}).m
+	assert.Len(t, m.dialogBox(), 28)
+	c := m.View().Cursor
+	require.NotNil(t, c)
+	m = send(t, m, tea.PasteMsg{Content: "/v2"}).m
+	m = press(t, m, "ctrl+s")
+	assert.Nil(t, m.dlg, "ctrl+s saves while a cell is being edited")
+	assert.Equal(t, "https://staging.test/v2", f.envs[0].Variables[0].Value)
+
+	// many rows scroll, keeping the focused one in view
+	for i := range 30 {
+		f.envs[0].Variables = append(f.envs[0].Variables, core.Variable{Name: "v" + strings.Repeat("x", i%3) + string(rune('a'+i%26))})
+	}
+	m = editEnv(t, m, 1)
+	for range 31 {
+		m = press(t, m, "down")
+	}
+	assert.Contains(t, dialogText(m), f.envs[0].Variables[30].Name)
+	assert.NotContains(t, dialogText(m), "base_url")
+	m = press(t, m, "x", "x", "up", "a", "esc", "esc")
+	assert.IsType(t, envDiscardDialog{}, m.dlg)
+}
+
+func TestEnvironmentEditorWaitsForItsSave(t *testing.T) {
+	f := stagingFake()
+	m := editEnv(t, plain(t, f), 1)
+	m = press(t, m, "down", "x")
+	next, save := m.Update(keyMsg("ctrl+s"))
+	m = press(t, next.(Model), "esc", "x", "ctrl+s")
+	require.IsType(t, envEditor{}, m.dlg, "keys wait for the save")
+	m = settle(t, m, save).m
+	assert.Nil(t, m.dlg)
+	assert.Equal(t, 1, strings.Count(strings.Join(f.calls, "\n"), "SaveEnvironment"))
+	assert.Len(t, f.envs[0].Variables, 1)
+
+	// a save whose editor has gone says how it went in the footer
+	m = editEnv(t, m, 1)
+	m = press(t, m, "down", "x")
+	next, save = m.Update(keyMsg("ctrl+s"))
+	m = next.(Model).closeDialog()
+	f.fail["SaveEnvironment"] = store.ErrExists
+	m = settle(t, m, save).m
+	assert.Contains(t, footer(m), "something with that name already exists here")
+	delete(f.fail, "SaveEnvironment")
+	m = editEnv(t, m, 1)
+	next, save = press(t, m, "down", "x").Update(keyMsg("ctrl+s"))
+	m = settle(t, next.(Model).closeDialog(), save).m
+	assert.Contains(t, footer(m), `saved environment "staging"`)
+}
+
+func TestEnvironmentDialogsWithoutColour(t *testing.T) {
+	base := plain(t, withEnvs(stagingFake(), "local"))
+	edit := []string{"ctrl+e", "down", "ctrl+t"}
+	for _, keys := range [][]string{{"ctrl+e"}, {"ctrl+e", "ctrl+n"}, {"ctrl+e", "down", "ctrl+d"}, edit,
+		append(slices.Clone(edit), "enter"), append(slices.Clone(edit), "down", "down", "right", "enter"),
+		append(slices.Clone(edit), "down", "down", "right", "v"), append(slices.Clone(edit), "a", "esc", "ctrl+s"),
+		append(slices.Clone(edit), "down", "x", "esc")} {
+		assert.NotContains(t, view(press(t, base, keys...)), "\x1b", "after %v", keys)
+	}
+}
+
+func TestGoldenEnvironmentPicker(t *testing.T) {
+	m := press(t, plain(t, withEnvs(stagingFake(), "local")), "ctrl+e", "down")
+	teatest.RequireEqualOutput(t, []byte(view(m)))
+}
+
+func TestEnvironmentDialogDetails(t *testing.T) {
+	f := withEnvs(stagingFake(), "local")
+	m := press(t, plain(t, f), "ctrl+e")
+	m = typeText(t, m, "loca")
+	m = press(t, m, "ctrl+w")
+	assert.Empty(t, m.dlg.(envPicker).filter.Value(), "the filter's own keys still edit it")
+	assert.IsType(t, envPicker{}, m.keepDialog(confirmDialog{}).dlg, "the picker leads only to its own steps")
+
+	// keys wait while an environment loads to be edited; a stale load is dropped
+	m = press(t, m, "down")
+	next, load := m.Update(keyMsg("ctrl+t"))
+	m = next.(Model)
+	assert.Contains(t, dialogText(m), "Loading…")
+	waited := press(t, m, "down", "enter", "ctrl+d").dlg.(envPicker)
+	assert.Equal(t, m.dlg.(envPicker).cursor, waited.cursor, "keys wait")
+	assert.True(t, waited.opening)
+	m = press(t, m, "esc", "ctrl+e")
+	m = settle(t, m, load).m
+	assert.IsType(t, envPicker{}, m.dlg, "the load was for a picker that has gone")
+
+	// the name prompt takes pastes and fits the window
+	m = press(t, m, "ctrl+n")
+	m = send(t, m, tea.PasteMsg{Content: "pasted"}).m
+	m = send(t, m, tea.WindowSizeMsg{Width: 80, Height: 24}).m
+	assert.Equal(t, m.promptWidth(), m.dlg.(envNamePrompt).field.width)
+	assert.NotNil(t, m.View().Cursor)
+	m = press(t, m, "enter", "down", "x", "s", "v", "left")
+	assert.Empty(t, m.dlg.(envEditor).table.vars, "an empty table has nothing to change")
+	assert.Contains(t, dialogText(m), "New environment")
+	assert.Contains(t, dialogText(m), "pasted")
+	m = send(t, m, tea.PasteMsg{Content: "ignored"}).m
+	assert.NotContains(t, dialogText(m), "ignored", "nothing is being edited")
+
+	// in a window too small to draw them, the questions are still asked
+	m = press(t, m, "esc")
+	small := send(t, m, tea.WindowSizeMsg{Width: 60, Height: 20}).m
+	assert.Contains(t, view(small), `Discard changes to environment "pasted"? y/n`)
+	assert.Nil(t, press(t, small, "y").dlg)
+	for _, d := range []dialog{envDiscardDialog{}, envDeleteDialog{}, envEditor{}} {
+		assert.False(t, d.typing(), "%T", d)
+	}
+	assert.True(t, envNamePrompt{}.typing())
+	assert.True(t, envEditor{edit: lineEdit{on: true}}.typing())
+	assert.Nil(t, envDeleteDialog{}.caret())
+	assert.Nil(t, envDiscardDialog{}.caret())
+}

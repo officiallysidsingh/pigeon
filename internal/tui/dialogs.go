@@ -114,6 +114,20 @@ func hintLine(st styles, context, sep string) string {
 	return " " + st.hints(dialogHints(context), sep)
 }
 
+// hintLines is the keys a dialog w cells wide takes, for showing inside
+// it: on as many lines as they need.
+func hintLines(st styles, context string, w int) []string {
+	var out []string
+	var line []string
+	for _, h := range dialogHints(context) {
+		if len(line) > 0 && 1+displayWidth(strings.Join(append(line, h), " · ")) > w {
+			out, line = append(out, " "+st.hints(line, " · ")), nil
+		}
+		line = append(line, h)
+	}
+	return append(out, " "+st.hints(line, " · "))
+}
+
 // openDialog shows d and reports true. It never replaces a dialog already
 // open: then it changes nothing and reports false. Opening a dialog
 // cancels a running method look-up. Callers that a dialog cannot be open

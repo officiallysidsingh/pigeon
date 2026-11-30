@@ -180,6 +180,12 @@ func (m Model) envMsg(msg tea.Msg) (Model, tea.Cmd) {
 		m = m.gotEnvList(msg)
 	case envChosenMsg:
 		return m.gotEnvChosen(msg)
+	case envLoadedMsg:
+		m = m.gotEnvLoaded(msg)
+	case envSavedMsg:
+		return m.gotEnvSaved(msg)
+	case envDeletedMsg:
+		return m.gotEnvDeleted(msg)
 	}
 	return m, nil
 }

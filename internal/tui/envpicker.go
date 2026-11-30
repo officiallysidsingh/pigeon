@@ -38,6 +38,8 @@ type envPicker struct {
 	shown   []int // the items matching the filter: 0 is none, i is names[i-1]
 	cursor  int   // in shown
 	filter  field
+	opening bool  // the highlighted environment is being loaded to edit
+	problem error // why it could not be
 }
 
 // pickEnv opens the environment picker and lists the environments in a
@@ -108,14 +110,19 @@ func (d envPicker) highlighted() (int, bool) {
 }
 
 func (d envPicker) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
-	switch msg.String() {
-	case "esc":
+	k := msg.String()
+	switch {
+	case k == "esc":
 		return m.closeDialog(), nil
-	case "enter":
+	case d.opening:
+		return m, nil
+	case k == "enter":
 		return d.choose(m)
-	case "up":
+	case slices.Contains(envCommands, k):
+		return d.command(m, k)
+	case k == "up":
 		d.cursor = max(d.cursor-1, 0)
-	case "down":
+	case k == "down":
 		d.cursor = max(min(d.cursor+1, len(d.shown)-1), 0)
 	default:
 		var cmd tea.Cmd
@@ -123,6 +130,61 @@ func (d envPicker) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		return m.keepDialog(d.refilter()), cmd
 	}
 	return m.keepDialog(d), nil
+}
+
+// envCommands are the keys of the picker that are not typed into its
+// filter.
+var envCommands = []string{"ctrl+n", "ctrl+t", "ctrl+d"}
+
+// command does what a ctrl key does in the picker: create an environment,
+// edit the highlighted one or delete it, after a question. None can be
+// neither edited nor deleted.
+func (d envPicker) command(m Model, k string) (Model, tea.Cmd) {
+	i, ok := d.highlighted()
+	switch {
+	case k == "ctrl+n":
+		return m.keepDialog(envNamePrompt{gen: d.gen, field: newField(m.st, "> ", "", m.promptWidth())}), nil
+	case !ok || i == 0:
+	case k == "ctrl+t":
+		return d.edit(m, d.names[i-1])
+	case k == "ctrl+d":
+		return m.keepDialog(envDeleteDialog{name: d.names[i-1]}), nil
+	}
+	return m, nil
+}
+
+// edit loads the environment called name, in a command, to edit it.
+func (d envPicker) edit(m Model, name string) (Model, tea.Cmd) {
+	d.opening, d.problem = true, nil
+	b, gen := m.backend, d.gen
+	return m.keepDialog(d), func() tea.Msg {
+		env, err := b.LoadEnvironment(name)
+		return envLoadedMsg{gen: gen, env: env, err: err}
+	}
+}
+
+// gotEnvLoaded edits the environment loaded, in place of the picker that
+// asked for it; one that could not be loaded says why there.
+func (m Model) gotEnvLoaded(msg envLoadedMsg) Model {
+	d, ok := m.dlg.(envPicker)
+	switch {
+	case !ok || d.gen != msg.gen:
+		return m
+	case msg.err != nil:
+		d.opening, d.problem = false, msg.err
+		return m.keepDialog(d)
+	}
+	return m.keepDialog(m.newEnvEditor(d.gen, msg.env.Name, msg.env))
+}
+
+// leadsTo are the picker's next steps: naming a new environment, editing
+// one, and the question before deleting one.
+func (envPicker) leadsTo(next dialog) bool {
+	switch next.(type) {
+	case envNamePrompt, envEditor, envDeleteDialog:
+		return true
+	}
+	return false
 }
 
 // choose writes the highlighted environment to config.yaml, in a command;
@@ -168,7 +230,16 @@ const pickerRowsShown = pickerRows
 
 func (d envPicker) view(st styles, w int) (string, []string) {
 	body := append([]string{"", " " + d.filter.View(), ""}, d.rows(st, w)...)
-	return "Environment", append(body, "", hintLine(st, d.context(), " · "))
+	switch {
+	case d.opening:
+		body = append(body, "", " "+st.busy.Render("Loading…"))
+	case d.problem != nil:
+		body = append(body, "")
+		for _, l := range wrapWords(friendly(d.problem), w-1) {
+			body = append(body, " "+st.err.Render(l))
+		}
+	}
+	return "Environment", append(append(body, ""), hintLines(st, d.context(), w)...)
 }
 
 // rows are the environments listed, w cells wide, or what is happening
