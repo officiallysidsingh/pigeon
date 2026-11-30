@@ -115,9 +115,14 @@ func TestHelpListsKeysForPane(t *testing.T) {
 			assert.Contains(t, v, "Help")
 			for _, b := range Keys {
 				line := helpLine(newStyles(true), b, keyColumn(p))
-				if b.Pane == paneAnywhere || b.Pane == paneName(p) {
+				switch {
+				case b.Pane == paneAnywhere:
+					// a short window packs them
+					assert.True(t, strings.Contains(v, line) || strings.Contains(v, anywhereItem(b)),
+						"%v pane %d: %q", size, p, line)
+				case b.Pane == paneName(p):
 					assert.Contains(t, v, line, "%v pane %d", size, p)
-				} else {
+				default:
 					assert.NotContains(t, v, line, "%v pane %d", size, p)
 				}
 			}
@@ -175,7 +180,9 @@ func TestNoColorEmitsNoEscapes(t *testing.T) {
 	m := selectRef(t, plain(t, sampleFake()), "orders-api/list-orders")
 	for _, keys := range [][]string{nil, {"tab"}, {"?"}, {"N"}, {"r"}, {"n"}, {"n", "enter"}, {"m"}, {"d"}, {"/", "x"},
 		{"enter", "tab"}, {"enter", "tab", "down", "enter"}, {"enter", "tab", "]"}, {"enter", "tab", "]", "]"},
-		{"enter", "tab", "[", "["}, {"enter", "tab", "[", "down", "down"}} {
+		{"enter", "tab", "[", "["}, {"enter", "tab", "[", "down", "down"},
+		{"enter", "tab", "down", "down", "right", "down", "enter", "{", "enter"},
+		{"enter", "tab", "down", "down", "right", "right", "right", "down", "a", "enter"}} {
 		m := press(t, m, keys...)
 		assert.NotContains(t, view(m), "\x1b", "after %v", keys)
 	}

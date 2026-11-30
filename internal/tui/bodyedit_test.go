@@ -1,0 +1,186 @@
+package tui
+
+import (
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"charm.land/bubbles/v2/key"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/officiallysidsingh/pigeon/internal/core"
+)
+
+// jsonBody opens Create order with its body type set to JSON and the
+// focus on the body's text.
+func jsonBody(t *testing.T, f *fakeBackend) Model {
+	t.Helper()
+	m := openREST(t, f, "orders-api/create-order")
+	return press(t, m, "down", "down", "right", "down")
+}
+
+func TestBodyTypeSwitchKeepsContent(t *testing.T) {
+	m := jsonBody(t, sampleFake())
+	assert.Equal(t, core.BodyJSON, work(m).REST.Body.Type)
+	assert.Equal(t, ">Empty. Press enter to type.", paneLines(m)[3])
+
+	m = press(t, m, "enter")
+	assert.Contains(t, footer(m), "esc done")
+	m = typeText(t, m, "{")
+	m = press(t, m, "enter", "tab")
+	m = typeText(t, m, `"item": "book"`)
+	m = press(t, m, "enter")
+	m = typeText(t, m, "}")
+	m = press(t, m, "esc")
+	want := "{\n  \"item\": \"book\"\n}"
+	assert.Equal(t, want, work(m).REST.Body.Content)
+	assert.Equal(t, []string{">{", `   "item": "book"`, " }"}, paneLines(m)[3:6])
+
+	m = press(t, m, "up")
+	for _, typ := range []core.BodyType{core.BodyText, core.BodyForm, core.BodyMultipart, core.BodyFile,
+		core.BodyNone, core.BodyJSON} {
+		m = press(t, m, "right")
+		assert.Equal(t, typ, work(m).REST.Body.Type)
+		assert.Equal(t, want, work(m).REST.Body.Content, typ)
+	}
+	m = press(t, m, "down")
+	assert.Equal(t, []string{">{", `   "item": "book"`, " }"}, paneLines(m)[3:6])
+}
+
+func TestBodyTextArea(t *testing.T) {
+	f := sampleFake()
+	r := f.reqs["orders-api/create-order"]
+	r.REST.Body = core.Body{Type: core.BodyText, Content: "one\ntwo\nthree"}
+	f.reqs["orders-api/create-order"] = r
+	m := openREST(t, f, "orders-api/create-order")
+	m = press(t, m, "down", "down", "down", "i")
+	assert.True(t, m.typing())
+	assertCursorAfter(t, m, "│>one", "│>")
+
+	// up and down move between lines; q and the pane keys type
+	m = press(t, m, "down", "end")
+	m = typeText(t, m, "q]a")
+	assertCursorAfter(t, m, "twoq]a", "twoq]a")
+	m = press(t, m, "down", "home", "delete", "up", "up", "ctrl+k")
+	assert.Equal(t, "\ntwoq]a\nhree", work(m).REST.Body.Content)
+
+	// keys kept for other things do nothing
+	before := work(m).REST.Body.Content
+	for _, k := range []string{"ctrl+e", "ctrl+a", "ctrl+r", "ctrl+d", "ctrl+p", "ctrl+n", "ctrl+v", "ctrl+t",
+		"alt+left", "alt+d", "ctrl+left"} {
+		m = press(t, m, k)
+		assert.Equal(t, before, work(m).REST.Body.Content, k)
+	}
+
+	// pasted text keeps its lines
+	m = paste(t, m, "a\nb")
+	assert.Equal(t, "a\nb\ntwoq]a\nhree", work(m).REST.Body.Content)
+
+	// typing it all back restores the original exactly
+	m = press(t, m, "esc")
+	assert.False(t, m.typing())
+	m = press(t, m, "enter", "ctrl+k", "ctrl+k", "ctrl+k", "ctrl+k", "ctrl+k", "ctrl+k", "ctrl+k")
+	assert.Equal(t, "", work(m).REST.Body.Content)
+	m = paste(t, m, "one\ntwo\nthree")
+	assert.Equal(t, "one\ntwo\nthree", work(m).REST.Body.Content)
+
+	// tab indents and does not leave the pane
+	m = press(t, m, "tab")
+	assert.Equal(t, PaneRequest, m.focus)
+	assert.Equal(t, "one\ntwo\nthree  ", work(m).REST.Body.Content)
+}
+
+func TestBodyTextAreaKeepsTabsUntilEdited(t *testing.T) {
+	f := sampleFake()
+	r := f.reqs["orders-api/create-order"]
+	r.REST.Body = core.Body{Type: core.BodyText, Content: "a\tb"}
+	f.reqs["orders-api/create-order"] = r
+	m := openREST(t, f, "orders-api/create-order")
+	m = press(t, m, "down", "down", "down")
+	assert.Equal(t, ">a    b", paneLines(m)[3], "tabs are drawn as spaces")
+	m = press(t, m, "enter", "right", "left", "esc")
+	assert.Equal(t, "a\tb", work(m).REST.Body.Content)
+}
+
+func TestLongBodyFitsThePane(t *testing.T) {
+	f := sampleFake()
+	r := f.reqs["orders-api/create-order"]
+	var b []string
+	for range 30 {
+		b = append(b, strings.Repeat("長x", 60))
+	}
+	r.REST.Body = core.Body{Type: core.BodyJSON, Content: strings.Join(b, "\n")}
+	f.reqs["orders-api/create-order"] = r
+	for _, size := range [][2]int{{80, 24}, {100, 30}} {
+		for _, noColor := range []bool{true, false} {
+			m := start(t, Options{Backend: f, NoColor: noColor}, size[0], size[1])
+			m = press(t, selectRef(t, m, "orders-api/create-order"), "enter", "tab", "down", "down", "down")
+			for _, keys := range [][]string{nil, {"enter"}, {"enter", "down", "down", "end"}} {
+				rows := lines(press(t, m, keys...))
+				require.Len(t, rows, size[1])
+				for i, row := range rows {
+					assert.Equal(t, size[0], displayWidth(row), "%v %v %v row %d", size, noColor, keys, i)
+				}
+			}
+		}
+	}
+}
+
+// areaKeyNames is every key the text area binds: those of FieldKeys and
+// AreaKeys, but tab, which the wrapper handles itself.
+func areaKeyNames() []string {
+	out := fieldKeyNames()
+	for _, k := range AreaKeys {
+		out = append(out, k.Keys...)
+	}
+	return slices.DeleteFunc(out, func(k string) bool { return k == "tab" })
+}
+
+func TestAreaKeysAreTheComponentsOnly(t *testing.T) {
+	a := newArea(newStyles(true), "", 20, 5)
+	km := reflect.ValueOf(a.ta.KeyMap)
+	var bound []string
+	for i := range km.NumField() {
+		b := km.Field(i).Interface().(key.Binding)
+		if b.Enabled() {
+			for _, k := range b.Keys() {
+				assert.Contains(t, areaKeyNames(), k, "%s", km.Type().Field(i).Name)
+				bound = append(bound, k)
+			}
+		}
+	}
+	for _, k := range areaKeyNames() {
+		assert.Contains(t, bound, k)
+	}
+	for _, forbidden := range []string{"ctrl+e", "ctrl+s", "ctrl+x", "ctrl+o", "ctrl+p", "ctrl+r", "ctrl+d", "ctrl+c",
+		"tab"} {
+		assert.NotContains(t, bound, forbidden)
+	}
+	assert.False(t, a.ta.VirtualCursor())
+}
+
+func TestAreaKeysTable(t *testing.T) {
+	seen := map[string]bool{}
+	for _, k := range append(slices.Clone(FieldKeys), AreaKeys...) {
+		require.NotEmpty(t, k.Keys)
+		assert.NotEmpty(t, k.Action)
+		assert.NotEmpty(t, k.Hint)
+		for _, name := range k.Keys {
+			assert.False(t, seen[name], name)
+			seen[name] = true
+		}
+	}
+}
+
+func TestHelpListsAreaKeys(t *testing.T) {
+	for _, size := range [][2]int{{80, 24}, {100, 30}} {
+		m := start(t, Options{Backend: sampleFake(), NoColor: true}, size[0], size[1])
+		v := view(press(t, m, "tab", "?"))
+		assert.Contains(t, v, "In the body editor, also:")
+		for _, k := range AreaKeys {
+			assert.Contains(t, v, fieldHint(k), "%v", size)
+		}
+	}
+}

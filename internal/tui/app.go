@@ -270,7 +270,7 @@ func (m Model) footerHints() []string {
 	case m.filtering:
 		return dialogHints("filter")
 	case m.editing():
-		return dialogHints("edit")
+		return m.editHints()
 	}
 	return hintsFor(m.focus)
 }
@@ -339,7 +339,11 @@ func (m Model) errorLines(err error, w int) []string {
 func (m Model) editCursor() (c *tea.Cursor, x, y int) {
 	e, _ := m.ed()
 	ex, ey, _ := m.place(e, e.edit.at, e.edit.col)
-	return e.edit.line.Cursor(), m.layout.Request.X + 1 + ex, m.layout.Request.Y + 1 + ey
+	c = e.edit.line.Cursor()
+	if e.edit.multi {
+		c = e.edit.area.Cursor()
+	}
+	return c, m.layout.Request.X + 1 + ex, m.layout.Request.Y + 1 + ey
 }
 
 // summary describes a gRPC request in two lines: its name, then its

@@ -184,14 +184,32 @@ func helpLine(st styles, b KeyBinding, width int) string {
 	return st.key.Render(pad(strings.Join(b.Keys, " / "), width)) + "  " + b.Action
 }
 
-// helpLines is the help overlay's content for p.
-func helpLines(st styles, p Pane) []string {
+// helpLines is the help overlay's content for p: a line for each key that
+// works there or, when only is given, for each key of that pane only.
+func helpLines(st styles, p Pane, only ...string) []string {
 	w := keyColumn(p)
 	var out []string
 	for _, b := range bindingsFor(p) {
-		out = append(out, helpLine(st, b, w))
+		if len(only) == 0 || b.Pane == only[0] {
+			out = append(out, helpLine(st, b, w))
+		}
 	}
 	return out
+}
+
+// anywhereItem is how a key that works anywhere reads when packed.
+func anywhereItem(b KeyBinding) string { return strings.Join(b.Keys, " / ") + " " + b.Action }
+
+// anywhereHelp is the keys that work anywhere, packed into lines at most
+// width cells wide.
+func anywhereHelp(st styles, width int) []string {
+	var items []string
+	for _, b := range Keys {
+		if b.Pane == paneAnywhere {
+			items = append(items, st.key.Render(strings.Join(b.Keys, " / "))+" "+b.Action)
+		}
+	}
+	return pack("Anywhere:", items, width)
 }
 
 // HintSet is what the footer shows while a prompt or overlay has the keys.
@@ -211,6 +229,7 @@ var DialogHints = []HintSet{
 	{Context: "delete", Hints: []string{"y delete", "n cancel"}},
 	{Context: "help", Hints: []string{"esc or ? close"}},
 	{Context: "edit", Hints: []string{"esc done", "enter done", "ctrl+s send"}},
+	{Context: "text", Hints: []string{"esc done", "ctrl+s send"}},
 }
 
 // dialogHints is the hints DialogHints lists for context.
@@ -229,14 +248,28 @@ const helpWrap = 72
 // fieldHint is k as help shows it: its keys, then its hint.
 func fieldHint(k FieldKey) string { return strings.Join(k.Keys, "/") + " " + k.Hint }
 
-// fieldHelp is the help overlay's lines on the keys of text fields: each
-// row of FieldKeys as its keys and hint, packed into lines at most width
-// cells wide after an "In text fields:" heading.
+// fieldHelp is the help overlay's lines on the keys of text fields and
+// of the body's text area: each row of FieldKeys, then of AreaKeys, as its
+// keys and hint, packed into lines at most width cells wide after a
+// heading.
 func fieldHelp(st styles, width int) []string {
-	items := []string{"In text fields:"}
-	for _, k := range FieldKeys {
+	return append(packHelp(st, "In text fields:", FieldKeys, width), packHelp(st, "In the body editor, also:", AreaKeys, width)...)
+}
+
+// packHelp is keys as their keys and hints, packed into lines at most
+// width cells wide after heading.
+func packHelp(st styles, heading string, keys []FieldKey, width int) []string {
+	var items []string
+	for _, k := range keys {
 		items = append(items, st.hint(fieldHint(k)))
 	}
+	return pack(heading, items, width)
+}
+
+// pack puts heading and items on lines at most width cells wide, two
+// spaces apart.
+func pack(heading string, items []string, width int) []string {
+	items = append([]string{heading}, items...)
 	var out []string
 	line := ""
 	for _, it := range items {

@@ -49,7 +49,15 @@ func (e editor) lineOf(i int) int {
 }
 
 // height is how many content lines a stop takes.
-func (e editor) height(s stop) int { return 1 }
+func (e editor) height(s stop) int {
+	switch {
+	case s.kind != stopText:
+		return 1
+	case e.edit.on:
+		return e.edit.area.ta.Height()
+	}
+	return max(strings.Count(e.work.REST.Body.Content, "\n")+1, 1)
+}
 
 // contentLines is how many content lines the active tab has.
 func (e editor) contentLines() int { return e.lineOf(len(e.stops())) }
@@ -65,7 +73,10 @@ func (m Model) place(e editor, s stop, col int) (x, y, width int) {
 		return urlX, 0, w - headSpare
 	}
 	y = paneContent + e.lineOf(m.stopIndex(e, s)) - e.offset
-	if s.kind == stopRow {
+	switch s.kind {
+	case stopText:
+		return 1, y, w - 1
+	case stopRow:
 		cols := gridOf(&e.work, s.what).cols()
 		return cellX(cols, col, w), y, cellWidths(cols, w)[col] - 2
 	}
@@ -82,6 +93,13 @@ func (m Model) stopIndex(e editor, s stop) int {
 	return 0
 }
 
+// areaHeight is how many lines the text area gets: from where the body's
+// text starts to the bottom of the pane.
+func (m Model) areaHeight(e editor) int {
+	_, y, _ := m.place(e, e.at(), 0)
+	return m.layout.Request.H - 2 - y
+}
+
 // contentHeight is how many content lines the request pane shows.
 func (m Model) contentHeight() int { return m.layout.Request.H - 2 - paneContent }
 
@@ -93,7 +111,11 @@ func (m *Model) syncEditor() {
 		return
 	}
 	e.offset = scroll(e.offset, e.lineOf(e.focus), e.contentLines(), m.contentHeight())
-	if e.edit.on {
+	switch {
+	case e.edit.multi:
+		_, _, w := m.place(e, e.edit.at, 0)
+		e.edit.area = e.edit.area.resize(w, m.areaHeight(e))
+	case e.edit.on:
 		_, _, w := m.place(e, e.edit.at, e.edit.col)
 		e.edit.line = e.edit.line.resize(w)
 	}
@@ -187,6 +209,8 @@ func (m Model) stopLines(e editor, i, w int) []string {
 		return []string{m.tableRow(e, i, s, w)}
 	case stopEmpty:
 		return []string{m.emptyLine(e.focus == i)}
+	case stopText:
+		return m.textLines(e, i, w)
 	case stopField:
 		v = m.cell(e, i, fit(m.st.vars(clean(e.value(s, 0))), w-valueX))
 	case stopChoice:
@@ -203,4 +227,17 @@ func check(on bool) string {
 		return "[x]"
 	}
 	return "[ ]"
+}
+
+// textLines draws the body's text: the text area while it is being
+// edited.
+func (m Model) textLines(e editor, i, w int) []string {
+	if !e.edit.multi {
+		return m.bodyLines(e, e.focus == i, w)
+	}
+	rows := e.edit.area.View()
+	for j, r := range rows {
+		rows[j] = gutter(j == 0) + r
+	}
+	return rows
 }

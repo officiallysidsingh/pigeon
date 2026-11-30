@@ -79,10 +79,14 @@ func overlay(st styles, frame string, width int, box []string) string {
 	return strings.Join(rows, "\n")
 }
 
-// helpBox is the help overlay for the focused pane.
+// helpBox is the help overlay for the focused pane. A window too short
+// for every key on a line of its own gets the keys that work anywhere
+// packed into a few lines.
 func (m Model) helpBox() []string {
-	body := slices.Concat(helpLines(m.st, m.focus), []string{""}, fieldHelp(m.st, min(m.width-8, helpWrap)),
-		[]string{"", m.st.hints(dialogHints("help"), " · ")})
+	body := m.helpBody(false)
+	if len(body)+2 > m.height-2 {
+		body = m.helpBody(true)
+	}
 	if len(body)+2 > m.height-2 {
 		// a short window loses the blank lines first
 		body = slices.DeleteFunc(body, func(l string) bool { return l == "" })
@@ -98,6 +102,18 @@ func (m Model) helpBox() []string {
 		padded[i] = " " + l
 	}
 	return dialogFrame(m.st, w, h, "Help · "+paneTitle(m.focus), padded)
+}
+
+// helpBody is the help overlay's lines; compact packs the keys that work
+// anywhere.
+func (m Model) helpBody(compact bool) []string {
+	width := min(m.width-8, helpWrap)
+	keys := helpLines(m.st, m.focus)
+	if compact {
+		keys = slices.Concat(helpLines(m.st, m.focus, paneName(m.focus)), []string{""},
+			anywhereHelp(m.st, width))
+	}
+	return slices.Concat(keys, []string{""}, fieldHelp(m.st, width), []string{"", m.st.hints(dialogHints("help"), " · ")})
 }
 
 // paneTitle is the title shown on p.

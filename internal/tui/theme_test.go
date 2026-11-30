@@ -296,6 +296,12 @@ func TestEveryCellHasABackground(t *testing.T) {
 			{"headers tab", populated, []string{"down", "down", "down", "down", "enter", "tab", "]", "]"}},
 			{"auth tab", populated, []string{"down", "down", "down", "down", "enter", "tab", "[", "["}},
 			{"settings tab", populated, []string{"down", "down", "down", "down", "enter", "tab", "[", "down", "down"}},
+			{"body text", populated, []string{"down", "down", "down", "down", "down", "down", "enter", "tab", "down",
+				"down", "right", "down", "enter", "{", "enter", "x", "esc"}},
+			{"body editing", populated, []string{"down", "down", "down", "down", "down", "down", "enter", "tab", "down",
+				"down", "right", "down", "enter", "{", "enter", "x"}},
+			{"form", populated, []string{"down", "down", "down", "down", "down", "down", "enter", "tab", "down",
+				"down", "right", "right", "right", "down", "a", "right"}},
 		} {
 			m := start(t, Options{Backend: tt.b()}, size[0], size[1])
 			m = press(t, m, tt.keys...)
