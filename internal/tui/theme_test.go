@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -293,6 +294,11 @@ func TestEveryCellHasABackground(t *testing.T) {
 		f.reqs["orders-api/create-order"] = r
 		return f
 	}
+	authBroken := func() *fakeBackend {
+		f := sampleFake()
+		f.fail["AuthSource"] = errors.New("folder.yaml: \x1b[31mbad")
+		return f
+	}
 	sendKeys := []string{"down", "down", "down", "down", "down", "down", "enter", "ctrl+s", "tab", "tab"}
 	for _, size := range [][2]int{{80, 24}, {100, 30}} {
 		for _, tt := range []struct {
@@ -330,6 +336,7 @@ func TestEveryCellHasABackground(t *testing.T) {
 			{"expanded", answered, append(slices.Clone(sendKeys), "z")},
 			{"expanded headers", answered, append(slices.Clone(sendKeys), "z", "]")},
 			{"failed", failing, sendKeys},
+			{"auth error", authBroken, []string{"down", "down", "down", "down", "down", "enter", "tab", "[", "["}},
 			{"special body", special, []string{"down", "down", "down", "down", "down", "down", "enter", "tab", "down",
 				"down", "down", "enter"}},
 			{"form", populated, []string{"down", "down", "down", "down", "down", "down", "enter", "tab", "down",

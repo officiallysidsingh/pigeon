@@ -598,3 +598,71 @@ func TestSymlinkedRequestFileIsRefused(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "version: 1\nname: Secret\nkind: rest\n", string(b))
 }
+
+func TestAuthSource(t *testing.T) {
+	s, root := openAt(t)
+	coll, _ := seed(t, s)
+	outer, err := s.CreateFolder(coll, "Outer")
+	require.NoError(t, err)
+	inner, err := s.CreateFolder(outer, "Inner")
+	require.NoError(t, err)
+	r := core.NewREST("Leaf")
+	ref, err := s.CreateRequest(inner, r)
+	require.NoError(t, err)
+	check := func(want store.AuthSource, above store.AuthSource) {
+		t.Helper()
+		got, err := s.AuthSource(ref)
+		require.NoError(t, err)
+		require.Equal(t, want, got)
+		got, err = s.AuthSourceAbove(ref)
+		require.NoError(t, err)
+		require.Equal(t, above, got)
+	}
+
+	// nothing sets auth
+	check(store.AuthSource{}, store.AuthSource{})
+
+	// the collection
+	require.NoError(t, s.SaveCollection(coll, core.Collection{Name: "C", Auth: core.Auth{Type: core.AuthBearer}}))
+	fromColl := store.AuthSource{Kind: "collection", Name: "C", Type: core.AuthBearer}
+	check(fromColl, fromColl)
+
+	// a nested folder's parent
+	require.NoError(t, s.SaveFolder(outer, core.Folder{Name: "Outer", Auth: core.Auth{Type: core.AuthBasic}}))
+	fromOuter := store.AuthSource{Kind: "folder", Name: "Outer", Type: core.AuthBasic}
+	check(fromOuter, fromOuter)
+
+	// the folder holding the request
+	require.NoError(t, s.SaveFolder(inner, core.Folder{Name: "Inner", Auth: core.Auth{Type: core.AuthAPIKey}}))
+	fromInner := store.AuthSource{Kind: "folder", Name: "Inner", Type: core.AuthAPIKey}
+	check(fromInner, fromInner)
+
+	// the request's own
+	r.Auth = core.Auth{Type: core.AuthNone}
+	require.NoError(t, s.SaveRequest(ref, r))
+	check(store.AuthSource{Kind: "request", Name: "Leaf", Type: core.AuthNone}, fromInner)
+
+	// containers without a metadata file inherit and are walked past
+	require.NoError(t, os.Remove(filepath.Join(root, "collections", "c", "outer", "inner", "folder.yaml")))
+	check(store.AuthSource{Kind: "request", Name: "Leaf", Type: core.AuthNone}, fromOuter)
+	require.NoError(t, os.Remove(filepath.Join(root, "collections", "c", "outer", "folder.yaml")))
+	require.NoError(t, os.Remove(filepath.Join(root, "collections", "c", "collection.yaml")))
+	check(store.AuthSource{Kind: "request", Name: "Leaf", Type: core.AuthNone}, store.AuthSource{})
+}
+
+func TestAuthSourceErrors(t *testing.T) {
+	s, root := openAt(t)
+	coll, _ := seed(t, s)
+	f, err := s.CreateFolder(coll, "F")
+	require.NoError(t, err)
+	ref, err := s.CreateRequest(f, core.NewREST("Leaf"))
+	require.NoError(t, err)
+	put(t, root, "collections/c/f/folder.yaml", "- nope\n")
+	var fe *store.FileError
+	_, err = s.AuthSource(ref)
+	require.ErrorAs(t, err, &fe)
+	_, err = s.AuthSourceAbove(ref)
+	require.ErrorAs(t, err, &fe)
+	_, err = s.AuthSource("c/ghost")
+	require.ErrorIs(t, err, store.ErrNotFound)
+}

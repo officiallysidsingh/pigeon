@@ -128,25 +128,80 @@ func (s *Store) writeMeta(ref Ref, file string, v any) error {
 	return writeYAML(filepath.Join(dir, file), v)
 }
 
-// AuthChain returns the authentication settings that apply to a request, from
-// the request itself outwards: the request, each folder from the innermost,
-// then the collection.
-func (s *Store) AuthChain(ref Ref) ([]core.Auth, error) {
+// authLevel is one place on the way from a request to its collection, with
+// the auth set there.
+type authLevel struct {
+	source AuthSource
+	auth   core.Auth
+}
+
+// authLevels lists the request at ref, each folder above it from the
+// innermost, then the collection, each with its auth. A collection or
+// folder without a metadata file is named after its directory and
+// inherits.
+func (s *Store) authLevels(ref Ref) ([]authLevel, error) {
 	r, err := s.LoadRequest(ref)
 	if err != nil {
 		return nil, err
 	}
-	chain := []core.Auth{r.Auth}
+	out := []authLevel{{AuthSource{"request", r.Name, r.Auth.Type}, r.Auth}}
 	for p := ref.parent(); p.depth() > 1; p = p.parent() {
 		f, err := s.LoadFolder(p)
 		if err != nil {
 			return nil, err
 		}
-		chain = append(chain, f.Auth)
+		out = append(out, authLevel{AuthSource{"folder", f.Name, f.Auth.Type}, f.Auth})
 	}
 	c, err := s.LoadCollection(ref.collection())
 	if err != nil {
 		return nil, err
 	}
-	return append(chain, c.Auth), nil
+	return append(out, authLevel{AuthSource{"collection", c.Name, c.Auth.Type}, c.Auth}), nil
+}
+
+// AuthChain returns the authentication settings that apply to a request, from
+// the request itself outwards: the request, each folder from the innermost,
+// then the collection.
+func (s *Store) AuthChain(ref Ref) ([]core.Auth, error) {
+	levels, err := s.authLevels(ref)
+	if err != nil {
+		return nil, err
+	}
+	chain := make([]core.Auth, len(levels))
+	for i, l := range levels {
+		chain[i] = l.auth
+	}
+	return chain, nil
+}
+
+// AuthSource says where the auth that applies to a request is set: Kind is
+// request, folder or collection, Name its name and Type the auth it sets;
+// Kind is empty when nothing sets auth.
+type AuthSource struct {
+	Kind string
+	Name string
+	Type core.AuthType
+}
+
+// AuthSource finds where the auth that applies to the request at ref is
+// set: the first place, from the request outwards, that does not inherit,
+// as core.EffectiveAuth picks it.
+func (s *Store) AuthSource(ref Ref) (AuthSource, error) { return s.firstSetting(ref, 0) }
+
+// AuthSourceAbove finds where the auth the request at ref would inherit is
+// set, leaving out the request's own setting.
+func (s *Store) AuthSourceAbove(ref Ref) (AuthSource, error) { return s.firstSetting(ref, 1) }
+
+// firstSetting is the first level from skip on that does not inherit.
+func (s *Store) firstSetting(ref Ref, skip int) (AuthSource, error) {
+	levels, err := s.authLevels(ref)
+	if err != nil {
+		return AuthSource{}, err
+	}
+	for _, l := range levels[skip:] {
+		if l.auth.Type != core.AuthInherit {
+			return l.source, nil
+		}
+	}
+	return AuthSource{}, nil
 }

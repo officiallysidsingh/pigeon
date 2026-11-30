@@ -7,11 +7,12 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
+	"github.com/officiallysidsingh/pigeon/internal/store"
 )
 
 func TestAuthInheritShowsSource(t *testing.T) {
 	f := sampleFake()
-	f.sources["orders-api/list-orders"] = authSource{kind: "collection", name: "orders-api", typ: core.AuthBearer}
+	f.sources["orders-api/list-orders"] = store.AuthSource{Kind: "collection", Name: "orders-api", Type: core.AuthBearer}
 	m := openREST(t, f, "orders-api/list-orders")
 	m = press(t, m, "[", "[", "down", "down")
 	assert.Equal(t, []string{
@@ -47,7 +48,7 @@ func TestAuthInheritShowsSource(t *testing.T) {
 		HeaderName: "X-Key", HeaderValue: "k1"}, work(m).Auth)
 
 	// back to inherit asks again where it comes from
-	f.sources["orders-api/list-orders"] = authSource{kind: "folder", name: "v\x1b[2J", typ: core.AuthAPIKey}
+	f.sources["orders-api/list-orders"] = store.AuthSource{Kind: "folder", Name: "v\x1b[2J", Type: core.AuthAPIKey}
 	m = press(t, m, "up", "up", "enter")
 	assert.Equal(t, core.AuthInherit, work(m).Auth.Type)
 	assert.Equal(t, `                  inherits api key auth from folder "v\x1b[2J"`, paneLines(m)[3])
@@ -60,7 +61,7 @@ func TestAuthSourceStates(t *testing.T) {
 	m = press(t, m, "[", "[")
 	assert.Equal(t, "                  none set above", paneLines(m)[3])
 
-	f.sources["orders-api/list-orders"] = authSource{kind: "collection", name: "orders-api", typ: core.AuthNone}
+	f.sources["orders-api/list-orders"] = store.AuthSource{Kind: "collection", Name: "orders-api", Type: core.AuthNone}
 	m = openREST(t, f, "orders-api/list-orders")
 	m = press(t, m, "[", "[")
 	assert.Equal(t, `                  inherits no auth from collection "orders-api"`, paneLines(m)[3])
@@ -69,6 +70,7 @@ func TestAuthSourceStates(t *testing.T) {
 	m = openREST(t, f, "orders-api/list-orders")
 	m = press(t, m, "[", "[")
 	assert.Equal(t, `                  collection.yaml: \x1b[31mbad`, paneLines(m)[3])
+	assert.NotContains(t, view(m), "\x1b")
 
 	// while it is being looked up
 	m = press(t, m, "down", "down")
@@ -78,15 +80,15 @@ func TestAuthSourceStates(t *testing.T) {
 	assert.Equal(t, "                  looking up…", paneLines(next.(Model))[3])
 
 	// an answer for another request is dropped
-	next, _ = next.(Model).Update(authSourceMsg{ref: "orders-api/create-order", kind: "folder", name: "x"})
+	next, _ = next.(Model).Update(authSourceMsg{ref: "orders-api/create-order", src: store.AuthSource{Kind: "folder", Name: "x"}})
 	assert.Equal(t, "                  looking up…", paneLines(next.(Model))[3])
 }
 
 func TestAuthSourceFollowsARename(t *testing.T) {
 	f := sampleFake()
-	f.sources["orders-api/v1/get-order"] = authSource{kind: "folder", name: "v1", typ: core.AuthBearer}
+	f.sources["orders-api/v1/get-order"] = store.AuthSource{Kind: "folder", Name: "v1", Type: core.AuthBearer}
 	m := openREST(t, f, "orders-api/v1/get-order")
-	f.sources["orders-api/version-1/get-order"] = authSource{kind: "folder", name: "Version 1", typ: core.AuthBearer}
+	f.sources["orders-api/version-1/get-order"] = store.AuthSource{Kind: "folder", Name: "Version 1", Type: core.AuthBearer}
 	m = press(t, m, "tab", "tab")
 	m = press(t, selectRef(t, m, "orders-api/v1"), "r", "ctrl+u")
 	m = typeText(t, m, "Version 1")

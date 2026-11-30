@@ -23,7 +23,7 @@ type fakeBackend struct {
 	// dupName names a duplicate; nil adds " copy".
 	dupName func(string) string
 	// sources says where each request's inherited auth comes from.
-	sources map[store.Ref]authSource
+	sources map[store.Ref]store.AuthSource
 	// result and sendErr are what Send returns; sendHook, when set, is
 	// called instead.
 	result   core.Result
@@ -31,14 +31,8 @@ type fakeBackend struct {
 	sendHook func(ctx context.Context) (core.Result, error)
 }
 
-// authSource is what AuthSource answers for a request.
-type authSource struct {
-	kind, name string
-	typ        core.AuthType
-}
-
 func newFake() *fakeBackend {
-	return &fakeBackend{reqs: map[store.Ref]core.Request{}, fail: map[string]error{}, sources: map[store.Ref]authSource{}}
+	return &fakeBackend{reqs: map[store.Ref]core.Request{}, fail: map[string]error{}, sources: map[store.Ref]store.AuthSource{}}
 }
 
 // sampleFake is a workspace with two collections, a folder and four requests:
@@ -306,14 +300,13 @@ func (f *fakeBackend) SaveConfig(c store.Config) error {
 	return nil
 }
 
-func (f *fakeBackend) AuthSource(ref store.Ref) (kind, name string, typ core.AuthType, err error) {
+func (f *fakeBackend) AuthSource(ref store.Ref) (store.AuthSource, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if err := f.called("AuthSource", string(ref)); err != nil {
-		return "", "", "", err
+		return store.AuthSource{}, err
 	}
-	s := f.sources[ref]
-	return s.kind, s.name, s.typ, nil
+	return f.sources[ref], nil
 }
 
 func (f *fakeBackend) Send(ctx context.Context, ref store.Ref, env string) (core.Result, error) {

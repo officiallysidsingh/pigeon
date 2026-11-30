@@ -11,26 +11,24 @@ import (
 
 // authSourceMsg carries where a request's inherited auth comes from.
 type authSourceMsg struct {
-	ref        store.Ref
-	kind, name string
-	typ        core.AuthType
-	err        error
+	ref store.Ref
+	src store.AuthSource
+	err error
 }
 
 // source is where the open request's inherited auth comes from, once it
 // is known.
 type source struct {
-	loaded     bool
-	kind, name string
-	typ        core.AuthType
-	err        error
+	loaded bool
+	src    store.AuthSource
+	err    error
 }
 
 // loadSource asks where ref's inherited auth comes from.
 func loadSource(b Backend, ref store.Ref) tea.Cmd {
 	return func() tea.Msg {
-		kind, name, typ, err := b.AuthSource(ref)
-		return authSourceMsg{ref: ref, kind: kind, name: name, typ: typ, err: err}
+		src, err := b.AuthSource(ref)
+		return authSourceMsg{ref: ref, src: src, err: err}
 	}
 }
 
@@ -49,7 +47,7 @@ func (m *Model) sourceCmd() tea.Cmd {
 // gotSource shows where the open request's inherited auth comes from.
 func (m Model) gotSource(msg authSourceMsg) Model {
 	if e, ok := m.ed(); ok && m.open.ref == msg.ref {
-		e.source = source{loaded: true, kind: msg.kind, name: msg.name, typ: msg.typ, err: msg.err}
+		e.source = source{loaded: true, src: msg.src, err: msg.err}
 		m.setEd(e)
 	}
 	return m
@@ -63,14 +61,14 @@ func (m Model) sourceLine(s source) string {
 		text = m.st.dim.Render("looking up…")
 	case s.err != nil:
 		text = m.st.err.Render(friendly(s.err))
-	case s.kind == "":
+	case s.src.Kind == "":
 		text = m.st.dim.Render("none set above")
 	default:
-		typ := strings.ReplaceAll(string(s.typ), "_", " ")
-		if s.typ == core.AuthNone {
+		typ := strings.ReplaceAll(string(s.src.Type), "_", " ")
+		if s.src.Type == core.AuthNone {
 			typ = "no"
 		}
-		text = m.st.dim.Render("inherits " + clean(typ) + " auth from " + s.kind + ` "` + clean(s.name) + `"`)
+		text = m.st.dim.Render("inherits " + clean(typ) + " auth from " + s.src.Kind + ` "` + clean(s.src.Name) + `"`)
 	}
 	return pad("", valueX) + text
 }
