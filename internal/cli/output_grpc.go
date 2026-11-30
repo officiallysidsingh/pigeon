@@ -52,7 +52,7 @@ func writeGRPCFull(a *app, res core.Result) {
 	for _, d := range g.Details {
 		fmt.Fprintf(w, "detail: %s\n", d)
 	}
-	fmt.Fprintf(a.d.Stderr, "%dms\n", res.Duration.Round(time.Millisecond).Milliseconds())
+	fmt.Fprintln(a.d.Stderr, core.FormatDuration(res.Duration))
 }
 
 // jsonMessage is one message of a gRPC call in the json output. JSON holds

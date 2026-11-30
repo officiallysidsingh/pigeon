@@ -71,19 +71,7 @@ func writeRESTFull(a *app, res core.Result) {
 	}
 	fmt.Fprintln(a.d.Stdout)
 	_, _ = a.d.Stdout.Write(r.Body)
-	fmt.Fprintf(a.d.Stderr, "%dms  %s\n", res.Duration.Round(time.Millisecond).Milliseconds(), formatSize(r.Size))
-}
-
-// formatSize renders a byte count: bytes below 1024, then kB and MB (base
-// 1024) with one decimal.
-func formatSize(n int64) string {
-	switch {
-	case n < 1024:
-		return fmt.Sprintf("%d B", n)
-	case n < 1<<20:
-		return fmt.Sprintf("%.1f kB", float64(n)/1024)
-	}
-	return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
+	fmt.Fprintf(a.d.Stderr, "%s  %s\n", core.FormatDuration(res.Duration), core.FormatSize(r.Size))
 }
 
 type jsonHeader struct {

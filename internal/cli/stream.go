@@ -9,7 +9,6 @@ import (
 	"io"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
 	"github.com/officiallysidsingh/pigeon/internal/engine"
@@ -87,8 +86,8 @@ func (a *app) endStream(output string, res core.Result, w *engine.Window, n tall
 	case res.Err != "":
 		return &codeError{code: code, err: errors.New(res.Err)}
 	case output == "full":
-		fmt.Fprintf(a.d.Stderr, "gRPC %s\n%dms  sent %d  received %d\n", statusText(res.GRPC),
-			res.Duration.Round(time.Millisecond).Milliseconds(), n[core.DirectionSent], n[core.DirectionReceived])
+		fmt.Fprintf(a.d.Stderr, "gRPC %s\n%s  sent %d  received %d\n", statusText(res.GRPC),
+			core.FormatDuration(res.Duration), n[core.DirectionSent], n[core.DirectionReceived])
 	case res.GRPC.Code != "OK":
 		return &codeError{code: code, err: errors.New(statusText(res.GRPC))}
 	}
