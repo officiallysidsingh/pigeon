@@ -465,11 +465,16 @@ the open request does not ask.
 While a stream is finishing (closing after `ctrl+x`, or being recorded
 after it ended) those actions do not ask: the bottom line says
 `finishing the stream…` and the latest one waits, then runs once the
-stream is recorded. `q` or `ctrl+c` again does not quit sooner. If the open
+stream is recorded, closing any prompt you opened meanwhile. `q` or
+`ctrl+c` again does not quit sooner, and `ctrl+s` sends nothing until the
+stream is recorded. If the open
 request is removed meanwhile, a waiting quit still happens, while a
 waiting change to that request is dropped and the bottom line says so. If
 the open request is deleted from outside pigeon while its stream is open,
-the stream is cancelled and not recorded.
+the stream is cancelled and not recorded; a leave question that was open
+is closed, and the quit or the other request it was asked for goes on.
+When a question cannot be shown because another is open, the bottom line
+says `answer the open question first`.
 
 ## pigeon run
 
