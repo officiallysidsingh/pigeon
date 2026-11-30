@@ -39,7 +39,7 @@ func (m Model) tick(gen int) tea.Cmd {
 func (m Model) send() (Model, tea.Cmd) {
 	e, ok := m.ed()
 	switch {
-	case !ok || m.resp.sending:
+	case !ok || m.resp.sending || m.streaming():
 		return m, nil
 	case e.grpc():
 		return m.save(Model.startCall)
@@ -74,11 +74,14 @@ func (m Model) sendCmd(ctx context.Context, gen int) tea.Cmd {
 	}
 }
 
-// cancelSend cancels the send that is running, if any; what comes back is
-// shown as usual.
+// cancelSend cancels the send that is running, or the open stream, if
+// any; what comes back is shown as usual.
 func (m Model) cancelSend() (Model, tea.Cmd) {
-	if m.resp.sending {
+	switch {
+	case m.resp.sending:
 		m.resp.cancel()
+	case m.resp.stream.phase == streamOpen:
+		return m.cancelStream()
 	}
 	return m, nil
 }
@@ -105,10 +108,17 @@ func (m Model) gotSent(msg sentMsg) Model {
 }
 
 // dropResponse forgets the response, cancelling a send that is running,
-// when another request is opened.
-func (m *Model) dropResponse() {
-	if m.resp.sending {
+// when another request is opened or the open one has gone. An open stream
+// is cancelled and drained, in the command returned, and not recorded.
+func (m *Model) dropResponse() tea.Cmd {
+	var cmd tea.Cmd
+	switch {
+	case m.resp.sending:
 		m.resp.cancel()
+	case m.streaming():
+		m.resp.stream.cancel()
+		cmd = abandon(m.resp.stream.s)
 	}
 	m.resp = response{gen: m.resp.gen, tab: m.resp.tab}
+	return cmd
 }

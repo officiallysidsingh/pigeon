@@ -27,6 +27,7 @@ type response struct {
 	err     error // nothing was sent
 	view    respView
 	tab     int // the page shown
+	stream  streamState
 }
 
 // respView is a response made ready to show, in the command that brought
@@ -181,14 +182,17 @@ func (p pager) scroll(how string) pager {
 	return p
 }
 
-// scrollResponse scrolls the tab of the response shown.
+// scrollResponse scrolls the tab of the response shown: a stream's
+// messages, or a page.
 func (m Model) scrollResponse(how string) Model {
-	if !m.resp.answered() {
-		return m
+	switch {
+	case m.resp.stream.phase != streamNone && m.resp.tab == 0:
+		m.resp.stream.view = m.resp.stream.view.scroll(how)
+	case m.resp.answered():
+		pages := slices.Clone(m.resp.view.pages)
+		pages[m.resp.tab] = pages[m.resp.tab].scroll(how)
+		m.resp.view.pages = pages
 	}
-	pages := slices.Clone(m.resp.view.pages)
-	pages[m.resp.tab] = pages[m.resp.tab].scroll(how)
-	m.resp.view.pages = pages
 	return m
 }
 
@@ -209,6 +213,9 @@ func (m *Model) syncResponse() {
 		pages[i] = p.resize(w, h)
 	}
 	m.resp.view.pages = pages
+	if m.resp.stream.phase != streamNone {
+		m.resp.stream.view = m.resp.stream.view.fit(w, h)
+	}
 }
 
 // responseBody is what the response pane shows inside its border, w cells
@@ -218,6 +225,8 @@ func (m Model) responseBody(w int) []string {
 	switch {
 	case r.sending:
 		return []string{" " + m.sendingLine()}
+	case r.stream.phase != streamNone:
+		return m.streamBody()
 	case !r.shown:
 		return []string{" " + m.st.dim.Render("No response yet.")}
 	case r.err != nil:
@@ -277,7 +286,12 @@ func (m Model) tabCell(label string, active bool) string {
 // status is the response pane's title on the right: the status, the time
 // taken and, for REST, the size; or nothing.
 func (m Model) status() string {
-	if !m.resp.answered() {
+	switch {
+	case m.resp.sending && m.resp.doing == openingText:
+		return m.st.busy.Render("opening…")
+	case m.resp.stream.phase != streamNone:
+		return m.streamStatus()
+	case !m.resp.answered():
 		return ""
 	}
 	if g := m.resp.res.GRPC; g != nil {

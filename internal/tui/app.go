@@ -68,6 +68,7 @@ type Model struct {
 	editor   func(string) *exec.Cmd                               // edits a file
 	exec     func(*exec.Cmd, tea.ExecCallback) tea.Cmd            // runs the editor: tea.ExecProcess
 	tempDir  string                                               // where the file to edit goes; empty for the system's
+	zone     *time.Location                                       // the zone times are shown in
 }
 
 // New returns the interface for o, before it has a window.
@@ -82,6 +83,7 @@ func New(o Options) Model {
 		copy:      clipboardOf(o.Clipboard),
 		editor:    editorOf(o),
 		exec:      tea.ExecProcess,
+		zone:      time.Local,
 	}
 }
 
@@ -154,6 +156,10 @@ func (m Model) grpcMsg(msg tea.Msg) (Model, tea.Cmd) {
 		m = m.gotTemplate(msg)
 	case methodMsg:
 		return m.gotMethod(msg)
+	case streamOpenedMsg:
+		return m.gotStream(msg)
+	case streamEventMsg:
+		return m.gotEvent(msg)
 	}
 	return m, nil
 }

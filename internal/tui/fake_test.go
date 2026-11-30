@@ -40,6 +40,11 @@ type fakeBackend struct {
 	method     rpc.Method
 	methodErr  error
 	methodHook func(ctx context.Context) (rpc.Method, error)
+	// stream and openErr are what OpenStream returns; openHook, when set,
+	// is called instead.
+	stream   *fakeStream
+	openErr  error
+	openHook func(ctx context.Context) (Stream, error)
 }
 
 func newFake() *fakeBackend {
@@ -360,4 +365,18 @@ func (f *fakeBackend) MethodOf(ctx context.Context, ref store.Ref, env string) (
 		return hook(ctx)
 	}
 	return mt, err
+}
+
+func (f *fakeBackend) OpenStream(ctx context.Context, ref store.Ref, env string) (Stream, error) {
+	f.mu.Lock()
+	f.calls = append(f.calls, "OpenStream "+string(ref)+" "+env)
+	hook, s, err := f.openHook, f.stream, f.openErr
+	f.mu.Unlock()
+	switch {
+	case hook != nil:
+		return hook(ctx)
+	case err != nil:
+		return nil, err
+	}
+	return s, nil
 }

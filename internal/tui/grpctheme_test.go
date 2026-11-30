@@ -2,6 +2,7 @@ package tui
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 
@@ -44,6 +45,48 @@ func grpcStates(t *testing.T, noColor bool, w, h int) map[string]Model {
 	failed := grpcFake()
 	failed.result = core.Result{Kind: core.KindGRPC, Err: "refused"}
 	out["unary failed"] = open(failed, "ctrl+s")
+	for name, m := range streamStates(t, open) {
+		out[name] = m
+	}
+	return out
+}
+
+// streamStates are the interface with a stream in each state, opened by
+// open.
+func streamStates(t *testing.T, open func(*fakeBackend, ...string) Model) map[string]Model {
+	t.Helper()
+	streamed := func(n int, end *core.Result) Model {
+		s := newFakeStream()
+		m := open(streamFake("Count", s))
+		next, cmd := m.Update(keyMsg("ctrl+s"))
+		m, cmd = drive(t, next.(Model), cmd)
+		m, read := drive(t, m, cmd)
+		for i := 1; i <= n; i++ {
+			s.emit(numbered(i))
+		}
+		m, read = pump(t, m, read, n)
+		if end != nil {
+			s.end(*end)
+			m = settle(t, m, read).m
+		}
+		return press(t, m, "tab")
+	}
+	out := map[string]Model{
+		"streaming":        streamed(3, nil),
+		"streaming empty":  streamed(0, nil),
+		"stream ended":     streamed(3, &core.Result{Kind: core.KindGRPC, GRPC: grpcOK().GRPC}),
+		"stream error":     streamed(3, &core.Result{Kind: core.KindGRPC, GRPC: grpcNotFound().GRPC}),
+		"stream failed":    streamed(1, &core.Result{Kind: core.KindGRPC, Err: "refused"}),
+		"stream ended top": press(t, streamed(3, &core.Result{Kind: core.KindGRPC, GRPC: grpcNotFound().GRPC}), "g"),
+	}
+	out["stream headers"] = press(t, out["stream ended"], "]")
+	out["stream closing"] = press(t, out["streaming"], "ctrl+x")
+	dropped := out["streaming"]
+	dropped.resp.stream.view = dropped.resp.stream.view.push(dropped.st, entryLines(dropped.st, time.UTC, 9, numbered(9)), 1, 6)
+	out["stream dropped"] = press(t, dropped, "g")
+	opening := open(streamFake("Count", newFakeStream()))
+	next, cmd := opening.Update(keyMsg("ctrl+s"))
+	out["stream opening"], _ = drive(t, next.(Model), cmd)
 	return out
 }
 

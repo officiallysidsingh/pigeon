@@ -47,14 +47,18 @@ func (m Model) startCall() (Model, tea.Cmd) {
 }
 
 // gotMethod goes on with send number gen: a unary method is sent as a
-// REST request is. A method that could not be found means nothing was
-// sent.
+// REST request is, and a stream of a streaming one is opened. A method
+// that could not be found means nothing was sent.
 func (m Model) gotMethod(msg methodMsg) (Model, tea.Cmd) {
 	if !m.resp.sending || msg.gen != m.resp.gen {
 		return m, nil
 	}
 	if msg.err != nil {
 		return m.gotSent(sentMsg{gen: msg.gen, err: msg.err}), nil
+	}
+	if msg.kind != rpc.Unary {
+		m.resp.doing = openingText
+		return m, m.openCmd(msg.ctx, msg.gen, msg.kind)
 	}
 	m.resp.doing = sendingText
 	return m, m.sendCmd(msg.ctx, msg.gen)

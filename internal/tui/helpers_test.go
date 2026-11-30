@@ -115,6 +115,7 @@ func start(t *testing.T, o Options, w, h int) Model {
 	t.Helper()
 	m := New(o)
 	m.every = noTick
+	m.zone = time.UTC
 	m = settle(t, m, m.Init()).m
 	return send(t, m, tea.WindowSizeMsg{Width: w, Height: h}).m
 }

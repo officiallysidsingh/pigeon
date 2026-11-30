@@ -1,0 +1,198 @@
+package tui
+
+import (
+	"context"
+	"errors"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/officiallysidsingh/pigeon/internal/core"
+	"github.com/officiallysidsingh/pigeon/internal/engine"
+	"github.com/officiallysidsingh/pigeon/internal/rpc"
+)
+
+// Stream is an open gRPC stream: its events, in the order they happened,
+// end with one Done event and then the channel closes. Whoever reads the
+// events must go on until the channel is closed, even after Cancel. Send
+// and CloseSend must not be called from the goroutine reading the events.
+// Record adds the stream, ended with result, to the history with messages.
+type Stream interface {
+	Events() <-chan rpc.Event
+	Send(json string) error
+	CloseSend() error
+	Cancel()
+	Record(result core.Result, messages []core.StreamMessage) error
+}
+
+// streamPhase is how far a stream has got.
+type streamPhase int
+
+// The phases of a stream: none shown, open, closing after a cancel while
+// its last events are read, or ended.
+const (
+	streamNone streamPhase = iota
+	streamOpen
+	streamClosing
+	streamEnded
+)
+
+// streamState is the stream the response pane shows: the stream, the kind
+// of its method, its messages and how it ended. Only Update changes it.
+type streamState struct {
+	phase  streamPhase
+	s      Stream
+	kind   rpc.MethodKind
+	cancel context.CancelFunc // ends the context the stream was opened with
+	win    engine.Window
+	view   streamView
+	done   *core.Result
+}
+
+// openingText is what the response pane says while a stream opens.
+const openingText = "Opening…"
+
+// errNoStatus is how a stream that closed without a Done event ended.
+var errNoStatus = errors.New("the stream ended without a status")
+
+// streamOpenedMsg carries the stream of a method of kind opened for send
+// number gen, or why it could not be opened.
+type streamOpenedMsg struct {
+	gen  int
+	kind rpc.MethodKind
+	s    Stream
+	err  error
+}
+
+// streamEventMsg is one event read from the stream of send number gen; ok
+// is false once the channel is closed.
+type streamEventMsg struct {
+	gen int
+	ev  rpc.Event
+	ok  bool
+}
+
+// streaming reports whether a stream is open or closing.
+func (m Model) streaming() bool {
+	p := m.resp.stream.phase
+	return p == streamOpen || p == streamClosing
+}
+
+// openCmd opens a stream of the saved open request with ctx, for send
+// number gen of a method of kind.
+func (m Model) openCmd(ctx context.Context, gen int, kind rpc.MethodKind) tea.Cmd {
+	b, ref, env := m.backend, m.open.ref, m.env
+	return func() tea.Msg {
+		s, err := b.OpenStream(ctx, ref, env)
+		return streamOpenedMsg{gen: gen, kind: kind, s: s, err: err}
+	}
+}
+
+// gotStream shows the stream that opened and starts reading its events. A
+// stream opened for a send that is no longer shown is cancelled and
+// drained; one that failed to open means nothing was sent.
+func (m Model) gotStream(msg streamOpenedMsg) (Model, tea.Cmd) {
+	switch {
+	case !m.resp.sending || msg.gen != m.resp.gen:
+		return m, abandon(msg.s)
+	case msg.err != nil:
+		return m.gotSent(sentMsg{gen: msg.gen, err: msg.err}), nil
+	}
+	st := streamState{phase: streamOpen, s: msg.s, kind: msg.kind, cancel: m.resp.cancel, view: newStreamView()}
+	m.resp = response{gen: msg.gen, stream: st, view: respView{labels: []string{"Messages"}}}
+	return m, readEvent(msg.s, msg.gen)
+}
+
+// readEvent reads one event of s, for send number gen. It is the only
+// command that reads events; each event read issues the next.
+func readEvent(s Stream, gen int) tea.Cmd {
+	return func() tea.Msg {
+		ev, ok := <-s.Events()
+		return streamEventMsg{gen: gen, ev: ev, ok: ok}
+	}
+}
+
+// gotEvent adds a message to the stream shown, or keeps the final result,
+// then reads the next event; once the channel is closed the stream has
+// ended. An event of a stream no longer shown is dropped.
+func (m Model) gotEvent(msg streamEventMsg) (Model, tea.Cmd) {
+	if msg.gen != m.resp.gen || !m.streaming() {
+		return m, nil
+	}
+	st := m.resp.stream
+	switch {
+	case !msg.ok:
+		return m.streamEnded()
+	case msg.ev.Done != nil:
+		st.done = msg.ev.Done
+	default:
+		st = st.add(m.st, m.zone, *msg.ev.Message)
+	}
+	m.resp.stream = st
+	return m, readEvent(st.s, msg.gen)
+}
+
+// add keeps msg, drawing it once, and forgets the oldest message when the
+// window is full.
+func (s streamState) add(st styles, zone timeZone, msg core.StreamMessage) streamState {
+	before := s.win.Dropped()
+	s.win.Add(msg)
+	s.view = s.view.push(st, entryLines(st, zone, s.win.Total(), msg), s.win.Dropped()-before, s.win.Dropped())
+	return s
+}
+
+// streamEnded shows how the stream ended: its status, with the headers and
+// trailers in tabs of their own, or why it failed.
+func (m Model) streamEnded() (Model, tea.Cmd) {
+	st := m.resp.stream
+	st.cancel()
+	res := core.Result{Kind: core.KindGRPC, Err: errNoStatus.Error()}
+	if st.done != nil {
+		res = *st.done
+	}
+	st.phase = streamEnded
+	st.view = st.view.ending(endingLines(m.st, res), st.win.Total() > 0)
+	m.resp.stream, m.resp.res, m.resp.shown = st, res, true
+	if g := res.GRPC; g != nil {
+		m.resp.view = respView{pages: []pager{newPager(nil), newPager(headerLines(g.Headers)), newPager(headerLines(g.Trailers))},
+			labels: []string{"Messages", counted("Headers", len(g.Headers)), counted("Trailers", len(g.Trailers))}}
+	}
+	return m, nil
+}
+
+// endingLines say how a stream that ended with res went wrong, if it did:
+// why it failed, or its status's message and details.
+func endingLines(st styles, res core.Result) []string {
+	switch {
+	case res.Err != "":
+		return []string{st.err.Render("Failed:"), st.err.Render(clean(res.Err))}
+	case res.GRPC.Code != okCode:
+		lines, _ := statusLines(st, res.GRPC)
+		return lines
+	}
+	return nil
+}
+
+// cancelStream cancels the open stream, in a command; its last events are
+// read as usual.
+func (m Model) cancelStream() (Model, tea.Cmd) {
+	m.resp.stream.phase = streamClosing
+	s := m.resp.stream.s
+	return m, func() tea.Msg {
+		s.Cancel()
+		return nil
+	}
+}
+
+// abandon cancels s and reads its events to the end, dropping them: for a
+// stream no longer shown. It does nothing for no stream.
+func abandon(s Stream) tea.Cmd {
+	if s == nil {
+		return nil
+	}
+	return func() tea.Msg {
+		s.Cancel()
+		for range s.Events() { //nolint:revive // the events are dropped
+		}
+		return nil
+	}
+}

@@ -54,7 +54,7 @@ const (
 	actAddRow   = "add a row below"
 	actDelRow   = "delete the row"
 	actSend     = "send the request, saving it first"
-	actCancel   = "cancel the request being sent"
+	actCancel   = "cancel the request being sent, or the stream"
 	actScrollUp = "scroll up"
 	actScrollDn = "scroll down"
 	actPageUp   = "scroll up a page"
