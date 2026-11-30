@@ -62,9 +62,12 @@ opens a full-screen interface in the terminal. Quitting with `q` or
   the folders above it are expanded, and a filter that would hide it is
   cleared. Renaming or moving a folder keeps the request inside it open,
   and collapsed folders stay collapsed.
-- One change runs at a time, and saving a request counts as one. While it
-  runs the bottom line says `working…` and the keys that would start
-  another change (`n`, `N`, `r`, `c`, `m`, `d`, `ctrl+s`) do nothing;
+- One change runs at a time, and saving a request counts as one, and so do
+  choosing, saving and deleting an environment, saving a collection's or
+  folder's settings and re-opening a history entry. While it runs the
+  bottom line says `working…` and the keys that would start another change
+  (`n`, `N`, `r`, `c`, `m`, `d`, `ctrl+s`, `o` in the history, and `enter`,
+  `ctrl+s` or `y` in the environment and settings dialogs) do nothing;
   moving around, filtering and help still work.
 - While a gRPC stream is open, opening or creating another request,
   renaming, moving or deleting the open request (or a folder or collection
@@ -269,9 +272,11 @@ references are not marked there, but they are counted in the title. Text
 in braces that is not a reference, such as `{{$uuid}}`, is left as it is.
 While a field is being edited its text is not marked. What the variables
 can be is read again when a request is opened, when the environment
-changes and when an environment or a collection's settings are saved; if
-it cannot be read the bottom line says why and nothing is marked as having
-no value. Sending still checks the variables and reports the missing ones
+changes, as you edit the request and when an environment or a
+collection's settings are saved; if it cannot be read the bottom line says
+why and nothing is marked as having no value. The count is made by the
+same rules a send uses, so it includes variables the auth inherited from a
+folder or the collection needs. Sending still checks the variables and reports the missing ones
 (see [sending](#sending)).
 
 A request with edits not saved is marked `●` before its name, in the
@@ -312,8 +317,9 @@ The bearer token, the basic password and the API key value are drawn as
 hold a single reference such as `{{token}}`, which shows nothing secret and
 is drawn as it is. `v` on such a field shows it until the focus leaves it
 (another row, another tab or another pane) or `v` is pressed again. While
-a masked field is edited each character shows as a bullet, unless it was
-revealed first. Nothing secret is copied or written to a file for your
+one of these fields is edited each character shows as a bullet unless it
+was revealed with `v` first, whatever it held: text typed over `{{token}}`
+may be a secret. Nothing secret is copied or written to a file for your
 editor: `y` and `ctrl+o` do nothing on these fields.
 
 ### Sending
@@ -542,7 +548,8 @@ field, but not over another prompt):
 ```
 
 It lists `none`, then the environments by name; `✓` (in green) marks the
-active one. Typing filters the list, `up`/`down` choose and `enter` makes
+active one, `none` included when no environment is active, and the picker
+opens with the cursor on it. Typing filters the list, `up`/`down` choose and `enter` makes
 the chosen one active: it is written to `config.yaml`, and the top line
 changes once it is written. `ctrl+n` asks for the name of a new
 environment and opens the editor on it; `ctrl+t` opens the editor on the
@@ -567,10 +574,18 @@ table of variables with their name, value and whether they are secret:
 - `space` or `s` marks the row secret, or not. A secret value is drawn as
   `••••••••` unless it is empty or a single reference; `v` on it shows it
   until the focus leaves the row, and while it is edited each character
-  shows as a bullet unless it was shown first.
+  shows as a bullet unless it was shown first. Marking or unmarking a row
+  secret hides its value again, and `v` does nothing on a value that is
+  not secret.
 - `ctrl+s` saves the environment (it never sends the request while the
   editor is open); `esc` closes the editor, asking
   `Discard changes to environment "<name>"? y/n` when there are changes.
+  Quitting (`ctrl+c`, or `q` in a window too small to draw the editor) asks
+  the same question first: `y` drops the changes and goes on quitting,
+  which may then ask about the open request; `n` returns to the editor.
+  Quitting while the environment is being saved waits for the save (the
+  bottom line says `saving…`), then quits, or, if the save failed, stays
+  in the editor showing why.
 
 Saving checks the environment first and highlights what is wrong: it needs
 a name, every variable needs a name that can be referred to (a letter or
@@ -603,6 +618,8 @@ the window and shows:
 
 `ctrl+s` saves; `esc` closes, asking
 `Discard changes to the settings of "<name>"? y/n` when there are changes.
+Quitting asks it too, and waits for a save that is running, as in the
+environment editor.
 Variables are checked as an environment's are. After a save the sidebar is
 read again, and so are where the open request's inherited auth comes from
 and what its variables can be.
