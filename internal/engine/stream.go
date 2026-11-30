@@ -72,22 +72,51 @@ func (e *Engine) IsStreaming(ctx context.Context, p Prepared) (bool, error) {
 // Method discovers the gRPC method p calls, from the cache when it can. The
 // error text has every secret value replaced by ***.
 func (e *Engine) Method(ctx context.Context, p Prepared) (rpc.Method, error) {
-	r := p.Resolved.Request
-	if r.Kind != core.KindGRPC {
-		return rpc.Method{}, errNotGRPC
+	cat, err := e.Catalog(ctx, p)
+	if err != nil {
+		return rpc.Method{}, err
 	}
-	if e.RPC == nil {
-		return rpc.Method{}, errNotConfigured
-	}
-	var m rpc.Method
-	cat, err := e.RPC.Discover(ctx, *r.GRPC)
-	if err == nil {
-		m, err = cat.Method(r.GRPC.Service, r.GRPC.Method)
-	}
+	g := p.Resolved.Request.GRPC
+	m, err := cat.Method(g.Service, g.Method)
 	if err != nil {
 		return rpc.Method{}, redact(core.NewRedactor(p.Resolved.Secrets), err)
 	}
 	return m, nil
+}
+
+// Catalog discovers the services of the server p calls, from the cache
+// when it can. The error text has every secret value replaced by ***.
+func (e *Engine) Catalog(ctx context.Context, p Prepared) (*rpc.Catalog, error) {
+	if err := e.grpcReady(p); err != nil {
+		return nil, err
+	}
+	cat, err := e.RPC.Discover(ctx, *p.Resolved.Request.GRPC)
+	if err != nil {
+		return nil, redact(core.NewRedactor(p.Resolved.Secrets), err)
+	}
+	return cat, nil
+}
+
+// Forget drops the cached discovery for p, so that the next Catalog or
+// Method asks the server, or reads the proto files, again.
+func (e *Engine) Forget(p Prepared) error {
+	if err := e.grpcReady(p); err != nil {
+		return err
+	}
+	e.RPC.Forget(*p.Resolved.Request.GRPC)
+	return nil
+}
+
+// grpcReady says why p cannot be discovered: it is not a gRPC request, or
+// the engine has no gRPC caller.
+func (e *Engine) grpcReady(p Prepared) error {
+	switch {
+	case p.Resolved.Request.Kind != core.KindGRPC:
+		return errNotGRPC
+	case e.RPC == nil:
+		return errNotConfigured
+	}
+	return nil
 }
 
 // redact is err with every secret value in its text replaced by ***.
