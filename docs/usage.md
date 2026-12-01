@@ -41,7 +41,7 @@ Three environment variables are read:
 `pigeon` with no arguments, and optionally `--home <dir>` or `--debug`,
 opens the interface in the terminal's alternate screen. Quitting with `q` or
 `ctrl+c` puts the terminal back as it was, and so does a crash. A workspace
-that does not exist yet is created.
+directory that does not exist is created.
 
 ### The layout
 

@@ -376,5 +376,8 @@ proto file. All the problems are reported together as
 `invalid request: <problem>; <problem>`. A URL that is not `http` or `https`
 is reported when the request is built.
 
+The auth of a collection or folder is not checked this way: an unknown
+`auth.type` there is not reported.
+
 Variable names are checked only in the interface's editors, which refuse to
 save a name that cannot be referred to.

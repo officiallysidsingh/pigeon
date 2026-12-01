@@ -110,7 +110,7 @@ connection.
   | `TestReadmeQuickstartFileLoads` | The request files in the README's quickstart load and validate. |
   | `TestReadmeScreenIsRealOutput` | Every line of the README's screen is a line of a golden file. |
   | `TestDocsLinksResolve` | Every relative link, and every `#anchor`, in the documents points at something that exists. |
-  | `TestDocsMentionNothingUnreleased` | The README and the usage guide do not present anything on a deny-list of things that do not exist yet. |
+  | `TestDocsMentionNothingUnreleased` | The README and the usage guide do not present anything on a deny-list of things that are not available. |
   | `TestDevelopmentDocumentsEveryMakeTarget` | This guide mentions every target of the `Makefile`'s `.PHONY` list. |
 
   When you add a command, flag, key, Make target or example file, the
