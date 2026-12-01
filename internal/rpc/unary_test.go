@@ -214,6 +214,55 @@ func TestUnaryTimeout(t *testing.T) {
 	require.Equal(t, core.OutcomeTransport, res.Outcome())
 }
 
+// deadlineSoon is a call hook that answers DEADLINE_EXCEEDED as soon as the
+// deadline the server received is less than 100 ms away, without waiting for
+// it to pass, so the status reaches the client before the client's own
+// context expires. A call without a deadline fails the test's expectations
+// with FAILED_PRECONDITION.
+func deadlineSoon(ctx context.Context, _ string) error {
+	d, ok := ctx.Deadline()
+	if !ok {
+		return status.Error(codes.FailedPrecondition, "no deadline")
+	}
+	<-time.After(time.Until(d) - 100*time.Millisecond)
+	return status.Error(codes.DeadlineExceeded, "server noticed first")
+}
+
+func TestServerDeadlineStatusBeforeLocalExpiryIsATimeout(t *testing.T) {
+	c, target := unaryClient(t, rpctest.WithCallHook(deadlineSoon))
+	spec := callSpec(target, "Echo", `{}`)
+	spec.Timeout = 400 * time.Millisecond
+	res := c.Unary(t.Context(), spec)
+	require.Equal(t, "timed out after 400ms", res.Err)
+	require.Nil(t, res.GRPC)
+	require.Equal(t, core.OutcomeTransport, res.Outcome())
+}
+
+func TestServerSentDeadlineExceededFarFromDeadlineIsAStatus(t *testing.T) {
+	c, target := unaryClient(t)
+	spec := callSpec(target, "Fail", `{"code":4,"message":"m"}`)
+	spec.Timeout = 30 * time.Second
+	res := c.Unary(t.Context(), spec)
+	require.Empty(t, res.Err)
+	require.Equal(t, "DEADLINE_EXCEEDED", res.GRPC.Code)
+	require.Equal(t, core.OutcomeErrorStatus, res.Outcome())
+}
+
+func TestCallerDeadlineExpiresFirst(t *testing.T) {
+	c, target := unaryClient(t, rpctest.WithCallHook(func(ctx context.Context, _ string) error {
+		<-ctx.Done()
+		return status.FromContextError(ctx.Err()).Err()
+	}))
+	spec := callSpec(target, "Echo", `{}`)
+	spec.Timeout = 30 * time.Second
+	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	defer cancel()
+	res := c.Unary(ctx, spec)
+	require.Equal(t, "timed out", res.Err)
+	require.Nil(t, res.GRPC)
+	require.Equal(t, core.OutcomeTransport, res.Outcome())
+}
+
 func TestUnaryCancel(t *testing.T) {
 	started := make(chan struct{})
 	var once sync.Once

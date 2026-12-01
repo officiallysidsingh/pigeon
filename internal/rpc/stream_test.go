@@ -231,6 +231,29 @@ func TestStreamTimeout(t *testing.T) {
 	require.Equal(t, core.OutcomeTransport, done.Outcome())
 }
 
+func TestStreamTimeoutIsReportedAsATimeout(t *testing.T) {
+	c, target := unaryClient(t, rpctest.WithCallHook(deadlineSoon))
+	spec := callSpec(target, "Count", `{"n":0}`)
+	spec.Timeout = 400 * time.Millisecond
+	s := openStream(t, c, spec)
+	_, done := drain(t, s)
+	require.Equal(t, "timed out after 400ms", done.Err)
+	require.Nil(t, done.GRPC)
+	require.Equal(t, core.OutcomeTransport, done.Outcome())
+}
+
+func TestStreamWithoutDeadlineKeepsServerDeadlineStatus(t *testing.T) {
+	c, target := unaryClient(t, rpctest.WithCallHook(func(context.Context, string) error {
+		return status.Error(codes.DeadlineExceeded, "upstream")
+	}))
+	s := openStream(t, c, callSpec(target, "Count", `{"n":0}`))
+	_, done := drain(t, s)
+	require.Empty(t, done.Err)
+	require.Equal(t, "DEADLINE_EXCEEDED", done.GRPC.Code)
+	require.Equal(t, "upstream", done.GRPC.Message)
+	require.Equal(t, core.OutcomeErrorStatus, done.Outcome())
+}
+
 func TestStreamCancel(t *testing.T) {
 	c, target := unaryClient(t)
 	s := openStream(t, c, callSpec(target, "Count", `{"n":0}`))
