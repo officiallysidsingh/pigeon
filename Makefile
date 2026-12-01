@@ -1,4 +1,4 @@
-.PHONY: tools proto proto-check build run test test-zones coverage fmt-check lint tidy-check vuln clean
+.PHONY: tools proto proto-check build run demo test test-zones coverage fmt-check lint tidy-check vuln clean
 
 # Pinned tool versions
 PROTOC_GEN_GO_VERSION := v1.36.12
@@ -33,6 +33,13 @@ build:
 # Run pigeon (using built binary)
 run: build
 	$(BIN_DIR)/pigeon
+
+# Record docs/demo.gif from docs/demo.tape; needs vhs, ttyd and ffmpeg
+demo: build
+	@command -v vhs >/dev/null 2>&1 || { \
+		echo "make demo needs vhs (with ttyd and ffmpeg): https://github.com/charmbracelet/vhs" >&2; \
+		exit 1; }
+	vhs docs/demo.tape
 
 # Time zones the time-sensitive packages are tested in: UTC (CI), one with a
 # half-hour offset and one behind UTC.
