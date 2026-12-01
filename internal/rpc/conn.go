@@ -35,7 +35,17 @@ func transportCredentials(mode core.TLSMode) (credentials.TransportCredentials, 
 	}
 }
 
-// dial opens a connection to spec.Target secured as spec.TLS says.
+// dial opens a connection to spec.Target, as written, secured as spec.TLS
+// says.
+//
+// The connection takes no service config from the resolver. For a target
+// without a scheme grpc-go's dns resolver would otherwise look up a TXT
+// record (_grpc_config.<host>) beside the addresses, and on a network whose
+// DNS server does not answer quickly for a name like localhost that lookup
+// stalls every connection for seconds. pigeon makes each call itself and
+// sets its own deadline, so a service config published in DNS has nothing
+// to add. The addresses are still resolved by the same resolver, every
+// family the name has included.
 func (c *Client) dial(spec core.GRPCSpec) (*grpc.ClientConn, error) {
 	creds, err := transportCredentials(spec.TLS)
 	if err != nil {
@@ -45,7 +55,7 @@ func (c *Client) dial(spec core.GRPCSpec) (*grpc.ClientConn, error) {
 	if dial == nil {
 		dial = grpc.NewClient
 	}
-	conn, err := dial(spec.Target, grpc.WithTransportCredentials(creds))
+	conn, err := dial(spec.Target, grpc.WithTransportCredentials(creds), grpc.WithDisableServiceConfig())
 	if err != nil {
 		return nil, fmt.Errorf("connect to %s: %w", spec.Target, err)
 	}
