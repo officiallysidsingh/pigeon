@@ -353,7 +353,7 @@ the version `"v": 1` first. This is the shape of a line, shortened:
 - A line that cannot be read, or that has a newer `v`, is skipped when history
   is read; other files in the directory are ignored.
 - Files dated more than `history_days` days before today are deleted when
-  `pigeon run` or `pigeon list` starts.
+  `pigeon run`, `pigeon list` or the interface starts.
 
 ## Permissions
 
@@ -377,7 +377,9 @@ proto file. All the problems are reported together as
 is reported when the request is built.
 
 The auth of a collection or folder is not checked this way: an unknown
-`auth.type` there is not reported.
+`auth.type` there is not reported, and because the first level that is not
+`inherit` decides the auth, it also hides the auth set at the levels above
+it. This is a known limitation.
 
 Variable names are checked only in the interface's editors, which refuse to
 save a name that cannot be referred to.

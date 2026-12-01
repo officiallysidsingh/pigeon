@@ -35,10 +35,11 @@ run: build
 	$(BIN_DIR)/pigeon
 
 # Record docs/demo.gif from docs/demo.tape; needs vhs, ttyd and ffmpeg
-demo: build
+demo:
 	@command -v vhs >/dev/null 2>&1 || { \
 		echo "make demo needs vhs (with ttyd and ffmpeg): https://github.com/charmbracelet/vhs" >&2; \
 		exit 1; }
+	$(MAKE) build
 	vhs docs/demo.tape
 
 # Time zones the time-sensitive packages are tested in: UTC (CI), one with a

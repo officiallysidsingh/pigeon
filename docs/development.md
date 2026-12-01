@@ -144,7 +144,7 @@ The limits that most often matter:
 | Function length (`funlen`) | 40 lines and 30 statements |
 | Cyclomatic complexity (`gocyclo`) | 10 |
 | Output (`forbidigo`) | no `log.*`, `fmt.Print*` or `println`; write to the injected `io.Writer` |
-| Documentation (`revive`) | every package has a package comment, every exported name a doc comment |
+| Documentation | the convention is a package comment on every package and a doc comment on every exported name; the linter does not enforce it, because `.golangci.yaml` excludes the `comments` preset |
 
 Test files (`_test.go`) are exempt from the function-length, complexity and
 output rules, but must compile cleanly. Generated code and
@@ -157,9 +157,9 @@ records a short session: pigeon starts on a temporary workspace, a collection
 and a request are created, and the request is sent to a local server. It sets
 the Catppuccin Mocha theme and a fixed size, and writes `docs/demo.gif`.
 
-`make demo` builds `bin/pigeon` and runs `vhs docs/demo.tape`. It needs
-`vhs`, `ttyd` and `ffmpeg` on the `PATH`, and `python3` for the local server,
-and prints a message if `vhs` is missing. The recording is not committed yet,
+`make demo` checks that `vhs` is installed, builds `bin/pigeon` and runs
+`vhs docs/demo.tape`. It needs `vhs`, `ttyd` and `ffmpeg` on the `PATH`, and
+`python3` for the local server, and prints a message if `vhs` is missing. The recording is not committed yet,
 and nothing links to it.
 
 ## Continuous integration

@@ -1229,7 +1229,8 @@ History files are created with mode `0600`, readable only by you.
 
 History is kept for 30 days, or for `history_days` days when
 [`config.yaml`](workspace.md#configyaml) sets it (0 keeps everything). Every
-`pigeon run` and `pigeon list` removes older day files first; a problem doing
+`pigeon run`, every `pigeon list` and every start of the interface removes
+older day files first; a problem doing
 so never makes the command fail. If an entry cannot be written, `pigeon run`
 still finishes as before: for a stream it prints `pigeon: history: <error>`
 on standard error.
