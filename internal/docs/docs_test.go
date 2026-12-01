@@ -40,24 +40,58 @@ func walk(c *cobra.Command, f func(*cobra.Command)) {
 	}
 }
 
+// section returns the lines of doc from the heading line to the next
+// heading of the same or a higher level, the heading included.
+func section(doc, heading string) string {
+	level := len(heading) - len(strings.TrimLeft(heading, "#"))
+	var out []string
+	in := false
+	for _, line := range strings.Split(doc, "\n") {
+		if line == heading {
+			in = true
+		} else if in && strings.HasPrefix(line, "#") {
+			if n := len(line) - len(strings.TrimLeft(line, "#")); n <= level {
+				break
+			}
+		}
+		if in {
+			out = append(out, line)
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+// word reports whether doc holds text as a whole word: not part of a longer
+// name made of letters, digits, underscores or hyphens.
+func word(doc, text string) bool {
+	return regexp.MustCompile(`(^|[^\w-])` + regexp.QuoteMeta(text) + `($|[^\w-])`).MatchString(doc)
+}
+
 // TestUsageDocumentsEveryCommandAndFlag walks the real command tree,
-// including the commands and flags cobra adds, and requires the usage guide
-// to name each command by its full name and each flag by its long (and
-// short) name.
+// including the commands and flags cobra adds. Each command's full name
+// must appear in the usage guide as a whole word, and each flag, long and
+// short, in the section of the first-level command it belongs to or in the
+// introduction of the command line chapter, where the global flags are.
 func TestUsageDocumentsEveryCommandAndFlag(t *testing.T) {
 	usage := read(t, "docs/usage.md")
 	root := cli.Root(cli.Deps{})
 	root.InitDefaultHelpCmd()
 	root.InitDefaultCompletionCmd()
+	intro := strings.SplitN(section(usage, "## The command line"), "\n### ", 2)[0]
 	n := 0
 	walk(root, func(c *cobra.Command) {
 		c.InitDefaultHelpFlag()
 		n++
-		assert.True(t, strings.Contains(usage, c.CommandPath()), "command %q is not in docs/usage.md", c.CommandPath())
+		path := c.CommandPath()
+		assert.True(t, word(usage, path), "command %q is not in docs/usage.md", path)
+		own := intro
+		if parts := strings.Fields(path); len(parts) > 1 {
+			own += "\n" + section(usage, "### "+strings.Join(parts[:2], " "))
+		}
 		c.LocalFlags().VisitAll(func(f *pflag.Flag) {
-			assert.True(t, strings.Contains(usage, "--"+f.Name), "flag --%s of %q is not in docs/usage.md", f.Name, c.CommandPath())
+			assert.True(t, word(own, "--"+f.Name), "flag --%s of %q is not in its section of docs/usage.md", f.Name, path)
 			if f.Shorthand != "" {
-				assert.True(t, strings.Contains(usage, "-"+f.Shorthand+","), "flag -%s of %q is not in docs/usage.md", f.Shorthand, c.CommandPath())
+				assert.True(t, word(own, "-"+f.Shorthand+","), "flag -%s of %q is not in its section of docs/usage.md", f.Shorthand, path)
 			}
 		})
 	})
@@ -69,7 +103,8 @@ func TestUsageDocumentsEveryCommandAndFlag(t *testing.T) {
 type keyRow struct{ keys, where, action string }
 
 // keyReference returns the rows of the tables under "### Key reference" in
-// the usage guide, up to the next heading of level 1 or 2.
+// the usage guide, up to the next heading of level 1 or 2. Every table line
+// there is a row, except the header and the separator.
 func keyReference(t *testing.T, usage string) []keyRow {
 	t.Helper()
 	var rows []keyRow
@@ -82,11 +117,12 @@ func keyReference(t *testing.T, usage string) []keyRow {
 		case strings.HasPrefix(line, "# "), strings.HasPrefix(line, "## "):
 			in = false
 		}
-		if !in || !strings.HasPrefix(line, "| `") {
+		if !in || !strings.HasPrefix(line, "|") || line == "| Keys | Where | Action |" || line == "| --- | --- | --- |" {
 			continue
 		}
 		cells := strings.Split(strings.Trim(strings.TrimSpace(line), "|"), "|")
 		require.Len(t, cells, 3, "a key row has three cells: keys, where, action: %s", line)
+		require.NotEmpty(t, strings.TrimSpace(cells[0]), "a key row has no keys: %s", line)
 		rows = append(rows, keyRow{strings.TrimSpace(cells[0]), strings.TrimSpace(cells[1]), strings.TrimSpace(cells[2])})
 	}
 	require.NotEmpty(t, rows, "docs/usage.md has no '### Key reference' tables")
@@ -119,10 +155,29 @@ func expectedKeyRows() []keyRow {
 	for _, set := range tui.DialogHints {
 		for _, h := range set.Hints {
 			keys, _ := splitHint(h)
-			rows = append(rows, keyRow{"`" + keys + "`", set.Context, ""})
+			rows = append(rows, keyRow{hintCell(keys), set.Context, ""})
 		}
 	}
 	return rows
+}
+
+// hintCells says how the key reference writes the keys of a hint whose
+// footer spelling is not how the guide spells keys; any other hint is the
+// keys in backticks.
+var hintCells = map[string]string{
+	"type to":    "any text",
+	"↑/↓":        "`up` / `down`",
+	"←/→":        "`left` / `right`",
+	"←/→ or r/g": "`left` / `right` / `r` / `g`",
+	"esc or ?":   "`esc` / `?`",
+}
+
+// hintCell is the keys cell of the row for a hint whose keys are keys.
+func hintCell(keys string) string {
+	if cell, ok := hintCells[keys]; ok {
+		return cell
+	}
+	return "`" + keys + "`"
 }
 
 // splitHint splits a footer hint such as "ctrl+r rediscover" into its keys
@@ -365,7 +420,7 @@ func TestDevelopmentDocumentsEveryMakeTarget(t *testing.T) {
 	require.NotEmpty(t, targets, "the Makefile has no .PHONY line")
 	dev := read(t, "docs/development.md")
 	for _, target := range targets {
-		assert.True(t, strings.Contains(dev, "make "+target), "docs/development.md does not mention make %s", target)
+		assert.True(t, word(dev, "make "+target), "docs/development.md does not mention make %s", target)
 	}
 	assert.True(t, slices.Contains(targets, "coverage"))
 }

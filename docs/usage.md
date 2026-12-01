@@ -790,21 +790,21 @@ not used by that dialog.
 
 | Keys | Where | Action |
 | --- | --- | --- |
-| `type to` | filter | filter the tree, or the history, by the text |
+| any text | filter | filter the tree, or the history, by the text |
 | `enter` | filter | keep the filter and give the keys back to the list |
 | `esc` | filter | clear the filter |
 | `enter` | name | confirm the name |
 | `esc` | name | cancel |
-| `←/→ or r/g` | kind | choose REST or gRPC |
+| `left` / `right` / `r` / `g` | kind | choose REST or gRPC |
 | `enter` | kind | go on to the name |
 | `esc` | kind | cancel |
-| `↑/↓` | move | choose the destination (`k` and `j` work too) |
+| `up` / `down` | move | choose the destination (`k` and `j` work too) |
 | `enter` | move | move the item |
 | `esc` | move | cancel |
 | `y` | delete | delete the item |
 | `n` | delete | cancel (any other key does too) |
-| `↑/↓` | help | scroll (`pgup`, `pgdown`, `home` and `end` work too) |
-| `esc or ?` | help | close help |
+| `up` / `down` | help | scroll (`pgup`, `pgdown`, `home` and `end` work too) |
+| `esc` / `?` | help | close help |
 | `esc` | edit | stop editing, keeping the text |
 | `enter` | edit | stop editing, in a one-line field |
 | `ctrl+s` | edit | send the request |
@@ -813,8 +813,8 @@ not used by that dialog.
 | `ctrl+o` | text | edit the text in your editor |
 | `y` | discard | discard the changes and go on |
 | `n` | discard | keep the changes (any other key does too) |
-| `type to` | picker | filter the methods |
-| `↑/↓` | picker | choose a method |
+| any text | picker | filter the methods |
+| `up` / `down` | picker | choose a method |
 | `enter` | picker | pick the method |
 | `ctrl+r` | picker | discover the methods again |
 | `esc` | picker | close the picker |
@@ -825,15 +825,15 @@ not used by that dialog.
 | `n` | template | keep the message (any other key does too) |
 | `y` | leave | cancel the stream and go on |
 | `n` | leave | stay (any other key does too) |
-| `type to` | env-picker | filter the environments |
-| `↑/↓` | env-picker | choose an environment |
+| any text | env-picker | filter the environments |
+| `up` / `down` | env-picker | choose an environment |
 | `enter` | env-picker | make the chosen environment active |
 | `ctrl+n` | env-picker | create an environment |
 | `ctrl+t` | env-picker | edit the chosen environment |
 | `ctrl+d` | env-picker | delete the chosen environment, after a question |
 | `esc` | env-picker | close the picker |
 | `esc` | env-picker-busy | close the picker while it loads |
-| `↑/↓` | env-editor | move between the name and the rows (`k` and `j` work too) |
+| `up` / `down` | env-editor | move between the name and the rows (`k` and `j` work too) |
 | `enter` | env-editor | edit the name or the cell (`i` works too) |
 | `a` | env-editor | add a row below and edit its name |
 | `x` | env-editor | delete the row |
@@ -844,9 +844,9 @@ not used by that dialog.
 | `enter` | env-edit | stop editing, keeping the text |
 | `esc` | env-edit | stop editing, keeping the text |
 | `ctrl+s` | env-edit | save the environment |
-| `↑/↓` | settings | move between the description, the auth and the variables |
+| `up` / `down` | settings | move between the description, the auth and the variables |
 | `enter` | settings | edit the description or the field |
-| `←/→` | settings | choose the auth type, or move between a variable's name and value |
+| `left` / `right` | settings | choose the auth type, or move between a variable's name and value |
 | `a` | settings | add a variable below |
 | `x` | settings | delete the variable |
 | `s` | settings | mark the variable secret, or not |
@@ -854,9 +854,9 @@ not used by that dialog.
 | `ctrl+o` | settings | edit the description in your editor |
 | `ctrl+s` | settings | save the settings |
 | `esc` | settings | close the settings, asking first when there are changes |
-| `↑/↓` | folder-settings | move between the description and the auth |
+| `up` / `down` | folder-settings | move between the description and the auth |
 | `enter` | folder-settings | edit the description or the field |
-| `←/→` | folder-settings | choose the auth type |
+| `left` / `right` | folder-settings | choose the auth type |
 | `v` | folder-settings | show or hide a secret value |
 | `ctrl+o` | folder-settings | edit the description in your editor |
 | `ctrl+s` | folder-settings | save the settings |
