@@ -200,4 +200,4 @@ The golden files in `internal/tui/testdata` hold whole screens, drawn at 100
 by 30 without colour, and are compared by `TestGoldenEmptyWorkspace`,
 `TestGoldenTreeWithSelection`, `TestGoldenRESTRequestAndResponse`,
 `TestGoldenGRPCStream`, `TestGoldenEnvironmentPicker` and `TestGoldenHelp`.
-See [development](development.md#golden-files) for how to update them.
+See [development](development.md#tests) for how to update them.
