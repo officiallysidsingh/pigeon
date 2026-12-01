@@ -159,8 +159,12 @@ the Catppuccin Mocha theme and a fixed size, and writes `docs/demo.gif`.
 
 `make demo` checks that `vhs` is installed, builds `bin/pigeon` and runs
 `vhs docs/demo.tape`. It needs `vhs`, `ttyd` and `ffmpeg` on the `PATH`, and
-`python3` for the local server, and prints a message if `vhs` is missing. The recording is not committed yet,
-and nothing links to it.
+`python3` for the local server, and prints a message if `vhs` is missing.
+
+The recording is committed as `docs/demo.gif` and shown at the top of the
+README. Run `make demo` again and commit the new file when the interface's
+look changes. The script asks for 24-bit colour, so the recording shows the
+theme's exact colours.
 
 ## Continuous integration
 

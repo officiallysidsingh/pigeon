@@ -399,13 +399,24 @@ func TestDocsLinksResolve(t *testing.T) {
 // TestDocsMentionNothingUnreleased fails when the README or the usage guide
 // presents something that does not exist yet as available.
 func TestDocsMentionNothingUnreleased(t *testing.T) {
-	deny := []string{"brew install", "homebrew", "releases/download", ".gif", "docs/img/"}
+	deny := []string{"brew install", "homebrew", "releases/download", "docs/img/"}
 	for _, file := range []string{"README.md", "docs/usage.md"} {
 		doc := strings.ToLower(read(t, file))
 		for _, d := range deny {
 			assert.False(t, strings.Contains(doc, d), "%s mentions %q, which is not available yet", file, d)
 		}
 	}
+}
+
+// TestReadmeShowsTheDemoRecording requires the README to show the demo
+// recording, and the recording it points at to be a GIF made by the committed
+// script.
+func TestReadmeShowsTheDemoRecording(t *testing.T) {
+	assert.Contains(t, read(t, "README.md"), "](docs/demo.gif)")
+	assert.True(t, strings.HasPrefix(read(t, "docs/demo.gif"), "GIF8"), "docs/demo.gif is not a GIF")
+	tape := read(t, "docs/demo.tape")
+	assert.Contains(t, tape, "Output docs/demo.gif")
+	assert.Contains(t, tape, `Set Theme "Catppuccin Mocha"`)
 }
 
 // TestDevelopmentDocumentsEveryMakeTarget requires the development guide to
