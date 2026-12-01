@@ -141,6 +141,11 @@ func (m Model) openArea(e editor) editor {
 // editCommands are the keys that keep their meaning while typing.
 var editCommands = []string{"ctrl+s", "ctrl+x", "ctrl+o", "ctrl+p", "ctrl+g", "ctrl+d", "ctrl+e"}
 
+// EditCommands returns the keys that keep their meaning while a field or the
+// text area is being edited, besides esc, which stops editing, and ctrl+c,
+// which quits. Changing the result changes nothing.
+func EditCommands() []string { return slices.Clone(editCommands) }
+
 // editKey handles a key while a field or the text area is being edited:
 // esc, and enter in a field, stop editing and keep the text; tab does
 // nothing in a field; the commands still work; every other key edits.

@@ -124,3 +124,12 @@ func TestReservedKeysAreFree(t *testing.T) {
 		assert.Contains(t, editCommands, k, "%s works while editing", k)
 	}
 }
+
+// TestEditCommandsAreACopy checks that EditCommands lists the keys that act
+// while typing and that changing what it returns changes nothing.
+func TestEditCommandsAreACopy(t *testing.T) {
+	got := EditCommands()
+	assert.Equal(t, editCommands, got)
+	got[0] = "x"
+	assert.NotEqual(t, "x", editCommands[0])
+}

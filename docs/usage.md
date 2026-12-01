@@ -184,8 +184,19 @@ tabs, where `Params` and `Headers` show how many rows are enabled. `[` and
 the tab; the row with focus starts with `>`. `enter` or `i` edits the text
 there, with the terminal's cursor in it, and `esc` stops editing, keeping the
 text (in a one-line field `enter` stops too). While editing, letters are
-typed, `tab` does nothing in a field and indents in the text area, and only
-`ctrl+s`, `ctrl+x`, `ctrl+o`, `ctrl+c` and `esc` act as commands.
+typed, and `tab` does nothing in a field and indents in the text area.
+While editing, these keys act as commands: `ctrl+s`, `ctrl+x`, `ctrl+o`,
+`ctrl+p`, `ctrl+g`, `ctrl+d`, `ctrl+e`, `esc` and `ctrl+c`. Every other key
+types.
+
+The same holds in the prompts and the filter: letters go into them, so `q`
+types a `q`, and the terminal's cursor shows where. Text longer than the
+field scrolls inside it. Pasted text goes into the name prompts and the
+filter at the cursor, on one line: line breaks and tabs become spaces and
+other control characters are dropped. A paste into the body's text area keeps
+its lines: `\r\n` and `\r` become line breaks, tabs become two spaces (as the
+`tab` key types) and other control characters are dropped. A paste with
+nothing being edited is ignored.
 
 On the method, `left`/`right` cycle through GET, POST, PUT, PATCH, DELETE,
 HEAD and OPTIONS, and `enter` lets you type any other method. On a type or a
@@ -202,6 +213,15 @@ example one with no URL, is not saved: the bottom line shows the first
 problem and how many more there are, and you stay on the request with your
 edits. Renaming or moving the request, or a folder above it, keeps the
 edits.
+
+Quitting with `q` or `ctrl+c`, from any pane and from help, saves the open
+request first. When it cannot be saved, quitting asks
+`Discard unsaved changes to "<name>"? y/n`: `y` quits without the edits, and
+`n` or any other key keeps them and stays. The environment editor and the
+settings dialogs ask the same of their own changes; see
+[environments and variables](#environments-and-variables) and
+[collection and folder settings](#collection-and-folder-settings). `ctrl+c`
+always quits, after saving or asking as `q` does.
 
 `ctrl+o` on the body's text, or while editing it, opens the text in your
 editor: the command in `$EDITOR` (for example `code --wait`), or `vi`. The
@@ -612,17 +632,8 @@ text fields and of the text area, one key on each line. When it does not fit
 the window it scrolls: `up`/`down`, `pgup`/`pgdown` and `home`/`end` move it,
 and its last line says `↓ more` while there is more below. `esc` or `?`
 closes it. The bottom line shows as many of the pane's hints as fit.
-`ctrl+p`, `ctrl+g`, `ctrl+d`, `ctrl+s`, `ctrl+x` and `ctrl+e` also work while
-a field or the text area is being edited.
-
-While a prompt or the filter is open, letters go into it: `q` types a `q`.
-The terminal's cursor shows where. Text longer than the field scrolls inside
-it. Pasted text goes into the name prompts and the filter at the cursor, on
-one line: line breaks and tabs become spaces and other control characters are
-dropped. A paste into the body's text area keeps its lines: `\r\n` and `\r`
-become line breaks, tabs become two spaces (as the `tab` key types) and other
-control characters are dropped. A paste with nothing being edited is ignored.
-`ctrl+c` always quits, after saving or asking as `q` does.
+The keys that act while a field is edited are listed in
+[editing a REST request](#editing-a-rest-request).
 
 ### Small windows and NO_COLOR
 

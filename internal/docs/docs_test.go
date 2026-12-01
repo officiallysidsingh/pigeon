@@ -417,3 +417,28 @@ func TestReadmeScreenIsRealOutput(t *testing.T) {
 	}
 	assert.True(t, found, "README.md has no screen")
 }
+
+// editingSentence returns the sentence of the usage guide that lists the
+// keys that act as commands while a field or the text area is edited: the
+// text from "While editing, these keys act as commands:" to the next
+// full stop that ends a line.
+func editingSentence(t *testing.T, usage string) string {
+	t.Helper()
+	const lead = "While editing, these keys act as commands:"
+	_, rest, ok := strings.Cut(strings.ReplaceAll(usage, "\n", " "), lead)
+	require.True(t, ok, "docs/usage.md has no sentence starting %q", lead)
+	sentence, _, _ := strings.Cut(rest, ". ")
+	return sentence
+}
+
+// TestUsageListsTheKeysThatActWhileEditing requires the sentence in the
+// usage guide to name exactly the keys of tui.EditCommands, plus esc, which
+// stops editing, and ctrl+c, which quits.
+func TestUsageListsTheKeysThatActWhileEditing(t *testing.T) {
+	want := append(tui.EditCommands(), "esc", "ctrl+c")
+	var got []string
+	for _, m := range regexp.MustCompile("`([^`]+)`").FindAllStringSubmatch(editingSentence(t, read(t, "docs/usage.md")), -1) {
+		got = append(got, m[1])
+	}
+	assert.ElementsMatch(t, want, got)
+}
