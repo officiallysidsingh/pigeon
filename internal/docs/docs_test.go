@@ -1,0 +1,368 @@
+package docs
+
+import (
+	"fmt"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/officiallysidsingh/pigeon/internal/cli"
+	"github.com/officiallysidsingh/pigeon/internal/core"
+	"github.com/officiallysidsingh/pigeon/internal/store"
+	"github.com/officiallysidsingh/pigeon/internal/tui"
+)
+
+// repo is the repository root, two directories above this package.
+const repo = "../.."
+
+// read returns the text of the repository file at rel.
+func read(t *testing.T, rel string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(repo, filepath.FromSlash(rel)))
+	require.NoError(t, err)
+	return string(b)
+}
+
+// walk calls f on c and every command below it.
+func walk(c *cobra.Command, f func(*cobra.Command)) {
+	f(c)
+	for _, sub := range c.Commands() {
+		walk(sub, f)
+	}
+}
+
+// TestUsageDocumentsEveryCommandAndFlag walks the real command tree,
+// including the commands and flags cobra adds, and requires the usage guide
+// to name each command by its full name and each flag by its long (and
+// short) name.
+func TestUsageDocumentsEveryCommandAndFlag(t *testing.T) {
+	usage := read(t, "docs/usage.md")
+	root := cli.Root(cli.Deps{})
+	root.InitDefaultHelpCmd()
+	root.InitDefaultCompletionCmd()
+	n := 0
+	walk(root, func(c *cobra.Command) {
+		c.InitDefaultHelpFlag()
+		n++
+		assert.True(t, strings.Contains(usage, c.CommandPath()), "command %q is not in docs/usage.md", c.CommandPath())
+		c.LocalFlags().VisitAll(func(f *pflag.Flag) {
+			assert.True(t, strings.Contains(usage, "--"+f.Name), "flag --%s of %q is not in docs/usage.md", f.Name, c.CommandPath())
+			if f.Shorthand != "" {
+				assert.True(t, strings.Contains(usage, "-"+f.Shorthand+","), "flag -%s of %q is not in docs/usage.md", f.Shorthand, c.CommandPath())
+			}
+		})
+	})
+	require.GreaterOrEqual(t, n, 9, "the walk found too few commands: run, list, version, help, completion and four shells")
+}
+
+// keyRow is one row of the key reference: the text of its keys cell, the
+// context it applies in, and its action.
+type keyRow struct{ keys, where, action string }
+
+// keyReference returns the rows of the tables under "### Key reference" in
+// the usage guide, up to the next heading of level 1 or 2.
+func keyReference(t *testing.T, usage string) []keyRow {
+	t.Helper()
+	var rows []keyRow
+	in := false
+	for _, line := range strings.Split(usage, "\n") {
+		switch {
+		case line == "### Key reference":
+			in = true
+			continue
+		case strings.HasPrefix(line, "# "), strings.HasPrefix(line, "## "):
+			in = false
+		}
+		if !in || !strings.HasPrefix(line, "| `") {
+			continue
+		}
+		cells := strings.Split(strings.Trim(strings.TrimSpace(line), "|"), "|")
+		require.Len(t, cells, 3, "a key row has three cells: keys, where, action: %s", line)
+		rows = append(rows, keyRow{strings.TrimSpace(cells[0]), strings.TrimSpace(cells[1]), strings.TrimSpace(cells[2])})
+	}
+	require.NotEmpty(t, rows, "docs/usage.md has no '### Key reference' tables")
+	return rows
+}
+
+// quoteKeys formats keys as the key reference writes them: each in
+// backticks, separated by " / ".
+func quoteKeys(keys []string) string {
+	q := make([]string, len(keys))
+	for i, k := range keys {
+		q[i] = "`" + k + "`"
+	}
+	return strings.Join(q, " / ")
+}
+
+// expectedKeyRows is every row the key reference must hold, with the action
+// text the code gives it; an empty action means the doc words it freely.
+func expectedKeyRows() []keyRow {
+	var rows []keyRow
+	for _, b := range tui.Keys {
+		rows = append(rows, keyRow{quoteKeys(b.Keys), b.Pane, b.Action})
+	}
+	for _, k := range tui.FieldKeys {
+		rows = append(rows, keyRow{quoteKeys(k.Keys), "text field", k.Action})
+	}
+	for _, k := range tui.AreaKeys {
+		rows = append(rows, keyRow{quoteKeys(k.Keys), "text area", k.Action})
+	}
+	for _, set := range tui.DialogHints {
+		for _, h := range set.Hints {
+			keys, _ := splitHint(h)
+			rows = append(rows, keyRow{"`" + keys + "`", set.Context, ""})
+		}
+	}
+	return rows
+}
+
+// splitHint splits a footer hint such as "ctrl+r rediscover" into its keys
+// and the one word that says what they do.
+func splitHint(h string) (keys, label string) {
+	i := strings.LastIndex(h, " ")
+	return h[:i], h[i+1:]
+}
+
+// TestUsageDocumentsEveryKey requires the key reference to hold exactly one
+// row for every binding in tui.Keys, tui.FieldKeys, tui.AreaKeys and
+// tui.DialogHints, in the context the code gives it, and no row for a
+// binding that does not exist. Rows that come from Keys, FieldKeys and
+// AreaKeys also carry the action the code gives them.
+func TestUsageDocumentsEveryKey(t *testing.T) {
+	got := keyReference(t, read(t, "docs/usage.md"))
+	want := expectedKeyRows()
+	identity := func(r keyRow) string { return r.where + " | " + r.keys }
+	byID := map[string]keyRow{}
+	for _, r := range got {
+		_, dup := byID[identity(r)]
+		assert.False(t, dup, "key row listed twice: %s", identity(r))
+		byID[identity(r)] = r
+		assert.NotEmpty(t, r.action, "key row has no action: %s", identity(r))
+	}
+	wantID := map[string]bool{}
+	for _, w := range want {
+		wantID[identity(w)] = true
+		r, ok := byID[identity(w)]
+		if !assert.True(t, ok, "docs/usage.md has no key row: %s", identity(w)) {
+			continue
+		}
+		if w.action != "" {
+			assert.Equal(t, w.action, r.action, "action of key row %s", identity(w))
+		}
+	}
+	for id := range byID {
+		assert.True(t, wantID[id], "docs/usage.md documents a key that is not bound: %s", id)
+	}
+}
+
+// exampleBlock is a fenced yaml block that starts with "# file: <path>".
+type exampleBlock struct{ path, text string }
+
+// examples returns the fenced yaml blocks of the document whose first line
+// is "# file: <path>".
+func examples(doc string) []exampleBlock {
+	var out []exampleBlock
+	var cur *exampleBlock
+	var lines []string
+	for _, line := range strings.Split(doc, "\n") {
+		switch {
+		case cur == nil && line == "```yaml":
+			cur = &exampleBlock{}
+			lines = nil
+		case cur != nil && line == "```":
+			if len(lines) > 0 && strings.HasPrefix(lines[0], "# file: ") {
+				cur.path = strings.TrimPrefix(lines[0], "# file: ")
+				cur.text = strings.Join(lines, "\n") + "\n"
+				out = append(out, *cur)
+			}
+			cur = nil
+		case cur != nil:
+			lines = append(lines, line)
+		}
+	}
+	return out
+}
+
+// loadExample writes the example into a fresh workspace at its path and
+// loads it through the loader for its kind of file. It returns that kind:
+// config, environment, collection, folder, rest or grpc.
+func loadExample(t *testing.T, ex exampleBlock) string {
+	t.Helper()
+	root := t.TempDir()
+	st, err := store.Open(root)
+	require.NoError(t, err)
+	full := filepath.Join(root, filepath.FromSlash(ex.path))
+	require.NoError(t, os.MkdirAll(filepath.Dir(full), 0o700))
+	require.NoError(t, os.WriteFile(full, []byte(ex.text), 0o600))
+	dir, file := path.Split(ex.path)
+	switch {
+	case ex.path == "config.yaml":
+		_, err = st.LoadConfig()
+		require.NoError(t, err, ex.path)
+		return "config"
+	case dir == "environments/":
+		_, err = st.LoadEnvironment(strings.TrimSuffix(file, ".yaml"))
+		require.NoError(t, err, ex.path)
+		return "environment"
+	}
+	require.True(t, strings.HasPrefix(ex.path, "collections/"), "%s: an example lives under collections/ or is config.yaml or an environment", ex.path)
+	ref := store.Ref(strings.TrimPrefix(strings.TrimSuffix(ex.path, ".yaml"), "collections/"))
+	switch file {
+	case "collection.yaml":
+		_, err = st.LoadCollection(store.Ref(path.Dir(string(ref))))
+		require.NoError(t, err, ex.path)
+		return "collection"
+	case "folder.yaml":
+		_, err = st.LoadFolder(store.Ref(path.Dir(string(ref))))
+		require.NoError(t, err, ex.path)
+		return "folder"
+	}
+	r, err := st.LoadRequest(ref)
+	require.NoError(t, err, ex.path)
+	require.NoError(t, r.Validate(), ex.path)
+	return string(r.Kind)
+}
+
+// TestWorkspaceExamplesLoad loads every example in the workspace reference
+// through the store's own loaders and requires each kind of file to have one.
+func TestWorkspaceExamplesLoad(t *testing.T) {
+	kinds := map[string]bool{}
+	for _, ex := range examples(read(t, "docs/workspace.md")) {
+		kinds[loadExample(t, ex)] = true
+	}
+	for _, k := range []string{"config", "environment", "collection", "folder", string(core.KindREST), string(core.KindGRPC)} {
+		assert.True(t, kinds[k], "docs/workspace.md has no loadable example of a %s file", k)
+	}
+}
+
+// TestReadmeQuickstartFileLoads loads the request files the README tells the
+// reader to create.
+func TestReadmeQuickstartFileLoads(t *testing.T) {
+	exs := examples(read(t, "README.md"))
+	kinds := map[string]bool{}
+	for _, ex := range exs {
+		kinds[loadExample(t, ex)] = true
+	}
+	assert.True(t, kinds[string(core.KindREST)], "README.md has no REST request file for the quickstart")
+	assert.True(t, kinds[string(core.KindGRPC)], "README.md has no gRPC request file for the quickstart")
+}
+
+// docFiles lists the Markdown files whose links are checked.
+func docFiles(t *testing.T) []string {
+	t.Helper()
+	files := []string{"README.md", "CONTRIBUTING.md"}
+	more, err := filepath.Glob(filepath.Join(repo, "docs", "*.md"))
+	require.NoError(t, err)
+	for _, m := range more {
+		files = append(files, "docs/"+filepath.Base(m))
+	}
+	return files
+}
+
+var (
+	link        = regexp.MustCompile(`\]\(([^)\s]+)\)`)
+	notAnchor   = regexp.MustCompile(`[^a-z0-9 _-]`)
+	headingLine = regexp.MustCompile(`^#{1,6} +(.*?) *#*$`)
+)
+
+// outsideFences returns the lines of doc that are not inside a fenced block.
+func outsideFences(doc string) []string {
+	var out []string
+	fenced := false
+	for _, line := range strings.Split(doc, "\n") {
+		if strings.HasPrefix(line, "```") {
+			fenced = !fenced
+			continue
+		}
+		if !fenced {
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
+// anchors returns the anchors GitHub gives the headings of doc: lower case,
+// punctuation dropped, spaces turned into hyphens, repeats numbered.
+func anchors(doc string) map[string]bool {
+	out, seen := map[string]bool{}, map[string]int{}
+	for _, line := range outsideFences(doc) {
+		m := headingLine.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		a := strings.ReplaceAll(notAnchor.ReplaceAllString(strings.ToLower(m[1]), ""), " ", "-")
+		seen[a]++
+		if seen[a] > 1 {
+			a = fmt.Sprintf("%s-%d", a, seen[a]-1)
+		}
+		out[a] = true
+	}
+	return out
+}
+
+// TestDocsLinksResolve requires every relative link in the documents to
+// point at a file that exists and, when it has a fragment, at a heading
+// that exists in that file.
+func TestDocsLinksResolve(t *testing.T) {
+	for _, file := range docFiles(t) {
+		doc := read(t, file)
+		for _, line := range outsideFences(doc) {
+			for _, m := range link.FindAllStringSubmatch(line, -1) {
+				target := m[1]
+				if strings.Contains(target, "://") || strings.HasPrefix(target, "mailto:") {
+					continue
+				}
+				name, frag, _ := strings.Cut(target, "#")
+				dest := file
+				if name != "" {
+					dest = path.Join(path.Dir(file), name)
+				}
+				b, err := os.ReadFile(filepath.Join(repo, filepath.FromSlash(dest)))
+				if !assert.NoError(t, err, "%s links to %q, which does not exist", file, target) {
+					continue
+				}
+				if frag != "" && strings.HasSuffix(dest, ".md") {
+					assert.True(t, anchors(string(b))[frag], "%s links to %q, but %s has no such heading", file, target, dest)
+				}
+			}
+		}
+	}
+}
+
+// TestDocsMentionNothingUnreleased fails when the README or the usage guide
+// presents something that does not exist yet as available.
+func TestDocsMentionNothingUnreleased(t *testing.T) {
+	deny := []string{"brew install", "homebrew", "releases/download", ".gif", "docs/img/"}
+	for _, file := range []string{"README.md", "docs/usage.md"} {
+		doc := strings.ToLower(read(t, file))
+		for _, d := range deny {
+			assert.False(t, strings.Contains(doc, d), "%s mentions %q, which is not available yet", file, d)
+		}
+	}
+}
+
+// TestDevelopmentDocumentsEveryMakeTarget requires the development guide to
+// name every target in the Makefile's .PHONY list.
+func TestDevelopmentDocumentsEveryMakeTarget(t *testing.T) {
+	var targets []string
+	for _, line := range strings.Split(read(t, "Makefile"), "\n") {
+		if rest, ok := strings.CutPrefix(line, ".PHONY:"); ok {
+			targets = strings.Fields(rest)
+		}
+	}
+	require.NotEmpty(t, targets, "the Makefile has no .PHONY line")
+	dev := read(t, "docs/development.md")
+	for _, target := range targets {
+		assert.True(t, strings.Contains(dev, "make "+target), "docs/development.md does not mention make %s", target)
+	}
+	assert.True(t, slices.Contains(targets, "coverage"))
+}
