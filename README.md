@@ -144,8 +144,8 @@ This part uses the server from above and a new workspace.
 
 This needs a running gRPC server with reflection enabled that registers the
 standard health service, `grpc.health.v1.Health`, and listens on
-`localhost:50051`. Nothing else is needed: pigeon finds the method by
-reflection.
+`127.0.0.1:50051`: the server must listen on that address. Nothing else is
+needed: pigeon finds the method by reflection.
 
 1. Save this request as `$PIGEON_HOME/collections/demo/health.yaml`, in the
    workspace of the first part:
@@ -156,7 +156,7 @@ reflection.
    name: Health
    kind: grpc
    grpc:
-     target: localhost:50051
+     target: 127.0.0.1:50051
      service: grpc.health.v1.Health
      method: Check
      message: '{"service": ""}'
@@ -176,7 +176,9 @@ reflection.
    }
    ```
 
-The same request opens in the interface; there `ctrl+p` lists the server's
+To use the same request in the interface, start `pigeon` on the first part's
+workspace (`pigeon`, with `PIGEON_HOME` still exported, or
+`pigeon --home "$HOME/pigeon-demo"`). There `ctrl+p` lists the server's
 methods and `ctrl+s` sends it.
 
 ## Documentation
@@ -191,8 +193,7 @@ methods and `ctrl+s` sends it.
 
 ## Status
 
-pigeon is pre-release: no version has been tagged yet, and the first tagged
-release is coming.
+pigeon is pre-release: no version has been tagged yet.
 
 ## Contributing
 
