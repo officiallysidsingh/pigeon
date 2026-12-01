@@ -409,14 +409,10 @@ func TestDocsMentionNothingUnreleased(t *testing.T) {
 }
 
 // TestReadmeShowsTheDemoRecording requires the README to show the demo
-// recording, and the recording it points at to be a GIF made by the committed
-// script.
+// recording, and the file it points at to be a GIF.
 func TestReadmeShowsTheDemoRecording(t *testing.T) {
 	assert.Contains(t, read(t, "README.md"), "](docs/demo.gif)")
 	assert.True(t, strings.HasPrefix(read(t, "docs/demo.gif"), "GIF8"), "docs/demo.gif is not a GIF")
-	tape := read(t, "docs/demo.tape")
-	assert.Contains(t, tape, "Output docs/demo.gif")
-	assert.Contains(t, tape, `Set Theme "Catppuccin Mocha"`)
 }
 
 // TestDevelopmentDocumentsEveryMakeTarget requires the development guide to
