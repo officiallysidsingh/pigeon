@@ -1,35 +1,37 @@
 # The workspace
 
 pigeon keeps everything in plain YAML files in one directory, so a request can
-be read, diffed, reviewed and fixed by hand.
+be read, diffed, reviewed and fixed by hand. The command line and the
+interface read and write the same files; see [usage](usage.md).
 
 ## Where it lives
 
-The store resolves the workspace root from, in order: an explicit path given
-by the caller (the `--home` flag on the command line, which overrides
-`PIGEON_HOME`), the `PIGEON_HOME` environment variable, then `pigeon` under
-the user's home directory (`$HOME/pigeon`).
+The workspace root is, in order of precedence:
 
-Opening the workspace creates the root and its `collections/`,
-`environments/` and `history/` directories if they are missing. Directories
-are created with mode `0700` and files with mode `0600`. A file is written to
-a temporary file in the same directory, which is then renamed into place.
+1. the `--home` flag;
+2. the `PIGEON_HOME` environment variable;
+3. `pigeon` in your home directory (`$HOME/pigeon`).
+
+Starting `pigeon`, or running any command that opens the workspace, creates
+the root and its `collections/`, `environments/` and `history/` directories
+when they are missing. `pigeon version` does not open the workspace.
 
 ## Layout
 
 ```
 ~/pigeon/
   config.yaml                  settings
+  pigeon.log                   written only with --debug
   environments/
     staging.yaml               an environment
   history/
     2026-11-29.jsonl           one day of sent requests
   collections/
     orders-api/
-      collection.yaml          display name, description, auth, variables
+      collection.yaml          name, description, auth, variables
       create-order.yaml        a request
       admin/                   a folder; folders nest
-        folder.yaml            display name, description, auth
+        folder.yaml            name, description, auth
         cancel-order.yaml
 ```
 
@@ -37,30 +39,63 @@ a temporary file in the same directory, which is then renamed into place.
 - A folder is a directory inside a collection or another folder.
 - A request is a `.yaml` file inside a collection or folder.
 - `collection.yaml` and `folder.yaml` are optional. A directory without one is
-  still a collection or folder, and its display name is the directory name.
-- File and directory names are slugs of the display name: lower case, every
-  run of characters other than `a-z` and `0-9` becomes one `-`, and an empty
-  result is `untitled`. "Create order" is `create-order.yaml`. The display name
-  itself is kept inside the file.
+  still a collection or folder, with an empty description, `inherit` auth and
+  (for a collection) no variables; its name is the directory name.
+- File and directory names are slugs of the name: lower case, every run of
+  characters other than `a-z` and `0-9` becomes one `-`, and an empty result
+  is `untitled`. "Create order" is `create-order.yaml`. The name itself is
+  kept inside the file.
 - A request cannot be named `collection` or `folder`, because those slugs are
-  the metadata files. A name clash within a folder is rejected.
-- Other files, such as a stray file directly under `collections/`, are ignored.
-- References into the workspace may not contain `.` or `..` segments, and may
-  not pass through symbolic links.
+  the metadata files. A name that clashes with another request or folder in
+  the same place is rejected.
+- A request is referred to by its reference: its path below `collections/`
+  without the extension, such as `orders-api/admin/cancel-order`.
+- Other files, such as a stray file directly under `collections/` or a file
+  without the `.yaml` extension, are ignored.
+- References may not contain `.` or `..` segments, and may not pass through
+  symbolic links. A symbolic link inside `collections/` is not listed.
 
 ## Rules for every file
 
+These apply to `config.yaml`, request files, `collection.yaml`,
+`folder.yaml` and environment files.
+
 - `version: 1` is the first field. Any other value, or none, is an error that
   names the file and the version found.
-- Unknown fields are an error. A malformed or empty file is an error. Every
-  error names the file. A broken request shows up as broken in the tree; the
-  rest of the workspace still loads.
-- Durations are strings such as `30s` or `1m30s`.
+- Unknown fields are an error, so a misspelt field is reported instead of
+  ignored. A malformed or empty file is an error. Every error names the file.
+- Durations are strings that Go's `time.ParseDuration` reads, such as `30s`
+  or `1m30s`.
 - Optional fields take their default when absent.
+- A broken request shows up as broken (`!`) in the interface's tree and as an
+  error line in `pigeon list`; the rest of the workspace still loads.
 
-## A REST request
+## config.yaml
 
 ```yaml
+# file: config.yaml
+version: 1
+environment: staging
+history_days: 30
+```
+
+| Field | Meaning | Default |
+| --- | --- | --- |
+| `environment` | The active environment of the interface: the name of a file in `environments/`. `pigeon run` does not read it; it uses `--env`. | none |
+| `history_days` | How many days of history to keep. `0` keeps everything. | `30` |
+
+The file is optional. When it is missing, `environment` is empty and
+`history_days` is 30. The interface writes it when you pick an environment.
+
+## Request files
+
+A request file has a `name`, a `kind` (`rest` or `grpc`), the section for that
+kind and an optional `auth`. A section for the other kind is ignored.
+
+### A REST request
+
+```yaml
+# file: collections/orders-api/create-order.yaml
 version: 1
 name: Create order
 kind: rest
@@ -83,19 +118,49 @@ auth:
   token: '{{token}}'
 ```
 
-- `body.type` is one of `none`, `json`, `text`, `form`, `multipart`, `file`.
-  `content` is used by `json` and `text`; `form` is a list of pairs;
-  `multipart` is a list of parts (`name`, then `value` or `file`, and
-  `enabled`); `file` names a file in `file`.
-- Defaults when absent: `timeout` 30s, `follow_redirects` true, `verify_tls`
-  true, `body.type` none, `enabled` true on every pair and part, `auth.type`
-  inherit.
-- `auth.type` is one of `inherit`, `none`, `bearer` (`token`), `basic`
-  (`username`, `password`) or `api_key` (`header_name`, `header_value`).
+| Field | Meaning | Default |
+| --- | --- | --- |
+| `name` | The display name. Required to send. | none |
+| `kind` | `rest`. Required. | none |
+| `rest.method` | The HTTP method, any text. | `GET` |
+| `rest.url` | The address, with `{{variables}}`. It must be an `http` or `https` URL with a host once variables are filled in. Required to send. | none |
+| `rest.params` | Query parameters added to the URL, a list of pairs. | none |
+| `rest.headers` | Request headers, a list of pairs. | none |
+| `rest.body` | The body; see below. | `type: none` |
+| `rest.timeout` | How long the whole request may take. `0s` also means the default. | `30s` |
+| `rest.follow_redirects` | Whether to follow redirects. | `true` |
+| `rest.verify_tls` | Whether to verify the server's TLS certificate. | `true` |
+| `auth` | See [auth](#auth). | `type: inherit` |
 
-## A gRPC request
+A **pair** is `{name, value, enabled}`; `enabled` defaults to `true`, and a
+pair with `enabled: false` is kept in the file but not sent.
+
+`body.type` is one of:
+
+| Type | Fields | What is sent |
+| --- | --- | --- |
+| `none` | | No body. |
+| `json` | `content` | The text, which must be valid JSON; `Content-Type: application/json` unless a header sets one. An empty `content` sends no body. |
+| `text` | `content` | The text, as `text/plain; charset=utf-8` unless a header sets a type. |
+| `form` | `form`, a list of pairs | The pairs as `application/x-www-form-urlencoded`. |
+| `multipart` | `parts`, a list of parts | A multipart form. A part is `name`, then `value` or `file` (a path read when sending), and `enabled`. |
+| `file` | `file` | The contents of the file at that path. |
 
 ```yaml
+rest:
+  method: POST
+  url: '{{base_url}}/upload'
+  body:
+    type: multipart
+    parts:
+      - {name: title, value: Report, enabled: true}
+      - {name: attachment, file: ./report.pdf, enabled: true}
+```
+
+### A gRPC request
+
+```yaml
+# file: collections/go-throttle/check-rate-limit.yaml
 version: 1
 name: Check rate limit
 kind: grpc
@@ -117,24 +182,37 @@ auth:
   type: none
 ```
 
-- `tls` is `plaintext`, `tls` or `tls_insecure`.
-- `discovery.source` is `reflection` or `proto`; with `proto`, list at least
-  one file in `proto_files` (search directories go in `import_paths`).
-- Defaults when absent: `tls` plaintext, `discovery.source` reflection,
-  `timeout` unset.
-- An empty or blank `message` is sent as `{}`. The message is the JSON form of
-  the method's input type (protobuf JSON mapping). It is the request of a
-  unary or server-streaming method; for client-streaming and bidirectional
-  methods it is ignored, and the messages come from standard input (see
-  [streaming](usage.md#streaming-grpc-methods)).
+| Field | Meaning | Default |
+| --- | --- | --- |
+| `name` | The display name. Required to send. | none |
+| `kind` | `grpc`. Required. | none |
+| `grpc.target` | The server address, `host:port`. Required to send. | none |
+| `grpc.tls` | `plaintext`, `tls` or `tls_insecure` (TLS without verifying the certificate). | `plaintext` |
+| `grpc.discovery.source` | How the method is found: `reflection` or `proto`. | `reflection` |
+| `grpc.discovery.proto_files` | The `.proto` files to read, for `proto`. At least one is required with `proto`. | none |
+| `grpc.discovery.import_paths` | Directories to search for imports, for `proto`. With none, the directory of each proto file is searched. | none |
+| `grpc.service` | The full service name, such as `ratelimiter.v1.RateLimiterService`. | none |
+| `grpc.method` | The method name. | none |
+| `grpc.metadata` | Request metadata, a list of pairs. | none |
+| `grpc.message` | The request message as JSON (the protobuf JSON mapping of the method's input type). | `{}` when empty or blank |
+| `grpc.timeout` | How long a call may take. | unset |
+| `auth` | See [auth](#auth). | `type: inherit` |
+
+- `message` is the request of a unary or server-streaming method. For
+  client-streaming and bidirectional methods it is ignored, and the messages
+  come from standard input; see
+  [streaming gRPC requests](usage.md#streaming-grpc-requests).
 - An unset `timeout` means 30 seconds for a unary call. A stream has no
   deadline unless `timeout` is set; then the whole stream must end within it.
+- With `source: proto` the files are read when the method is looked up, not
+  when the request file is loaded; relative paths are relative to the
+  directory pigeon is run in.
+- A reflection source needs the server to have reflection enabled.
 
 ## Collection and folder files
 
-`collection.yaml`:
-
 ```yaml
+# file: collections/orders-api/collection.yaml
 version: 1
 name: Orders API
 description: Everything about orders
@@ -146,19 +224,34 @@ variables:
   - {name: token, value: abc123, secret: true}
 ```
 
-`folder.yaml` has the same `name`, `description` and `auth` fields, and no
-`variables`.
+```yaml
+# file: collections/orders-api/admin/folder.yaml
+version: 1
+name: Admin
+description: Calls that need an admin token
+auth:
+  type: bearer
+  token: '{{admin_token}}'
+```
 
-A request with `auth.type: inherit` uses the auth of its enclosing folder, and
-so on outwards to the collection. If every level inherits, there is no auth.
-`none` switches auth off at that level and below.
+| Field | In | Meaning | Default |
+| --- | --- | --- | --- |
+| `name` | both | The display name. | the directory name |
+| `description` | both | Markdown text, shown in the interface. | empty |
+| `auth` | both | See [auth](#auth). | `type: inherit` |
+| `variables` | collection only | A list of `{name, value, secret}`. `secret` is optional. | none |
 
-## Environments
+A collection's variables are the lowest level of the
+[lookup order](#variables). A name that appears twice in a collection takes
+its first value.
+
+## Environment files
 
 An environment is a named set of variables, kept in
 `environments/<slug of the name>.yaml`:
 
 ```yaml
+# file: environments/staging.yaml
 version: 1
 name: staging
 variables:
@@ -170,15 +263,18 @@ variables:
   "Prod / EU" is stored in `prod-eu.yaml`. A symbolic link at that path is
   refused.
 - A variable name may appear only once in an environment; a file that repeats
-  one is an error. `secret` is optional and defaults to false.
-- Listing environments returns the display names, sorted without regard to
-  case. A file that cannot be loaded is left out of the list; loading it by
-  name reports the error.
-- Renaming an environment (in the interface) writes the file of the new name
-  and then removes the old one; it never replaces another environment's
-  file. A new spelling of the same slug (`local` to `Local`) rewrites the
-  same file. When `config.yaml` names the environment, it names the new
-  name afterwards; deleting the environment it names clears `environment`.
+  one is an error. `secret` is optional and defaults to `false`.
+- The interface lists the display names sorted without regard to case. A file
+  that cannot be loaded is left out of the list; loading it by name reports
+  the error.
+- Renaming an environment in the interface writes the file of the new name
+  and then removes the old one; it never replaces another environment's file.
+  A new spelling of the same slug (`local` to `Local`) rewrites the same
+  file. When `config.yaml` names the environment, it names the new name
+  afterwards; deleting the environment it names clears `environment`.
+- Values of `secret` variables are stored in the file as written. The mark
+  hides them on screen and in the [history](#history); it does not encrypt
+  the file. Do not commit files that hold real secrets.
 
 ## Variables
 
@@ -192,55 +288,45 @@ variables:
   and proto file and import paths, and every auth field. The request name,
   the method and the gRPC service and method are not expanded.
 - A value is substituted as it is; it is not expanded again.
-- Lookup order, first match wins: overrides supplied by the caller, the
-  environment, then the collection's variables. An override is never secret.
+- Lookup order, first match wins: values given with `--var`, the environment
+  (`--env` on the command line, the active one in the interface), then the
+  collection's variables. A value given with `--var` is never secret.
 - A reference with no value stops the send, and the error names every missing
   variable, for example `missing variables: base_url, token`.
 - Values of variables marked `secret`, and the credentials that auth adds,
   are collected as secrets for the request, and a redactor replaces each of
-  them with `***` in any text or request it is given. Longer secrets are
-  replaced first.
+  them with `***` in the history. Longer secrets are replaced first.
 
-## Applying auth
+## Auth
 
-After variables are expanded, the effective auth is applied to the request:
+`auth` is `type` and the fields of that type:
 
-| Type      | Adds                                                  |
-|-----------|-------------------------------------------------------|
-| `bearer`  | `Authorization: Bearer <token>`                       |
-| `basic`   | `Authorization: Basic <base64 of username:password>`  |
-| `api_key` | `<header_name>: <header_value>`                       |
+| Type | Fields | Adds |
+| --- | --- | --- |
+| `inherit` | | Uses the level above; see below. |
+| `none` | | Nothing, and switches auth off at this level and below. |
+| `bearer` | `token` | `Authorization: Bearer <token>` |
+| `basic` | `username`, `password` | `Authorization: Basic <base64 of username:password>` |
+| `api_key` | `header_name`, `header_value` | `<header_name>: <header_value>` |
 
-- For gRPC the same go into metadata, with lower-case names.
+- Every auth field may use `{{variables}}`.
+- A request with `auth.type: inherit`, or no `auth`, uses the auth of its
+  enclosing folder, and so on outwards to the collection. If every level
+  inherits, there is no auth.
+- An `auth` block must have a `type`. A request whose block lacks one cannot
+  be sent.
+- Auth is applied after variables are expanded. For gRPC the same go into
+  metadata, with lower-case names.
 - An enabled header (or metadata entry) of the same name, compared without
   regard to case, already on the request wins, and auth adds nothing. A
   disabled one does not count.
 - An auth setting whose token, username or header name is empty adds nothing.
 
-## config.yaml
-
-```yaml
-version: 1
-environment: staging
-history_days: 30
-```
-
-The file is optional. When it is missing, or a field is absent, `environment`
-is empty and `history_days` is 30.
-
-`history_days` is how many days of history `pigeon` keeps; see
-[History](#history). `0` keeps everything. The key is optional.
-
 ## History
 
 `history/` holds one file per day, named `<YYYY-MM-DD>.jsonl` after the local
 date of the send. Each line is one JSON object: a request that was sent, with
-the version `"v": 1` first. New entries are appended to the end of the file
-with a single write, so two pigeon processes cannot interleave a line; a
-file that ends in a torn line first gets a newline. Files
-are created with mode `0600`. A line that cannot be read, or that has a newer
-`v`, is skipped when history is read; other files in the directory are
-ignored.
+the version `"v": 1` first. This is the shape of a line, shortened:
 
 ```json
 {"v":1,"id":"5f0c...","at":"2026-11-29T10:00:00.123456789+05:30","ref":"orders-api/create-order",
@@ -258,7 +344,42 @@ ignored.
 - A REST body is a string with `"body_encoding":"utf8"` when it is valid
   UTF-8, and base64 with `"body_encoding":"base64"` otherwise.
 - Secret values are written as `***` (also inside binary bodies and `-bin`
-  metadata), and a body or a stream's messages are
-  cut at 1 MB; see [usage](usage.md#history).
+  metadata), and a body or a stream's messages are cut at 1 MB; see
+  [history and redaction](usage.md#history-and-redaction) for what that does
+  and does not cover.
+- New entries are appended to the end of the file with a single write, so two
+  pigeon processes cannot interleave a line; a file that ends in a torn line
+  first gets a newline.
+- A line that cannot be read, or that has a newer `v`, is skipped when history
+  is read; other files in the directory are ignored.
 - Files dated more than `history_days` days before today are deleted when
-  `pigeon run` or `pigeon list` starts.
+  `pigeon run`, `pigeon list` or the interface starts.
+
+## Permissions
+
+Directories are created with mode `0700`, and files, including history and
+`pigeon.log`, with mode `0600`. A file is written to a temporary file in the
+same directory, which is then renamed into place, so a crash does not leave a
+half-written file; a file written this way has mode `0600`.
+
+## What is checked when a file loads
+
+Loading a file checks that it is well formed: the YAML parses, the `version`
+is 1, no field is unknown, a duration parses, and a request has a known
+`kind`. An environment file also may not repeat a variable name.
+
+Loading does not check that a request can be sent. That is checked when you
+send it with `pigeon run` or `ctrl+s`, and before the interface saves it: a
+request needs a name, a method and a URL (REST) or a target (gRPC), a known
+body type, TLS mode and auth type, and, with `source: proto`, at least one
+proto file. All the problems are reported together as
+`invalid request: <problem>; <problem>`. A URL that is not `http` or `https`
+is reported when the request is built.
+
+The auth of a collection or folder is not checked this way: an unknown
+`auth.type` there is not reported, and because the first level that is not
+`inherit` decides the auth, it also hides the auth set at the levels above
+it. This is a known limitation.
+
+Variable names are checked only in the interface's editors, which refuse to
+save a name that cannot be referred to.

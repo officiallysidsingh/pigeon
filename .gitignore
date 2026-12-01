@@ -40,3 +40,6 @@ dist/
 # Local agent workflow files
 .superpowers/
 superpowers/
+
+# OS files
+.DS_Store

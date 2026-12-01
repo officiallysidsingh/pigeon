@@ -87,6 +87,14 @@ func Execute(ctx context.Context, d Deps, args []string) int {
 	return code.code
 }
 
+// Root returns the command tree Execute runs, built on d, without running
+// it. The documentation tests walk it to keep the usage guide in step with
+// the commands and flags.
+func Root(d Deps) *cobra.Command {
+	a := &app{ctx: context.Background(), d: d}
+	return a.rootCommand()
+}
+
 func (a *app) rootCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:           "pigeon",
