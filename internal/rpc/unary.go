@@ -23,6 +23,8 @@ const defaultUnaryTimeout = 30 * time.Second
 // status may arrive and still be the call timing out. The server enforces
 // the deadline too, and its status can reach the client a moment before the
 // client's own timer fires.
+// A call whose timeout is no longer than the margin is always within it, so
+// every DEADLINE_EXCEEDED on such a call is reported as the timeout.
 const deadlineMargin = 250 * time.Millisecond
 
 func (c *Client) now() time.Time {
