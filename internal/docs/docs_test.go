@@ -168,25 +168,28 @@ func TestUsageDocumentsEveryKey(t *testing.T) {
 type exampleBlock struct{ path, text string }
 
 // examples returns the fenced yaml blocks of the document whose first line
-// is "# file: <path>".
+// is "# file: <path>". A block may be indented, as inside a list; the
+// indentation of its fence is removed from its lines.
 func examples(doc string) []exampleBlock {
 	var out []exampleBlock
-	var cur *exampleBlock
 	var lines []string
+	in, indent := false, ""
 	for _, line := range strings.Split(doc, "\n") {
+		trimmed := strings.TrimSpace(line)
 		switch {
-		case cur == nil && line == "```yaml":
-			cur = &exampleBlock{}
-			lines = nil
-		case cur != nil && line == "```":
+		case !in && trimmed == "```yaml":
+			in, lines = true, nil
+			indent = line[:len(line)-len(strings.TrimLeft(line, " "))]
+		case in && trimmed == "```":
+			in = false
 			if len(lines) > 0 && strings.HasPrefix(lines[0], "# file: ") {
-				cur.path = strings.TrimPrefix(lines[0], "# file: ")
-				cur.text = strings.Join(lines, "\n") + "\n"
-				out = append(out, *cur)
+				out = append(out, exampleBlock{
+					path: strings.TrimPrefix(lines[0], "# file: "),
+					text: strings.Join(lines, "\n") + "\n",
+				})
 			}
-			cur = nil
-		case cur != nil:
-			lines = append(lines, line)
+		case in:
+			lines = append(lines, strings.TrimPrefix(line, indent))
 		}
 	}
 	return out
@@ -365,4 +368,52 @@ func TestDevelopmentDocumentsEveryMakeTarget(t *testing.T) {
 		assert.True(t, strings.Contains(dev, "make "+target), "docs/development.md does not mention make %s", target)
 	}
 	assert.True(t, slices.Contains(targets, "coverage"))
+}
+
+// fencedBlocks returns the fenced blocks of doc that have no language, as
+// lines.
+func fencedBlocks(doc string) [][]string {
+	var out [][]string
+	var cur []string
+	in := false
+	for _, line := range strings.Split(doc, "\n") {
+		switch {
+		case !in && line == "```":
+			in, cur = true, nil
+		case in && line == "```":
+			in = false
+			out = append(out, cur)
+		case in:
+			cur = append(cur, line)
+		}
+	}
+	return out
+}
+
+// TestReadmeScreenIsRealOutput requires the screen in the README to be made
+// of lines the interface really draws: each line of it is a line of one of
+// the golden files in internal/tui/testdata.
+func TestReadmeScreenIsRealOutput(t *testing.T) {
+	golden := map[string]bool{}
+	files, err := filepath.Glob(filepath.Join(repo, "internal", "tui", "testdata", "*.golden"))
+	require.NoError(t, err)
+	require.NotEmpty(t, files)
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		require.NoError(t, err)
+		for _, line := range strings.Split(string(b), "\n") {
+			golden[strings.TrimRight(line, " ")] = true
+		}
+	}
+	found := false
+	for _, block := range fencedBlocks(read(t, "README.md")) {
+		if !strings.Contains(strings.Join(block, "\n"), "┌─") {
+			continue
+		}
+		found = true
+		for _, line := range block {
+			assert.True(t, golden[strings.TrimRight(line, " ")], "README.md screen line is in no golden file: %q", line)
+		}
+	}
+	assert.True(t, found, "README.md has no screen")
 }
