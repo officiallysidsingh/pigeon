@@ -1,9 +1,10 @@
-.PHONY: tools proto proto-check build run test test-zones coverage fmt-check lint tidy-check vuln clean
+.PHONY: tools proto proto-check build run test test-zones coverage fmt-check lint tidy-check vuln clean snapshot
 
 # Pinned tool versions
 PROTOC_GEN_GO_VERSION := v1.36.12
 PROTOC_GEN_GO_GRPC_VERSION := v1.6.2
 GOVULNCHECK_VERSION := v1.10.0
+GORELEASER_VERSION := v2.20.3
 
 # Build settings
 BIN_DIR := bin
@@ -73,6 +74,12 @@ tidy-check:
 vuln:
 	govulncheck ./...
 
+# Validate the release configuration and build a release locally into dist/
+# without publishing anything
+snapshot:
+	go run github.com/goreleaser/goreleaser/v2@$(GORELEASER_VERSION) check
+	go run github.com/goreleaser/goreleaser/v2@$(GORELEASER_VERSION) release --snapshot --clean --skip=publish
+
 # Clean build artifacts
 clean:
-	rm -rf $(BIN_DIR) coverage.out
+	rm -rf $(BIN_DIR) coverage.out dist completions
