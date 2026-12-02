@@ -235,7 +235,7 @@ func TestOpenRequest(t *testing.T) {
 	assert.Contains(t, lines(m)[1], "Request · Notify")
 	m = press(t, m, "j", "enter")
 	assert.True(t, strings.HasPrefix(requestPane(m), " dns:///api:443 "), requestPane(m))
-	assert.Contains(t, paneLines(m)[0], "pick a method [ Send ]")
+	assert.Contains(t, paneLines(m)[0], "pick a method ctrl+s send")
 	assert.Contains(t, lines(m)[1], "Request · Pick")
 
 	// a request that fails to load shows why

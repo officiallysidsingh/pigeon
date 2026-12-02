@@ -12,14 +12,14 @@ import (
 // every element has a one-cell gutter before it, which shows > when the
 // element has the focus.
 const (
-	methodX     = 1  // the method, after its gutter
-	methodW     = 7  // as wide as OPTIONS
-	urlX        = 10 // the URL, after the method, a space and its gutter
-	sendButton  = "[ Send ]"
-	headSpare   = urlX + 1 + len(sendButton) + 1 // what the first line takes besides the URL
-	labelW      = 16                             // as wide as Follow redirects
-	valueX      = labelW + 2                     // a labelled row's value
-	paneContent = 2                              // the first content line, after the first line and the tabs
+	methodX     = 1                           // the method, after its gutter
+	methodW     = 7                           // as wide as OPTIONS
+	urlX        = 10                          // the URL, after the method, a space and its gutter
+	sendKey     = "ctrl+s send"               // the key that sends, named at the end of the first line
+	headSpare   = urlX + 1 + len(sendKey) + 1 // what the first line takes besides the URL
+	labelW      = 16                          // as wide as Follow redirects
+	valueX      = labelW + 2                  // a labelled row's value
+	paneContent = 2                           // the first content line, after the first line and the tabs
 )
 
 // gutter is the cell before an element: > when it has the focus.
@@ -141,13 +141,13 @@ func (m Model) editorBody(e editor, w, h int) []string {
 }
 
 // headLine is the first line: the method and the URL, or the target and
-// the gRPC method, then the send button.
+// the gRPC method, then, dimmed, the key that sends.
 func (m Model) headLine(e editor, w int) string {
 	first, second := m.restHeadCells(e, w)
 	if e.grpc() {
 		first, second = m.grpcHeadCells(e, w)
 	}
-	return gutter(e.focus == 0) + first + " " + gutter(e.focus == 1) + second + " " + m.st.key.Render(sendButton) + " "
+	return gutter(e.focus == 0) + first + " " + gutter(e.focus == 1) + second + " " + m.st.dim.Render(sendKey) + " "
 }
 
 // restHeadCells are the method and the URL of the first line of a REST
@@ -158,7 +158,18 @@ func (m Model) restHeadCells(e editor, w int) (string, string) {
 	}
 	method := e.work.REST.Method
 	return m.cell(e, 0, fit(m.st.method(method).Render(clean(method)), methodW)),
-		m.cell(e, 1, fit(m.vars(clean(e.work.REST.URL)), w-headSpare))
+		m.cell(e, 1, fit(m.headText(e, wURL), w-headSpare))
+}
+
+// headText is the text of w, the URL or the target, as the first line
+// shows it: with its variables coloured, or, when it is empty, its
+// placeholder, dimmed.
+func (m Model) headText(e editor, w what) string {
+	v := texts[w].get(e.work)
+	if v == "" {
+		return m.st.dim.Render(placeholders[w])
+	}
+	return m.vars(clean(v))
 }
 
 // cell is the element of stop i showing s, or the field when it is being

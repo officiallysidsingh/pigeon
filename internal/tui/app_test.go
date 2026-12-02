@@ -113,7 +113,7 @@ func TestHelpSwallowsOtherKeys(t *testing.T) {
 	m := press(t, plain(t, newFake()), "?", "tab")
 	assert.True(t, m.help)
 	assert.Equal(t, PaneSidebar, m.focus)
-	assert.True(t, send(t, m, keyMsg("q")).quit)
+	assert.True(t, send(t, m, keyMsg("ctrl+c")).quit)
 }
 
 func TestFooterShowsHintsForPane(t *testing.T) {

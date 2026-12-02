@@ -51,7 +51,11 @@ var labels = map[what]string{
 }
 
 // placeholders are what an empty field shows instead of its value.
-var placeholders = map[what]string{wGRPCTimeout: "none for streams, 30s for unary"}
+var placeholders = map[what]string{
+	wURL:         "Enter a URL, e.g. https://api.example.com/users",
+	wTarget:      "host:port, e.g. localhost:50051",
+	wGRPCTimeout: "none for streams, 30s for unary",
+}
 
 // text reads and writes one text of a request. set refuses a value that
 // does not fit, leaving the request as it was.

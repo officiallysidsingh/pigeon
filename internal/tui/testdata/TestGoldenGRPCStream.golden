@@ -1,6 +1,6 @@
  pigeon                                                                 env: local (ctrl+e)  ? help 
 ┌─ Collections ─────────┐┌─ ▶ Request · Notify ────────────────────────────────────────────────────┐
-│  ▾ go-notify          ││ localhost:50051                        notify.v1.Notifier/Send [ Send ] │
+│  ▾ go-notify          ││ localhost:50051                     notify.v1.Notifier/Send ctrl+s send │
 │>   gRPC Notify        ││[Message]  Metadata   Auth   Settings                                    │
 │  ▾ orders-api         ││>{                                                                       │
 │    ▾ v1               ││   "text": "hello"                                                       │

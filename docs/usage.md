@@ -48,7 +48,7 @@ directory that does not exist is created.
 ```
  pigeon                                                                 env: local (ctrl+e)  ? help
 ┌─ ▶ Collections ───────┐┌─ Request · Get order ───────────────────────────────────────────────────┐
-│  ▾ go-notify          ││ GET      https://example.test/orders/1                         [ Send ] │
+│  ▾ go-notify          ││ GET      https://example.test/orders/1                      ctrl+s send │
 │    gRPC Notify        ││[Body]  Params   Headers   Auth   Settings                               │
 │  ▾ orders-api         ││ Type             none                                                   │
 │    ▾ v1               ││                                                                         │
@@ -172,7 +172,7 @@ request does not ask and leaves the stream alone.
 
 ```
 ┌─ Request · Create order ────────────────────────────────────────────────┐
-│ POST     {{base_url}}/v1/orders                                [ Send ] │
+│ POST     {{base_url}}/v1/orders                             ctrl+s send │
 │[Body]  Params   Headers (2)   Auth   Settings                           │
 │ Type             json                                                   │
 │ {                                                                       │
@@ -182,7 +182,10 @@ request does not ask and leaves the stream alone.
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
-The first line holds the method, the URL and `[ Send ]`; the second the
+The first line holds the method, the URL and, dimmed, `ctrl+s send`, the key
+that sends the request (it is a reminder, not something to select). A request
+with no URL yet shows `Enter a URL, e.g. https://api.example.com/users` there,
+dimmed, until you type one; it is never saved or sent. The second line holds the
 tabs, where `Params` and `Headers` show how many rows are enabled. `[` and
 `]` change tab. The rest of the pane is the active tab:
 
@@ -276,7 +279,7 @@ marked `●` and checked the same way.
 
 ```
 ┌─ ▶ Request · Notify ────────────────────────────────────────────────────┐
-│ localhost:50051                        notify.v1.Notifier/Send [ Send ] │
+│ localhost:50051                     notify.v1.Notifier/Send ctrl+s send │
 │[Message]  Metadata   Auth   Settings                                    │
 │>{                                                                       │
 │   "text": "hello"                                                       │
@@ -284,7 +287,9 @@ marked `●` and checked the same way.
 ```
 
 The first line holds the target, the method as `service/method` (or
-`pick a method` when none is chosen) and `[ Send ]`. When the pane is too
+`pick a method` when none is chosen) and `ctrl+s send`. A request with no
+target yet shows `host:port, e.g. localhost:50051` in its place, dimmed.
+When the pane is too
 narrow the method loses the start of its service, as `…Notifier/Send`, so
 that its own name stays visible. `enter` on the target edits it; `enter` on
 the method opens the picker. The tabs are:
@@ -687,8 +692,9 @@ collections with the new request selected and open.
 pane with focus (the history's, while the sidebar shows it), then the keys of
 text fields and of the text area, one key on each line. When it does not fit
 the window it scrolls: `up`/`down`, `pgup`/`pgdown` and `home`/`end` move it,
-and its last line says `↓ more` while there is more below. `esc` or `?`
-closes it. Help lists every key of the pane, whether or not the bottom line
+and its last line says `↓ more` while there is more below. `esc`, `q` or `?`
+closes it; `q` quits only once help is closed, and `ctrl+c` quits from
+anywhere. Help lists every key of the pane, whether or not the bottom line
 hints it at the moment.
 The keys that act while a field is edited are listed in
 [editing a REST request](#editing-a-rest-request).
@@ -862,7 +868,7 @@ not used by that dialog.
 | `y` | delete | delete the item |
 | `n` | delete | cancel (any other key does too) |
 | `up` / `down` | help | scroll (`pgup`, `pgdown`, `home` and `end` work too) |
-| `esc` / `?` | help | close help |
+| `esc` / `q` / `?` | help | close help |
 | `esc` | edit | stop editing, keeping the text |
 | `enter` | edit | stop editing, in a one-line field |
 | `ctrl+s` | edit | send the request |

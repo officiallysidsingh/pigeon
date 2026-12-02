@@ -10,9 +10,9 @@ import (
 const maxDisplayMessage = 64 << 10
 
 // grpcHeadSpare is what the first line of a gRPC request takes besides the
-// target and the method: two gutters, two spaces, the send button and the
+// target and the method: two gutters, two spaces, the key that sends and the
 // space after it.
-const grpcHeadSpare = 1 + 1 + 1 + 1 + len(sendButton) + 1
+const grpcHeadSpare = 1 + 1 + 1 + 1 + len(sendKey) + 1
 
 // grpcSettingsStops are the TLS mode and the discovery source, then the
 // proto files and import paths when the source is proto files, then the
@@ -60,7 +60,7 @@ func grpcHead(r core.Request, w int) (target, method int) {
 // its own name stays.
 func (m Model) grpcHeadCells(e editor, w int) (string, string) {
 	tw, rw := grpcHead(e.work, w)
-	target := m.cell(e, 0, fit(m.vars(clean(e.work.GRPC.Target)), tw))
+	target := m.cell(e, 0, fit(m.headText(e, wTarget), tw))
 	label, chosen := rpcLabel(e.work)
 	style := m.st.dim
 	if chosen {

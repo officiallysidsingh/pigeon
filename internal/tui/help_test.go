@@ -104,6 +104,22 @@ func TestHelpScrollAndClose(t *testing.T) {
 	assert.NotContains(t, rows[len(rows)-1], "↓ more", "everything fits")
 }
 
+func TestQClosesHelp(t *testing.T) {
+	m := press(t, plain(t, sampleFake()), "?")
+	require.True(t, m.help)
+	res := send(t, m, keyMsg("q"))
+	assert.False(t, res.quit, "q closes help; it does not quit")
+	assert.False(t, res.m.help)
+	assert.Equal(t, view(plain(t, sampleFake())), view(res.m))
+
+	rows := helpRows(m)
+	assert.Contains(t, rows[len(rows)-1], "esc, q or ? close")
+	assert.Equal(t, " ↑/↓ scroll  esc, q or ? close", trimRight(footer(m)))
+
+	assert.True(t, send(t, m, keyMsg("ctrl+c")).quit, "ctrl+c still quits")
+	assert.True(t, send(t, res.m, keyMsg("q")).quit, "and so does q once help is closed")
+}
+
 func TestHelpFitsAResize(t *testing.T) {
 	m := press(t, plain(t, sampleFake()), "?", "end")
 	m = send(t, m, windowSize(80, 24)).m

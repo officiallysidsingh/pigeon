@@ -17,13 +17,13 @@ func TestQuitFromHelpSaves(t *testing.T) {
 	f := sampleFake()
 	m := openREST(t, f, "orders-api/list-orders")
 	m = setURL(t, m, "https://example.test/help")
-	res := send(t, press(t, m, "?"), keyMsg("q"))
+	res := send(t, press(t, m, "?"), keyMsg("ctrl+c"))
 	assert.True(t, res.quit)
 	assert.Equal(t, "https://example.test/help", f.reqs["orders-api/list-orders"].REST.URL)
 
 	// a request that cannot be saved asks first
 	m = clearMethod(t, m)
-	res = send(t, press(t, m, "?"), keyMsg("q"))
+	res = send(t, press(t, m, "?"), keyMsg("ctrl+c"))
 	assert.False(t, res.quit)
 	assert.Contains(t, view(res.m), `Discard unsaved changes to "List orders"? y/n`)
 }

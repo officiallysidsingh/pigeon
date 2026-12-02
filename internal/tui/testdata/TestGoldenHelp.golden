@@ -25,6 +25,6 @@
 │         │   r                   rename                                                 │         │
 │         │   c                   duplicate                                              │         │
 │         │   m                   move (pick a destination folder)                       │         │
-│         │ ↓ more   ↑/↓ scroll · esc or ? close                                         │         │
+│         │ ↓ more   ↑/↓ scroll · esc, q or ? close                                      │         │
 └─────────└──────────────────────────────────────────────────────────────────────────────┘─────────┘
- ↑/↓ scroll  esc or ? close                                                                         
+ ↑/↓ scroll  esc, q or ? close                                                                      

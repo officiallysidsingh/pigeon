@@ -165,11 +165,11 @@ func expectedKeyRows() []keyRow {
 // footer spelling is not how the guide spells keys; any other hint is the
 // keys in backticks.
 var hintCells = map[string]string{
-	"type to":    "any text",
-	"↑/↓":        "`up` / `down`",
-	"←/→":        "`left` / `right`",
-	"←/→ or r/g": "`left` / `right` / `r` / `g`",
-	"esc or ?":   "`esc` / `?`",
+	"type to":     "any text",
+	"↑/↓":         "`up` / `down`",
+	"←/→":         "`left` / `right`",
+	"←/→ or r/g":  "`left` / `right` / `r` / `g`",
+	"esc, q or ?": "`esc` / `q` / `?`",
 }
 
 // hintCell is the keys cell of the row for a hint whose keys are keys.
