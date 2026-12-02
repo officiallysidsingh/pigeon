@@ -220,6 +220,28 @@ officiallysidsingh/tap/pigeon` to work:
   expire; when one does, the release workflow fails at publishing the cask,
   so create a new token and update the secret before tagging.
 
+If a release fails part-way, for example when the push to the tap is
+rejected, fix the cause and re-run the failed workflow from the Actions page.
+The release is created first and the cask last, so the GitHub release already
+exists; the re-run replaces its assets (`replace_existing_artifacts`), and the
+archives are built reproducibly (file times are the commit date), so the
+checksums do not change.
+
+The tap needs, besides being public:
+
+- a default branch named `main` with at least one commit, and no rule that
+  requires pull requests or status checks on it, because the cask is
+  committed directly;
+- a current Homebrew (5.1.15 or later; run `brew update`), because the
+  generated cask uses the install-steps syntax.
+
+Pushing a pre-release tag such as `v0.1.0-rc.1` first exercises the whole
+pipeline. The cask in the tap is then updated to that pre-release, and stays
+there until the next tag is released.
+
+The workflow file at the tagged commit is what runs, so restrict who can
+create `v*` tags with a tag ruleset in the repository settings.
+
 Release notes live on the
 [GitHub releases page](https://github.com/officiallysidsingh/pigeon/releases),
 not in a hand-written file; see [CHANGELOG.md](../CHANGELOG.md).
