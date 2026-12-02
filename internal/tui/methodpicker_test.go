@@ -156,6 +156,7 @@ func TestMethodPickerNeedsATarget(t *testing.T) {
 		"there is nothing to filter, so no filter is drawn")
 	assert.Nil(t, m.dlg.caret())
 	assert.Equal(t, view(m), view(typeText(t, m, "x")), "and typing does nothing")
+	assert.Equal(t, view(m), view(paste(t, m, "x")), "nor does a paste")
 	assert.Equal(t, " esc close", trimRight(footer(m)))
 	assert.Empty(t, f.calls, "nothing is discovered")
 	next, cmd := m.Update(keyMsg("ctrl+r"))
