@@ -257,8 +257,27 @@ func TestSendConnectionRefused(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	url := srv.URL
 	srv.Close()
-	res := (&rest.Client{}).Send(context.Background(), newReq(url))
+	res := (&rest.Client{}).Send(context.Background(), newReq(url+"/v1/path-part?key=query-part"))
+	require.Contains(t, res.Err, "connection refused")
+	require.NotContains(t, res.Err, "path-part", "the URL is not in the error")
+	require.NotContains(t, res.Err, "query-part")
+	require.Nil(t, res.REST)
+}
+
+func TestSendRedirectErrorOmitsTheURL(t *testing.T) {
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/start" {
+			http.Redirect(w, r, "/next-part?key=query-part", http.StatusFound)
+			return
+		}
+		srv.CloseClientConnections()
+	}))
+	t.Cleanup(srv.Close)
+	res := (&rest.Client{}).Send(context.Background(), newReq(srv.URL+"/start"))
 	require.NotEmpty(t, res.Err)
+	require.NotContains(t, res.Err, "next-part", "the URL redirected to is not in the error")
+	require.NotContains(t, res.Err, "query-part")
 	require.Nil(t, res.REST)
 }
 
@@ -386,7 +405,7 @@ func TestSendTransportError(t *testing.T) {
 		return nil, errors.New("boom")
 	})}
 	res := c.Send(context.Background(), newReq("http://example.invalid/"))
-	require.Contains(t, res.Err, "boom")
+	require.Equal(t, "boom", res.Err)
 	require.Nil(t, res.REST)
 }
 

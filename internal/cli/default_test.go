@@ -5,6 +5,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -87,5 +88,61 @@ func TestDefaultTUI(t *testing.T) {
 		require.Contains(t, h.out.String(), "\x1b[?1049h", "the interface used the alternate screen")
 		require.Contains(t, h.out.String(), "\x1b[?1049l", "and left it")
 		require.Empty(t, h.err.String())
+	}
+}
+
+// closedURL is the address of a server that no longer listens.
+func closedURL(t *testing.T) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	srv.Close()
+	return srv.URL
+}
+
+// historyBytes is every byte of the workspace's history files.
+func historyBytes(t *testing.T, root string) string {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(root, "history", "*.jsonl"))
+	require.NoError(t, err)
+	require.NotEmpty(t, files)
+	var all []byte
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		require.NoError(t, err)
+		all = append(all, b...)
+	}
+	return string(all)
+}
+
+func TestRunTransportErrorKeepsASecretInTheURLOut(t *testing.T) {
+	const secret = "ab+cd/ef=="
+	root := filepath.Join(t.TempDir(), "ws")
+	st, err := store.Open(root)
+	require.NoError(t, err)
+	col, err := st.CreateCollection("demo")
+	require.NoError(t, err)
+	require.NoError(t, st.SaveCollection(col, core.Collection{Name: "demo",
+		Variables: []core.Variable{{Name: "token", Value: secret, Secret: true}}}))
+	r := core.NewREST("ping")
+	r.REST.URL = closedURL(t) + "/v1/{{token}}/x"
+	r.REST.Params = []core.Pair{{Name: "key", Value: "{{token}}", Enabled: true}}
+	_, err = st.CreateRequest("demo", r)
+	require.NoError(t, err)
+
+	var out, errb bytes.Buffer
+	d := cli.Deps{
+		Stdout: &out, Stderr: &errb,
+		Getenv:    func(string) string { return "" },
+		HomeDir:   func() (string, error) { return "", nil },
+		NewEngine: cli.DefaultEngine,
+	}
+	require.Equal(t, cli.ExitTransport, cli.Execute(context.Background(), d, []string{"--home", root, "run", "demo/ping"}))
+	require.Contains(t, errb.String(), "connection refused")
+	recorded := historyBytes(t, root)
+	require.Contains(t, recorded, "connection refused")
+	for _, form := range []string{secret, url.QueryEscape(secret), url.PathEscape(secret), "ab%2B", "ef%3D"} {
+		require.NotContains(t, errb.String(), form, "standard error")
+		require.NotContains(t, out.String(), form, "standard output")
+		require.NotContains(t, recorded, form, "the history file")
 	}
 }

@@ -88,7 +88,20 @@ func TestRedactorBytes(t *testing.T) {
 func TestRedactorMatchesJSONEscapedSecrets(t *testing.T) {
 	secret := `p"a\s<s&wörd`
 	r := core.NewRedactor([]string{secret})
-	require.Equal(t, `{"a":"***"}`, r.String(`{"a":"p\"a\\s<s&wörd"}`), "escaped as encoding/json does")
+	require.Equal(t, `{"a":"***"}`, r.String(`{"a":"p\"a\\s\u003cs\u0026wörd"}`), "escaped as encoding/json does")
 	require.Equal(t, `{"a":"***"}`, r.String(`{"a":"p\"a\\s<s&wörd"}`), "escaped without the HTML escapes")
 	require.Equal(t, "***", r.String(secret))
+}
+
+func TestRedactorMatchesURLEncodedSecrets(t *testing.T) {
+	r := core.NewRedactor([]string{"ab+cd/ef==", "plain"})
+	require.Equal(t, "key=***", r.String("key=ab%2Bcd%2Fef%3D%3D"), "as a query value")
+	require.Equal(t, "/v1/***/x", r.String("/v1/ab+cd%2Fef==/x"), "as a path segment")
+	require.Equal(t, "/v1/***/x", r.String("/v1/ab+cd/ef==/x"))
+	require.Equal(t, "*** text", r.String("plain text"))
+
+	r = core.NewRedactor([]string{"top secret/x"})
+	require.Equal(t, "q=***", r.String("q=top+secret%2Fx"), "as a query value")
+	require.Equal(t, "/***", r.String("/top%20secret%2Fx"), "as a path segment")
+	require.Equal(t, "/***", r.String("/top%20secret/x"), "as net/url writes it in a path")
 }

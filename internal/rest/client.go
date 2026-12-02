@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -88,10 +89,21 @@ func (c *Client) exchange(ctx context.Context, spec core.RESTSpec) (*core.RESTRe
 		if errors.Is(err, errTooManyRedirects) {
 			return nil, redirectLimitMsg
 		}
-		return nil, err.Error()
+		return nil, transportError(err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	return c.collect(resp)
+}
+
+// transportError is the text of a failed call without the URL that
+// net/http puts in front of it: the URL as sent can hold a secret, percent
+// encoded.
+func transportError(err error) string {
+	var ue *url.Error
+	for errors.As(err, &ue) {
+		err = ue.Err
+	}
+	return err.Error()
 }
 
 // collect turns a response into a result. On a wire failure the result is

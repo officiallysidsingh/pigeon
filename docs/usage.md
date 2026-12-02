@@ -913,7 +913,9 @@ The flags of `pigeon completion <shell>` are `-h, --help` and
 Sends the saved request `<ref>` (for example `orders-api/create-order`) and
 prints the response. Variables are filled in from `--var`, then from the
 environment named by `--env`, then from the collection. Secret values never
-appear in error messages: they are shown as `***`. The response itself is
+appear in error messages: they are shown as `***`. The error of a REST call
+that could not be completed gives the reason without the URL (for example
+`dial tcp 127.0.0.1:1: connect: connection refused`). The response itself is
 printed exactly as received.
 
 | Flag | Meaning |
@@ -1216,9 +1218,10 @@ nothing else. It does not hide:
   URL, a header, a query parameter or a body rather than into an auth field;
 - a value set with `--var`, which is never secret, even when the variable of
   that name is marked secret in an environment;
-- a secret the server returns in another form, such as encoded, hashed or
-  cut in pieces, because only the exact text and its JSON-escaped spelling are
-  replaced;
+- a secret the server returns in another form, such as base64-encoded, hashed
+  or cut in pieces, because only the exact text, its JSON-escaped spelling and
+  its percent-encoded spellings in a URL (as a query value and in a path, with
+  upper-case hex digits as pigeon writes them) are replaced;
 - anything else in a response that is sensitive, such as a session token or
   personal data: bodies and headers are stored as received, apart from the
   replacements above.
