@@ -190,11 +190,15 @@ func (d envEditor) startEdit(m Model) envEditor {
 	return d
 }
 
-// editKey handles a key while a field is being edited: esc and enter stop
-// editing, keeping the text; ctrl+s also saves; every other key edits.
+// editKey handles a key while a field is being edited: enter stops
+// editing, keeping the text, and esc stops without it; ctrl+s keeps it and
+// saves; every other key edits.
 func (d envEditor) editKey(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	switch msg.String() {
-	case "esc", "enter":
+	case "esc":
+		d.edit = lineEdit{}
+		return m.keepDialog(d), nil
+	case "enter":
 		return m.keepDialog(d.stopEdit()), nil
 	case "ctrl+s":
 		return d.stopEdit().save(m)

@@ -68,8 +68,7 @@ func TestBodyTextArea(t *testing.T) {
 
 	// keys kept for other things do nothing
 	before := work(m).REST.Body.Content
-	for _, k := range []string{"ctrl+a", "ctrl+r", "ctrl+d", "ctrl+p", "ctrl+n", "ctrl+v", "ctrl+t",
-		"alt+left", "alt+d", "ctrl+left"} {
+	for _, k := range []string{"ctrl+r", "ctrl+d", "ctrl+p", "ctrl+n", "ctrl+v", "ctrl+t", "alt+d"} {
 		m = press(t, m, k)
 		assert.Equal(t, before, work(m).REST.Body.Content, k)
 	}
@@ -161,13 +160,14 @@ func TestLongBodyFitsThePane(t *testing.T) {
 }
 
 // areaKeyNames is every key the text area binds: those of FieldKeys and
-// AreaKeys, but tab, which the wrapper handles itself.
+// AreaKeys, but tab, which the wrapper handles itself, and ctrl+e, which
+// picks the environment.
 func areaKeyNames() []string {
 	out := fieldKeyNames()
 	for _, k := range AreaKeys {
 		out = append(out, k.Keys...)
 	}
-	return slices.DeleteFunc(out, func(k string) bool { return k == "tab" })
+	return slices.DeleteFunc(out, func(k string) bool { return k == "tab" || k == lineEndKey })
 }
 
 func TestAreaKeysAreTheComponentsOnly(t *testing.T) {
@@ -261,4 +261,25 @@ func TestAreaRoundTripDecidesEditability(t *testing.T) {
 	slices.Sort(no)
 	t.Logf("editable in place: %q", yes)
 	t.Logf("external editor only: %q", no)
+}
+
+func TestBodyTextAreaLineAndWordKeys(t *testing.T) {
+	f := sampleFake()
+	r := f.reqs["orders-api/create-order"]
+	r.REST.Body = core.Body{Type: core.BodyText, Content: "one two three"}
+	f.reqs["orders-api/create-order"] = r
+	m := press(t, openREST(t, f, "orders-api/create-order"), "down", "down", "down", "i", "end")
+	for _, step := range []struct{ keys, text, want string }{
+		{"alt+b", "1", "one two 1three"},
+		{"ctrl+a", "0", "0one two 1three"},
+		{"alt+f", "|", "0one| two 1three"},
+		{"ctrl+right", "|", "0one| two| 1three"},
+		{"alt+right", "|", "0one| two| 1three|"},
+		{"alt+left", "<", "0one| two| <1three|"},
+		{"ctrl+left", "<", "0one| two| <<1three|"},
+		{"alt+backspace", "", "0one| two| <1three|"},
+	} {
+		m = typeText(t, press(t, m, step.keys), step.text)
+		assert.Equal(t, step.want, work(m).REST.Body.Content, step.keys)
+	}
 }

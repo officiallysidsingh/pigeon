@@ -82,7 +82,7 @@ func TestEditURL(t *testing.T) {
 	assert.Nil(t, m.View().Cursor)
 
 	m = press(t, m, "i")
-	assert.Contains(t, footer(m), "esc done")
+	assert.Contains(t, footer(m), "enter done  esc cancel")
 	m = press(t, m, "ctrl+u")
 	m = typeText(t, m, "{{base}}/q?x=1")
 	assertCursorAfter(t, m, "{{base}}/q?x=1", "{{base}}/q?x=1")
@@ -100,13 +100,15 @@ func TestEditURL(t *testing.T) {
 	m = res.m
 	assert.Equal(t, "{{base}}/q?x=1]aq", work(m).REST.URL)
 
-	// esc keeps the text
-	m = press(t, m, "esc")
+	// enter keeps the text
+	m = press(t, m, "enter")
 	assert.False(t, m.typing())
 	assert.Nil(t, m.View().Cursor)
 	assert.Equal(t, "{{base}}/q?x=1]aq", work(m).REST.URL)
 
-	// enter also stops editing
+	// esc stops editing too, without the edit
+	m = press(t, m, "enter", "backspace", "backspace", "esc")
+	assert.Equal(t, "{{base}}/q?x=1]aq", work(m).REST.URL)
 	m = press(t, m, "enter", "backspace", "enter")
 	assert.Equal(t, "{{base}}/q?x=1]a", work(m).REST.URL)
 	assert.False(t, m.typing())
@@ -170,7 +172,7 @@ func TestSettingsTab(t *testing.T) {
 
 	m = press(t, m, "up", "up", "enter", "ctrl+u")
 	m = typeText(t, m, "1m5s")
-	m = press(t, m, "esc")
+	m = press(t, m, "enter")
 	assert.Equal(t, 65*time.Second, work(m).REST.Timeout)
 	assert.Equal(t, ">Timeout          1m5s", paneLines(m)[2])
 
@@ -301,7 +303,7 @@ func TestEmptyTargetShowsAPlaceholder(t *testing.T) {
 	assert.Contains(t, paneLines(m)[0], targetPlaceholder)
 	m = typeText(t, m, "h")
 	assert.NotContains(t, paneLines(m)[0], targetPlaceholder)
-	press(t, m, "esc", "ctrl+s")
+	press(t, m, "enter", "ctrl+s")
 	assert.Equal(t, "h", f.reqs["go-notify/blank"].GRPC.Target)
 	assert.NotContains(t, requestPane(openREST(t, sampleFake(), notifyRef)), "host:port")
 }

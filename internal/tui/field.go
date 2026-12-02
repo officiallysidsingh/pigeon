@@ -16,35 +16,50 @@ type FieldKey struct {
 	Hint   string
 }
 
-// FieldKeys is every editing key of a text field: the name prompts and the
-// sidebar filter. Any other key types its text, if it has any; esc, enter
-// and ctrl+c keep their meaning in each prompt.
+// lineEndKey is the key that goes to the end of a one-line field. It has a
+// row of its own in FieldKeys because the body's text area leaves it to
+// the environment picker.
+const lineEndKey = "ctrl+e"
+
+// FieldKeys is every editing key of a text field: the fields of a request,
+// the cells of a table, the name prompts and the filters. Any other key
+// types its text, if it has any; esc, enter and ctrl+c keep their meaning
+// in each place. The word keys come in the three forms terminals send:
+// alt or ctrl with an arrow, and alt+b and alt+f, which is what option
+// with an arrow sends on macOS. They are on three rows so that the column
+// of keys in help stays narrow.
 var FieldKeys = []FieldKey{
 	{Keys: []string{"left", "right"}, Action: "move the cursor one character", Hint: "move"},
-	{Keys: []string{"home"}, Action: "go to the start", Hint: "start"},
+	{Keys: []string{"alt+left", "alt+b"}, Action: "move the cursor back a word", Hint: "word-back"},
+	{Keys: []string{"alt+right", "alt+f"}, Action: "move the cursor forward a word", Hint: "word-forward"},
+	{Keys: []string{"ctrl+left", "ctrl+right"}, Action: "move the cursor back or forward a word", Hint: "word"},
+	{Keys: []string{"home", "ctrl+a"}, Action: "go to the start", Hint: "start"},
 	{Keys: []string{"end"}, Action: "go to the end", Hint: "end"},
+	{Keys: []string{lineEndKey}, Action: "go to the end of a one-line field; in the body's text it picks the environment",
+		Hint: "end"},
 	{Keys: []string{"backspace", "delete"}, Action: "delete the character before or under the cursor", Hint: "delete"},
-	{Keys: []string{"ctrl+w"}, Action: "delete the word before the cursor", Hint: "delete-word"},
+	{Keys: []string{"ctrl+w", "alt+backspace"}, Action: "delete the word before the cursor", Hint: "delete-word"},
 	{Keys: []string{"ctrl+u"}, Action: "delete everything before the cursor", Hint: "delete-before"},
 	{Keys: []string{"ctrl+k"}, Action: "delete everything after the cursor", Hint: "delete-after"},
 }
 
 // fieldKeyMap binds the keys FieldKeys lists and nothing else: the
-// component's other default bindings, such as suggestions and word motion,
-// are left unbound, and so are ctrl+a and ctrl+e, which other parts of the
-// interface keep for themselves. Paste in particular stays unbound on purpose, so that
-// Update never reads the system clipboard; terminal pastes still arrive as
+// component's other default bindings, such as suggestions, are left
+// unbound. Paste in particular stays unbound on purpose, so that Update
+// never reads the system clipboard; terminal pastes still arrive as
 // tea.PasteMsg.
 func fieldKeyMap() textinput.KeyMap {
 	bind := func(keys ...string) key.Binding { return key.NewBinding(key.WithKeys(keys...)) }
 	return textinput.KeyMap{
 		CharacterForward:        bind("right"),
 		CharacterBackward:       bind("left"),
-		LineStart:               bind("home"),
-		LineEnd:                 bind("end"),
+		WordForward:             bind("alt+right", "ctrl+right", "alt+f"),
+		WordBackward:            bind("alt+left", "ctrl+left", "alt+b"),
+		LineStart:               bind("home", "ctrl+a"),
+		LineEnd:                 bind("end", lineEndKey),
 		DeleteCharacterBackward: bind("backspace"),
 		DeleteCharacterForward:  bind("delete"),
-		DeleteWordBackward:      bind("ctrl+w"),
+		DeleteWordBackward:      bind("ctrl+w", "alt+backspace"),
 		DeleteBeforeCursor:      bind("ctrl+u"),
 		DeleteAfterCursor:       bind("ctrl+k"),
 	}

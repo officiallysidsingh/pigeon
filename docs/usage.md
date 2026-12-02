@@ -226,12 +226,20 @@ tabs, where `Params` and `Headers` show how many rows are enabled. `[` and
 
 `up`/`down` (or `k`/`j`) move between the method, the URL and the rows of
 the tab; the row with focus starts with `>`. `enter` or `i` edits the text
-there, with the terminal's cursor in it, and `esc` stops editing, keeping the
-text (in a one-line field `enter` stops too). While editing, letters are
-typed, and `tab` does nothing in a field and indents in the text area.
+there, with the terminal's cursor in it. In a one-line field (the URL, a
+table cell, a field of a tab) `enter` stops editing and keeps the text, and
+`esc` stops and puts back what the field held when you started, so the
+request is no more changed than it was; the bottom line shows
+`enter done  esc cancel`. In the body's text area, where `enter` starts a new
+line, `esc` stops editing and keeps the text (`esc done`). While editing,
+letters are typed, and `tab` does nothing in a field and indents in the text
+area.
 While editing, these keys act as commands: `ctrl+s`, `ctrl+x`, `ctrl+o`,
 `ctrl+p`, `ctrl+g`, `ctrl+d`, `ctrl+e`, `esc` and `ctrl+c`. Every other key
-types.
+types. One of them changes with the place: in a one-line field `ctrl+e`
+goes to the end of the line, as `ctrl+a` goes to its start, and only in the
+body's text area does it pick the environment. The cursor also moves a word
+at a time; see the keys of [text fields](#text-fields).
 
 The same holds in the prompts and the filter: letters go into them, so `q`
 types a `q`, and the terminal's cursor shows where. Text longer than the
@@ -569,8 +577,8 @@ of variables with their name, value and whether they are secret:
 
 - `up`/`down` (or `k`/`j`) move between the name and the rows, and
   `left`/`right` between a row's name and value.
-- `enter` (or `i`) edits the name or the cell; `enter` or `esc` stops
-  editing, keeping the text.
+- `enter` (or `i`) edits the name or the cell; `enter` stops editing,
+  keeping the text, and `esc` stops without it.
 - `a` adds a row below and edits its name; `x` deletes the row.
 - `space` or `s` marks the row secret, or not. See
   [secrets and masking](#secrets-and-masking).
@@ -660,7 +668,8 @@ window and shows:
   and text the text area could not hold exactly is edited only that way;
 - the **auth**, as on a request's Auth tab: `left`/`right`, `space` or
   `enter` change the type and `enter` edits a field, masked as there (`v`
-  shows it). For a folder `inherit` says where the auth comes from; for a
+  shows it); `enter` then keeps the text and `esc` puts back what the field
+  held. For a folder `inherit` says where the auth comes from; for a
   collection `inherit` means no auth;
 - for a collection, its **variables**, in the same table as the environment
   editor (`a`, `x`, `s`, `v`).
@@ -866,15 +875,22 @@ Keys of the response pane.
 #### Text fields
 
 Editing keys of the name prompts and the filter, and of every one-line field.
-Any other key types its text.
+Any other key types its text. A word ends at a space. Terminals send the
+word keys in different forms, so each is bound in all of them: `alt` or
+`ctrl` with an arrow, and `alt+b` and `alt+f`, which is what option with an
+arrow sends in the macOS Terminal.
 
 | Keys | Where | Action |
 | --- | --- | --- |
 | `left` / `right` | text field | move the cursor one character |
-| `home` | text field | go to the start |
+| `alt+left` / `alt+b` | text field | move the cursor back a word |
+| `alt+right` / `alt+f` | text field | move the cursor forward a word |
+| `ctrl+left` / `ctrl+right` | text field | move the cursor back or forward a word |
+| `home` / `ctrl+a` | text field | go to the start |
 | `end` | text field | go to the end |
+| `ctrl+e` | text field | go to the end of a one-line field; in the body's text it picks the environment |
 | `backspace` / `delete` | text field | delete the character before or under the cursor |
-| `ctrl+w` | text field | delete the word before the cursor |
+| `ctrl+w` / `alt+backspace` | text field | delete the word before the cursor |
 | `ctrl+u` | text field | delete everything before the cursor |
 | `ctrl+k` | text field | delete everything after the cursor |
 
@@ -913,8 +929,8 @@ not used by that dialog.
 | `n` | delete | cancel (any other key does too) |
 | `up` / `down` | help | scroll (`pgup`, `pgdown`, `home` and `end` work too) |
 | `esc` / `q` / `?` | help | close help |
-| `esc` | edit | stop editing, keeping the text |
-| `enter` | edit | stop editing, in a one-line field |
+| `enter` | edit | stop editing, keeping the text |
+| `esc` | edit | stop editing and put back what the field held |
 | `ctrl+s` | edit | send the request |
 | `esc` | text | stop editing, keeping the text |
 | `ctrl+s` | text | send the request |
@@ -950,7 +966,7 @@ not used by that dialog.
 | `ctrl+s` | env-editor | save the environment |
 | `esc` | env-editor | close the editor, asking first when there are changes |
 | `enter` | env-edit | stop editing, keeping the text |
-| `esc` | env-edit | stop editing, keeping the text |
+| `esc` | env-edit | stop editing and put back what the field held |
 | `ctrl+s` | env-edit | save the environment |
 | `up` / `down` | settings | move between the description, the auth and the variables |
 | `enter` | settings | edit the description or the field |
@@ -970,7 +986,7 @@ not used by that dialog.
 | `ctrl+s` | folder-settings | save the settings |
 | `esc` | folder-settings | close the settings, asking first when there are changes |
 | `enter` | settings-edit | stop editing, keeping the text |
-| `esc` | settings-edit | stop editing, keeping the text |
+| `esc` | settings-edit | stop editing and put back what the field held |
 | `ctrl+s` | settings-edit | save the settings |
 | `esc` | settings-text | stop editing and show the description rendered |
 | `ctrl+o` | settings-text | edit the description in your editor |
