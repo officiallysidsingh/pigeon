@@ -70,7 +70,7 @@ func (s *Store) scanEnvironments(name string) (string, error) {
 func (s *Store) newEnvironmentFile(name, self string) string {
 	return s.environmentFile(firstFree(Slug(name), func(base string) bool {
 		p := s.environmentFile(base)
-		return p == self || !exists(p)
+		return p == self || !exists(p) || sameFile(p, self)
 	}))
 }
 
@@ -151,7 +151,8 @@ func (s *Store) Environments() ([]string, error) {
 
 // RenameEnvironment writes e in place of the environment called old, in one
 // step: with old empty it creates e; otherwise it writes e to the file its
-// name gives and, when that is another file than old's, removes old's. It
+// name gives and, when that is another file than old's on disk, removes
+// old's. It
 // never replaces another environment: then it fails with ErrExists and
 // changes nothing. When config.yaml names old, it names e afterwards.
 func (s *Store) RenameEnvironment(old string, e core.Environment) error {
@@ -159,18 +160,34 @@ func (s *Store) RenameEnvironment(old string, e core.Environment) error {
 	if err != nil {
 		return err
 	}
-	if err := writeYAML(to, environmentToFile(e)); err != nil {
+	if err := rewrite(from, to, environmentToFile(e)); err != nil {
 		return err
 	}
 	if old == "" {
 		return nil
 	}
-	if from != "" && from != to {
-		if err := removeFile(from); err != nil {
-			return err
-		}
-	}
 	return s.followConfig(old, e.Name)
+}
+
+// rewrite writes v to the file to, in place of the file from, which is
+// empty when there was none. The new file is written first, so that a
+// write that fails changes nothing, and the old one removed after. When
+// the two are one file on disk, it is written and then given its new name.
+func rewrite(from, to string, v any) error {
+	if from == "" {
+		return writeYAML(to, v)
+	}
+	same := from == to || sameFile(from, to)
+	if same {
+		to, from = from, to
+	}
+	if err := writeYAML(to, v); err != nil {
+		return err
+	}
+	if same {
+		return os.Rename(to, from)
+	}
+	return removeFile(from)
 }
 
 // renameTarget is the file the environment called old is in, empty when

@@ -47,8 +47,13 @@ when they are missing. `pigeon version` does not open the workspace.
   emoji) becomes one `-`, and none is left at either end. "Create order" is
   `create-order.yaml`, "注文" is `注文.yaml` and "Заказ №5" is `заказ-5.yaml`.
   The name is first put in Unicode's composed form (NFC), so a name gives the
-  same slug however its accents were typed. A name with no letter or digit,
-  such as "🐦", is `untitled`. The name itself is kept inside the file.
+  same slug however its accents were typed. Characters that draw nothing by
+  themselves are left out: variation selectors (the one that turns "❤" into
+  the emoji "❤️"), fillers, and a mark with no letter or digit before it. A
+  slug is at most 150 bytes, cut between characters and never between a
+  letter and its marks, so a long name still gives a file name every file
+  system takes. A name with no letter or digit, such as "🐦" or "❤️", is
+  `untitled`. The name itself is kept inside the file, whole.
 - When the slug is already used in the same place by an item with another
   name, the new item gets the slug with `-2`, then `-3`, and so on: "🐦" and
   "🚀" in one collection are `untitled.yaml` and `untitled-2.yaml`. A moved

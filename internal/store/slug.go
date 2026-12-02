@@ -5,37 +5,74 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
 )
 
+// maxSlug is how many bytes a slug has at most. With a number added, the
+// extension and what the temporary file of an atomic write adds, the file
+// name stays well below the 255 bytes file systems allow.
+const maxSlug = 150
+
 // fold spells name one way: composed (NFC) and in lower case. Two names
-// that fold to the same text are the same name.
+// that fold to the same text are the same name. Lower-casing can leave a
+// letter and a mark that compose, so the text is composed again after it.
 func fold(name string) string {
-	return strings.Map(unicode.ToLower, norm.NFC.String(name))
+	return norm.NFC.String(strings.Map(unicode.ToLower, norm.NFC.String(name)))
 }
 
 // Slug turns a display name into a file name: its letters, in lower case,
-// combining marks and digits, of any script, with every other run of
-// characters becoming a single dash. A name with none of them is "untitled".
+// and digits, of any script, with the marks that combine with them, and
+// every other run of characters becoming a single dash. Characters that
+// draw nothing (variation selectors, fillers) are left out, a mark is kept
+// only after something it combines with, and the result is cut to maxSlug
+// bytes. A name with nothing to keep is "untitled".
 func Slug(name string) string {
 	var b strings.Builder
-	dash := false
+	dash, kept := false, false
 	for _, r := range fold(name) {
-		if unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r) {
+		switch {
+		case invisible(r):
+		case unicode.IsLetter(r), unicode.IsDigit(r), kept && unicode.IsMark(r):
 			if dash && b.Len() > 0 {
 				b.WriteByte('-')
 			}
 			b.WriteRune(r)
-			dash = false
-		} else {
-			dash = true
+			dash, kept = false, true
+		default:
+			dash, kept = true, false
 		}
 	}
 	if b.Len() == 0 {
 		return "untitled"
 	}
-	return b.String()
+	return capSlug(norm.NFC.String(b.String()))
+}
+
+// invisible reports whether r draws nothing by itself and is left out of
+// a slug: a variation selector, or a code point to be ignored such as the
+// Hangul filler, which is a letter.
+func invisible(r rune) bool {
+	return unicode.Is(unicode.Variation_Selector, r) || unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r)
+}
+
+// capSlug cuts s to at most maxSlug bytes: between characters, never
+// between a letter and a mark that follows it, and leaving no dash at the
+// end.
+func capSlug(s string) string {
+	if len(s) <= maxSlug {
+		return s
+	}
+	cut := maxSlug
+	for !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	for r, _ := utf8.DecodeRuneInString(s[cut:]); unicode.IsMark(r); r, _ = utf8.DecodeRuneInString(s[cut:]) {
+		_, size := utf8.DecodeLastRuneInString(s[:cut])
+		cut -= size
+	}
+	return strings.TrimRight(s[:cut], "-")
 }
 
 // freeSlug picks the file name of an item called name directly under
@@ -98,10 +135,14 @@ func (s *Store) loadName(ref Ref, isDir bool) (string, error) {
 }
 
 // freeBase is the first of want, want-2, want-3 and so on that nothing
-// directly under parent uses as its file name, or that is self.
+// directly under parent uses as its file name, or that is the item called
+// self there: by that name, or because the file system takes the two
+// names for one file.
 func (s *Store) freeBase(parent Ref, want, self string) string {
+	own := s.dirPath(parent.child(self))
 	return firstFree(want, func(base string) bool {
-		return base == self || !taken(s.dirPath(parent.child(base)))
+		p := s.dirPath(parent.child(base))
+		return base == self || !taken(p) || self != "" && (sameFile(p, own) || sameFile(p+ext, own+ext))
 	})
 }
 

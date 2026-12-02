@@ -146,6 +146,18 @@ func exists(path string) bool {
 	return err == nil
 }
 
+// sameFile reports whether a and b are on disk and are one file, as two
+// spellings of a name are on a file system that takes them for the same.
+// Tests replace it to stand in for such a file system.
+var sameFile = func(a, b string) bool {
+	fa, err := os.Lstat(a)
+	if err != nil {
+		return false
+	}
+	fb, err := os.Lstat(b)
+	return err == nil && os.SameFile(fa, fb)
+}
+
 // notFound turns "no such file" into ErrNotFound and leaves other errors alone.
 func notFound(err error) error {
 	if errors.Is(err, fs.ErrNotExist) {

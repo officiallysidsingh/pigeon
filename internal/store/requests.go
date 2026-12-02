@@ -105,13 +105,20 @@ func (s *Store) renameRequest(ref Ref, newName string) (Ref, error) {
 		return "", err
 	}
 	newRef := ref.sibling(slug)
-	if newRef != ref {
-		if err := os.Rename(s.filePath(ref), s.filePath(newRef)); err != nil {
+	r.Name = newName
+	from, to := s.filePath(ref), s.filePath(newRef)
+	if to == from || sameFile(to, from) {
+		// its own file, under this or another spelling of the name
+		if err := s.SaveRequest(ref, r); err != nil {
 			return "", err
 		}
+		return refOr(newRef, os.Rename(from, to))
 	}
-	r.Name = newName
-	return refOr(newRef, s.SaveRequest(newRef, r))
+	// the new file first, so that a write that fails changes nothing
+	if err := s.SaveRequest(newRef, r); err != nil {
+		return "", err
+	}
+	return refOr(newRef, removeFile(from))
 }
 
 func (s *Store) renameContainer(ref Ref, newName string) (Ref, error) {

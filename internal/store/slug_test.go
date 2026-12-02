@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/require"
 
@@ -69,13 +71,86 @@ func TestSlugOfAnASCIINameIsUnchanged(t *testing.T) {
 }
 
 func TestSlugIsAlwaysOneSafeSegment(t *testing.T) {
-	for _, n := range []string{"..", ".", "a/../b", `..\..`, "/", "注文/../作成", "x\x00y", "a∕b", ".hidden", "ａ／ｂ"} {
+	for _, n := range []string{"..", ".", "a/../b", `..\..`, "/", "注文/../作成", "x\x00y", "a\u2215b", ".hidden", "ａ／ｂ",
+		"\u2764\ufe0f", "\u2600\ufe0f API", "x\u180bz", "a\U000e0100b", "\u0301", " \u0301abc", "\u3164", "\u3164x\u3164",
+		"a\ufe0f\u0301", "\ufe0f\u0301a", "e\u0301\u0301", "\u200d", "a\u034fb", "\u115f\u1160", "x \u0301 y"} {
 		got := store.Slug(n)
 		require.NotContains(t, got, "/", n)
 		require.NotContains(t, got, `\`, n)
 		require.NotContains(t, got, ".", n)
 		require.NotContains(t, got, "\x00", n)
 		require.NotEmpty(t, got, n)
+		for i, r := range got {
+			require.False(t, unicode.Is(unicode.Variation_Selector, r), "%q: %U in %q", n, r, got)
+			require.False(t, unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r), "%q: %U in %q", n, r, got)
+			require.False(t, i == 0 && unicode.IsMark(r), "%q: %q starts with a mark", n, got)
+		}
+		require.False(t, strings.HasPrefix(got, "-") || strings.HasSuffix(got, "-"), "%q: %q", n, got)
+	}
+}
+
+func TestSlugIsNeverInvisible(t *testing.T) {
+	tests := []struct{ in, want string }{
+		{"\u2764\ufe0f", "untitled"},                 // a heart and the selector that draws it as an emoji
+		{"\u2600\ufe0f API", "api"},                  // a sun, likewise
+		{"x\u180bz", "xz"},                           // a Mongolian variation selector
+		{"a\U000e0100b", "ab"},                       // a selector of the supplement
+		{"\u0301", "untitled"},                       // a combining accent alone
+		{" \u0301abc", "abc"},                        // one with nothing to combine with
+		{"\u3164", "untitled"},                       // the Hangul filler, a letter that draws nothing
+		{"a \u0301b", "a-b"},                         // a stray mark separates like any other character
+		{"e\u0301\u0323x", "\u1eb9\u0301x"},          // marks after a letter are kept
+		{"ऑर्डर", "ऑर्डर"},                           // as are the marks of a script that needs them
+		{"\u2764\ufe0f\u200d\U0001f525", "untitled"}, // a joined emoji
+	}
+	for _, tt := range tests {
+		require.Equal(t, tt.want, store.Slug(tt.in), "%q", tt.in)
+	}
+}
+
+func TestSlugFoldsAfterLowerCasing(t *testing.T) {
+	// lower-casing can leave a letter and a mark that compose
+	for _, pair := range [][2]string{
+		{"\u0130\u0301", "\u00ed"}, // I with dot above, then an acute: i-acute
+		{"\u0386\u0345", "\u1fb4"}, // Greek capital alpha with tonos, then iota subscript
+		{"\u0391\u0301\u0345", "\u1fb4"},
+	} {
+		require.Equal(t, store.Slug(pair[1]), store.Slug(pair[0]), "%q and %q", pair[0], pair[1])
+		s := open(t)
+		_, err := s.CreateCollection(pair[1])
+		require.NoError(t, err)
+		_, err = s.CreateCollection(pair[0])
+		require.ErrorIs(t, err, store.ErrExists, "%q and %q are the same name", pair[0], pair[1])
+	}
+}
+
+func TestSlugIsAtMost150Bytes(t *testing.T) {
+	cjk := strings.Repeat("注", 100)
+	got := store.Slug(cjk)
+	require.Equal(t, strings.Repeat("注", 50), got, "cut between letters")
+	require.True(t, utf8.ValidString(got))
+	require.True(t, strings.HasPrefix(cjk, got))
+
+	ascii := strings.Repeat("a", 150)
+	require.Equal(t, ascii, store.Slug(ascii))
+	require.Equal(t, ascii, store.Slug(ascii+"b"))
+	// a letter of two bytes that would straddle the limit is left out
+	require.Equal(t, strings.Repeat("a", 149), store.Slug(strings.Repeat("a", 149)+"\u00e9\u00e9"))
+	// no dash is left at the end
+	require.Equal(t, strings.Repeat("a", 149), store.Slug(strings.Repeat("a", 149)+" b"))
+	// a letter is not parted from its marks: here the limit falls between them
+	base := strings.Repeat("a", 144)
+	marked := "\u0915\u094d\u0937" // ka, virama, ssa: 9 bytes
+	got = store.Slug(base + marked)
+	require.Equal(t, base+"\u0915\u094d", got, "ssa does not fit; ka keeps its mark")
+	got = store.Slug(strings.Repeat("a", 146) + "x\u0301\u0302\u0303\u0304")
+	require.Equal(t, strings.Repeat("a", 146), got, "x goes with the marks that did not all fit")
+	for _, n := range []string{cjk, ascii + "b", base + marked, strings.Repeat("e\u0301\u0323", 80), strings.Repeat("ab ", 80)} {
+		got := store.Slug(n)
+		require.LessOrEqual(t, len(got), 150, n)
+		require.True(t, utf8.ValidString(got), n)
+		last, _ := utf8.DecodeLastRuneInString(got)
+		require.NotEqual(t, '-', last, n)
 	}
 }
 
@@ -364,4 +439,42 @@ func TestNamesCannotBeReadWithoutPermission(t *testing.T) {
 	readOnly(t, filepath.Join(root, "collections"), 0o300)
 	_, err = s.CreateCollection("New")
 	require.ErrorIs(t, err, os.ErrPermission)
+}
+
+// TestRenameToANameTheFileSystemMayTakeForItsOwn renames items to names
+// whose slug a file system that ignores case, or the form of a sigma,
+// takes for the file they are in. Whatever the file system, the item
+// keeps one file, and no number is added to its name.
+func TestRenameToANameTheFileSystemMayTakeForItsOwn(t *testing.T) {
+	s, root := openAt(t)
+	req := "version: 1\nname: %s\nkind: rest\nrest:\n  method: GET\n  url: http://x\n"
+	put(t, root, "collections/c/Abc.yaml", strings.Replace(req, "%s", "Abc", 1))
+	got, err := s.Rename("c/Abc", "abc")
+	require.NoError(t, err)
+	require.Equal(t, store.Ref("c/abc"), got)
+	require.Equal(t, []string{"c", "c/abc"}, refs(t, s))
+
+	sigma, err := s.CreateRequest("c", core.NewREST("ας"))
+	require.NoError(t, err)
+	got, err = s.Rename(sigma, "ασ")
+	require.NoError(t, err)
+	require.Equal(t, store.Ref("c/ασ"), got)
+	require.Equal(t, []string{"c", "c/abc", "c/ασ"}, refs(t, s))
+	r, err := s.LoadRequest(got)
+	require.NoError(t, err)
+	require.Equal(t, "ασ", r.Name)
+
+	folder, err := s.CreateFolder("c", "οδος")
+	require.NoError(t, err)
+	require.Equal(t, store.Ref("c/οδος"), folder)
+	got, err = s.Rename(folder, "οδοσ")
+	require.NoError(t, err)
+	require.Equal(t, store.Ref("c/οδοσ"), got)
+
+	require.NoError(t, s.SaveEnvironment(core.Environment{Name: "ας"}))
+	require.NoError(t, s.RenameEnvironment("ας", core.Environment{Name: "ασ"}))
+	require.Equal(t, []string{"ασ.yaml"}, envFiles(t, root))
+	env, err := s.LoadEnvironment("ασ")
+	require.NoError(t, err)
+	require.Equal(t, "ασ", env.Name)
 }
