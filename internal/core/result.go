@@ -71,7 +71,8 @@ type Result struct {
 	Duration time.Duration
 	REST     *RESTResult
 	GRPC     *GRPCResult
-	// Err is non-empty when the call did not complete.
+	// Err is non-empty when the call did not complete. REST may then still
+	// hold what arrived of a response that began.
 	Err string
 }
 

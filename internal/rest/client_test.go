@@ -209,9 +209,35 @@ func TestSendBodyReadError(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 	res := (&rest.Client{}).Send(context.Background(), newReq(srv.URL))
-	require.NotEmpty(t, res.Err)
-	require.Nil(t, res.REST)
+	require.Equal(t, "unexpected EOF", res.Err)
 	require.Equal(t, core.OutcomeTransport, res.Outcome())
+	require.NotNil(t, res.REST, "what arrived is kept")
+	require.Equal(t, 200, res.REST.Status)
+	require.Equal(t, "100", headerValue(res.REST.Headers, "Content-Length"))
+	require.Equal(t, "short", string(res.REST.Body))
+	require.EqualValues(t, 5, res.REST.Size)
+	require.False(t, res.REST.Truncated)
+}
+
+func TestSendBodyReadErrorKeepsWhatWasDecoded(t *testing.T) {
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	_, _ = io.WriteString(zw, strings.Repeat("decoded ", 1000))
+	require.NoError(t, zw.Flush())
+	sent := buf.Len()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Encoding", "gzip")
+		w.Header().Set("Content-Length", strconv.Itoa(sent+100))
+		_, _ = w.Write(buf.Bytes())
+		w.(http.Flusher).Flush()
+		panic(http.ErrAbortHandler)
+	}))
+	t.Cleanup(srv.Close)
+	res := (&rest.Client{MaxBody: 16}).Send(context.Background(), newReq(srv.URL))
+	require.Equal(t, "unexpected EOF", res.Err)
+	require.Equal(t, "decoded decoded ", string(res.REST.Body))
+	require.True(t, res.REST.Truncated)
+	require.EqualValues(t, sent, res.REST.Size)
 }
 
 func TestSendTimeout(t *testing.T) {
@@ -219,14 +245,24 @@ func TestSendTimeout(t *testing.T) {
 	r := newReq(srv.URL)
 	r.REST.Timeout = 50 * time.Millisecond
 	res := (&rest.Client{}).Send(context.Background(), r)
-	require.Contains(t, res.Err, "deadline exceeded")
+	require.Equal(t, "timed out after 50ms", res.Err)
 	require.Nil(t, res.REST)
 	require.Equal(t, core.OutcomeTransport, res.Outcome())
+}
+
+func TestSendCallerDeadlineIsNotTheTimeout(t *testing.T) {
+	srv := blockingServer(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+	t.Cleanup(cancel)
+	res := (&rest.Client{}).Send(ctx, newReq(srv.URL))
+	require.Equal(t, "context deadline exceeded", res.Err)
+	require.Nil(t, res.REST)
 }
 
 func TestSendTimeoutCoversBody(t *testing.T) {
 	release := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Early", "yes")
 		_, _ = io.WriteString(w, "start")
 		w.(http.Flusher).Flush()
 		select {
@@ -240,8 +276,23 @@ func TestSendTimeoutCoversBody(t *testing.T) {
 	r := newReq(srv.URL)
 	r.REST.Timeout = 50 * time.Millisecond
 	res := (&rest.Client{}).Send(context.Background(), r)
-	require.NotEmpty(t, res.Err)
-	require.Nil(t, res.REST)
+	require.Equal(t, "timed out after 50ms", res.Err)
+	require.Equal(t, core.OutcomeTransport, res.Outcome())
+	require.NotNil(t, res.REST, "what arrived before the timeout is kept")
+	require.Equal(t, 200, res.REST.Status)
+	require.Equal(t, "OK", res.REST.StatusText)
+	require.Equal(t, "yes", headerValue(res.REST.Headers, "X-Early"))
+	require.Equal(t, "start", string(res.REST.Body))
+	require.EqualValues(t, 5, res.REST.Size)
+}
+
+func headerValue(headers []core.Pair, name string) string {
+	for _, h := range headers {
+		if h.Name == name {
+			return h.Value
+		}
+	}
+	return ""
 }
 
 func TestSendCancel(t *testing.T) {

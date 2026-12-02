@@ -40,9 +40,14 @@ type respView struct {
 	text   bool   // the body is text
 }
 
-// answered reports whether a REST response or a gRPC status is shown.
+// answered reports whether a REST response or a gRPC status is shown. A
+// REST response that began before its call failed counts: it is shown with
+// the failure.
 func (r response) answered() bool {
-	return r.shown && r.err == nil && r.res.Err == "" && (r.res.REST != nil || r.res.GRPC != nil)
+	if !r.shown || r.err != nil {
+		return false
+	}
+	return r.res.REST != nil || (r.res.GRPC != nil && r.res.Err == "")
 }
 
 // maxBodyLimit is the most of a body the engine keeps, as the notice says.
@@ -62,7 +67,7 @@ func present(st styles, res core.Result, err error) respView {
 	r := res.REST
 	ct := contentType(r.Headers)
 	text, ok := rest.Format(ct, r.Body)
-	var lines []string
+	lines := failureLines(st, res.Err)
 	if r.Truncated {
 		lines = append(lines, st.dim.Render("showing the first "+maxBodyLimit+" of "+core.FormatSize(r.Size)))
 	}
@@ -78,6 +83,15 @@ func present(st styles, res core.Result, err error) respView {
 	}
 	return respView{pages: []pager{newPager(lines), newPager(headerLines(r.Headers))},
 		labels: []string{"Body", counted("Headers", len(r.Headers))}, raw: text, text: ok}
+}
+
+// failureLines head the body of a response whose call failed after it
+// began with why; there are none when it did not fail.
+func failureLines(st styles, text string) []string {
+	if text == "" {
+		return nil
+	}
+	return []string{st.err.Render("Failed: " + clean(text)), st.dim.Render("Received before the failure:")}
 }
 
 // counted is a tab's label: its name, with n when there are any.

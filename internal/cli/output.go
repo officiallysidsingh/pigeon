@@ -12,7 +12,8 @@ import (
 )
 
 // render prints a result in the chosen mode and returns the exit status as
-// an error. The response is printed exactly as received.
+// an error. The response is printed exactly as received. A REST call that
+// failed after its response began prints what arrived, then the error.
 func (a *app) render(mode string, res core.Result) error {
 	code := exitFor(res.Outcome())
 	switch {
@@ -21,6 +22,7 @@ func (a *app) render(mode string, res core.Result) error {
 			return err
 		}
 	case res.Err != "":
+		writeArrived(a, mode, res)
 		return &codeError{code: code, err: fmt.Errorf("%s", res.Err)}
 	case mode == "full":
 		writeFull(a, res)
@@ -39,6 +41,18 @@ func exitError(code int) error {
 		return nil
 	}
 	return &codeError{code: code, err: errSilent}
+}
+
+// writeArrived prints what a failed REST call received before it failed, if
+// anything, as the mode prints a response.
+func writeArrived(a *app, mode string, res core.Result) {
+	switch {
+	case res.REST == nil:
+	case mode == "full":
+		writeRESTFull(a, res)
+	default:
+		_, _ = a.d.Stdout.Write(res.REST.Body)
+	}
 }
 
 // writeBody prints just the response body. A gRPC error status has none: it
@@ -101,7 +115,7 @@ func newJSONResult(res core.Result) jsonResult {
 		Error:      res.Err,
 	}
 	r := res.REST
-	if res.Err != "" {
+	if r == nil {
 		return out
 	}
 	out.Status, out.StatusText, out.Size, out.Truncated = r.Status, r.StatusText, r.Size, r.Truncated

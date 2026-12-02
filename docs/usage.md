@@ -348,7 +348,12 @@ says `copied`, or why it failed.
 
 When nothing was sent (a missing variable, a body that is not valid JSON, an
 environment that does not exist) the pane says `Not sent:` and why; when the
-request did not complete it says `Failed:` and the error.
+request did not complete it says `Failed:` and the error. A REST request that
+fails after its response began (the timeout passes, or the connection drops,
+while the body is still arriving) shows the status, the headers and the part
+of the body that arrived, under the lines `Failed: <error>` and
+`Received before the failure:`. A request that reaches its `timeout` fails
+with `timed out after <timeout>`.
 
 #### Unary gRPC calls
 
@@ -953,7 +958,8 @@ Sizes below 1024 bytes are shown as `<n> B`, larger ones as `<x.y> kB` or
 `{"name","value"}`. `body` is a string when the body is valid UTF-8;
 otherwise it is base64 and an extra `"body_encoding":"base64"` key follows
 it. `error` is empty unless the call could not be completed, in which case
-`status` is 0:
+`status` is 0, unless the response had begun: then `status`, `headers`,
+`body` and `size` hold what arrived before the failure:
 
 ```
 $ pigeon run demo/get --output json
@@ -961,7 +967,12 @@ $ pigeon run demo/get --output json
 ```
 
 When the call could not be completed, `body` and `full` print nothing on
-standard output and `pigeon: <error>` on standard error.
+standard output and `pigeon: <error>` on standard error. A request that
+reaches its `timeout` fails with `timed out after <timeout>`. When the call
+fails after the response began, for example when the timeout passes while the
+body is still arriving, `body` and `full` first print what arrived, as they
+print a whole response, and then `pigeon: <error>` on standard error; the
+exit code is 3 all the same.
 
 #### Unary gRPC requests
 
@@ -1182,7 +1193,7 @@ Every request that `pigeon run` or the interface sends is recorded in the
 workspace's `history/` directory; the interface [lists and re-opens](#history)
 past requests. A request that could not be completed (a refused connection, a
 timeout, a gRPC method that cannot be discovered) is recorded too, with its
-error; a request that was never sent, because a variable is missing or the
+error and, when a REST response had begun, with what arrived of it; a request that was never sent, because a variable is missing or the
 reference is wrong, is not. A stream is recorded once, when it ends. Pass
 `--no-history` to record nothing for one run.
 
