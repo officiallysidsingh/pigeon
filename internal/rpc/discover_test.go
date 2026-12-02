@@ -227,6 +227,7 @@ func TestDiscoverUnreachableTarget(t *testing.T) {
 	_, err = refused.Discover(t.Context(), reflectionSpec("passthrough:///down"))
 	require.ErrorContains(t, err, "connect to passthrough:///down: ")
 	require.Equal(t, codes.Unavailable, status.Code(err))
+	require.Equal(t, core.ReasonRefused, core.ReasonOf(err))
 }
 
 func TestDiscoverDefaultDial(t *testing.T) {

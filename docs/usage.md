@@ -345,11 +345,11 @@ the method opens the picker. The tabs are:
 `ctrl+p` saves the request (a request that cannot be saved says why in the
 bottom line instead) and opens **Pick a method**, which shows `Discovering…`
 while it asks the server by reflection, or reads the proto files; `esc`
-cancels it. The saved request is checked whole before anything is
-discovered, whichever the source: with no target yet the dialog says
-`invalid request: grpc: target is required` (for `proto` too, though the
-files could be read without a server), and with the source `proto` and no
-proto file listed it says
+cancels it. With no target yet nothing is discovered, whichever the source
+(for `proto` too, though the files could be read without a server): the
+dialog says `Enter the server address (host:port) first.` and `esc` closes
+it. The saved request is checked whole before anything is discovered: with
+the source `proto` and no proto file listed the dialog says
 `invalid request: grpc: proto discovery needs at least one proto file`. Then it lists every method as `service/method`, with its kind
 beside it (`unary`, `server stream`, `client stream` or `bidi`), in the order
 the server gives them:
@@ -406,8 +406,8 @@ error is never hidden behind the headers:
 - The body is formatted for its type (JSON is indented) and coloured when it
   is JSON, XML, HTML or another type the interface knows, unless it is larger
   than 1 MiB. A body that is not text reads
-  `binary body, <content type>, <size>`, and one cut at 10 MB starts with
-  `showing the first 10 MB of <size>`.
+  `binary body, <content type>, <size>`, and one cut at 10 MiB starts with
+  `showing the first 10 MiB of <size>`.
 - The headers are one `Name: value` line each.
 
 Control characters and escape sequences in the response are shown as text
@@ -420,23 +420,45 @@ and restores it; `tab` restores it and moves on.
 with the terminal's OSC 52 escape and the system clipboard; the bottom line
 says `copied`, or why it failed.
 
-When nothing was sent (a request with no URL or target yet, a missing
-variable, a body that is not valid JSON, an environment that does not exist)
-the pane says `Not sent:` and why, for example
-`invalid request: rest: url is required`; the request is saved all the same.
-When the request did not complete the pane says `Failed:` and the error. A
-REST request that fails after its response began (the timeout passes, or the
-connection drops, while the body is still arriving) shows the status, the
-headers and the part of the body that arrived, under the lines
-`Failed: <error>` and `Received before the failure:`. A request that reaches its `timeout` fails
-with `timed out after <timeout>`.
+When a send brings no response, the pane says which kind of failure it was
+on one line, then what happened and, where there is something to do, what to
+do next:
+
+| The pane says | When |
+|---|---|
+| `Not sent:` `The request has no URL. Select the URL line and press enter.` | a REST request has no URL yet |
+| `Not sent:` `The request has no server address. Select the target line and press enter.` | a gRPC request has no target yet |
+| `Not sent:` `No value for {{base_url}}, {{trace}}. Pick an environment (ctrl+e) or add them to one.` | variables of the request have no value |
+| `Not sent:` `The JSON body is not valid at line 1, column 1: <detail>. (Body tab)` | the body's type is `json` and its text is not JSON |
+| `Not sent:` and the problem | anything else that stops the send, such as an environment that does not exist |
+| `Timed out:` `No complete response after 2s. The timeout is in the Settings tab.` | the request's timeout passed |
+| `Cancelled after 1.0s.` | `ctrl+x` cancelled it; this is a note, not in the error colour |
+| `Failed:` `Could not connect to 127.0.0.1:1: connection refused. Is the server running?` | nothing listens at the address |
+| `Failed:` `Could not connect to <host>: no such host.` | the name has no address |
+| `Failed:` `Could not connect to <host>: <error>` | the connection failed another way, a TLS certificate that is not trusted included |
+| `Failed:` and the error | any other failure |
+
+The host is the one the request names, with its variables resolved and its
+secrets replaced by `***`. When nothing was sent the request is saved all the
+same.
+
+A REST request that fails after its response began (the timeout passes, or
+the connection drops, while the body is still arriving) shows the headers and
+the part of the body that arrived, under the failure on one or more lines, as
+`Timed out: No complete response after 2s. …`, and the line
+`Received before the failure:`. Its title says `failed after 200 OK` in the
+error colour in place of the status.
+
+A URL that names no scheme is sent with `http://` in front:
+`localhost:8080/health` goes to `http://localhost:8080/health`. The saved
+request keeps what you typed, and the history shows the URL that was used.
 
 #### Unary gRPC calls
 
 `ctrl+s` saves the request and finds out what kind of method it calls,
 showing `Discovering…` (`ctrl+x` cancels); a unary method is then sent as a
 REST request is, and recorded in the history. A request with no method says
-`Not sent: pick a method first (ctrl+p)`.
+`Not sent:` `Pick a method first (ctrl+p).`
 
 The response's title shows the status and the time taken, as `OK · 12ms` (OK
 in green, any other code in red). Its tabs are **Message**, **Headers** and
@@ -487,8 +509,9 @@ While the stream is open only the **Messages** tab exists. When it ends the
 title shows the status, how many messages there were and how long it took
 (`OK · 4 messages · 1500ms`), and **Headers** and **Trailers** appear; an
 error status's message and details follow the messages. A stream that failed
-without a status shows `Failed:` and why, and the title
-`ended · <n> messages`. The stream is then recorded in the history, with the
+without a status shows why after the messages, worded as for any other send,
+and the title `ended · <n> messages`; one that was cancelled shows the note
+`Cancelled after <time>.` and the title `cancelled · <n> messages`. The stream is then recorded in the history, with the
 messages kept; a failure to record is shown in the bottom line.
 
 `ctrl+x` cancels the stream (the title says `closing…` until its last events
@@ -945,6 +968,7 @@ not used by that dialog.
 | `esc` | picker-busy | cancel the discovery and close the picker |
 | `ctrl+r` | picker-failed | try again |
 | `esc` | picker-failed | close the picker |
+| `esc` | picker-no-target | close the picker |
 | `y` | template | replace the message with the template |
 | `n` | template | keep the message (any other key does too) |
 | `y` | leave | cancel the stream and go on |
@@ -1006,6 +1030,7 @@ not used by that dialog.
 - `picker`: Pick a method (`ctrl+p`), with the methods listed.
 - `picker-busy`: Pick a method, while it discovers.
 - `picker-failed`: Pick a method, after a failure.
+- `picker-no-target`: Pick a method, for a request with no target yet.
 - `template`: The template question (`ctrl+g`).
 - `leave`: The question about an open stream.
 - `env-picker`: The environment picker (`ctrl+e`).
@@ -1305,7 +1330,7 @@ Run `pigeon completion <shell> --help` for how to install it permanently.
 | --- | --- |
 | 0 | Success: the call completed with a status below 400 (REST) or `OK` (gRPC), or `list` and `version` succeeded. |
 | 1 | The call completed with an error status: 400 or more (REST) or any gRPC code other than `OK`. The response is still printed (for `body` of a gRPC error status, only the one line on standard error). |
-| 2 | Bad usage: an unknown command or flag, a bad `--var` or `--output`, a request or environment that does not exist, a request that cannot be sent as it is saved (`invalid request: rest: url is required`), a missing variable, an invalid file, or a workspace that cannot be opened. Also a stream that ended with `OK` after a line of standard input was rejected. |
+| 2 | Bad usage: an unknown command or flag, a bad `--var` or `--output`, a request or environment that does not exist, a request that cannot be sent as it is saved (`invalid request: rest: url is required`), a variable with no value, an invalid file, or a workspace that cannot be opened. Also a stream that ended with `OK` after a line of standard input was rejected. |
 | 3 | The call could not be completed (connection refused, timeout, cancelled, and so on). |
 
 ### Standard input and output
@@ -1381,3 +1406,40 @@ older day files first; a problem doing
 so never makes the command fail. If an entry cannot be written, `pigeon run`
 still finishes as before: for a stream it prints `pigeon: history: <error>`
 on standard error.
+
+## Common problems
+
+### No value for a variable
+
+The response pane says
+`No value for {{base_url}}. Pick an environment (ctrl+e) or add it to one.`,
+and `pigeon run` prints `missing variables: base_url` and exits with 2. The
+request uses `{{base_url}}` and nothing gives it a value. In the interface
+the request pane underlines such a variable and its title counts them.
+
+- If an environment defines it, make that environment active: `ctrl+e` in
+  the interface, `--env <name>` on the command line.
+- If none does, add it: `ctrl+e`, then `ctrl+t` on an environment (or
+  `ctrl+n` for a new one), or add it to the collection's variables with `e`
+  on the collection. On the command line `--var base_url=<value>` gives it a
+  value for one run.
+
+See [environments and variables](#environments-and-variables).
+
+### A URL without a scheme
+
+A URL such as `localhost:8080/health` or `{{host}}/health` names no scheme,
+so it is sent with `http://` in front, in the interface and by `pigeon run`.
+The file keeps the URL as it was typed. For HTTPS, write `https://` yourself.
+A scheme other than `http` and `https`, such as `ftp://`, is refused.
+
+### Copying over SSH
+
+`y` copies in two ways at once: it sends the terminal the OSC 52 escape, and
+it writes the system clipboard of the machine pigeon runs on. Over SSH that
+machine is the remote one, which usually has no clipboard you can reach, so
+the text arrives only if your terminal accepts OSC 52. The bottom line says
+`copied` either way, because a terminal does not answer the escape.
+
+- Use a terminal that supports OSC 52 and has it turned on.
+- Inside tmux, let programs set the clipboard: `set -g set-clipboard on`.

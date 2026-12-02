@@ -436,3 +436,20 @@ func TestHistorySkipsALineWithoutARequest(t *testing.T) {
 	require.Equal(t, "grpc", got[0].ID)
 	require.Equal(t, "rest", got[1].ID)
 }
+
+func TestHistoryKeepsTheReason(t *testing.T) {
+	s, root := openAt(t)
+	failed := restEntry("failed", noon)
+	failed.Result = core.Result{Kind: core.KindREST, Started: noon, Err: "dial failed", Reason: core.ReasonRefused}
+	appendAll(t, s, failed, restEntry("ok", noon.Add(time.Second)))
+
+	got, err := s.History(0)
+	require.NoError(t, err)
+	require.Equal(t, core.ReasonRefused, got[1].Result.Reason)
+	b, err := os.ReadFile(filepath.Join(root, "history", dayFile(noon)))
+	require.NoError(t, err)
+	lines := strings.SplitAfter(string(b), "\n")
+	require.Contains(t, lines[0], `"reason":"refused"`)
+	require.NotContains(t, lines[1], `"reason"`, "a line without a reason is written as before")
+	require.Empty(t, got[0].Result.Reason, "and read as one with no reason")
+}

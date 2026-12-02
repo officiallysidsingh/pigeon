@@ -113,6 +113,25 @@ func TestBackendSend(t *testing.T) {
 	require.ErrorContains(t, err, `environment "nowhere" not found`)
 }
 
+func TestBackendSent(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "ws"))
+	require.NoError(t, err)
+	b := NewBackend(&engine.Engine{Store: st})
+	col, err := b.CreateCollection("c")
+	require.NoError(t, err)
+	require.NoError(t, b.SaveCollection(col, core.Collection{Name: "c",
+		Variables: []core.Variable{{Name: "host", Value: "s3cr3t.test:8080", Secret: true}}}))
+	r := core.NewREST("r")
+	r.REST.URL = "{{host}}/orders"
+	ref, err := b.CreateRequest(col, r)
+	require.NoError(t, err)
+	assert.Equal(t, "http://***/orders", b.Sent(ref, "").REST.URL, "resolved, with its secrets replaced")
+
+	// one that cannot be resolved is given as saved, and one that cannot be read is empty
+	assert.Equal(t, "{{host}}/orders", b.Sent(ref, "nowhere").REST.URL)
+	assert.Equal(t, core.Request{}, b.Sent("c/none", ""))
+}
+
 func TestBackendCatalog(t *testing.T) {
 	srv, target, dial := rpctest.StartServer(t, rpctest.WithReflection())
 	st, err := store.Open(filepath.Join(t.TempDir(), "ws"))

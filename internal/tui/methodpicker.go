@@ -70,10 +70,13 @@ type methodPicker struct {
 	cancel  context.CancelFunc
 	loading bool
 	err     error
-	items   []pickItem
-	shown   []int // the items matching the filter
-	cursor  int   // in shown
-	filter  field
+	// noTarget is set when the request names no server, so that there is
+	// nothing to discover.
+	noTarget bool
+	items    []pickItem
+	shown    []int // the items matching the filter
+	cursor   int   // in shown
+	filter   field
 }
 
 // pick saves the open gRPC request, stopping any editing first, then
@@ -96,7 +99,13 @@ func (m Model) openPicker() (Model, tea.Cmd) {
 		return m, nil
 	}
 	width := min(pickerWidth, m.width-4) - 4
-	return m.discover(methodPicker{ref: m.open.ref, filter: newField(m.st, "/", "", width)}, false)
+	d := methodPicker{ref: m.open.ref, filter: newField(m.st, "/", "", width)}
+	if m.open.ed.work.GRPC.Target == "" {
+		d.noTarget = true
+		m, _ = m.openDialog(d) // no dialog is open: see above
+		return m, nil
+	}
+	return m.discover(d, false)
 }
 
 // discover shows d discovering, as picker number gen, with a context esc
@@ -165,6 +174,9 @@ func (d methodPicker) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	case "enter":
 		return d.choose(m)
 	case "ctrl+r":
+		if d.noTarget {
+			return m, nil
+		}
 		return m.discover(d, true)
 	case "up":
 		d.cursor = max(d.cursor-1, 0)
@@ -215,6 +227,8 @@ func (d methodPicker) view(st styles, w int) (string, []string) {
 func (d methodPicker) rows(st styles, w int) []string {
 	note := ""
 	switch {
+	case d.noTarget:
+		return []string{" " + st.text.Render(noTargetText)}
 	case d.loading:
 		note = "Discovering…"
 	case d.err != nil:
@@ -269,10 +283,15 @@ func (d methodPicker) request() store.Ref { return d.ref }
 
 func (methodPicker) boxWidth() int { return pickerWidth }
 
-// context is the picker's entry in DialogHints: while discovering, after a
-// failure, or with methods listed.
+// noTargetText is what the picker says for a request that names no server.
+const noTargetText = "Enter the server address (host:port) first."
+
+// context is the picker's entry in DialogHints: with no server to ask,
+// while discovering, after a failure, or with methods listed.
 func (d methodPicker) context() string {
 	switch {
+	case d.noTarget:
+		return "picker-no-target"
 	case d.loading:
 		return "picker-busy"
 	case d.err != nil:

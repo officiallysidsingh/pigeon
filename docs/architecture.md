@@ -115,9 +115,12 @@ sequenceDiagram
   string and applies auth, sends, redacts, and appends the entry to
   `history/<date>.jsonl`. A failure to record is logged and never changes the
   result.
-- A request that fails validation, or has a missing variable, is never sent
-  and never recorded; `Send` returns an error and the interface shows
-  `Not sent:`.
+- A request that fails validation, or has a variable with no value, is never
+  sent and never recorded; `Send` returns an error and the interface shows
+  `Not sent:`. A call that did not complete carries a `core.Reason` in its
+  result when it timed out, was cancelled, could not connect or could not be
+  built; `explain` in `internal/tui` is the one place that turns a failure
+  into the words the response pane shows.
 
 ## gRPC without generated code
 

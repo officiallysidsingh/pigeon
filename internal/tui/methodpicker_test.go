@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/officiallysidsingh/pigeon/internal/core"
 	"github.com/officiallysidsingh/pigeon/internal/rpc"
 )
 
@@ -143,6 +144,28 @@ func TestMethodPickerDiscoveryError(t *testing.T) {
 	c := start(t, Options{Backend: f}, 100, 30)
 	c = press(t, selectRef(t, c, notifyRef), "enter", "tab", "ctrl+p")
 	assert.Contains(t, view(c), rgb(Mocha.Red)+"mconnect to", "in the error style")
+}
+
+func TestMethodPickerNeedsATarget(t *testing.T) {
+	f := grpcFake()
+	f.reqs[notifyRef].GRPC.Target = ""
+	m := openREST(t, f, notifyRef)
+	f.calls = nil
+	m = press(t, m, "ctrl+p")
+	assert.Equal(t, []string{"", " /", "", " Enter the server address (host:port) first.", "", " esc close"}, pickerBody(t, m))
+	assert.Equal(t, " esc close", trimRight(footer(m)))
+	assert.Empty(t, f.calls, "nothing is discovered")
+	next, cmd := m.Update(keyMsg("ctrl+r"))
+	assert.Nil(t, cmd, "and there is nothing to try again")
+	assert.Equal(t, view(m), view(next.(Model)))
+	assert.Nil(t, press(t, m, "esc").dlg)
+}
+
+func TestMethodPickerSaysWhichVariablesHaveNoValue(t *testing.T) {
+	f := grpcFake()
+	f.catalogErr = &core.MissingVariablesError{Names: []string{"host", "port"}}
+	m := press(t, openREST(t, f, notifyRef), "ctrl+p")
+	assert.Equal(t, " no value for {{host}}, {{port}}", pickerBody(t, m)[3])
 }
 
 func TestMethodPickerRefresh(t *testing.T) {
@@ -278,11 +301,11 @@ func TestPickerSavesFirst(t *testing.T) {
 	_, open := m.dlg.(methodPicker)
 	assert.True(t, open)
 
-	// a request with no target is saved too; discovery then says why not
+	// a request with no target is saved too; there is nothing to discover
 	m = press(t, m, "esc", "enter", "ctrl+u", "enter")
 	f.calls = nil
 	m = press(t, m, "ctrl+p")
-	assert.Equal(t, []string{"SaveRequest go-notify/notify", "Tree", "Catalog go-notify/notify "}, f.calls)
+	assert.Equal(t, []string{"SaveRequest go-notify/notify", "Tree"}, f.calls)
 	assert.Empty(t, f.reqs[notifyRef].GRPC.Target)
 	require.IsType(t, methodPicker{}, m.dlg)
 

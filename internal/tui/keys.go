@@ -299,6 +299,7 @@ var DialogHints = []HintSet{
 	{Context: "picker", Hints: []string{"type to filter", "↑/↓ choose", "enter pick", "ctrl+r rediscover", "esc close"}},
 	{Context: "picker-busy", Hints: []string{"esc close"}},
 	{Context: "picker-failed", Hints: []string{"ctrl+r retry", "esc close"}},
+	{Context: "picker-no-target", Hints: []string{"esc close"}},
 	{Context: "template", Hints: []string{"y replace", "n keep"}},
 	{Context: "leave", Hints: []string{"y cancel", "n stay"}},
 	{Context: "env-picker", Hints: []string{"type to filter", "↑/↓ choose", "enter select", "ctrl+n new", "ctrl+t edit",

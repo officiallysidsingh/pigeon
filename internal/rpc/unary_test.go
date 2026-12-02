@@ -212,6 +212,7 @@ func TestUnaryTimeout(t *testing.T) {
 	spec.Timeout = 50 * time.Millisecond
 	res := c.Unary(t.Context(), spec)
 	require.Equal(t, "timed out after 50ms", res.Err)
+	require.Equal(t, core.ReasonTimeout, res.Reason)
 	require.Nil(t, res.GRPC)
 	require.Equal(t, core.OutcomeTransport, res.Outcome())
 }
@@ -261,6 +262,7 @@ func TestCallerDeadlineExpiresFirst(t *testing.T) {
 	defer cancel()
 	res := c.Unary(ctx, spec)
 	require.Equal(t, "timed out", res.Err)
+	require.Equal(t, core.ReasonTimeout, res.Reason)
 	require.Nil(t, res.GRPC)
 	require.Equal(t, core.OutcomeTransport, res.Outcome())
 }
@@ -281,6 +283,7 @@ func TestUnaryCancel(t *testing.T) {
 	cancel()
 	res := <-done
 	require.Equal(t, "cancelled", res.Err)
+	require.Equal(t, core.ReasonCanceled, res.Reason)
 	require.Nil(t, res.GRPC)
 }
 
@@ -299,6 +302,22 @@ func TestUnaryConnectFailure(t *testing.T) {
 	require.NotContains(t, res.Err, "s3cr3t")
 	require.Nil(t, res.GRPC)
 	require.Equal(t, core.OutcomeTransport, res.Outcome())
+	require.Equal(t, core.ReasonConnect, res.Reason)
+
+	// the reason says which kind of failure to connect it was
+	for text, want := range map[string]core.Reason{
+		"dial tcp 127.0.0.1:1: connect: connection refused": core.ReasonRefused,
+		"dial tcp: lookup nope.invalid: no such host":       core.ReasonNoHost,
+		"network is unreachable":                            core.ReasonConnect,
+	} {
+		c.Dial = func(target string, opts ...grpc.DialOption) (*grpc.ClientConn, error) {
+			return grpc.NewClient(target, append(opts, grpc.WithContextDialer(
+				func(context.Context, string) (net.Conn, error) { return nil, errors.New(text) }))...)
+		}
+		res := c.Unary(t.Context(), spec)
+		require.Equal(t, want, res.Reason, text)
+		require.Contains(t, res.Err, text)
+	}
 }
 
 func TestUnaryDialFailure(t *testing.T) {
@@ -309,10 +328,12 @@ func TestUnaryDialFailure(t *testing.T) {
 	spec.Target, spec.Service, spec.Method = "t:1", echoService, "Echo"
 	res := c.Unary(t.Context(), spec)
 	require.Equal(t, "connect to t:1: boom", res.Err)
+	require.Equal(t, core.ReasonConnect, res.Reason)
 
 	spec.TLS = "bogus"
 	res = c.Unary(t.Context(), spec)
 	require.Equal(t, `unknown tls mode "bogus"`, res.Err)
+	require.Empty(t, res.Reason)
 }
 
 func TestUnaryRejectsStreamingMethod(t *testing.T) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"google.golang.org/grpc"
@@ -16,8 +17,8 @@ import (
 	"github.com/officiallysidsingh/pigeon/internal/core"
 )
 
-// defaultUnaryTimeout bounds a unary call whose spec sets no timeout.
-const defaultUnaryTimeout = 30 * time.Second
+// DefaultUnaryTimeout bounds a unary call whose spec sets no timeout.
+const DefaultUnaryTimeout = 30 * time.Second
 
 // deadlineMargin is how close to a call's deadline a DEADLINE_EXCEEDED
 // status may arrive and still be the call timing out. The server enforces
@@ -38,7 +39,8 @@ func (c *Client) now() time.Time {
 // with, an error status included, is a completed call and fills Result.GRPC.
 // When no status came from the server (the connection failed, the call timed
 // out or was cancelled, discovery failed, the method is unknown or not unary,
-// or the message is invalid) Result.Err says why and Result.GRPC is nil.
+// or the message is invalid) Result.Err says why and Result.GRPC is nil;
+// Result.Reason then says which of core's reasons it was, if any.
 // Metadata values never appear in Err.
 func (c *Client) Unary(ctx context.Context, spec core.GRPCSpec) core.Result {
 	started := c.now()
@@ -51,7 +53,7 @@ func (c *Client) Unary(ctx context.Context, spec core.GRPCSpec) core.Result {
 func (c *Client) result(started time.Time, g *core.GRPCResult, err error) core.Result {
 	res := core.Result{Kind: core.KindGRPC, Started: started, GRPC: g, Duration: c.now().Sub(started)}
 	if err != nil {
-		res.Err = err.Error()
+		res.Err, res.Reason = err.Error(), core.ReasonOf(err)
 	}
 	return res
 }
@@ -92,7 +94,7 @@ func (c *Client) lookup(ctx context.Context, spec core.GRPCSpec) (Method, resolv
 func (c *Client) invoke(ctx context.Context, conn *grpc.ClientConn, spec core.GRPCSpec, m Method, req proto.Message, r resolver) (*core.GRPCResult, error) {
 	timeout := spec.Timeout
 	if timeout == 0 {
-		timeout = defaultUnaryTimeout
+		timeout = DefaultUnaryTimeout
 	}
 	ctx, cancel, timeout := callContext(ctx, timeout)
 	defer cancel()
@@ -179,9 +181,24 @@ func timedOut(ctx context.Context) bool {
 // deadline was pigeon's own timeout.
 func timeoutError(timeout time.Duration) error {
 	if timeout == 0 {
-		return errors.New("timed out")
+		return core.WithReason(core.ReasonTimeout, errors.New("timed out"))
 	}
-	return fmt.Errorf("timed out after %s", timeout)
+	return core.WithReason(core.ReasonTimeout, fmt.Errorf("timed out after %s", timeout))
+}
+
+// unreachable is err, a failure to connect, marked with the reason for it:
+// the address refused the connection, the name has no address, or anything
+// else. grpc-go reports all of them as text, so the text is what tells
+// them apart.
+func unreachable(err error) error {
+	reason := core.ReasonConnect
+	switch text := err.Error(); {
+	case strings.Contains(text, "connection refused"):
+		reason = core.ReasonRefused
+	case strings.Contains(text, "no such host"):
+		reason = core.ReasonNoHost
+	}
+	return core.WithReason(reason, err)
 }
 
 // localFailure returns an error when err did not come from the server: the
@@ -196,11 +213,11 @@ func timeoutError(timeout time.Duration) error {
 func localFailure(ctx context.Context, err error, target string, timeout time.Duration, header, trailer metadata.MD) error {
 	switch code := status.Code(err); {
 	case code == codes.Canceled && ctx.Err() != nil:
-		return errors.New("cancelled")
+		return core.WithReason(core.ReasonCanceled, errors.New("cancelled"))
 	case code == codes.DeadlineExceeded && timedOut(ctx):
 		return timeoutError(timeout)
 	case code == codes.Unavailable && len(header) == 0 && len(trailer) == 0:
-		return fmt.Errorf("connect to %s: %s", target, status.Convert(err).Message())
+		return unreachable(fmt.Errorf("connect to %s: %s", target, status.Convert(err).Message()))
 	}
 	return nil
 }

@@ -204,7 +204,7 @@ func TestCancelSend(t *testing.T) {
 	next, none := m.Update(keyMsg("ctrl+x"))
 	assert.Nil(t, none)
 	m = settle(t, next.(Model), cmd).m
-	assert.Equal(t, []string{"Failed:", `Post "https://example.test/orders": context canceled`}, trimAll(responsePane(m)))
+	assert.Equal(t, []string{"Cancelled after 0.0s."}, trimAll(responsePane(m)))
 
 	// ctrl+x with nothing being sent does nothing
 	next, none = m.Update(keyMsg("ctrl+x"))
@@ -262,7 +262,6 @@ func TestFailureAfterTheResponseBeganShowsWhatArrived(t *testing.T) {
 	m := sendPlain(t, f)
 	assert.Equal(t, []string{"[Body]  Headers (1)", `Failed: timed out after 2s\x07`, "Received before the failure:", "one", "two"},
 		trimAll(responsePane(m)))
-	assert.Contains(t, responseTop(m), " 200 OK · 2000ms · 9 B ")
 	assert.Equal(t, []string{"Body  [Headers (1)]", "X-A: 1"}, trimAll(responsePane(press(t, m, "]"))))
 
 	c := openAndSend(t, f.result)
@@ -296,7 +295,7 @@ func TestTruncatedNotice(t *testing.T) {
 	f.result = core.Result{Kind: core.KindREST, REST: &core.RESTResult{Status: 200, StatusText: "OK",
 		Body: []byte("abc"), Size: 15 << 20, Truncated: true}}
 	m := sendPlain(t, f)
-	assert.Equal(t, []string{"[Body]  Headers", "showing the first 10 MB of 15.0 MB", "abc"}, trimAll(responsePane(m)))
+	assert.Equal(t, []string{"[Body]  Headers", "showing the first 10 MiB of 15.0 MB", "abc"}, trimAll(responsePane(m)))
 }
 
 func TestResponseEscapesAreNeutralised(t *testing.T) {
@@ -497,4 +496,63 @@ func TestNewResponseOpensOnTheFirstTab(t *testing.T) {
 	e := press(t, press(t, openREST(t, h, "orders-api/create-order"), "ctrl+s", "tab", "]"), "shift+tab", "shift+tab", "H", "enter")
 	require.True(t, e.viewingHistory())
 	assert.Zero(t, e.resp.tab)
+}
+
+func TestPartialResponseTitleSaysFailed(t *testing.T) {
+	partial := core.Result{Kind: core.KindREST, Duration: 2 * time.Second, Reason: core.ReasonTimeout,
+		Err: "timed out after 2s", REST: &core.RESTResult{Status: 200, StatusText: "OK", Size: 9, Body: []byte("one\n")}}
+	f := sampleFake()
+	f.result = partial
+	sent := restReq("Create order", "POST", "https://example.test/orders")
+	sent.REST.Timeout = 2 * time.Second
+	f.sent = &sent
+	m := sendPlain(t, f)
+	assert.Contains(t, responseTop(m), " failed after 200 OK · 2000ms · 9 B ┐")
+	assert.Equal(t, []string{"[Body]  Headers", "Timed out: No complete response after 2s. The timeout is in the Settings",
+		"tab.", "Received before the failure:", "one"}, trimAll(responsePane(m)), "the failure is wrapped to the pane")
+
+	c := openAndSend(t, partial)
+	assert.Contains(t, view(c), rgb(Mocha.Red)+"mfailed after 200 OK", "the title is in the error colour")
+	assert.NotContains(t, view(c), rgb(Mocha.Green)+"m200 OK")
+
+	// a response that completed keeps its status
+	f.result = created()
+	assert.NotContains(t, responseTop(sendPlain(t, f)), "failed")
+}
+
+func TestCancelIsNotDrawnAsAnError(t *testing.T) {
+	f := sampleFake()
+	f.sendHook = func(ctx context.Context) (core.Result, error) {
+		<-ctx.Done()
+		return core.Result{Kind: core.KindREST, Duration: 1040 * time.Millisecond, Reason: core.ReasonCanceled,
+			Err: `Post "https://example.test/orders": context canceled`}, nil
+	}
+	m := press(t, selectRef(t, start(t, Options{Backend: f}, 100, 30), "orders-api/create-order"), "enter")
+	next, cmd := m.Update(keyMsg("ctrl+s"))
+	m = settle(t, press(t, next.(Model), "ctrl+x"), cmd).m
+	assert.Contains(t, view(m), rgb(Mocha.Peach)+"mCancelled after 1.0s.", "a note, in the colour of one")
+	assert.NotContains(t, view(m), rgb(Mocha.Red)+"m", "nothing is in the error colour")
+	assert.NotContains(t, view(m), "Failed")
+	assert.NotContains(t, view(m), "context canceled")
+}
+
+func TestFailuresSayWhatToDoNext(t *testing.T) {
+	sent := restReq("Create order", "POST", "http://127.0.0.1:1/orders")
+	sent.REST.Timeout = 2 * time.Second
+	for _, c := range []struct {
+		res  core.Result
+		err  error
+		want []string
+	}{
+		{err: &core.MissingVariablesError{Names: []string{"base_url", "trace"}}, want: []string{"Not sent:",
+			"No value for {{base_url}}, {{trace}}. Pick an environment (ctrl+e) or", "add them to one."}},
+		{res: core.Result{Kind: core.KindREST, Reason: core.ReasonTimeout, Err: "timed out after 2s"}, want: []string{
+			"Timed out:", "No complete response after 2s. The timeout is in the Settings tab."}},
+		{res: core.Result{Kind: core.KindREST, Reason: core.ReasonRefused, Err: "dial tcp 10.0.0.9:1: connect: connection refused"},
+			want: []string{"Failed:", "Could not connect to 127.0.0.1:1: connection refused. Is the server", "running?"}},
+	} {
+		f := sampleFake()
+		f.result, f.sendErr, f.sent = c.res, c.err, &sent
+		assert.Equal(t, c.want, trimAll(responsePane(sendPlain(t, f))))
+	}
 }

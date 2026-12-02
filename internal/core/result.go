@@ -74,6 +74,10 @@ type Result struct {
 	// Err is non-empty when the call did not complete. REST may then still
 	// hold what arrived of a response that began.
 	Err string
+	// Reason says why the call did not complete, when Err is set and the
+	// failure is one a front end words itself; Err holds the text whatever
+	// the reason.
+	Reason Reason
 }
 
 // Outcome classifies the result.
@@ -97,6 +101,10 @@ type InvalidBodyError struct {
 	Msg          string
 }
 
+// InvalidBodyPrefix is what the text of an InvalidBodyError starts with;
+// where the problem is and what it is follow.
+const InvalidBodyPrefix = "invalid JSON body"
+
 func (e *InvalidBodyError) Error() string {
-	return fmt.Sprintf("invalid JSON body at line %d, column %d: %s", e.Line, e.Column, e.Msg)
+	return fmt.Sprintf("%s at line %d, column %d: %s", InvalidBodyPrefix, e.Line, e.Column, e.Msg)
 }

@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -679,4 +680,98 @@ func TestSendNamesPigeonAsTheUserAgent(t *testing.T) {
 	require.Equal(t, []string{"mine/1"}, send(named, "/", core.Pair{Name: "user-AGENT", Value: "mine/1", Enabled: true}),
 		"the request's own header wins, however it is spelled")
 	require.Empty(t, send(named, "/", core.Pair{Name: "User-Agent", Enabled: true}), "an empty one sends none")
+}
+
+// TestSendReasons checks the reason each kind of failure is given, which is
+// what a front end words; the text stays as it was.
+func TestSendReasons(t *testing.T) {
+	failing := func(err error) *rest.Client {
+		return &rest.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) { return nil, err })}
+	}
+	send := func(c *rest.Client, r core.Request) core.Result { return c.Send(context.Background(), r) }
+
+	closed := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	closed.Close()
+	require.Equal(t, core.ReasonRefused, send(&rest.Client{}, newReq(closed.URL)).Reason)
+
+	slow := newReq(blockingServer(t).URL)
+	slow.REST.Timeout = 30 * time.Millisecond
+	require.Equal(t, core.ReasonTimeout, send(&rest.Client{}, slow).Reason)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(30*time.Millisecond, cancel)
+	res := (&rest.Client{}).Send(ctx, newReq(blockingServer(t).URL))
+	require.Equal(t, core.ReasonCanceled, res.Reason)
+	require.Contains(t, res.Err, "context canceled")
+
+	// the caller's own deadline is neither the timeout nor a cancel
+	ctx, stop := context.WithTimeout(context.Background(), 30*time.Millisecond)
+	t.Cleanup(stop)
+	require.Empty(t, (&rest.Client{}).Send(ctx, newReq(blockingServer(t).URL)).Reason)
+
+	lookup := &net.DNSError{Err: "no such host", Name: "nope.invalid", IsNotFound: true}
+	res = send(failing(lookup), newReq("http://nope.invalid/"))
+	require.Equal(t, core.ReasonNoHost, res.Reason)
+	require.Equal(t, "lookup nope.invalid: no such host", res.Err)
+	busy := &net.DNSError{Err: "server misbehaving", Name: "nope.invalid"}
+	require.Empty(t, send(failing(busy), newReq("http://nope.invalid/")).Reason)
+
+	dial := &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("network is unreachable")}
+	require.Equal(t, core.ReasonConnect, send(failing(dial), newReq("http://example.invalid/")).Reason)
+	read := &net.OpError{Op: "read", Net: "tcp", Err: errors.New("connection reset by peer")}
+	require.Empty(t, send(failing(read), newReq("http://example.invalid/")).Reason)
+	require.Empty(t, send(failing(errors.New("boom")), newReq("http://example.invalid/")).Reason)
+
+	// a certificate that cannot be verified; a server that is not TLS is
+	// net/http's own error, which says what happened
+	secure := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	t.Cleanup(secure.Close)
+	verify := newReq(secure.URL)
+	verify.REST.VerifyTLS = true
+	require.Equal(t, core.ReasonConnect, send(&rest.Client{}, verify).Reason)
+	plain := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	t.Cleanup(plain.Close)
+	res = send(&rest.Client{}, newReq(strings.Replace(plain.URL, "http://", "https://", 1)))
+	require.Empty(t, res.Reason)
+	require.Equal(t, "http: server gave HTTP response to HTTPS client", res.Err)
+
+	// a request that cannot be built
+	bad := newReq("http://example.invalid/")
+	bad.REST.Method = "TRACE"
+	require.Equal(t, core.ReasonInvalid, send(&rest.Client{}, bad).Reason)
+	bad = newReq("http://example.invalid/")
+	bad.REST.Body = core.Body{Type: core.BodyJSON, Content: "{"}
+	res = send(&rest.Client{}, bad)
+	require.Equal(t, core.ReasonInvalidBody, res.Reason)
+	require.True(t, strings.HasPrefix(res.Err, core.InvalidBodyPrefix+" at line 1, column 1: "), res.Err)
+	notREST := core.NewGRPC("g")
+	require.Empty(t, send(&rest.Client{}, notREST).Reason)
+
+	// a completed call has none
+	require.Empty(t, send(&rest.Client{}, newReq(plain.URL)).Reason)
+}
+
+// TestSendReasonOfAPartialResponse checks that a response cut short keeps
+// what arrived and still says why.
+func TestSendReasonOfAPartialResponse(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "begun")
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	t.Cleanup(srv.Close)
+	r := newReq(srv.URL)
+	r.REST.Timeout = 80 * time.Millisecond
+	res := (&rest.Client{}).Send(context.Background(), r)
+	require.NotNil(t, res.REST)
+	require.Equal(t, core.ReasonTimeout, res.Reason)
+	require.Equal(t, "timed out after 80ms", res.Err)
+}
+
+func TestSendAssumesHTTP(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok") }))
+	t.Cleanup(srv.Close)
+	res := (&rest.Client{}).Send(context.Background(), newReq(strings.TrimPrefix(srv.URL, "http://")+"/x"))
+	require.Empty(t, res.Err)
+	require.Equal(t, "ok", string(res.REST.Body))
 }

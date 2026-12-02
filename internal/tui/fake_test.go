@@ -33,6 +33,8 @@ type fakeBackend struct {
 	result   core.Result
 	sendErr  error
 	sendHook func(ctx context.Context) (core.Result, error)
+	// sent, when set, is the request as Sent says it was sent.
+	sent *core.Request
 	// catalog and catalogErr are what Catalog returns; catalogHook, when
 	// set, is called instead.
 	catalog     *rpc.Catalog
@@ -346,6 +348,16 @@ func (f *fakeBackend) Send(ctx context.Context, ref store.Ref, env string) (core
 		return hook(ctx)
 	}
 	return res, err
+}
+
+// Sent is the saved request, or sent when a test set one.
+func (f *fakeBackend) Sent(ref store.Ref, _ string) core.Request {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.sent != nil {
+		return *f.sent
+	}
+	return f.reqs[ref]
 }
 
 func (f *fakeBackend) Catalog(ctx context.Context, ref store.Ref, env string) (*rpc.Catalog, error) {

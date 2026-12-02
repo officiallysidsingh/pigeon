@@ -70,7 +70,7 @@ func (c *Client) discoverReflection(ctx context.Context, spec core.GRPCSpec) (*C
 	case errors.Is(err, errNoReflection):
 		return nil, err
 	case status.Code(err) == codes.Unavailable:
-		return nil, fmt.Errorf("connect to %s: %w", spec.Target, err)
+		return nil, unreachable(fmt.Errorf("connect to %s: %w", spec.Target, err))
 	default:
 		return nil, fmt.Errorf("reflection: %w", err)
 	}

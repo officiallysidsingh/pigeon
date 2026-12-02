@@ -25,9 +25,14 @@ type response struct {
 	shown   bool // a result or an error is shown
 	res     core.Result
 	err     error // nothing was sent
-	view    respView
-	tab     int // the page shown
-	stream  streamState
+	// spec is the request as it was sent, kept when it failed, and
+	// cancelled is set once the user cancelled it: what a failure is
+	// explained with.
+	spec      core.Request
+	cancelled bool
+	view      respView
+	tab       int // the page shown
+	stream    streamState
 }
 
 // respView is a response made ready to show, in the command that brought
@@ -51,13 +56,15 @@ func (r response) answered() bool {
 }
 
 // maxBodyLimit is the most of a body the engine keeps, as the notice says.
-const maxBodyLimit = "10 MB"
+const maxBodyLimit = "10 MiB"
 
-// present makes a result ready to show, with st: the body formatted for
-// its content type and made safe to draw, and the headers.
-func present(st styles, res core.Result, err error) respView {
+// present makes the result of f ready to show, with st: the body formatted
+// for its content type and made safe to draw, and the headers. A failure
+// after the response began heads the body, wrapped to w cells.
+func present(st styles, f failure, w int) respView {
+	res := f.res
 	switch {
-	case err != nil:
+	case f.err != nil:
 		return respView{}
 	case res.GRPC != nil:
 		return presentGRPC(st, res)
@@ -67,7 +74,7 @@ func present(st styles, res core.Result, err error) respView {
 	r := res.REST
 	ct := contentType(r.Headers)
 	text, ok := rest.Format(ct, r.Body)
-	lines := failureLines(st, res.Err)
+	lines := failureLines(st, f, w)
 	if r.Truncated {
 		lines = append(lines, st.dim.Render("showing the first "+maxBodyLimit+" of "+core.FormatSize(r.Size)))
 	}
@@ -87,11 +94,16 @@ func present(st styles, res core.Result, err error) respView {
 
 // failureLines head the body of a response whose call failed after it
 // began with why; there are none when it did not fail.
-func failureLines(st styles, text string) []string {
-	if text == "" {
+func failureLines(st styles, f failure, w int) []string {
+	if !f.failed() {
 		return nil
 	}
-	return []string{st.err.Render("Failed: " + clean(text)), st.dim.Render("Received before the failure:")}
+	x := explain(f)
+	if !strings.HasPrefix(x.text, x.label) {
+		x.text = x.label + ": " + x.text
+	}
+	x.label = ""
+	return append(x.lines(st, w), st.dim.Render("Received before the failure:"))
 }
 
 // counted is a tab's label: its name, with n when there are any.
@@ -243,10 +255,12 @@ func (m Model) responseBody(w int) []string {
 		return m.streamBody()
 	case !r.shown:
 		return []string{" " + m.st.dim.Render("No response yet.")}
-	case r.err != nil:
-		return m.failure("Not sent:", friendly(r.err), w)
 	case !r.answered():
-		return m.failure("Failed:", clean(r.res.Err), w)
+		var out []string
+		for _, l := range explain(r.failure()).lines(m.st, w-1) {
+			out = append(out, " "+l)
+		}
+		return out
 	}
 	out := []string{m.responseTabs()}
 	for _, l := range r.view.pages[r.tab].View() {
@@ -266,14 +280,9 @@ func (m Model) sendingLine() string {
 	return m.st.busy.Render(frame) + " " + text
 }
 
-// failure shows why nothing came back: what kind of failure, then the
-// text, wrapped to w cells, in the error style.
-func (m Model) failure(kind, text string, w int) []string {
-	out := []string{" " + m.st.err.Render(kind)}
-	for _, l := range wrapWords(text, w-1) {
-		out = append(out, " "+m.st.err.Render(l))
-	}
-	return out
+// failure is what the failure shown is explained with.
+func (r response) failure() failure {
+	return failure{res: r.res, err: r.err, spec: r.spec, cancelled: r.cancelled, elapsed: r.elapsed}
 }
 
 // responseTabs is the response's tab bar.
@@ -311,6 +320,9 @@ func (m Model) status() string {
 	r := m.resp.res.REST
 	code := strings.TrimSpace(fmt.Sprintf("%d %s", r.Status, clean(r.StatusText)))
 	rest := " · " + core.FormatDuration(m.resp.res.Duration) + " · " + core.FormatSize(r.Size)
+	if m.resp.res.Err != "" {
+		return m.st.err.Render("failed after "+code) + m.st.dim.Render(rest)
+	}
 	return m.st.statusStyle(r.Status).Render(code) + m.st.dim.Render(rest)
 }
 

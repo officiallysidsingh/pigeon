@@ -83,6 +83,7 @@ type streamOpenedMsg struct {
 	kind rpc.MethodKind
 	s    Stream
 	err  error
+	spec core.Request // the request as it was sent
 }
 
 // streamRecordedMsg reports the stream of send number gen recorded in the
@@ -122,7 +123,7 @@ func (m Model) openCmd(ctx context.Context, gen int, kind rpc.MethodKind) tea.Cm
 	b, ref, env := m.backend, m.open.ref, m.env
 	return func() tea.Msg {
 		s, err := b.OpenStream(ctx, ref, env)
-		return streamOpenedMsg{gen: gen, kind: kind, s: s, err: err}
+		return streamOpenedMsg{gen: gen, kind: kind, s: s, err: err, spec: b.Sent(ref, env)}
 	}
 }
 
@@ -134,11 +135,11 @@ func (m Model) gotStream(msg streamOpenedMsg) (Model, tea.Cmd) {
 	case !m.resp.sending || msg.gen != m.resp.gen:
 		return m, abandon(msg.s)
 	case msg.err != nil:
-		return m.gotSent(sentMsg{gen: msg.gen, err: msg.err}), nil
+		return m.gotSent(sentMsg{gen: msg.gen, err: msg.err, spec: msg.spec}), nil
 	}
 	st := streamState{phase: streamOpen, s: msg.s, kind: msg.kind, cancel: m.resp.cancel, view: newStreamView()}
 	// a send is running, so no stream is finishing: this always takes
-	m, _ = m.setResponse(response{gen: msg.gen, stream: st, view: respView{labels: []string{"Messages"}}})
+	m, _ = m.setResponse(response{gen: msg.gen, stream: st, spec: msg.spec, view: respView{labels: []string{"Messages"}}})
 	return m, readEvent(msg.s, msg.gen)
 }
 
@@ -191,8 +192,9 @@ func (m Model) streamEnded() (Model, tea.Cmd) {
 		res = *st.done
 	}
 	st.phase, st.writes, st.writing = streamEnded, nil, false
-	st.view = st.view.ending(endingLines(m.st, res), st.win.Total() > 0)
-	m.resp.stream, m.resp.res, m.resp.shown = st, res, true
+	m.resp.res, m.resp.shown = res, true
+	st.view = st.view.ending(endingLines(m.st, m.resp.failure()), st.win.Total() > 0)
+	m.resp.stream = st
 	if g := res.GRPC; g != nil {
 		m.resp.view = respView{pages: []pager{newPager(nil), newPager(headerLines(g.Headers)), newPager(headerLines(g.Trailers))},
 			labels: []string{"Messages", counted("Headers", len(g.Headers)), counted("Trailers", len(g.Trailers))}}
@@ -225,14 +227,14 @@ func (m Model) gotRecorded(msg streamRecordedMsg) (Model, tea.Cmd) {
 	return p.run(m)
 }
 
-// endingLines say how a stream that ended with res went wrong, if it did:
+// endingLines say how a stream that ended as f says went wrong, if it did:
 // why it failed, or its status's message and details.
-func endingLines(st styles, res core.Result) []string {
-	switch res.Outcome() {
+func endingLines(st styles, f failure) []string {
+	switch f.res.Outcome() {
 	case core.OutcomeTransport:
-		return []string{st.err.Render("Failed:"), st.err.Render(clean(res.Err))}
+		return explain(f).lines(st, 0)
 	case core.OutcomeErrorStatus:
-		lines, _ := statusLines(st, res.GRPC)
+		lines, _ := statusLines(st, f.res.GRPC)
 		return lines
 	}
 	return nil

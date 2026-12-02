@@ -139,7 +139,7 @@ func TestHistoryEntryOfAStream(t *testing.T) {
 	m = press(t, m, "tab", "down", "enter")
 	assert.Contains(t, strings.Join(responsePane(m), "\n"), "connection refused")
 
-	view := presentEntry(newStyles(true), time.UTC, ended.Result)
+	view := presentEntry(newStyles(true), time.UTC, failure{res: ended.Result}, 80)
 	assert.Contains(t, view.pages[0].vp.GetContent(), "stopped", "how a stream ended")
 }
 

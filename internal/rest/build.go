@@ -36,8 +36,9 @@ type payload struct {
 }
 
 // Build turns a resolved REST spec into an HTTP request bound to ctx. It
-// makes no connection. A file body is opened here and closed by the transport
-// when the request finishes.
+// makes no connection. A URL that names no scheme, such as
+// localhost:8080/health, is sent over http. A file body is opened here and
+// closed by the transport when the request finishes.
 func Build(ctx context.Context, spec core.RESTSpec) (*http.Request, error) {
 	if !methods[spec.Method] {
 		return nil, fmt.Errorf("unsupported method %q", spec.Method)
@@ -85,7 +86,7 @@ func setUserAgent(req *http.Request, ua string) {
 }
 
 func buildURL(spec core.RESTSpec) (*url.URL, error) {
-	u, err := url.Parse(spec.URL)
+	u, err := url.Parse(core.AssumeHTTP(spec.URL))
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return nil, fmt.Errorf("invalid url %q", spec.URL)
 	}

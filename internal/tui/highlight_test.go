@@ -70,12 +70,12 @@ func TestLargeBodiesAreNotColoured(t *testing.T) {
 	big := `{"a": "` + strings.Repeat("x", maxColoured) + `"}`
 	res := core.Result{Kind: core.KindREST, REST: &core.RESTResult{Status: 200, Body: []byte(big),
 		Headers: []core.Pair{{Name: "Content-Type", Value: "application/json"}}}}
-	v := present(newStyles(false), res, nil)
+	v := present(newStyles(false), failure{res: res}, 80)
 	v.pages[0] = v.pages[0].resize(80, 5)
 	assert.NotContains(t, strings.Join(v.pages[0].View(), ""), "\x1b")
 
 	res.REST.Body = []byte(`{"a": "x"}`)
-	v = present(newStyles(false), res, nil)
+	v = present(newStyles(false), failure{res: res}, 80)
 	v.pages[0] = v.pages[0].resize(80, 5)
 	assert.Contains(t, strings.Join(v.pages[0].View(), ""), "\x1b")
 }

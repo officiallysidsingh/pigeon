@@ -140,7 +140,7 @@ func TestUnaryShowsDiscovering(t *testing.T) {
 	assert.Nil(t, again, "a second ctrl+s does nothing")
 	m = press(t, next.(Model), "ctrl+x")
 	m = settle(t, m, cmd).m
-	assert.Equal(t, []string{"Not sent:", "context canceled"}, trimAll(responsePane(m)))
+	assert.Equal(t, []string{"Cancelled after 0.1s."}, trimAll(responsePane(m)))
 	assert.Zero(t, count(f.calls, "Send"))
 }
 
@@ -151,7 +151,7 @@ func TestUnaryNeedsAMethod(t *testing.T) {
 	f.calls = nil
 	m = press(t, m, "ctrl+s")
 	assert.Empty(t, f.calls)
-	assert.Equal(t, []string{"Not sent:", "pick a method first (ctrl+p)"}, trimAll(responsePane(m)))
+	assert.Equal(t, []string{"Not sent:", "Pick a method first (ctrl+p)."}, trimAll(responsePane(m)))
 }
 
 func TestUnaryDiscoveryFailure(t *testing.T) {

@@ -76,10 +76,35 @@ func TestBuildUnsupportedMethod(t *testing.T) {
 }
 
 func TestBuildInvalidURL(t *testing.T) {
-	for _, u := range []string{"", "example.com/x", "ftp://example.com", "http://", "http://[::1", "/relative"} {
+	for _, u := range []string{"", "ftp://example.com", "http://", "http://[::1", "/relative", "a b"} {
 		_, err := rest.Build(context.Background(), spec("GET", u))
 		require.EqualError(t, err, `invalid url "`+u+`"`)
 	}
+}
+
+// TestBuildAssumesHTTP checks that a URL with no scheme is sent over http,
+// and that one with a scheme is left as it is.
+func TestBuildAssumesHTTP(t *testing.T) {
+	for in, want := range map[string]string{
+		"127.0.0.1:8651/ok":   "http://127.0.0.1:8651/ok",
+		"localhost/x":         "http://localhost/x",
+		"example.com":         "http://example.com",
+		"example.com/a?b=c":   "http://example.com/a?b=c",
+		"https://x":           "https://x",
+		"HTTP://x":            "http://x",
+		"http://example.com/": "http://example.com/",
+	} {
+		req, err := rest.Build(context.Background(), spec("GET", in))
+		require.NoError(t, err, in)
+		require.Equal(t, want, req.URL.String(), in)
+	}
+	req, err := rest.Build(context.Background(), spec("GET", "127.0.0.1:8651/ok"))
+	require.NoError(t, err)
+	require.Equal(t, "127.0.0.1:8651", req.Host)
+
+	// a scheme that is not http keeps its error
+	_, err = rest.Build(context.Background(), spec("GET", "ftp://x"))
+	require.EqualError(t, err, `invalid url "ftp://x"`)
 }
 
 func TestBuildHeaders(t *testing.T) {

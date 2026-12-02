@@ -255,8 +255,8 @@ func TestCancelStream(t *testing.T) {
 	assert.Nil(t, none, "once is enough")
 	m = settle(t, next.(Model), read).m
 	assert.True(t, s.drained())
-	assert.Contains(t, responseTop(m), " ended · 1 messages ┐")
-	assert.Equal(t, []string{"", " Failed:", " cancelled"}, responsePane(m)[5:])
+	assert.Contains(t, responseTop(m), " cancelled · 1 messages ┐")
+	assert.Equal(t, []string{"", " Cancelled after 0.0s."}, responsePane(m)[5:])
 
 	// a new send starts afresh
 	s2 := newFakeStream()
@@ -282,7 +282,7 @@ func TestCancelWhileOpening(t *testing.T) {
 	assert.Equal(t, []string{"Opening… 0.0s"}, trimAll(responsePane(m)))
 	m = press(t, m, "ctrl+x")
 	m = settle(t, m, cmd).m
-	assert.Equal(t, []string{"Not sent:", "context canceled"}, trimAll(responsePane(m)))
+	assert.Equal(t, []string{"Cancelled after 0.0s."}, trimAll(responsePane(m)))
 }
 
 func TestOpenStreamFails(t *testing.T) {
