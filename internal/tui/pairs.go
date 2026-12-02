@@ -221,7 +221,9 @@ func (m Model) addRow() (Model, tea.Cmd) {
 	before, _ := m.ed()
 	m, cmd := m.withEditor(editor.addRow)
 	if e, ok := m.ed(); ok && !sameRequest(e.work, before.work) {
-		m.setEd(m.openField(e))
+		e = m.openField(e)
+		e.edit.fresh = true
+		m.setEd(e)
 	}
 	return m, cmd
 }

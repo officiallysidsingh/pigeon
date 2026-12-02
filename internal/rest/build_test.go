@@ -308,3 +308,20 @@ func TestBuildKeepsExplicitAcceptEncoding(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{"br"}, req.Header.Values("Accept-Encoding"))
 }
+
+func TestBuildSkipsRowsWithNoName(t *testing.T) {
+	spec := core.RESTSpec{Method: "POST", URL: "https://example.com/x",
+		Params:  []core.Pair{{Value: "lost", Enabled: true}, {Name: "a", Value: "1", Enabled: true}, {Enabled: true}},
+		Headers: []core.Pair{{Value: "lost", Enabled: true}, {Name: "X-A", Value: "1", Enabled: true}, {Enabled: true}},
+		Body: core.Body{Type: core.BodyForm,
+			Form: []core.Pair{{Value: "lost", Enabled: true}, {Name: "f", Value: "1", Enabled: true}, {Enabled: true}}}}
+	req, err := rest.Build(context.Background(), spec)
+	require.NoError(t, err)
+	require.Equal(t, "a=1", req.URL.RawQuery)
+	require.Equal(t, []string{"1"}, req.Header.Values("X-A"))
+	_, empty := req.Header[""]
+	require.False(t, empty, "no header with an empty name")
+	body, err := io.ReadAll(req.Body)
+	require.NoError(t, err)
+	require.Equal(t, "f=1", string(body))
+}

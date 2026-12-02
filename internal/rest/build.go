@@ -92,7 +92,7 @@ func buildURL(spec core.RESTSpec) (*url.URL, error) {
 	}
 	var extra []string
 	for _, p := range spec.Params {
-		if p.Enabled {
+		if named(p) {
 			extra = append(extra, url.QueryEscape(p.Name)+"="+url.QueryEscape(p.Value))
 		}
 	}
@@ -106,9 +106,15 @@ func buildURL(spec core.RESTSpec) (*url.URL, error) {
 	return u, nil
 }
 
+// named reports whether p is sent: it is enabled and has a name. A row
+// with no name, which a file edited by hand can hold, is skipped: as a
+// header it would fail the whole request, and in a query or a form it
+// would add a stray "=".
+func named(p core.Pair) bool { return p.Enabled && p.Name != "" }
+
 func applyHeaders(req *http.Request, headers []core.Pair) {
 	for _, h := range headers {
-		if !h.Enabled {
+		if !named(h) {
 			continue
 		}
 		if http.CanonicalHeaderKey(h.Name) == "Host" {
@@ -158,7 +164,7 @@ func bytesPayload(data []byte, contentType string) payload {
 func formValues(pairs []core.Pair) url.Values {
 	v := url.Values{}
 	for _, p := range pairs {
-		if p.Enabled {
+		if named(p) {
 			v.Add(p.Name, p.Value)
 		}
 	}

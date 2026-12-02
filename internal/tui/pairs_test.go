@@ -44,12 +44,12 @@ func TestPairsAddToggleDelete(t *testing.T) {
 	assert.Equal(t, " Body  [Params]  Headers   Auth   Settings", paneLines(m)[1])
 
 	// a adds a row below and edits its first cell
-	m = press(t, m, "a", "enter")
+	m = press(t, m, "a", "n", "enter")
 	require.Len(t, work(m).REST.Params, 2)
-	assert.Equal(t, core.Pair{Enabled: true}, work(m).REST.Params[1])
-	assert.Equal(t, pairRow(true, "", "", 0), paneLines(m)[3])
+	assert.Equal(t, core.Pair{Name: "n", Enabled: true}, work(m).REST.Params[1])
+	assert.Equal(t, pairRow(true, "n", "", 0), paneLines(m)[3])
 	m = press(t, m, "right", "right")
-	assert.Equal(t, pairRow(true, "", "", 1), paneLines(m)[3], "right stops at the last cell")
+	assert.Equal(t, pairRow(true, "n", "", 1), paneLines(m)[3], "right stops at the last cell")
 	m = press(t, m, "up")
 	assert.Equal(t, pairRow(false, "page", "{{n}}", 1), paneLines(m)[2], "the cell stays the same")
 	m = press(t, m, "left", "left")
@@ -57,7 +57,7 @@ func TestPairsAddToggleDelete(t *testing.T) {
 
 	// x deletes the focused row
 	m = press(t, m, "x")
-	assert.Equal(t, []core.Pair{{Enabled: true}}, work(m).REST.Params)
+	assert.Equal(t, []core.Pair{{Name: "n", Enabled: true}}, work(m).REST.Params)
 	m = press(t, m, "x")
 	assert.Empty(t, work(m).REST.Params)
 	assert.Equal(t, ">No rows. Press a to add one.", paneLines(m)[2])
@@ -130,10 +130,10 @@ func TestFormAndMultipartTables(t *testing.T) {
 
 	m = press(t, m, "up", "right")
 	assert.Equal(t, core.BodyMultipart, work(m).REST.Body.Type)
-	m = press(t, m, "down", "a", "enter", "right", "right", "enter")
+	m = press(t, m, "down", "a", "n", "enter", "right", "right", "enter")
 	m = typeText(t, m, "/tmp/a.png")
 	m = press(t, m, "enter", "right", "space")
-	assert.Equal(t, []core.Part{{File: "/tmp/a.png"}}, work(m).REST.Body.Parts)
+	assert.Equal(t, []core.Part{{Name: "n", File: "/tmp/a.png"}}, work(m).REST.Body.Parts)
 	assert.Equal(t, []core.Pair{{Name: "qty", Value: "2", Enabled: true}}, work(m).REST.Body.Form, "the form stays")
 	row := paneLines(m)[3]
 	assert.True(t, strings.HasPrefix(row, " [ ]  "), row)
@@ -257,7 +257,7 @@ func TestRemoveRowCanBeUndone(t *testing.T) {
 func TestRemoveRowNote(t *testing.T) {
 	// a row with no name is not quoted, a long name is cut, and a hostile
 	// one is made safe to draw
-	m := press(t, traced(t), "a", "enter", "x")
+	m := press(t, traced(t), "a", "n", "enter", "enter", "backspace", "enter", "x")
 	assert.Equal(t, " Row removed · u undo", trimRight(footer(m)))
 	m = press(t, m, "a")
 	m = typeText(t, m, strings.Repeat("n", 50))
@@ -287,4 +287,35 @@ func TestRemoveRowNote(t *testing.T) {
 	// changing the body's type forgets the removal
 	p = press(t, p, "up", "right", "left", "u")
 	assert.Empty(t, work(p).REST.Body.Parts)
+}
+
+func TestNewRowNeverNamedIsDropped(t *testing.T) {
+	headers := func(m Model) []core.Pair { return work(m).REST.Headers }
+	m := press(t, openREST(t, sampleFake(), "orders-api/create-order"), "]", "]", "down", "down")
+	require.Empty(t, headers(m))
+
+	// esc, or enter, on the empty name of a row just added removes the row
+	for _, key := range []string{"esc", "enter"} {
+		got := press(t, m, "a", key)
+		assert.False(t, got.editing(), key)
+		assert.Empty(t, headers(got), key)
+		assert.False(t, got.modified(), key)
+		assert.Nil(t, got.open.ed.undo, "%s: there is nothing to put back", key)
+		assert.NotContains(t, footer(got), "undo", key)
+	}
+	// typed and emptied again, it is still dropped; under another row the focus goes back to that one
+	named := press(t, typeText(t, press(t, m, "a"), "X-A"), "enter")
+	got := press(t, typeText(t, press(t, named, "a"), "x"), "backspace", "esc")
+	assert.Equal(t, []core.Pair{{Name: "X-A", Enabled: true}}, headers(got))
+	assert.Equal(t, stopRow, got.open.ed.at().kind)
+	assert.Equal(t, 0, got.open.ed.at().i)
+
+	// a name typed is kept by enter; esc on a named new row drops what was typed, and so the row
+	assert.Len(t, headers(press(t, typeText(t, press(t, named, "a"), "X-B"), "enter")), 2)
+	assert.Len(t, headers(press(t, typeText(t, press(t, named, "a"), "X-B"), "esc")), 1)
+
+	// a row that was there before and is emptied by the user is left alone
+	cleared := press(t, named, "enter", "ctrl+u", "enter")
+	assert.Equal(t, []core.Pair{{Enabled: true}}, headers(cleared))
+	assert.Equal(t, []core.Pair{{Name: "X-A", Enabled: true}}, headers(press(t, named, "enter", "ctrl+u", "esc")))
 }

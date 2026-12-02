@@ -152,7 +152,8 @@ auth:
 | `auth` | See [auth](#auth). | `type: inherit` |
 
 A **pair** is `{name, value, enabled}`; `enabled` defaults to `true`, and a
-pair with `enabled: false` is kept in the file but not sent.
+pair with `enabled: false` is kept in the file but not sent. A query
+parameter, header or form field whose `name` is empty is not sent either.
 
 `body.type` is one of:
 

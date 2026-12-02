@@ -262,7 +262,9 @@ ignored: pasted text never runs a command.
 On the method, `left`/`right` cycle through GET, POST, PUT, PATCH, DELETE,
 HEAD and OPTIONS, and `enter` lets you type any other method. On a type or a
 yes/no setting, `enter` or `space` changes it (`left`/`right` too, for a
-type). In a table `a` adds a row below and starts editing its name, `space`
+type). In a table `a` adds a row below and starts editing its name; ending
+the edit with the name still empty (`esc`, or `enter` with nothing typed)
+takes the new row away again. `space`
 enables or disables the row and `left`/`right` move between its cells. `x`
 deletes the row, and the bottom line says `Row "X-Trace" removed · u undo`:
 `u` puts the row back where it was. Only the last row deleted can be put

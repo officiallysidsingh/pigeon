@@ -19,6 +19,9 @@ type editing struct {
 	area    area   // the text area, when multi
 	initial string // the widget's text when it opened
 	orig    string // the value before editing
+	// fresh marks the name of a table row that was just added: the row is
+	// removed again if editing ends with the name still empty.
+	fresh bool
 }
 
 // ed is the editor of the open request, when one is open.
@@ -188,9 +191,19 @@ func (m Model) areaKey(msg tea.KeyPressMsg, k string) (Model, tea.Cmd) {
 func (m Model) cancelEdit() Model {
 	e, _ := m.ed()
 	e, _ = e.write(e.edit.initial)
-	e.edit = editing{}
-	m.setEd(e)
+	m.setEd(e.endEdit())
 	return m
+}
+
+// endEdit stops editing. A row that was just added and still has no name
+// is removed, with nothing to undo: it was never a row of the request.
+func (e editor) endEdit() editor {
+	s, fresh := e.edit.at, e.edit.fresh
+	e.edit = editing{}
+	if !fresh || gridOf(&e.work, s.what).cell(s.i, 0) != "" {
+		return e
+	}
+	return e.change(func(r *core.Request) { gridOf(r, s.what).remove(s.i) }).fix()
 }
 
 // widgetValue is the text in the widget being edited.
@@ -226,8 +239,7 @@ func (m Model) stopEdit() Model {
 		e, _ = e.write(e.edit.initial)
 	}
 	m.fail(err)
-	e.edit = editing{}
-	m.setEd(e)
+	m.setEd(e.endEdit())
 	return m
 }
 

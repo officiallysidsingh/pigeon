@@ -66,16 +66,16 @@ func hintContexts() []hintContext {
 			"ctrl+s send  enter edit  " + reqTail + "  ctrl+o editor"},
 		{"request, an empty table", func(t *testing.T) Model { return press(t, rest(t), "]", "down", "down") },
 			"ctrl+s send  a add  " + reqTail},
-		{"request, on a table row", func(t *testing.T) Model { return press(t, rest(t), "]", "down", "down", "a", "enter") },
+		{"request, on a table row", func(t *testing.T) Model { return press(t, rest(t), "]", "down", "down", "a", "n", "enter") },
 			"ctrl+s send  enter edit  a add  x remove  space on/off  " + reqTail},
 		{"request, a row just removed", func(t *testing.T) Model {
-			return press(t, rest(t), "]", "down", "down", "a", "enter", "x", "up", "down")
+			return press(t, rest(t), "]", "down", "down", "a", "n", "enter", "x", "up", "down")
 		}, "ctrl+s send  a add  u undo  " + reqTail},
 		{"request, a row just removed, on a row", func(t *testing.T) Model {
-			return press(t, rest(t), "]", "down", "down", "a", "enter", "a", "enter", "x", "up", "down")
+			return press(t, rest(t), "]", "down", "down", "a", "n", "enter", "a", "n", "enter", "x", "up", "down")
 		}, "ctrl+s send  enter edit  a add  x remove  space on/off  u undo  " + reqTail},
 		{"request, gRPC", grpc, "ctrl+s send  enter edit  ctrl+p method  ctrl+g template  " + reqTail},
-		{"request, gRPC, on a table row", func(t *testing.T) Model { return press(t, grpc(t), "]", "down", "down", "a", "enter") },
+		{"request, gRPC, on a table row", func(t *testing.T) Model { return press(t, grpc(t), "]", "down", "down", "a", "n", "enter") },
 			"ctrl+s send  enter edit  a add  x remove  space on/off  ctrl+p method  ctrl+g template  " + reqTail},
 		{"request, a send in flight", func(t *testing.T) Model { return sending(t, rest(t)) },
 			"ctrl+x cancel  enter edit  " + reqTail},
