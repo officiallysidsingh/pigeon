@@ -749,7 +749,9 @@ Every text colour has a contrast of at least 4.5 to 1 (WCAG AA) with the
 background it is drawn on. Dimmed text, such as hints, inactive tabs, times
 and masked secrets, is overlay2 on the window and a step brighter inside
 dialogs and on the selected row, whose background is lighter. Only border
-lines are fainter than that.
+lines are fainter than that. The figure holds in 24-bit colour: a terminal
+that shows 256 colours (tmux by default, and macOS Terminal.app) gets the
+nearest ones, and dimmed text comes out slightly lower there, about 4.4 to 1.
 
 ### Key reference
 
