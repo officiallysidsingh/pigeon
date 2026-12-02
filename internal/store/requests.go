@@ -155,7 +155,8 @@ func (s *Store) renamer(ref Ref, name string) (func(Ref) error, error) {
 // Move puts a request or folder under newParent, a collection or folder, and
 // returns its new reference. It keeps its file name, or gets it with -2, -3
 // and so on when another name has it there; a name that is taken there is
-// ErrExists. Collections cannot be moved.
+// ErrExists. Moving it to where it is changes nothing. Collections cannot
+// be moved.
 func (s *Store) Move(ref, newParent Ref) (Ref, error) {
 	if err := s.guard(newParent); err != nil {
 		return "", err
@@ -169,6 +170,9 @@ func (s *Store) Move(ref, newParent Ref) (Ref, error) {
 	}
 	if !isDirectory(s.dirPath(newParent)) {
 		return "", ErrNotFound
+	}
+	if newParent == ref.parent() {
+		return ref, nil
 	}
 	if err := s.nameFree(newParent, s.nameAt(ref, isDir), ""); err != nil {
 		return "", err

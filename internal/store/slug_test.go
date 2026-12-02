@@ -478,3 +478,28 @@ func TestRenameToANameTheFileSystemMayTakeForItsOwn(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "ασ", env.Name)
 }
+
+func TestMoveIntoThePlaceItIsInChangesNothing(t *testing.T) {
+	s, root := openAt(t)
+	coll, err := s.CreateCollection("c")
+	require.NoError(t, err)
+	req, err := s.CreateRequest(coll, core.NewREST("Straße"))
+	require.NoError(t, err)
+	folder, err := s.CreateFolder(coll, "Größe")
+	require.NoError(t, err)
+	inner, err := s.CreateRequest(folder, core.NewREST("Maß"))
+	require.NoError(t, err)
+	before := refs(t, s)
+
+	for ref, parent := range map[store.Ref]store.Ref{req: coll, folder: coll, inner: folder} {
+		got, err := s.Move(ref, parent)
+		require.NoError(t, err, ref)
+		require.Equal(t, ref, got)
+	}
+	require.Equal(t, before, refs(t, s))
+	require.FileExists(t, filepath.Join(root, "collections", "c", "straße.yaml"))
+
+	// what is not there is still not found
+	_, err = s.Move("c/ghost", coll)
+	require.ErrorIs(t, err, store.ErrNotFound)
+}

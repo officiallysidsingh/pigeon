@@ -130,7 +130,8 @@ and `enter` opens a request, or opens or closes a folder.
   changes nothing.
 - **Duplicate** (`c`): copies the selected request as `<name> copy`.
 - **Move** (`m`): `up`/`down` (or `k`/`j`) choose the destination collection
-  or folder, `enter` moves, `esc` cancels. Collections cannot be moved.
+  or folder, `enter` moves, `esc` cancels. Choosing the one the item is in
+  already changes nothing. Collections cannot be moved.
 - **Delete** (`d`): the question names the item, shortening a very long name
   with `…`, and the last line reads `y delete   n cancel`. `y` deletes; any
   other key cancels. Deleting a collection or folder deletes everything in
