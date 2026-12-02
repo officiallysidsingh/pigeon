@@ -29,11 +29,11 @@ func TestLongestFileNameFits(t *testing.T) {
 
 	orig := createTemp
 	t.Cleanup(func() { createTemp = orig })
-	longest := ""
+	var temps []string
 	createTemp = func(dir, pattern string) (tempFile, error) {
 		f, err := orig(dir, pattern)
-		if err == nil && len(filepath.Base(f.Name())) > len(longest) {
-			longest = filepath.Base(f.Name())
+		if err == nil {
+			temps = append(temps, filepath.Base(f.Name()))
 		}
 		return f, err
 	}
@@ -43,16 +43,20 @@ func TestLongestFileNameFits(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, first.base(), maxSlug)
 	require.Equal(t, first.base()+"-2", second.base())
-	require.True(t, strings.HasPrefix(longest, "."+second.base()+ext+"-"), longest)
-	require.True(t, strings.HasSuffix(longest, ".tmp"), longest)
-	require.Less(t, len(longest), 255)
+	require.NoError(t, s.SaveEnvironment(core.Environment{Name: strings.Repeat("環", 200)}))
+	require.NoError(t, s.SaveEnvironment(core.Environment{Name: strings.Repeat("環", 200) + "二"}))
+
+	// the temporary name of the longest is its file name between a dot
+	// and a dash, a number and .tmp
+	require.Len(t, temps, 4)
+	require.True(t, strings.HasPrefix(temps[1], "."+second.base()+ext+"-"), temps[1])
+	require.True(t, strings.HasSuffix(temps[1], ".tmp"), temps[1])
+	for _, name := range temps {
+		require.Less(t, len(name), 255, name)
+	}
 	// the number drawn for a temporary name has at most ten digits, and a
 	// name can be given a larger number than -2
 	require.Less(t, len(".")+maxSlug+len("-999")+len(ext)+len("-4294967295.tmp"), 255)
-
-	require.NoError(t, s.SaveEnvironment(core.Environment{Name: strings.Repeat("環", 200)}))
-	require.NoError(t, s.SaveEnvironment(core.Environment{Name: strings.Repeat("環", 200) + "二"}))
-	require.Less(t, len(longest), 255)
 }
 
 func TestRenameRequestChangesNothingWhenTheWriteFails(t *testing.T) {
