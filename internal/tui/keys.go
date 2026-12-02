@@ -119,7 +119,7 @@ var Keys = []KeyBinding{
 	{Keys: []string{"down", "j"}, Pane: paneSidebar, Action: actDown},
 	{Keys: []string{"left", "h"}, Pane: paneSidebar, Action: actCollapse},
 	{Keys: []string{"right", "l"}, Pane: paneSidebar, Action: actExpand},
-	{Keys: []string{"enter"}, Pane: paneSidebar, Action: actEnter, Hint: "open", Rank: 20, When: onItem},
+	{Keys: []string{"enter"}, Pane: paneSidebar, Action: actEnter, Hint: "open", Rank: 20, When: canOpen},
 	{Keys: []string{"/"}, Pane: paneSidebar, Action: actFilter, Hint: "filter", Rank: 23, When: treeShown},
 	{Keys: []string{"esc"}, Pane: paneSidebar, Action: actClearFilter, Hint: "clear filter", Rank: 15, When: filterKept},
 	{Keys: []string{"n"}, Pane: paneSidebar, Action: actNew, Hint: "new", Rank: 21, When: onItem},
@@ -160,7 +160,7 @@ var Keys = []KeyBinding{
 	{Keys: []string{"right"}, Pane: paneResponse, Action: actScrollR},
 	{Keys: []string{"["}, Pane: paneResponse, Action: actRespPrev},
 	{Keys: []string{"]"}, Pane: paneResponse, Action: actRespNext, Hint: "tabs", HintKeys: "[ ]", Rank: 50, When: hasTabs},
-	{Keys: []string{"z"}, Pane: paneResponse, Action: actZoom, Hint: "expand", Rank: 53, HintIn: zoomHint},
+	{Keys: []string{"z"}, Pane: paneResponse, Action: actZoom, Hint: "expand", Rank: 53, When: canZoom, HintIn: zoomHint},
 	{Keys: []string{"y"}, Pane: paneResponse, Action: actYank, Hint: "copy", Rank: 54, When: canCopy},
 }
 

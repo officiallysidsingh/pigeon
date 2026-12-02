@@ -74,6 +74,14 @@ func onItem(m Model) bool {
 	return ok
 }
 
+// canOpen reports whether enter does something on the sidebar's selected
+// row: it opens a request, and opens or closes a collection or folder,
+// except while a filter is kept, which shows every container open.
+func canOpen(m Model) bool {
+	r, ok := m.selected()
+	return ok && (!r.container() || m.filter == "")
+}
+
 // onRequest reports whether the sidebar's selected row is a request.
 func onRequest(m Model) bool {
 	r, ok := m.selected()
@@ -254,10 +262,15 @@ func canScroll(m Model) bool {
 	return false
 }
 
-// canCopy reports whether y copies: a response whose body is text is shown.
+// canCopy reports whether y has something to copy: a response is shown
+// whose body is text, and not empty.
 func canCopy(m Model) bool {
-	return m.resp.stream.phase == streamNone && m.resp.answered() && m.resp.view.text
+	return m.resp.stream.phase == streamNone && m.resp.answered() && m.resp.view.text && m.resp.view.raw != ""
 }
+
+// canZoom reports whether z is hinted: there is a response, a failure or a
+// stream to give the whole window to, or the pane has it already.
+func canZoom(m Model) bool { return m.expanded || m.resp.shown || m.resp.stream.phase != streamNone }
 
 // zoomHint is what z is hinted as.
 func zoomHint(m Model) string {

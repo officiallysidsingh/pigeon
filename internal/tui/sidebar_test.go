@@ -436,7 +436,7 @@ func TestEscClearsAKeptFilter(t *testing.T) {
 	assert.Equal(t, view(m), view(next.(Model)))
 
 	// at 80 columns the filter's key and help both stay
-	narrow := press(t, start(t, Options{Backend: sampleFake(), NoColor: true}, 80, 24), "/", "o", "enter")
+	narrow := press(t, start(t, Options{Backend: sampleFake(), NoColor: true}, 80, 24), "/", "g", "e", "t", "enter")
 	assert.True(t, strings.HasPrefix(footer(narrow), " esc clear filter  enter open  "), footer(narrow))
 	assert.Contains(t, footer(narrow), "  ? help")
 }
