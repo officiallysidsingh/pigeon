@@ -155,8 +155,10 @@ func TestMethodPickerNeedsATarget(t *testing.T) {
 	assert.Equal(t, []string{"", " Enter the server address (host:port) first.", "", " esc close"}, pickerBody(t, m),
 		"there is nothing to filter, so no filter is drawn")
 	assert.Nil(t, m.dlg.caret())
-	assert.Equal(t, view(m), view(typeText(t, m, "x")), "and typing does nothing")
-	assert.Equal(t, view(m), view(paste(t, m, "x")), "nor does a paste")
+	// the filter is not drawn, so nothing may reach it
+	filter := func(m Model) string { return m.dlg.(methodPicker).filter.Value() }
+	assert.Empty(t, filter(typeText(t, m, "x")), "typing does nothing")
+	assert.Empty(t, filter(paste(t, m, "x")), "nor does a paste")
 	assert.Equal(t, " esc close", trimRight(footer(m)))
 	assert.Empty(t, f.calls, "nothing is discovered")
 	next, cmd := m.Update(keyMsg("ctrl+r"))

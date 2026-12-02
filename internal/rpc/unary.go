@@ -187,10 +187,6 @@ func timeoutError(timeout time.Duration) error {
 	return core.WithReason(core.ReasonTimeout, fmt.Errorf("timed out after %s", timeout))
 }
 
-// unreachable is err, a failure to connect, marked with the reason for it:
-// the address refused the connection, the name has no address, or anything
-// else. grpc-go reports all of them as text, so the text is what tells
-// them apart.
 // ConnectCause is the cause in text, the text of a failure to connect to
 // target: without the "connect to <target>: " this package puts in front,
 // and without what grpc-go wraps a cause in, where the text has exactly
@@ -215,6 +211,10 @@ func ConnectCause(text, target string) string {
 // exist this way, not as the system's "no such host".
 const zeroAddresses = "produced zero addresses"
 
+// unreachable is err, a failure to connect, marked with the reason for it:
+// the address refused the connection, the name has no address, or anything
+// else. grpc-go reports all of them as text, so the text is what tells
+// them apart.
 func unreachable(err error) error {
 	reason := core.ReasonConnect
 	switch text := err.Error(); {

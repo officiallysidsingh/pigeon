@@ -44,10 +44,14 @@ func render(m Model) string {
 	return view(m) + "\n" + view(next.(Model))
 }
 
-// responsePane is the text inside the response pane's border.
+// responsePane is the text inside the response pane's border, or nothing
+// in a window too small to have panes.
 func responsePane(m Model) []string {
 	var out []string
 	l := m.layout.Response
+	if m.layout.TooSmall {
+		return nil
+	}
 	for _, r := range lines(m)[l.Y+1 : l.Y+l.H-1] {
 		out = append(out, strings.TrimRight(cut(r, l.X+1, l.X+l.W-1), " "))
 	}

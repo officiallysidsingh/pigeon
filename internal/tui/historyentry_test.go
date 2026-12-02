@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -139,7 +140,7 @@ func TestHistoryEntryOfAStream(t *testing.T) {
 	m = press(t, m, "tab", "down", "enter")
 	assert.Contains(t, strings.Join(responsePane(m), "\n"), "connection refused")
 
-	view := presentEntry(newStyles(true), time.UTC, failure{res: ended.Result}, 80)
+	view := presentEntry(newStyles(true), time.UTC, failure{res: ended.Result})
 	assert.Contains(t, view.pages[0].vp.GetContent(), "stopped", "how a stream ended")
 }
 
@@ -238,4 +239,31 @@ func TestHistoryLineWithoutARequestIsNotShown(t *testing.T) {
 	require.NotPanics(t, func() { m = press(t, m, "enter", "down", "enter") })
 	assert.Equal(t, []string{" No history yet. Send a", " request to see it", " here."}, sidebar(m))
 	assert.Nil(t, m.open)
+}
+
+// TestHistoryEntryOfAStreamThatFailedIsWrappedToThePaneAsItIsNow shows the
+// entry of a stream that failed with no status: the pane shows why, and
+// wraps it to its width whenever it draws it.
+func TestHistoryEntryOfAStreamThatFailedIsWrappedToThePaneAsItIsNow(t *testing.T) {
+	const said = "Timed out: No complete response after 30s. The timeout is in the Settings tab."
+	f := sampleFake()
+	e := grpcEntry("1", "chat.v1.Chat", "Talk", time.Date(2026, 11, 30, 9, 0, 0, 0, time.UTC), "OK")
+	e.Result = core.Result{Kind: core.KindGRPC, Reason: core.ReasonTimeout, Err: "timed out", GRPC: &core.GRPCResult{
+		Messages: []core.StreamMessage{received(1, `{"text":"hello"}`), received(2, `{"text":"again"}`)}}}
+	f.history = []core.HistoryEntry{e}
+	m := press(t, viewing(t, f), "tab", "tab")
+	whole := func(m Model) string {
+		return strings.Join(strings.Fields(strings.Join(responsePane(m), " ")), " ")
+	}
+	var rows []int
+	for _, width := range []int{200, 80, 200} {
+		m = send(t, m, tea.WindowSizeMsg{Width: width, Height: 30}).m
+		assert.Contains(t, whole(m), said, "the whole sentence at width %d", width)
+		for _, row := range responsePane(m) {
+			assert.LessOrEqual(t, displayWidth(row), m.layout.Response.W-2)
+		}
+		rows = append(rows, len(responsePane(m)))
+	}
+	assert.Greater(t, rows[1], rows[0], "narrow, it takes more rows")
+	assert.Equal(t, rows[0], rows[2], "and wide again, as few as before")
 }

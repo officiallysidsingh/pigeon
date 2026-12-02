@@ -374,7 +374,7 @@ func TestStreamFailureIsWrappedToThePaneAsItIsNow(t *testing.T) {
 		return strings.Join(strings.Fields(strings.Join(responsePane(m), " ")), " ")
 	}
 	assert.Contains(t, strings.Join(responsePane(m), "\n"), " No complete response after 30s. The timeout is in the Settings tab.")
-	m = send(t, m, tea.WindowSizeMsg{Width: 84, Height: 30}).m
+	m = send(t, m, tea.WindowSizeMsg{Width: 80, Height: 30}).m
 	assert.Contains(t, whole(m), said, "the whole sentence, on wrapped lines")
 	for _, row := range responsePane(m) {
 		assert.LessOrEqual(t, displayWidth(row), m.layout.Response.W-2)
