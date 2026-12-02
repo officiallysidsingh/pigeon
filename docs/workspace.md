@@ -282,19 +282,26 @@ variables:
   is stored in `prod-eu.yaml` and "本番" in `本番.yaml`. When another
   environment has that file, the new one gets the slug with `-2`, then `-3`,
   and so on: "🐦" and "🚀" are `untitled.yaml` and `untitled-2.yaml`.
-- An environment is found by its `name`, whatever its file is called: the
+- An environment is chosen by its `name`, whatever its file is called: the
   interface, `--env` and `config.yaml` all use the name, compared without
   regard to case or to how accents were typed. So a file you named yourself,
-  `prod.yaml` holding `name: Production`, is the environment "Production"
-  (and not "prod"), and a file written by an earlier version under another
-  slug is still found. Two environments cannot have the same name; creating
-  or renaming to a second one is refused with `"<name>" already exists here`.
-  A symbolic link where the slug of the name would be is refused.
+  `prod.yaml` holding `name: Production`, is the environment "Production",
+  and a file written by an earlier version under another slug is still
+  found.
+- Its file name is accepted too, when no environment has that name: with the
+  file above, `--env prod` chooses "Production", unless another environment
+  is called "prod", which then wins. The file name is taken as typed, or as
+  its slug, without the extension. A file with no `name` is called by its
+  file name, and listed under it.
+- Two environments cannot have the same name; creating or renaming to a
+  second one is refused with `"<name>" already exists here`. Only names
+  count for that, not file names. A symbolic link where the slug of the name
+  would be is refused.
 - A variable name may appear only once in an environment; a file that repeats
   one is an error. `secret` is optional and defaults to `false`.
 - The interface lists the display names sorted without regard to case. A file
-  that cannot be loaded is left out of the list; loading it by the name its
-  file name gives reports the error.
+  that cannot be loaded is left out of the list; choosing it by its file
+  name reports the error.
 - Saving an environment in the interface writes the file its name gives and,
   when it was in another file (it was renamed, or its file was not named by
   this rule), removes that one; it never replaces another environment's file.

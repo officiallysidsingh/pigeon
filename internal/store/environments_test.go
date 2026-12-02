@@ -358,10 +358,8 @@ func TestEnvironmentIsFoundByItsName(t *testing.T) {
 		require.NoError(t, err, name)
 		require.Equal(t, fold(name), fold(got.Name))
 	}
-	for _, name := range []string{"caf", "untitled", "prod", "nope"} {
-		_, err := s.LoadEnvironment(name)
-		require.ErrorIs(t, err, store.ErrNotFound, "%q is a file name, not a name", name)
-	}
+	_, err = s.LoadEnvironment("nope")
+	require.ErrorIs(t, err, store.ErrNotFound)
 
 	// saving it writes the file it is in
 	require.NoError(t, s.SaveEnvironment(core.Environment{Name: "Production", Variables: []core.Variable{{Name: "x"}}}))
@@ -453,8 +451,18 @@ func TestEnvironmentLookupFailures(t *testing.T) {
 	_, err := s.LoadEnvironment("dev")
 	var fe *store.FileError
 	require.ErrorAs(t, err, &fe)
-	require.ErrorIs(t, s.RenameEnvironment("", core.Environment{Name: "Dev"}), store.ErrExists, "its file is taken")
+	// only a name stands in the way of a new environment: it gets another file
+	require.NoError(t, s.RenameEnvironment("", core.Environment{Name: "Dev"}))
+	require.Equal(t, []string{"dev-2.yaml", "dev.yaml"}, envFiles(t, root))
+	// the name wins over the file name; then the file name is all there is
 	require.NoError(t, s.DeleteEnvironment("dev"))
+	require.Equal(t, []string{"dev.yaml"}, envFiles(t, root))
+	require.NoError(t, s.DeleteEnvironment("dev"))
+	require.Empty(t, envFiles(t, root))
+	require.NoError(t, os.Remove(filepath.Join(root, "environments")))
+	_, err = s.LoadEnvironment("x")
+	require.ErrorIs(t, err, store.ErrNotFound, "no directory, so no environment")
+	require.NoError(t, os.Mkdir(filepath.Join(root, "environments"), 0o700))
 
 	readOnly(t, filepath.Join(root, "environments"), 0o000)
 	_, err = s.LoadEnvironment("x")
@@ -463,4 +471,112 @@ func TestEnvironmentLookupFailures(t *testing.T) {
 	require.ErrorIs(t, s.DeleteEnvironment("x"), os.ErrPermission)
 	require.ErrorIs(t, s.RenameEnvironment("", core.Environment{Name: "x"}), os.ErrPermission)
 	require.ErrorIs(t, s.RenameEnvironment("x", core.Environment{Name: "y"}), os.ErrPermission)
+}
+
+func TestEnvironmentFileNameIsAcceptedWhenNoNameMatches(t *testing.T) {
+	s, root := openAt(t)
+	put(t, root, "environments/prod.yaml", "version: 1\nname: Production\nvariables:\n  - {name: a, value: live}\n")
+	for _, name := range []string{"Production", "production", "prod", "Prod", "PROD!"} {
+		got, err := s.LoadEnvironment(name)
+		require.NoError(t, err, name)
+		require.Equal(t, "Production", got.Name, name)
+	}
+	_, err := s.LoadEnvironment("pro")
+	require.ErrorIs(t, err, store.ErrNotFound)
+
+	// a file name as typed, where the slug would be another
+	put(t, root, "environments/My Env.yaml", "version: 1\nname: Mine\n")
+	got, err := s.LoadEnvironment("My Env")
+	require.NoError(t, err)
+	require.Equal(t, "Mine", got.Name)
+	for _, bad := range []string{"../config", "../environments/prod", "prod.yaml", "/etc/passwd", "."} {
+		_, err := s.LoadEnvironment(bad)
+		require.ErrorIs(t, err, store.ErrNotFound, bad)
+	}
+	require.NoError(t, s.DeleteEnvironment("My Env"))
+
+	// a name always wins over a file name
+	put(t, root, "environments/other.yaml", "version: 1\nname: prod\nvariables:\n  - {name: a, value: other}\n")
+	got, err = s.LoadEnvironment("prod")
+	require.NoError(t, err)
+	require.Equal(t, "other", got.Variables[0].Value)
+	got, err = s.LoadEnvironment("Production")
+	require.NoError(t, err)
+	require.Equal(t, "live", got.Variables[0].Value)
+
+	// a file name does not stand in the way of a new environment, nor is it written over
+	require.NoError(t, s.DeleteEnvironment("prod"))
+	require.Equal(t, []string{"prod.yaml"}, envFiles(t, root), "the one called prod went, not the file prod.yaml")
+	require.NoError(t, s.RenameEnvironment("", core.Environment{Name: "prod"}))
+	require.NoError(t, s.SaveEnvironment(core.Environment{Name: "PROD"}))
+	require.Equal(t, []string{"prod-2.yaml", "prod.yaml"}, envFiles(t, root))
+	got, err = s.LoadEnvironment("Production")
+	require.NoError(t, err)
+	require.Equal(t, "live", got.Variables[0].Value)
+	require.ErrorIs(t, s.RenameEnvironment("", core.Environment{Name: "production"}), store.ErrExists)
+}
+
+func TestDeleteAndRenameThroughTheFileName(t *testing.T) {
+	s, root := openAt(t)
+	file := "version: 1\nname: Production\nvariables:\n  - {name: a, value: live}\n"
+	put(t, root, "environments/prod.yaml", file)
+	put(t, root, "environments/keep.yaml", "version: 1\nname: Keep\n")
+	require.NoError(t, s.SaveConfig(store.Config{Environment: "Production", HistoryDays: 30}))
+
+	// renamed by its file name: that file goes, and config.yaml follows
+	require.NoError(t, s.RenameEnvironment("prod", core.Environment{Name: "Live"}))
+	require.Equal(t, []string{"keep.yaml", "live.yaml"}, envFiles(t, root))
+	c, err := s.LoadConfig()
+	require.NoError(t, err)
+	require.Equal(t, "Live", c.Environment)
+
+	// config.yaml may name it by its file name too
+	put(t, root, "environments/prod.yaml", file)
+	require.NoError(t, s.SaveConfig(store.Config{Environment: "prod", HistoryDays: 30}))
+	require.NoError(t, s.RenameEnvironment("Production", core.Environment{Name: "Stage"}))
+	c, err = s.LoadConfig()
+	require.NoError(t, err)
+	require.Equal(t, "Stage", c.Environment)
+	require.Equal(t, []string{"keep.yaml", "live.yaml", "stage.yaml"}, envFiles(t, root))
+
+	// saved under its own name, it moves to the file that name gives
+	put(t, root, "environments/prod.yaml", file)
+	require.NoError(t, s.RenameEnvironment("prod", core.Environment{Name: "Production"}))
+	require.Equal(t, []string{"keep.yaml", "live.yaml", "production.yaml", "stage.yaml"}, envFiles(t, root))
+	require.NoError(t, s.DeleteEnvironment("Production"))
+
+	// deleted by its file name: that file goes, and config.yaml names none
+	put(t, root, "environments/prod.yaml", file)
+	require.NoError(t, s.SaveConfig(store.Config{Environment: "Production", HistoryDays: 30}))
+	require.NoError(t, s.DeleteEnvironment("prod"))
+	require.Equal(t, []string{"keep.yaml", "live.yaml", "stage.yaml"}, envFiles(t, root))
+	c, err = s.LoadConfig()
+	require.NoError(t, err)
+	require.Empty(t, c.Environment)
+}
+
+func TestEnvironmentFileWithoutAName(t *testing.T) {
+	s, root := openAt(t)
+	put(t, root, "environments/Scratch.yaml", "version: 1\nvariables:\n  - {name: a, value: one}\n")
+	names, err := s.Environments()
+	require.NoError(t, err)
+	require.Equal(t, []string{"Scratch"}, names, "listed under its file name")
+	for _, name := range []string{"Scratch", "scratch"} {
+		got, err := s.LoadEnvironment(name)
+		require.NoError(t, err, name)
+		require.Equal(t, "Scratch", got.Name)
+		require.Equal(t, "one", got.Variables[0].Value)
+	}
+	require.ErrorIs(t, s.RenameEnvironment("", core.Environment{Name: "scratch"}), store.ErrExists, "it has that name")
+
+	// saved, its name is written, in a file of the usual name
+	got, err := s.LoadEnvironment("Scratch")
+	require.NoError(t, err)
+	require.NoError(t, s.RenameEnvironment("Scratch", got))
+	require.Equal(t, []string{"scratch.yaml"}, envFiles(t, root))
+	b, err := os.ReadFile(filepath.Join(root, "environments", "scratch.yaml"))
+	require.NoError(t, err)
+	require.Contains(t, string(b), "name: Scratch\n")
+	require.NoError(t, s.DeleteEnvironment("Scratch"))
+	require.Empty(t, envFiles(t, root))
 }

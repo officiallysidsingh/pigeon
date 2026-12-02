@@ -349,12 +349,30 @@ func TestRunEnvIsFoundByItsName(t *testing.T) {
 		require.Equal(t, "https://example.test/from-env", h.sender.got.REST.URL, tt.rule)
 	}
 
-	// a file name is not a name
+	// its file name is accepted too, when no environment has that name
 	h := newHarness(t)
-	require.NoError(t, os.WriteFile(filepath.Join(h.root, "environments", "prod.yaml"),
-		fmt.Appendf(nil, file, "Production", "x"), 0o600))
-	require.Equal(t, cli.ExitUsage, h.run("run", "demo/get", "--env", "prod"))
-	require.Equal(t, "pigeon: environment \"prod\" not found\n", h.err.String())
+	envs := filepath.Join(h.root, "environments")
+	require.NoError(t, os.WriteFile(filepath.Join(envs, "prod.yaml"), fmt.Appendf(nil, file, "Production", "live"), 0o600))
+	for _, arg := range []string{"prod", "Production"} {
+		require.Equal(t, cli.ExitOK, h.run("run", "demo/get", "--env", arg), "%s: %s", arg, h.err.String())
+		require.Equal(t, "https://example.test/live", h.sender.got.REST.URL, arg)
+	}
+	// a name wins over a file name
+	require.NoError(t, os.WriteFile(filepath.Join(envs, "other.yaml"), fmt.Appendf(nil, file, "prod", "other"), 0o600))
+	require.Equal(t, cli.ExitOK, h.run("run", "demo/get", "--env", "prod"), h.err.String())
+	require.Equal(t, "https://example.test/other", h.sender.got.REST.URL)
+	require.Equal(t, cli.ExitOK, h.run("run", "demo/get", "--env", "Production"), h.err.String())
+	require.Equal(t, "https://example.test/live", h.sender.got.REST.URL)
+
+	// a file with no name goes by its file name
+	require.NoError(t, os.WriteFile(filepath.Join(envs, "bare.yaml"),
+		[]byte("version: 1\nvariables:\n  - {name: path, value: bare}\n"), 0o600))
+	require.Equal(t, cli.ExitOK, h.run("run", "demo/get", "--env", "bare"), h.err.String())
+	require.Equal(t, "https://example.test/bare", h.sender.got.REST.URL)
+
+	h.err.Reset()
+	require.Equal(t, cli.ExitUsage, h.run("run", "demo/get", "--env", "nope"))
+	require.Equal(t, "pigeon: environment \"nope\" not found\n", h.err.String())
 }
 
 func TestRunBadVar(t *testing.T) {

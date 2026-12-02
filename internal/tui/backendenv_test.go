@@ -127,3 +127,26 @@ func TestEnvironmentInAFileNamedByAnOlderRule(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, entries)
 }
+
+// TestEnvironmentFileWithoutANameIsSelectedByConfig starts the interface
+// on a workspace whose config.yaml names an environment file that has no
+// name of its own, by its file name.
+func TestEnvironmentFileWithoutANameIsSelectedByConfig(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "ws")
+	st, err := store.Open(root)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(root, "environments", "bare.yaml"),
+		[]byte("version: 1\nvariables:\n  - {name: a, value: one}\n"), 0o600))
+	require.NoError(t, st.SaveConfig(store.Config{Environment: "bare", HistoryDays: 30}))
+	_, err = st.CreateCollection("c")
+	require.NoError(t, err)
+	_, err = st.CreateRequest("c", restReq("Get", "GET", "https://example.test/{{a}}"))
+	require.NoError(t, err)
+	sender := &urlSender{}
+	m := plain(t, NewBackend(&engine.Engine{Store: st, REST: sender}))
+	assert.Contains(t, header(m), "env: bare")
+	assert.Contains(t, dialogText(press(t, m, "ctrl+e")), " > bare ✓")
+
+	m = press(t, selectRef(t, m, "c/get"), "enter", "ctrl+s")
+	assert.Equal(t, "https://example.test/one", sender.url, strings.Join(responsePane(m), "\n"))
+}

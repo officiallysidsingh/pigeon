@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -18,50 +19,69 @@ func (s *Store) environmentFile(base string) string {
 	return filepath.Join(s.root, environmentsDir, base+ext)
 }
 
-// findEnvironment is the file of the environment called name: the one the
-// slug of name gives, when the environment in it has that name, or else
+// environmentNamed is the file of the environment whose name is name:
 // whichever file holds an environment of that name, so that a file named
-// by hand, or by an older rule, is found too. Names are compared as fold
-// spells them. A file at the slug's place that cannot be loaded is
-// returned as well, so that loading it says why. A symbolic link there is
-// refused, and no environment of that name is ErrNotFound.
-func (s *Store) findEnvironment(name string) (string, error) {
-	p := s.environmentFile(Slug(name))
-	if isSymlink(p) {
+// by hand, or by an older rule, is found as one named after the slug is.
+// Names are compared as fold spells them. A symbolic link where the slug
+// would be is refused, and no environment of that name is ErrNotFound.
+func (s *Store) environmentNamed(name string) (string, error) {
+	if isSymlink(s.environmentFile(Slug(name))) {
 		return "", ErrInvalidRef
 	}
-	e, loadErr := loadEnvironmentFile(p)
-	if loadErr == nil && fold(e.Name) == fold(name) {
-		return p, nil
-	}
-	found, err := s.scanEnvironments(name)
-	if err == nil || !errors.Is(err, ErrNotFound) {
-		return found, err
-	}
-	if loadErr == nil || errors.Is(loadErr, ErrNotFound) {
-		return "", ErrNotFound
-	}
-	return p, nil
+	return s.scanEnvironments(func(path, _ string) bool {
+		e, err := loadEnvironmentFile(path)
+		return err == nil && fold(e.Name) == fold(name)
+	})
 }
 
-// scanEnvironments looks through environments/ for the file of the
-// environment called name, leaving out what cannot be loaded.
-func (s *Store) scanEnvironments(name string) (string, error) {
+// findEnvironment is the file of the environment chosen with name: the
+// one of that name or, when no environment has that name, the file called
+// name, as typed or as its slug, whatever the environment in it is called
+// and whether or not it can be loaded.
+func (s *Store) findEnvironment(name string) (string, error) {
+	p, err := s.environmentNamed(name)
+	if !errors.Is(err, ErrNotFound) {
+		return p, err
+	}
+	for _, want := range []string{name, Slug(name)} {
+		p, err = s.scanEnvironments(func(_, base string) bool { return base == want })
+		if !errors.Is(err, ErrNotFound) {
+			break
+		}
+	}
+	return p, err
+}
+
+// scanEnvironments looks through the files of environments/ for the first
+// that match accepts, given its path and its name without the extension.
+func (s *Store) scanEnvironments(match func(path, base string) bool) (string, error) {
 	dir := filepath.Join(s.root, environmentsDir)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return "", notFound(err)
 	}
 	for _, e := range entries {
-		if !e.Type().IsRegular() || filepath.Ext(e.Name()) != ext {
+		base, isYAML := strings.CutSuffix(e.Name(), ext)
+		if !e.Type().IsRegular() || !isYAML {
 			continue
 		}
-		p := filepath.Join(dir, e.Name())
-		if env, err := loadEnvironmentFile(p); err == nil && fold(env.Name) == fold(name) {
+		if p := filepath.Join(dir, e.Name()); match(p, base) {
 			return p, nil
 		}
 	}
 	return "", ErrNotFound
+}
+
+// fileBase is the name of the file at path without its extension.
+func fileBase(path string) string { return strings.TrimSuffix(filepath.Base(path), ext) }
+
+// nameIn is the name of the environment in the file p, or name when it
+// cannot be loaded.
+func nameIn(p, name string) string {
+	if e, err := loadEnvironmentFile(p); err == nil {
+		return e.Name
+	}
+	return name
 }
 
 // newEnvironmentFile is the file a new environment called name is written
@@ -74,8 +94,9 @@ func (s *Store) newEnvironmentFile(name, self string) string {
 	}))
 }
 
-// LoadEnvironment reads the environment called name. A missing environment
-// is ErrNotFound; any other failure is a *FileError.
+// LoadEnvironment reads the environment called name, or, when there is
+// none, the one in the file called name. A missing environment is
+// ErrNotFound; any other failure is a *FileError.
 func (s *Store) LoadEnvironment(name string) (core.Environment, error) {
 	p, err := s.findEnvironment(name)
 	if err != nil {
@@ -84,10 +105,15 @@ func (s *Store) LoadEnvironment(name string) (core.Environment, error) {
 	return loadEnvironmentFile(p)
 }
 
+// loadEnvironmentFile reads the environment in the file at path. One with
+// no name goes by the name of its file.
 func loadEnvironmentFile(path string) (core.Environment, error) {
 	var f environmentFile
 	if err := readYAML(path, &f); err != nil {
 		return core.Environment{}, err
+	}
+	if f.Name == "" {
+		f.Name = fileBase(path)
 	}
 	seen := make(map[string]bool, len(f.Variables))
 	for _, v := range f.Variables {
@@ -102,7 +128,7 @@ func loadEnvironmentFile(path string) (core.Environment, error) {
 // SaveEnvironment writes e atomically: over the environment of its name,
 // when there is one, or to a new file named after the slug of its name.
 func (s *Store) SaveEnvironment(e core.Environment) error {
-	p, err := s.findEnvironment(e.Name)
+	p, err := s.environmentNamed(e.Name)
 	if errors.Is(err, ErrNotFound) {
 		p, err = s.newEnvironmentFile(e.Name, ""), nil
 	}
@@ -119,10 +145,11 @@ func (s *Store) DeleteEnvironment(name string) error {
 	if err != nil {
 		return err
 	}
+	was := nameIn(p, name)
 	if err := notFound(removeFile(p)); err != nil {
 		return err
 	}
-	return s.followConfig(name, "")
+	return s.followConfig("", name, was, fileBase(p))
 }
 
 // Environments returns the display names of all environments, sorted without
@@ -160,13 +187,14 @@ func (s *Store) RenameEnvironment(old string, e core.Environment) error {
 	if err != nil {
 		return err
 	}
+	was := nameIn(from, old)
 	if err := rewrite(from, to, environmentToFile(e)); err != nil {
 		return err
 	}
 	if old == "" {
 		return nil
 	}
-	return s.followConfig(old, e.Name)
+	return s.followConfig(e.Name, old, was, fileBase(from))
 }
 
 // rewrite writes v to the file to, in place of the file from, which is
@@ -199,7 +227,7 @@ func (s *Store) renameTarget(old, name string) (from, to string, err error) {
 			return "", "", err
 		}
 	}
-	at, err := s.findEnvironment(name)
+	at, err := s.environmentNamed(name)
 	switch {
 	case err == nil && at != from:
 		return "", "", &TakenError{Name: name}
@@ -210,13 +238,15 @@ func (s *Store) renameTarget(old, name string) (from, to string, err error) {
 }
 
 // followConfig makes config.yaml name the environment called name, or none
-// when name is empty, when it names the environment called old.
-func (s *Store) followConfig(old, name string) error {
+// when name is empty, when it names the environment by one of was: what
+// it was chosen with, what it was called, and what its file was called.
+func (s *Store) followConfig(name string, was ...string) error {
 	c, err := s.LoadConfig()
 	if err != nil {
 		return err
 	}
-	if c.Environment == "" || fold(c.Environment) != fold(old) || c.Environment == name {
+	named := func(old string) bool { return fold(old) == fold(c.Environment) }
+	if c.Environment == "" || c.Environment == name || !slices.ContainsFunc(was, named) {
 		return nil
 	}
 	c.Environment = name
