@@ -1,4 +1,4 @@
- pigeon                                                                        env: local ▾  ? help 
+ pigeon                                                                 env: local (ctrl+e)  ? help 
 ┌─ Collections ─────────┐┌─ ▶ Request · Notify ────────────────────────────────────────────────────┐
 │  ▾ go-notify          ││ localhost:50051                        notify.v1.Notifier/Send [ Send ] │
 │>   gRPC Notify        ││[Message]  Metadata   Auth   Settings                                    │
@@ -27,4 +27,4 @@
 │                       ││       "user-agent"                                                      │
 │                       ││     ]                                                                   │
 └───────────────────────┘└─────────────────────────────────────────────────────────────────────────┘
- ] tab  enter edit  a add  x remove  ctrl+o editor  ctrl+p method  ctrl+g template  tab pane  q quit
+ ctrl+s send message  ctrl+d done sending  ctrl+x cancel  enter edit  [ ] tabs  tab pane  ? help    

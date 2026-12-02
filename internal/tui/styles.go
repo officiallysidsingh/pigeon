@@ -2,7 +2,9 @@ package tui
 
 import (
 	"image/color"
+	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -125,15 +127,35 @@ func (st styles) method(label string) lipgloss.Style {
 // modifiedMark marks a request with edits not saved.
 const modifiedMark = "●"
 
-// splitHint splits a hint into its keys and its action. A hint is its keys,
-// a space and a one-word action, except "type to filter", which names no
-// key and is all action.
-func splitHint(h string) (keys, action string) {
-	i := strings.LastIndex(h, " ")
-	if i < 0 || strings.HasPrefix(h, "type ") {
-		return "", h
+// namedKeys are the words of a hint that name a key, or join two.
+var namedKeys = []string{"enter", "esc", "tab", "space", "left", "right", "home", "end", "backspace", "delete", "or"}
+
+// keyWord reports whether w, a word of a hint, names keys and not what they
+// do: a key with a modifier, or named keys and single characters, alone or
+// joined with /.
+func keyWord(w string) bool {
+	w = strings.TrimSuffix(w, ",")
+	if strings.Contains(w, "+") {
+		return true
 	}
-	return h[:i], h[i+1:]
+	for _, part := range strings.Split(w, "/") {
+		if utf8.RuneCountInString(part) > 1 && !slices.Contains(namedKeys, part) {
+			return false
+		}
+	}
+	return true
+}
+
+// splitHint splits a hint into its keys and its action. A hint is its keys,
+// one or more words that keyWord takes for keys, then an action of one or
+// more words. "type to filter" names no key and is all action.
+func splitHint(h string) (keys, action string) {
+	words := strings.Split(h, " ")
+	n := 0
+	for n < len(words)-1 && keyWord(words[n]) {
+		n++
+	}
+	return strings.Join(words[:n], " "), strings.Join(words[n:], " ")
 }
 
 // hint draws one hint of the footer, a dialog or help: its keys in the key

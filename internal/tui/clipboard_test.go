@@ -27,7 +27,7 @@ func TestExpandResponse(t *testing.T) {
 	for i, r := range rows {
 		assert.Equal(t, 100, displayWidth(r), "row %d", i)
 	}
-	assert.Contains(t, footer(m), "z expand")
+	assert.Contains(t, footer(m), "z restore")
 
 	// a new window size keeps it expanded
 	m = send(t, m, tea.WindowSizeMsg{Width: 80, Height: 24}).m

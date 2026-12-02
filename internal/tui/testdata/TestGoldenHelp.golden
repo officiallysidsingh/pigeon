@@ -1,4 +1,4 @@
- pigeon                                                                           env: none  ? help 
+ pigeon                                                                  env: none (ctrl+e)  ? help 
 ┌─ ▶ Colle┌─ Help · Collections ─────────────────────────────────────────────────────────┐─────────┐
 │> ▾ go-no│ Anywhere                                                                     │         │
 │    gRPC │   tab                 next pane                                              │         │

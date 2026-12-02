@@ -46,7 +46,7 @@ directory that does not exist is created.
 ### The layout
 
 ```
- pigeon                                                                        env: local ▾  ? help
+ pigeon                                                                 env: local (ctrl+e)  ? help
 ┌─ ▶ Collections ───────┐┌─ Request · Get order ───────────────────────────────────────────────────┐
 │  ▾ go-notify          ││ GET      https://example.test/orders/1                         [ Send ] │
 │    gRPC Notify        ││[Body]  Params   Headers   Auth   Settings                               │
@@ -72,8 +72,8 @@ directory that does not exist is created.
 └───────────────────────┘└─────────────────────────────────────────────────────────────────────────┘
 ```
 
-- The top line shows the active environment, `env: <name> ▾`, or
-  `env: none`; `ctrl+e` changes it (see
+- The top line shows the active environment and the key that changes it,
+  `env: <name> (ctrl+e)`, or `env: none (ctrl+e)` (see
   [environments and variables](#environments-and-variables)).
 - **Collections**, on the left, is the workspace tree: collections, then
   their folders and requests (`H` shows the [history](#history) there
@@ -88,10 +88,22 @@ directory that does not exist is created.
   [editing a gRPC request](#editing-a-grpc-request).
 - **Response**, bottom right, shows what came back from the last send. See
   [sending and the response](#sending-and-the-response).
-- The bottom line lists the keys that work right now: those of the pane with
-  focus, or, while the filter, a prompt or help is open, that prompt's own
-  keys. A message takes its place until the next key. Errors, for example a
-  name that is already taken, appear there and change nothing.
+- The bottom line hints the keys that do something where you are: it changes
+  with the pane that has focus, with what is selected or focused in it, and
+  with what is running. `c duplicate` shows only on a request, `a add`,
+  `x remove` and `space on/off` only on a table, the gRPC keys only in a gRPC
+  request, `↑/↓ scroll` only when the response is longer than its pane. The
+  hints come in order of use: first the keys of a call that is running
+  (`ctrl+x cancel`, and on a stream `ctrl+s send message` and
+  `ctrl+d done sending`), then what the pane is for (`ctrl+s send` and
+  `enter edit` in the request pane), then the keys that work in every pane,
+  then the ones used least. A hint such as `[ ] tabs` or `g/G top/end` names
+  two keys. When the window is too narrow for all of them, hints are left out
+  from the end, but the first one and `? help` always stay. The line is not
+  the whole list: [help](#help) shows every key of the pane. While the
+  filter, a prompt or help is open, the line shows that prompt's own keys
+  instead. A message takes its place until the next key. Errors, for example
+  a name that is already taken, appear there and change nothing.
 
 ### Panes and focus
 
@@ -422,6 +434,12 @@ again, and so does scrolling down to the end. The newest 10,000 messages are
 kept; once more have arrived the first line says how many earlier ones were
 dropped, and the numbers go on counting.
 
+Until the first message the pane says which keys work on the stream:
+`No messages yet. ctrl+s sends the message above · ctrl+d finishes sending · ctrl+x cancels`,
+or `No messages yet. ctrl+x cancels` for a server-streaming method and once
+the sending side is closed. The bottom line starts with the same keys while
+the stream is open, in every pane.
+
 While the stream is open only the **Messages** tab exists. When it ends the
 title shows the status, how many messages there were and how long it took
 (`OK · 4 messages · 1500ms`), and **Headers** and **Trailers** appear; an
@@ -670,7 +688,8 @@ pane with focus (the history's, while the sidebar shows it), then the keys of
 text fields and of the text area, one key on each line. When it does not fit
 the window it scrolls: `up`/`down`, `pgup`/`pgdown` and `home`/`end` move it,
 and its last line says `↓ more` while there is more below. `esc` or `?`
-closes it. The bottom line shows as many of the pane's hints as fit.
+closes it. Help lists every key of the pane, whether or not the bottom line
+hints it at the moment.
 The keys that act while a field is edited are listed in
 [editing a REST request](#editing-a-rest-request).
 

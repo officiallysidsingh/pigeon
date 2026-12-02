@@ -2,20 +2,24 @@ package tui
 
 import "strings"
 
-// headerLine is the top row: the program's name, the environment, with a
-// ▾ saying it can be changed, or none, and the help key.
+// envKey is the key that picks the environment, as the header names it.
+const envKey = "ctrl+e"
+
+// headerLine is the top row: the program's name, the environment, or none,
+// with the key that changes it, and the help key.
 func headerLine(st styles, width int, env string) string {
-	shown := clean(env) + " ▾"
+	shown := clean(env)
 	if env == "" {
 		shown = noEnvironment
 	}
 	left := " pigeon"
-	right := "env: " + shown + "  ? help "
+	right := "env: " + shown + " (" + envKey + ")  ? help "
 	gap := width - displayWidth(left) - displayWidth(right)
 	if gap < 1 {
 		return st.paint(st.bar, fit(left+" "+right, width))
 	}
-	right = st.dim.Render("env: ") + st.env.Render(shown) + "  " + st.hint("? help") + " "
+	right = st.dim.Render("env: ") + st.env.Render(shown) + st.dim.Render(" (") + st.key.Render(envKey) + st.dim.Render(")") +
+		"  " + st.hint("? help") + " "
 	return st.paint(st.bar, st.app.Render(left)+strings.Repeat(" ", gap)+right)
 }
 

@@ -33,7 +33,7 @@ func TestServerStreamAppendsAndFollows(t *testing.T) {
 	assert.Equal(t, 1, count(f.calls, "OpenStream go-notify/notify local"))
 	assert.Zero(t, count(f.calls, "Send"))
 	assert.Contains(t, responseTop(m), " streaming · 0 messages ┐")
-	assert.Equal(t, []string{"[Messages]", " No messages yet."}, responsePane(m))
+	assert.Equal(t, []string{"[Messages]", " No messages yet. ctrl+x cancels"}, responsePane(m))
 
 	s.emit(numbered(1))
 	m, read = pump(t, m, read, 1)

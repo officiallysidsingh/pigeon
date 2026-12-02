@@ -505,18 +505,19 @@ func TestInitDoesNotAskForBackground(t *testing.T) {
 	}
 }
 
-// TestHintsSplitIntoKeysAndOneWordAction pins the rule that colours hints:
-// every hint is its keys, a space and a one-word action. The only hint that
-// names no key is the filter's "type to filter"; any other hint that breaks
-// the rule, such as a two-word action, fails here.
-func TestHintsSplitIntoKeysAndOneWordAction(t *testing.T) {
+// TestHintsSplitIntoKeysAndAction pins the rule that colours hints: every
+// hint is its keys, a space and what they do, and the keys are the words
+// keyWord takes for keys. The only hint that names no key is the filter's
+// "type to filter". Every hint of every table is split here, and those the
+// footer shows in each context.
+func TestHintsSplitIntoKeysAndAction(t *testing.T) {
 	const keyless = "type to filter"
 	var all []string
 	for _, h := range DialogHints {
 		all = append(all, h.Hints...)
 	}
-	for _, p := range []Pane{PaneSidebar, PaneRequest, PaneResponse} {
-		all = append(all, hintsFor(p)...)
+	for _, c := range hintContexts() {
+		all = append(all, c.build(t).hints()...)
 	}
 	for _, k := range FieldKeys {
 		all = append(all, fieldHint(k))
@@ -530,7 +531,26 @@ func TestHintsSplitIntoKeysAndOneWordAction(t *testing.T) {
 			continue
 		}
 		assert.NotEmpty(t, keys, "%q names no key", h)
-		assert.Regexp(t, `^\S+$`, action, "%q: the action must be one word", h)
+		assert.NotEmpty(t, action, "%q says nothing", h)
 		assert.Equal(t, h, keys+" "+action)
+		for _, w := range strings.Fields(keys) {
+			assert.True(t, keyWord(w), "%q: %q is not a key", h, w)
+		}
+		if words := strings.Fields(action); len(words) > 1 {
+			assert.False(t, keyWord(words[0]), "%q: an action of several words starts with a key", h)
+		}
+	}
+	for hint, want := range map[string][2]string{
+		"ctrl+s send message": {"ctrl+s", "send message"},
+		"[ ] tabs":            {"[ ]", "tabs"},
+		"g/G top/end":         {"g/G", "top/end"},
+		"space on/off":        {"space", "on/off"},
+		"/ filter":            {"/", "filter"},
+		"←/→ or r/g choose":   {"←/→ or r/g", "choose"},
+		"esc, q or ? close":   {"esc, q or ?", "close"},
+		"N new collection":    {"N", "new collection"},
+	} {
+		keys, action := splitHint(hint)
+		assert.Equal(t, want, [2]string{keys, action}, hint)
 	}
 }

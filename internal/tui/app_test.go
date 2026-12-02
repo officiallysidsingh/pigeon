@@ -90,12 +90,12 @@ func TestHeader(t *testing.T) {
 	m := plain(t, f)
 	head := lines(m)[0]
 	assert.True(t, strings.HasPrefix(head, " pigeon "), head)
-	assert.True(t, strings.HasSuffix(head, "env: none  ? help "), head)
+	assert.True(t, strings.HasSuffix(head, "env: none (ctrl+e)  ? help "), head)
 
 	f.cfg.Environment = "local\x1b[31m"
 	withEnvs(f, f.cfg.Environment)
 	m = plain(t, f)
-	assert.Contains(t, lines(m)[0], `env: local\x1b[31m ▾  ? help`)
+	assert.Contains(t, lines(m)[0], `env: local\x1b[31m (ctrl+e)  ? help`)
 
 	f.cfg.Environment = strings.Repeat("e", 120)
 	withEnvs(f, f.cfg.Environment)
@@ -117,12 +117,12 @@ func TestHelpSwallowsOtherKeys(t *testing.T) {
 }
 
 func TestFooterShowsHintsForPane(t *testing.T) {
-	m := plain(t, newFake())
+	m := plain(t, sampleFake())
 	for range paneCount {
-		hints := hintsFor(m.focus)
+		hints := m.hints()
 		f := footer(m)
-		// the hints in order, cut at the window's edge
-		assert.Equal(t, footerLine(newStyles(true), 100, "", false, hints), f)
+		// the hints in order, those that fit the window
+		assert.Equal(t, footerLine(newStyles(true), 100, "", false, m.footerHints()), f)
 		assert.True(t, strings.HasPrefix(f, " "+hints[0]+"  "), f)
 		for _, b := range Keys {
 			hint := b.Keys[0] + " " + b.Hint

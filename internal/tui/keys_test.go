@@ -88,24 +88,6 @@ func TestUnboundKeysDoNothing(t *testing.T) {
 	}
 }
 
-func TestHintsForPane(t *testing.T) {
-	for _, p := range []Pane{PaneSidebar, PaneRequest, PaneResponse, PaneHistory} {
-		hints := hintsFor(p)
-		var want []string
-		for _, b := range Keys {
-			if b.Pane == paneName(p) && b.Hint != "" {
-				want = append(want, b.Keys[0]+" "+b.Hint)
-			}
-		}
-		for _, b := range Keys {
-			if b.Pane == paneAnywhere && b.Hint != "" {
-				want = append(want, b.Keys[0]+" "+b.Hint)
-			}
-		}
-		assert.Equal(t, want, hints)
-	}
-}
-
 // TestReservedKeysAreFree checks that the keys of the environment picker,
 // streams and the method picker are where they belong.
 func TestReservedKeysAreFree(t *testing.T) {

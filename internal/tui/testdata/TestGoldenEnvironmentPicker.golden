@@ -1,4 +1,4 @@
- pigeon                                                                      env: staging ▾  ? help 
+ pigeon                                                               env: staging (ctrl+e)  ? help 
 ┌─ ▶ Collections ───────┐┌─ Request ───────────────────────────────────────────────────────────────┐
 │> ▾ go-notify          ││ Press enter on a request to open it.                                    │
 │    gRPC Notify        ││                                                                         │
