@@ -1,0 +1,115 @@
+# GoReleaser configuration. Docs: https://goreleaser.com
+version: 2
+
+before:
+  hooks:
+    # Shell completions are generated with the host's own build of pigeon, so
+    # they work when cross-compiling, and are packaged into the archives.
+    - rm -rf completions
+    - mkdir completions
+    - sh -c 'go run ./cmd/pigeon completion bash > completions/pigeon.bash'
+    - sh -c 'go run ./cmd/pigeon completion zsh > completions/_pigeon'
+    - sh -c 'go run ./cmd/pigeon completion fish > completions/pigeon.fish'
+
+builds:
+  - id: pigeon
+    main: ./cmd/pigeon
+    binary: pigeon
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{ .Version }} -X main.commit={{ .ShortCommit }} -X main.date={{ .CommitDate }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - id: pigeon
+    formats: [tar.gz]
+    name_template: "pigeon_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    # Pin every member's mtime to the commit date so a re-run of a release
+    # produces byte-identical archives and checksums.
+    builds_info:
+      mtime: "{{ .CommitDate }}"
+    files:
+      - src: LICENSE
+        info:
+          mtime: "{{ .CommitDate }}"
+      - src: README.md
+        info:
+          mtime: "{{ .CommitDate }}"
+      - src: completions/*
+        info:
+          mtime: "{{ .CommitDate }}"
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+changelog:
+  sort: asc
+  groups:
+    - title: Features
+      regexp: '^feat(\(.+\))?!?:'
+      order: 0
+    - title: Fixes
+      regexp: '^fix(\(.+\))?!?:'
+      order: 1
+    - title: Documentation
+      regexp: '^docs(\(.+\))?!?:'
+      order: 2
+    - title: Other
+      order: 3
+  filters:
+    exclude:
+      - '^Merge '
+      - '^(test|ci|build|chore|style|refactor)(\(.+\))?!?:'
+
+release:
+  github:
+    owner: officiallysidsingh
+    name: pigeon
+  draft: false
+  prerelease: auto
+  # A re-run after a failed publish (for example the tap push) replaces the
+  # assets already uploaded instead of failing with HTTP 422.
+  replace_existing_artifacts: true
+  header: |
+    Usage guide: [docs/usage.md](https://github.com/officiallysidsingh/pigeon/blob/{{ .Tag }}/docs/usage.md)
+  footer: |
+    Install with Homebrew:
+
+    ```sh
+    brew install officiallysidsingh/tap/pigeon
+    ```
+
+homebrew_casks:
+  - name: pigeon
+    ids: [pigeon]
+    binaries: [pigeon]
+    repository:
+      owner: officiallysidsingh
+      name: homebrew-tap
+      branch: main
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+    directory: Casks
+    commit_author:
+      name: pigeon release
+      email: 41898282+github-actions[bot]@users.noreply.github.com
+    commit_msg_template: "pigeon {{ .Tag }}"
+    homepage: https://github.com/officiallysidsingh/pigeon
+    description: Terminal client for testing REST and gRPC APIs
+    completions:
+      bash: completions/pigeon.bash
+      zsh: completions/_pigeon
+      fish: completions/pigeon.fish
+    # The binaries are not signed or notarized. This is the hook GoReleaser's
+    # documentation recommends so macOS Gatekeeper does not block them.
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/pigeon"]
+          end

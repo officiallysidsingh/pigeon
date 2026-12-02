@@ -1,0 +1,76 @@
+name: Release
+
+# Publishes a release when a version tag is pushed. Pre-releases use a tag such
+# as v0.1.0-rc.1.
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+# One release at a time: two tags pushed close together must not both commit
+# the cask to the tap. Not named ci-*: the called ci.yaml uses ci-<ref>.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  # Cheap checks first, so a bad tag or a missing token fails before the gates.
+  preflight:
+    name: Preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with:
+          fetch-depth: 0
+      - name: Require a tag on main
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Tag $GITHUB_REF_NAME ($GITHUB_SHA) is not on the history of main. Tag a commit that is merged into main."
+            exit 1
+          fi
+      - name: Require the Homebrew tap token
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [ "${#HOMEBREW_TAP_TOKEN}" -eq 0 ]; then
+            echo "::error::The HOMEBREW_TAP_TOKEN secret is empty or missing. Create or renew it (see docs/development.md, Releasing) and push the tag again."
+            exit 1
+          fi
+
+  # The same gates every change passes, run again on the tagged commit.
+  ci:
+    name: CI
+    needs: [preflight]
+    uses: ./.github/workflows/ci.yaml
+    permissions:
+      contents: read
+
+  release:
+    name: Release
+    needs: [preflight, ci]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5.2.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: goreleaser/goreleaser-action@v7.3.0
+        with:
+          distribution: goreleaser
+          version: v2.20.3
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
