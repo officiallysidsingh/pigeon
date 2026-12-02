@@ -290,7 +290,9 @@ variables:
 - A value is substituted as it is; it is not expanded again.
 - Lookup order, first match wins: values given with `--var`, the environment
   (`--env` on the command line, the active one in the interface), then the
-  collection's variables. A value given with `--var` is never secret.
+  collection's variables. A value given with `--var` is secret when the
+  environment or the collection marks a variable of that name as secret, and
+  not otherwise.
 - A reference with no value stops the send, and the error names every missing
   variable, for example `missing variables: base_url, token`.
 - Values of variables marked `secret`, and the credentials that auth adds,

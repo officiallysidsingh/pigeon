@@ -1216,8 +1216,9 @@ nothing else. It does not hide:
 
 - a secret that was never marked: a plain variable, or a value typed into a
   URL, a header, a query parameter or a body rather than into an auth field;
-- a value set with `--var`, which is never secret, even when the variable of
-  that name is marked secret in an environment;
+- a value set with `--var` for a name that no variable marked `secret` has.
+  A `--var` value is secret, and replaced like any other, when the selected
+  environment or the collection marks a variable of that name as secret;
 - a secret the server returns in another form, such as base64-encoded, hashed
   or cut in pieces, because only the exact text, its JSON-escaped spelling and
   its percent-encoded spellings in a URL (as a query value and in a path, with
