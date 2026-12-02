@@ -3,6 +3,8 @@ package tui
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
+	"github.com/officiallysidsingh/pigeon/internal/engine"
 	"github.com/officiallysidsingh/pigeon/internal/store"
 )
 
@@ -221,4 +224,18 @@ func TestHistoryEntryWithoutColour(t *testing.T) {
 	for _, keys := range [][]string{nil, {"tab"}, {"tab", "[", "["}, {"tab", "tab", "]"}, {"tab", "enter"}} {
 		assert.NotContains(t, view(press(t, m, keys...)), "\x1b", "after %v", keys)
 	}
+}
+
+func TestHistoryLineWithoutARequestIsNotShown(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "ws")
+	st, err := store.Open(root)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(root, "history", "2026-12-02.jsonl"),
+		[]byte(`{"v":1,"id":"x","at":"2026-12-02T10:00:00Z"}`+"\n"), 0o600))
+	m := plain(t, NewBackend(&engine.Engine{Store: st}))
+	next, load := m.Update(keyMsg("H"))
+	m = settle(t, next.(Model), load).m
+	require.NotPanics(t, func() { m = press(t, m, "enter", "down", "enter") })
+	assert.Equal(t, []string{" No history yet. Send a", " request to see it", " here."}, sidebar(m))
+	assert.Nil(t, m.open)
 }

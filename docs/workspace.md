@@ -352,8 +352,9 @@ the version `"v": 1` first. This is the shape of a line, shortened:
 - New entries are appended to the end of the file with a single write, so two
   pigeon processes cannot interleave a line; a file that ends in a torn line
   first gets a newline.
-- A line that cannot be read, or that has a newer `v`, is skipped when history
-  is read; other files in the directory are ignored.
+- A line that cannot be read, that has a newer `v`, or whose `sent` is not a
+  `rest` or `grpc` request with its section, is skipped when history is read;
+  other files in the directory are ignored.
 - Files dated more than `history_days` days before today are deleted when
   `pigeon run`, `pigeon list` or the interface starts.
 
