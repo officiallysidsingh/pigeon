@@ -135,8 +135,11 @@ func (c *Client) exchange(parent context.Context, spec core.RESTSpec) (*core.RES
 // body is not valid, or anything else.
 func buildReason(err error) core.Reason {
 	var body *core.InvalidBodyError
-	if errors.As(err, &body) {
+	switch {
+	case errors.As(err, &body):
 		return core.ReasonInvalidBody
+	case errors.Is(err, core.ErrURLScheme):
+		return core.ReasonScheme
 	}
 	return core.ReasonInvalid
 }

@@ -278,14 +278,22 @@ func TestEffectiveAuth(t *testing.T) {
 func TestResolveAssumesHTTP(t *testing.T) {
 	for in, want := range map[string]string{
 		"{{host}}/x":       "http://api.test/x",
+		"{{base}}/x":       "https://api.test/v1/x",
 		"localhost:8080":   "http://localhost:8080",
+		"//{{host}}/x":     "http://api.test/x",
 		"https://{{host}}": "https://api.test",
-		"ftp://x":          "ftp://x",
-		"":                 "",
+		// what cannot be sent stays as it was typed, for the error to quote
+		"ftp://x":      "ftp://x",
+		"mailto:a@b.c": "mailto:a@b.c",
+		"a b":          "a b",
+		"/relative":    "/relative",
+		"":             "",
 	} {
 		r := core.NewREST("r")
 		r.REST.URL = in
-		got, err := core.Resolve(r, core.Auth{Type: core.AuthNone}, testScope())
+		scope := core.NewScope(map[string]string{"base": "https://api.test/v1"}, &core.Environment{Name: "e",
+			Variables: []core.Variable{{Name: "host", Value: "api.test"}}}, nil)
+		got, err := core.Resolve(r, core.Auth{Type: core.AuthNone}, scope)
 		require.NoError(t, err)
 		require.Equal(t, want, got.Request.REST.URL, in)
 		require.Equal(t, in, r.REST.URL, "the saved request is not changed")

@@ -48,8 +48,13 @@ func TestExplainOtherInvalid(t *testing.T) {
 	got := explain(failure{err: spec.Validate(), spec: spec})
 	assert.Equal(t, explanation{label: "Not sent", text: "Name is required; method is required"}, got)
 
-	got = explain(failure{res: failedResult(core.KindREST, core.ReasonInvalid, `invalid URL "ftp://x": unsupported scheme`)})
-	assert.Equal(t, explanation{label: "Not sent", text: `Invalid URL "ftp://x": unsupported scheme`}, got)
+	got = explain(failure{res: failedResult(core.KindREST, core.ReasonInvalid, `invalid url "a b"`)})
+	assert.Equal(t, explanation{label: "Not sent", text: `Invalid url "a b"`}, got)
+}
+
+func TestExplainURLForAnotherScheme(t *testing.T) {
+	got := explain(failure{res: failedResult(core.KindREST, core.ReasonScheme, core.ErrURLScheme.Error())})
+	assert.Equal(t, explanation{label: "Not sent", text: "The URL must start with http:// or https://."}, got)
 }
 
 func TestExplainTimeout(t *testing.T) {

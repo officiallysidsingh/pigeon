@@ -439,6 +439,7 @@ do next:
 | `Not sent:` `The request has no server address. Select the target line and press enter.` | a gRPC request has no target yet |
 | `Not sent:` `No value for {{base_url}}, {{trace}}. Pick an environment (ctrl+e) or add them to one.` | variables of the request have no value |
 | `Not sent:` `The JSON body is not valid at line 1, column 1: <detail>. (Body tab)` | the body's type is `json` and its text is not JSON |
+| `Not sent:` `The URL must start with http:// or https://.` | the URL is for something else, such as `ftp://x` or `mailto:a@b.c` |
 | `Not sent:` and the problem | anything else that stops the send, such as an environment that does not exist |
 | `Timed out:` `No complete response after 2s. The timeout is in the Settings tab.` | the request's timeout passed |
 | `Cancelled after 1.0s.` | `ctrl+x` cancelled it; this is a note, not in the error colour |
@@ -462,8 +463,10 @@ error colour in place of the status, or `cancelled after 200 OK`, as a note,
 when `ctrl+x` cancelled it.
 
 A URL that names no scheme is sent with `http://` in front:
-`localhost:8080/health` goes to `http://localhost:8080/health`. The saved
-request keeps what you typed, and the history shows the URL that was used.
+`localhost:8080/health` goes to `http://localhost:8080/health`, and
+`//host/x` to `http://host/x`. The saved request keeps what you typed, and
+the history shows the URL that was used. See
+[a URL without a scheme](#a-url-without-a-scheme) for what is refused.
 
 #### Unary gRPC calls
 
@@ -1448,7 +1451,21 @@ See [environments and variables](#environments-and-variables).
 A URL such as `localhost:8080/health` or `{{host}}/health` names no scheme,
 so it is sent with `http://` in front, in the interface and by `pigeon run`.
 The file keeps the URL as it was typed. For HTTPS, write `https://` yourself.
-A scheme other than `http` and `https`, such as `ftp://`, is refused.
+
+A URL has a scheme when it starts with a name and `://`, as `https://x` and
+`ftp://x` do. Without that, what stands before a colon is taken for a host
+and what follows for its port, so `localhost:8080`, `example.com:443/x` and
+`[::1]:8080/x` all get `http://`. The decision is made after the variables
+are filled in: `{{base_url}}/x` gets `http://` when `base_url` is
+`api.test`, and nothing when it is `https://api.test`.
+
+A URL for anything but HTTP is not sent. The interface says
+`Not sent: The URL must start with http:// or https://.` and `pigeon run`
+prints `pigeon: the URL must start with http:// or https://`. That covers a
+scheme with `://` other than `http` and `https` (`ftp://`, `ws://`,
+`file:///`), and a URL that starts with `mailto:`, `tel:`, `data:`,
+`javascript:`, `file:`, `about:`, `blob:`, `urn:` or `sms:`: those are never
+taken for a host and a port.
 
 ### Copying over SSH
 

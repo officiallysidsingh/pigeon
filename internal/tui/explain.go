@@ -86,6 +86,8 @@ func explain(f failure) explanation {
 	case reason == core.ReasonInvalidBody:
 		return explanation{label: labelNotSent,
 			text: "The JSON body is not valid" + clean(strings.TrimPrefix(f.res.Err, core.InvalidBodyPrefix)) + ". (Body tab)"}
+	case reason == core.ReasonScheme:
+		return explanation{label: labelNotSent, text: sentence(core.ErrURLScheme.Error()) + "."}
 	case reason == core.ReasonInvalid:
 		return explanation{label: labelNotSent, text: sentence(clean(f.res.Err))}
 	}

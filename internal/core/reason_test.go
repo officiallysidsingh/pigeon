@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestReasonOf(t *testing.T) {
@@ -36,14 +37,69 @@ func TestValidationErrorPlain(t *testing.T) {
 
 func TestAssumeHTTP(t *testing.T) {
 	for in, want := range map[string]string{
-		"127.0.0.1:8651/ok": "http://127.0.0.1:8651/ok",
-		"localhost/x":       "http://localhost/x",
-		"example.com":       "http://example.com",
-		"https://x":         "https://x",
-		"HTTP://x":          "HTTP://x",
-		"ftp://x":           "ftp://x",
-		"":                  "",
+		// a host, with or without a port, gets http://
+		"127.0.0.1:8651/ok":              "http://127.0.0.1:8651/ok",
+		"localhost/x":                    "http://localhost/x",
+		"example.com":                    "http://example.com",
+		"localhost:8080/x":               "http://localhost:8080/x",
+		"host:8080":                      "http://host:8080",
+		"example.com:443/x":              "http://example.com:443/x",
+		"127.0.0.1:8080":                 "http://127.0.0.1:8080",
+		"[::1]:8080/x":                   "http://[::1]:8080/x",
+		"localhost:8080/x?next=http://y": "http://localhost:8080/x?next=http://y",
+		"/relative":                      "http:///relative",
+		// two slashes in front get the scheme alone
+		"//host/x": "http://host/x",
+		// a scheme is left as it is, whichever it is
+		"https://x":  "https://x",
+		"HTTP://X":   "HTTP://X",
+		"ftp://x":    "ftp://x",
+		"ws://x":     "ws://x",
+		"file:///x":  "file:///x",
+		"a+b.c-d://": "a+b.c-d://",
+		// and so is what starts with a scheme that takes no //
+		"mailto:a@b.c":        "mailto:a@b.c",
+		"MAILTO:a@b.c":        "MAILTO:a@b.c",
+		"tel:+123":            "tel:+123",
+		"data:text/plain,hi":  "data:text/plain,hi",
+		"javascript:alert(1)": "javascript:alert(1)",
+		"file:/etc/hosts":     "file:/etc/hosts",
+		"about:blank":         "about:blank",
+		"blob:x":              "blob:x",
+		"urn:isbn:1":          "urn:isbn:1",
+		"sms:+123":            "sms:+123",
+		"":                    "",
 	} {
 		assert.Equal(t, want, AssumeHTTP(in), in)
+	}
+}
+
+func TestParseURL(t *testing.T) {
+	for in, want := range map[string]string{
+		"localhost:8080/x":               "http://localhost:8080/x",
+		"host:8080":                      "http://host:8080",
+		"example.com:443/x":              "http://example.com:443/x",
+		"127.0.0.1:8080":                 "http://127.0.0.1:8080",
+		"[::1]:8080/x":                   "http://[::1]:8080/x",
+		"localhost:8080/x?next=http://y": "http://localhost:8080/x?next=http://y",
+		"//host/x":                       "http://host/x",
+		"HTTP://X":                       "http://X",
+		"https://x":                      "https://x",
+	} {
+		u, err := ParseURL(in)
+		require.NoError(t, err, in)
+		assert.Equal(t, want, u.String(), in)
+	}
+	for _, in := range []string{"mailto:a@b.c", "MAILTO:a@b.c", "tel:+123", "data:text/plain,hi", "javascript:alert(1)",
+		"file:/etc/hosts", "about:blank", "blob:x", "urn:isbn:1", "sms:+123", "ftp://x", "ws://x", "file:///x"} {
+		_, err := ParseURL(in)
+		require.ErrorIs(t, err, ErrURLScheme, in)
+		require.EqualError(t, err, "the URL must start with http:// or https://", in)
+	}
+	// anything else that is no URL is quoted as it was typed, not as it was tried
+	for _, in := range []string{"", "http://", "http://[::1", "/relative", "a b", "//", "host:port/x"} {
+		_, err := ParseURL(in)
+		require.EqualError(t, err, `invalid url "`+in+`"`, in)
+		require.NotErrorIs(t, err, ErrURLScheme, in)
 	}
 }

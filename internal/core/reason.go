@@ -29,6 +29,9 @@ const (
 	// ReasonInvalidBody means the request's JSON body is not valid, so
 	// nothing was sent; the error text is that of an InvalidBodyError.
 	ReasonInvalidBody Reason = "invalid_body"
+	// ReasonScheme means the request's URL is for another scheme than http
+	// or https, so nothing was sent.
+	ReasonScheme Reason = "scheme"
 )
 
 // Unreachable reports whether r is one of the reasons a connection could
@@ -75,13 +78,4 @@ func (e *ValidationError) Plain() []string {
 		out[i] = p
 	}
 	return out
-}
-
-// AssumeHTTP is a URL with http:// in front when it names no scheme, as in
-// localhost:8080/health; an empty URL stays empty.
-func AssumeHTTP(url string) string {
-	if url == "" || strings.Contains(url, "://") {
-		return url
-	}
-	return "http://" + url
 }

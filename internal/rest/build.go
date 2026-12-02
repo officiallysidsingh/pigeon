@@ -86,9 +86,9 @@ func setUserAgent(req *http.Request, ua string) {
 }
 
 func buildURL(spec core.RESTSpec) (*url.URL, error) {
-	u, err := url.Parse(core.AssumeHTTP(spec.URL))
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return nil, fmt.Errorf("invalid url %q", spec.URL)
+	u, err := core.ParseURL(spec.URL)
+	if err != nil {
+		return nil, err
 	}
 	var extra []string
 	for _, p := range spec.Params {

@@ -739,6 +739,10 @@ func TestSendReasons(t *testing.T) {
 	bad := newReq("http://example.invalid/")
 	bad.REST.Method = "TRACE"
 	require.Equal(t, core.ReasonInvalid, send(&rest.Client{}, bad).Reason)
+	res = send(&rest.Client{}, newReq("mailto:a@b.c"))
+	require.Equal(t, core.ReasonScheme, res.Reason)
+	require.Equal(t, "the URL must start with http:// or https://", res.Err)
+	require.Equal(t, core.ReasonInvalid, send(&rest.Client{}, newReq("a b")).Reason)
 	bad = newReq("http://example.invalid/")
 	bad.REST.Body = core.Body{Type: core.BodyJSON, Content: "{"}
 	res = send(&rest.Client{}, bad)

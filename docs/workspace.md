@@ -382,9 +382,9 @@ the version `"v": 1` first. This is the shape of a line, shortened:
 
 - `result.reason` is written only for a call that did not complete for one of
   these reasons, which the interface words itself: `timeout`, `canceled`,
-  `refused`, `no_host`, `connect`, `invalid`, `invalid_body`. A line without
-  it, as every line written before it existed, is read as having none; `err`
-  holds the error text either way.
+  `refused`, `no_host`, `connect`, `invalid`, `invalid_body`, `scheme`. A
+  line without it, as every line written before it existed, is read as having
+  none; `err` holds the error text either way.
 
 - `saved` is the request as saved, with `{{variables}}` unresolved; `sent` is
   the resolved request, with `http://` in front of a URL that named no

@@ -32,7 +32,9 @@ func Resolve(r Request, effective Auth, s Scope) (Resolved, error) {
 		return Resolved{}, &MissingVariablesError{Names: c.missing}
 	}
 	if out.REST != nil {
-		out.REST.URL = AssumeHTTP(out.REST.URL)
+		if _, err := ParseURL(out.REST.URL); err == nil {
+			out.REST.URL = AssumeHTTP(out.REST.URL)
+		}
 	}
 	c.secrets = appendAll(c.secrets, applyAuth(&out, out.Auth))
 	return Resolved{Request: out, Secrets: c.secrets}, nil
