@@ -106,3 +106,39 @@ jobs:
           go-version-file: go.mod
           cache: true
       - run: GOOS=${{ matrix.goos }} GOARCH=${{ matrix.goarch }} go build ./cmd/pigeon
+
+  release-check:
+    name: Release configuration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5.2.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: goreleaser/goreleaser-action@v7.3.0
+        with:
+          distribution: goreleaser
+          version: v2.20.3
+          args: check
+      # A snapshot builds everything locally and publishes nothing, so it
+      # needs neither the tap token nor a release token.
+      - uses: goreleaser/goreleaser-action@v7.3.0
+        with:
+          distribution: goreleaser
+          version: v2.20.3
+          args: release --snapshot --clean --skip=publish
+      - name: Check the release artifacts
+        run: |
+          set -eu
+          for target in linux_amd64 linux_arm64 darwin_amd64 darwin_arm64; do
+            ls dist/pigeon_*_"$target".tar.gz
+          done
+          test -s dist/checksums.txt
+          bin=$(ls dist/pigeon_linux_amd64_*/pigeon)
+          out=$($bin version)
+          echo "$out"
+          echo "$out" | grep -Eq '^pigeon .+ \(commit [0-9a-f]+, built .+\)$'
