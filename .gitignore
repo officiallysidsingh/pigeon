@@ -43,3 +43,4 @@ superpowers/
 
 # OS files
 .DS_Store
+completions/
