@@ -950,6 +950,11 @@ that could not be completed gives the reason without the URL (for example
 `dial tcp 127.0.0.1:1: connect: connection refused`). The response itself is
 printed exactly as received.
 
+The reference is looked up as you typed it. When no request is there, it is
+looked up once more in Unicode's composed form (NFC), the form pigeon names
+files in, so `pigeon run café/menü` finds the request whether your terminal
+passes `é` as one character or as `e` and a combining accent.
+
 | Flag | Meaning |
 | --- | --- |
 | `--env <name>` | Take variables from this environment. A name that does not exist is an error. |

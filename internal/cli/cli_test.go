@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -523,4 +524,90 @@ func TestExecuteNeverReadsOSArgs(t *testing.T) {
 	require.Equal(t, cli.ExitOK, cli.Execute(context.Background(), h.deps(), nil))
 	require.Contains(t, h.out.String(), "Usage:")
 	require.Empty(t, h.err.String())
+}
+
+func TestRunRefTypedInAnotherUnicodeForm(t *testing.T) {
+	const nfc, nfd = "café", "café"
+	body := "version: 1\nname: %s\nkind: rest\nrest:\n  method: GET\n  url: https://example.test/%s\n"
+
+	// a file pigeon made, named in the composed form, and a reference typed
+	// in the decomposed one, as a terminal may pass it
+	h := newHarness(t)
+	h.addRequest("Café", "https://example.test/made")
+	require.FileExists(t, filepath.Join(h.root, "collections", "demo", nfc+".yaml"))
+	require.Equal(t, cli.ExitOK, h.run("run", "demo/"+nfd), h.err.String())
+	require.Equal(t, "https://example.test/made", h.sender.got.REST.URL)
+	require.Equal(t, cli.ExitOK, h.run("run", "demo/"+nfc), h.err.String())
+
+	// a file made by hand, named in the decomposed form, is found as typed:
+	// the reference is not composed first
+	h = newHarness(t)
+	require.NoError(t, os.WriteFile(filepath.Join(h.root, "collections", "demo", nfd+".yaml"),
+		fmt.Appendf(nil, body, "By hand", "hand"), 0o600))
+	require.Equal(t, cli.ExitOK, h.run("run", "demo/"+nfd), h.err.String())
+	require.Equal(t, "https://example.test/hand", h.sender.got.REST.URL)
+
+	// in a collection whose name is typed in another form, too
+	h = newHarness(t)
+	coll, err := h.st.CreateCollection("Café")
+	require.NoError(t, err)
+	r := core.NewREST("Menü")
+	r.REST.URL = "https://example.test/menu"
+	_, err = h.st.CreateRequest(coll, r)
+	require.NoError(t, err)
+	require.Equal(t, cli.ExitOK, h.run("run", nfd+"/menü"), h.err.String())
+	require.Equal(t, "https://example.test/menu", h.sender.got.REST.URL)
+
+	// what is in neither form is still not found, and nothing is sent
+	h = newHarness(t)
+	require.Equal(t, cli.ExitUsage, h.run("run", "demo/"+nfd))
+	require.Zero(t, h.sender.calls)
+}
+
+// TestPrepareTriesTheComposedFormSecond checks the order of the lookups
+// with a store that, like ext4, tells the two forms apart.
+func TestPrepareTriesTheComposedFormSecond(t *testing.T) {
+	const nfc, nfd = "demo/café", "demo/café"
+	lookup := func(have ...store.Ref) (func(store.Ref) (engine.Prepared, error), *[]store.Ref) {
+		var asked []store.Ref
+		return func(ref store.Ref) (engine.Prepared, error) {
+			asked = append(asked, ref)
+			if slices.Contains(have, ref) {
+				return engine.Prepared{Ref: ref}, nil
+			}
+			return engine.Prepared{}, &store.FileError{Path: string(ref), Err: store.ErrNotFound}
+		}, &asked
+	}
+
+	try, asked := lookup(nfc)
+	ref, p, err := cli.Prepare(nfd, try)
+	require.NoError(t, err)
+	require.Equal(t, store.Ref(nfc), ref)
+	require.Equal(t, store.Ref(nfc), p.Ref)
+	require.Equal(t, []store.Ref{nfd, nfc}, *asked, "as typed first")
+
+	try, asked = lookup(nfd, nfc)
+	ref, _, err = cli.Prepare(nfd, try)
+	require.NoError(t, err)
+	require.Equal(t, store.Ref(nfd), ref, "a file named in the decomposed form is found as typed")
+	require.Equal(t, []store.Ref{nfd}, *asked)
+
+	try, asked = lookup()
+	_, _, err = cli.Prepare(nfd, try)
+	require.ErrorIs(t, err, store.ErrNotFound)
+	require.Equal(t, []store.Ref{nfd, nfc}, *asked, "once more, and no more")
+
+	try, asked = lookup()
+	_, _, err = cli.Prepare(nfc, try)
+	require.ErrorIs(t, err, store.ErrNotFound)
+	require.Equal(t, []store.Ref{nfc}, *asked, "already composed: nothing else to try")
+
+	// another failure is not tried again
+	calls := 0
+	_, _, err = cli.Prepare(nfd, func(store.Ref) (engine.Prepared, error) {
+		calls++
+		return engine.Prepared{}, errors.New("missing variables: a")
+	})
+	require.EqualError(t, err, "missing variables: a")
+	require.Equal(t, 1, calls)
 }

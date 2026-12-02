@@ -1,10 +1,12 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/spf13/cobra"
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
 	"github.com/officiallysidsingh/pigeon/internal/engine"
@@ -45,7 +47,11 @@ func (a *app) run(ref store.Ref, env string, vars []string, output string, noHis
 		return err
 	}
 	o := engine.SendOptions{Ref: ref, Env: env, Vars: overrides, NoHistory: noHistory}
-	p, err := e.Prepare(o)
+	var p engine.Prepared
+	o.Ref, p, err = prepare(ref, func(ref store.Ref) (engine.Prepared, error) {
+		o.Ref = ref
+		return e.Prepare(o)
+	})
 	if err != nil {
 		return usageErr("%v", err)
 	}
@@ -57,6 +63,21 @@ func (a *app) run(ref store.Ref, env string, vars []string, output string, noHis
 		return usageErr("%v", err)
 	}
 	return a.render(output, normalize(res))
+}
+
+// prepare prepares the request at ref with try. The reference is looked
+// up as typed, so that a file named by hand is found under the name it
+// has; when nothing is there it is looked up once more in Unicode's
+// composed form (NFC), the one pigeon names files in, because a terminal
+// may pass the same text decomposed. It returns the reference that was
+// found.
+func prepare(ref store.Ref, try func(store.Ref) (engine.Prepared, error)) (store.Ref, engine.Prepared, error) {
+	p, err := try(ref)
+	if composed := store.Ref(norm.NFC.String(string(ref))); composed != ref && errors.Is(err, store.ErrNotFound) {
+		ref = composed
+		p, err = try(ref)
+	}
+	return ref, p, err
 }
 
 // runGRPC discovers the method of a gRPC request, once per run, and runs a
