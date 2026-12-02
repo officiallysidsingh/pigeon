@@ -36,7 +36,8 @@ generators and you find `govulncheck`. The pinned versions are in the
 | `make lint` | Runs `make fmt-check`, `go vet ./...` and `golangci-lint run`. |
 | `make tidy-check` | Fails when `go.mod` or `go.sum` are not tidy (`go mod tidy -diff`). |
 | `make vuln` | Scans dependencies with `govulncheck ./...`. |
-| `make clean` | Removes `bin/` and `coverage.out`. |
+| `make snapshot` | Runs `goreleaser check`, then `goreleaser release --snapshot --clean --skip=publish` (GoReleaser v2.20.3, run through `go run`): builds the four archives, `checksums.txt` and the Homebrew cask into `dist/` without publishing anything. |
+| `make clean` | Removes `bin/`, `dist/`, `completions/` and `coverage.out`. |
 
 Before opening a pull request run `make lint`, `make test`, `make coverage`,
 `make tidy-check`, `make vuln` and `make proto-check`.
@@ -160,6 +161,65 @@ it. Each job maps to a Make target, so a failure reproduces locally.
 | Lint | `make tidy-check`, `make fmt-check`, `go vet ./...`, golangci-lint v2.15.0, actionlint v1.7.12 | `make tidy-check`, `make lint`, `actionlint` |
 | Tests and coverage | `make coverage` on `ubuntu-24.04` and `macos-15` | `make coverage` |
 | Vulnerability scan | `make tools`, then `govulncheck ./...` | `make vuln` |
+| Release configuration | `goreleaser check`, then a snapshot release with publishing skipped, then checks that `dist/` holds the four archives and `checksums.txt` and that the linux/amd64 binary prints its version, commit and date | `make snapshot` |
 | Build | `go build ./cmd/pigeon` for linux and darwin on amd64 and arm64, after the four jobs above pass | `GOOS=<os> GOARCH=<arch> go build ./cmd/pigeon` |
 
 The jobs use the Go version in `go.mod`.
+
+## Releasing
+
+A release is made by pushing a version tag; nothing is published from a pull
+request or a branch. [GoReleaser](https://goreleaser.com) does the work, as
+configured in `.goreleaser.yaml`.
+
+1. Merge everything the release needs into `main`.
+2. From an up-to-date `main`, tag and push:
+
+   ```bash
+   git switch main && git pull --ff-only
+   git tag v0.1.0
+   git push origin v0.1.0
+   ```
+
+3. `.github/workflows/release.yaml` runs on tags matching `v*.*.*`. It calls
+   `ci.yaml`, so the release passes the same gates as a pull request, then
+   fails early if the tagged commit is not on the history of `main` or the
+   `HOMEBREW_TAP_TOKEN` secret is empty. Then GoReleaser builds `pigeon` for
+   linux and darwin on amd64 and arm64 (`CGO_ENABLED=0`, `-trimpath`, stamped
+   with the version, short commit and commit date), and:
+   - packs one `pigeon_<version>_<os>_<arch>.tar.gz` per target, holding the
+     binary, `LICENSE`, `README.md` and the bash, zsh and fish completions
+     (generated from the built source by a `before` hook into the
+     git-ignored `completions/`);
+   - writes `checksums.txt` (sha256);
+   - creates the GitHub release with notes generated from the commits,
+     grouped by Conventional Commit type (features, fixes, documentation,
+     other; `test`, `ci`, `build`, `chore`, `style`, `refactor` and merge
+     commits are left out);
+   - commits `Casks/pigeon.rb` to the `main` branch of
+     [`officiallysidsingh/homebrew-tap`](https://github.com/officiallysidsingh/homebrew-tap).
+     The cask installs the binary and the completions and, on macOS, removes
+     the quarantine attribute, because the binaries are not signed or
+     notarized.
+
+A tag with a suffix, such as `v0.1.0-rc.1`, is published as a pre-release.
+
+`make snapshot` runs the same build locally into `dist/` without publishing;
+the `Release configuration` CI job runs it on every pull request, so a broken
+`.goreleaser.yaml` is caught before a tag is pushed. Neither needs the tap
+token. The snapshot also writes the cask to `dist/homebrew/Casks/pigeon.rb`
+for inspection.
+
+Two things outside this repository must hold for `brew install
+officiallysidsingh/tap/pigeon` to work:
+
+- The tap repository must be public. While it is private, only its owner can
+  install from it.
+- The `HOMEBREW_TAP_TOKEN` Actions secret of this repository must be a valid
+  fine-grained token with Contents read and write access to the tap. Tokens
+  expire; when one does, the release workflow fails at publishing the cask,
+  so create a new token and update the secret before tagging.
+
+Release notes live on the
+[GitHub releases page](https://github.com/officiallysidsingh/pigeon/releases),
+not in a hand-written file; see [CHANGELOG.md](../CHANGELOG.md).

@@ -33,6 +33,9 @@ Thanks for helping with **pigeon**. Please read the
    [Conventional Commits](https://www.conventionalcommits.org) style subjects
    (`feat:`, `fix:`, `docs:`, ...).
 
+Maintainers: how a release is made is in the Releasing section of
+[docs/development.md](docs/development.md#releasing).
+
 ## Reporting issues
 
 Open an issue with steps to reproduce, expected and actual behaviour, and the
