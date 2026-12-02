@@ -138,6 +138,12 @@ and `enter` opens a request, or opens or closes a folder.
 - **Settings** (`e`): opens the settings of the selected collection or folder;
   see [collection and folder settings](#collection-and-folder-settings).
 
+A name can be in any script. Two items in the same place cannot have the
+same name, compared without regard to case: the bottom line then says
+`"<name>" already exists here`. How a name becomes a file name, and so the
+[reference](#the-command-line) `pigeon run` takes, is in
+[the workspace layout](workspace.md#layout).
+
 After a change, the item created, renamed, moved or copied is selected: the
 folders above it are expanded, and a filter that would hide it is cleared.
 Renaming or moving a folder keeps the request inside it open, and collapsed
@@ -514,7 +520,7 @@ name, every variable needs a name that can be referred to (a letter or `_`,
 then letters, digits, `_`, `.` or `-`), and no two variables may have the
 same name. A changed name renames the environment, and the active
 environment follows it; a name another environment has is refused with
-`something with that name already exists here`. After a save, and after a
+`"<name>" already exists here`. After a save, and after a
 delete, what the open request's variables can be is read again.
 
 #### Variables in a request

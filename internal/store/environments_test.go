@@ -280,3 +280,44 @@ func TestDeleteEnvironmentBrokenConfig(t *testing.T) {
 	require.Error(t, s.DeleteEnvironment("staging"))
 	require.NoFileExists(t, filepath.Join(root, "environments", "staging.yaml"), "the environment is gone all the same")
 }
+
+func TestEnvironmentNamedInAnotherScript(t *testing.T) {
+	s, root := openAt(t)
+	env := core.Environment{Name: "本番", Variables: []core.Variable{{Name: "base_url", Value: "https://x"}}}
+	require.NoError(t, s.RenameEnvironment("", env))
+	require.FileExists(t, filepath.Join(root, "environments", "本番.yaml"))
+	got, err := s.LoadEnvironment("本番")
+	require.NoError(t, err)
+	require.Equal(t, env, got)
+
+	// another name in the same script is another environment
+	require.NoError(t, s.RenameEnvironment("", core.Environment{Name: "開発"}))
+	names, err := s.Environments()
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{"本番", "開発"}, names)
+
+	// the same name, however it is spelled, is refused and named
+	require.NoError(t, s.RenameEnvironment("", core.Environment{Name: "Café"}))
+	err = s.RenameEnvironment("", core.Environment{Name: "CAFÉ"})
+	require.ErrorIs(t, err, store.ErrExists)
+	var taken *store.TakenError
+	require.ErrorAs(t, err, &taken)
+	require.Equal(t, "CAFÉ", taken.Name)
+	got, err = s.LoadEnvironment("café")
+	require.NoError(t, err)
+	require.Equal(t, "Café", got.Name)
+
+	// config.yaml follows a rename and a delete
+	require.NoError(t, s.SaveConfig(store.Config{Environment: "本番", HistoryDays: 30}))
+	env.Name = "本番 2"
+	require.NoError(t, s.RenameEnvironment("本番", env))
+	require.FileExists(t, filepath.Join(root, "environments", "本番-2.yaml"))
+	require.NoFileExists(t, filepath.Join(root, "environments", "本番.yaml"))
+	c, err := s.LoadConfig()
+	require.NoError(t, err)
+	require.Equal(t, "本番 2", c.Environment)
+	require.NoError(t, s.DeleteEnvironment("本番 2"))
+	c, err = s.LoadConfig()
+	require.NoError(t, err)
+	require.Empty(t, c.Environment)
+}

@@ -40,7 +40,10 @@ func loadConfig(b Backend) tea.Cmd {
 
 // friendly is the text the footer shows for err.
 func friendly(err error) string {
+	var taken *store.TakenError
 	switch {
+	case errors.As(err, &taken):
+		return `"` + clean(taken.Name) + `" already exists here`
 	case errors.Is(err, store.ErrExists):
 		return "something with that name already exists here"
 	case errors.Is(err, store.ErrReservedName):

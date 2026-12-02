@@ -73,7 +73,7 @@ func TestOpenFailsWhenRootIsAFile(t *testing.T) {
 func TestSlug(t *testing.T) {
 	tests := []struct{ in, want string }{
 		{"Create order", "create-order"},
-		{"  Ünïcode / x ", "n-code-x"},
+		{"  Ünïcode / x ", "ünïcode-x"},
 		{"", "untitled"},
 		{"---", "untitled"},
 		{"Already-slug_1", "already-slug-1"},

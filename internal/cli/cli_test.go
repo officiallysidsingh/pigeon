@@ -278,6 +278,34 @@ func TestRunEnvFlag(t *testing.T) {
 	require.Equal(t, "https://example.test/from-env", h.sender.got.REST.URL)
 }
 
+func TestRunAndListNamesInAnyScript(t *testing.T) {
+	h := newHarness(t)
+	coll, err := h.st.CreateCollection("注文")
+	require.NoError(t, err)
+	r := core.NewREST("作成")
+	r.REST.URL = "https://example.test/{{path}}"
+	ref, err := h.st.CreateRequest(coll, r)
+	require.NoError(t, err)
+	require.Equal(t, store.Ref("注文/作成"), ref)
+	require.NoError(t, h.st.SaveEnvironment(core.Environment{Name: "本番",
+		Variables: []core.Variable{{Name: "path", Value: "from-env"}}}))
+
+	require.Equal(t, cli.ExitOK, h.run("list"))
+	require.Equal(t, "demo/get\n注文/作成\n", h.out.String())
+	h.out.Reset()
+
+	require.Equal(t, cli.ExitOK, h.run("run", "注文/作成", "--env", "本番"), h.err.String())
+	require.Equal(t, "hello", h.out.String())
+	require.Equal(t, "https://example.test/from-env", h.sender.got.REST.URL)
+
+	// what a reference may not be has not changed
+	for _, bad := range []string{"注文/../作成", "../注文/作成", "/注文/作成", `注文\作成`, "注文//作成", "注文/./作成", "注文/collection"} {
+		h := newHarness(t)
+		require.Equal(t, cli.ExitUsage, h.run("run", bad), bad)
+		require.Zero(t, h.sender.calls, bad)
+	}
+}
+
 func TestRunBadVar(t *testing.T) {
 	for arg, want := range map[string]string{
 		"s3cr3t":    "pigeon: invalid --var: use name=value\n",

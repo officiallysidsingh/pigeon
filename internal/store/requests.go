@@ -40,19 +40,21 @@ func (s *Store) SaveRequest(ref Ref, r core.Request) error {
 	return notFound(writeYAML(s.filePath(ref), f))
 }
 
-// CreateRequest saves r under parent, named after its slug, and returns its
-// reference. It fails with ErrExists when the name is taken.
+// CreateRequest saves r under parent, in a file named after its slug, or the
+// slug with -2, -3 and so on when another name has that file, and returns
+// its reference. It fails with ErrExists when the name is taken.
 func (s *Store) CreateRequest(parent Ref, r core.Request) (Ref, error) {
 	if err := s.guard(parent); err != nil {
 		return "", err
 	}
-	ref := parent.join(Slug(r.Name))
-	if err := s.requestRef(ref); err != nil {
+	if err := s.requestRef(parent.join(Slug(r.Name))); err != nil {
 		return "", err
 	}
-	if taken(s.dirPath(ref)) {
-		return "", ErrExists
+	slug, err := s.freeSlug(parent, r.Name, "")
+	if err != nil {
+		return "", err
 	}
+	ref := parent.join(slug)
 	return refOr(ref, s.SaveRequest(ref, r))
 }
 
@@ -76,7 +78,9 @@ func (s *Store) Delete(ref Ref) error {
 }
 
 // Rename gives a request, folder or collection a new display name and moves
-// it to the matching slug. It returns the new reference.
+// it to the matching slug, or the slug with -2, -3 and so on when another
+// name has it. It returns the new reference, and fails with ErrExists when
+// the name is taken.
 func (s *Store) Rename(ref Ref, newName string) (Ref, error) {
 	_, isDir, err := s.locate(ref)
 	if err != nil {
@@ -93,14 +97,15 @@ func (s *Store) renameRequest(ref Ref, newName string) (Ref, error) {
 	if err != nil {
 		return "", err
 	}
-	newRef := ref.sibling(Slug(newName))
-	if err := s.requestRef(newRef); err != nil {
+	if err := s.requestRef(ref.sibling(Slug(newName))); err != nil {
 		return "", err
 	}
+	slug, err := s.freeSlug(ref.above(), newName, ref.base())
+	if err != nil {
+		return "", err
+	}
+	newRef := ref.sibling(slug)
 	if newRef != ref {
-		if taken(s.dirPath(newRef)) {
-			return "", ErrExists
-		}
 		if err := os.Rename(s.filePath(ref), s.filePath(newRef)); err != nil {
 			return "", err
 		}
@@ -114,11 +119,12 @@ func (s *Store) renameContainer(ref Ref, newName string) (Ref, error) {
 	if err != nil {
 		return "", err
 	}
-	newRef := ref.sibling(Slug(newName))
+	slug, err := s.freeSlug(ref.above(), newName, ref.base())
+	if err != nil {
+		return "", err
+	}
+	newRef := ref.sibling(slug)
 	if newRef != ref {
-		if taken(s.dirPath(newRef)) {
-			return "", ErrExists
-		}
 		if err := os.Rename(s.dirPath(ref), s.dirPath(newRef)); err != nil {
 			return "", err
 		}
@@ -140,7 +146,9 @@ func (s *Store) renamer(ref Ref, name string) (func(Ref) error, error) {
 }
 
 // Move puts a request or folder under newParent, a collection or folder, and
-// returns its new reference. Collections cannot be moved.
+// returns its new reference. It keeps its file name, or gets it with -2, -3
+// and so on when another name has it there; a name that is taken there is
+// ErrExists. Collections cannot be moved.
 func (s *Store) Move(ref, newParent Ref) (Ref, error) {
 	if err := s.guard(newParent); err != nil {
 		return "", err
@@ -155,10 +163,10 @@ func (s *Store) Move(ref, newParent Ref) (Ref, error) {
 	if !isDirectory(s.dirPath(newParent)) {
 		return "", ErrNotFound
 	}
-	dest := newParent.join(ref.base())
-	if taken(s.dirPath(dest)) {
-		return "", ErrExists
+	if err := s.nameFree(newParent, s.nameAt(ref, isDir), ""); err != nil {
+		return "", err
 	}
+	dest := newParent.join(s.freeBase(newParent, ref.base(), ""))
 	to := s.dirPath(dest)
 	if !isDir {
 		to = s.filePath(dest)

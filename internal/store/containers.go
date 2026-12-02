@@ -32,19 +32,23 @@ func (s *Store) folderRef(r Ref) error {
 	return nil
 }
 
-// CreateCollection makes a new, empty collection named after the slug of name.
+// CreateCollection makes a new, empty collection in a directory named after
+// the slug of name, or the slug with -2, -3 and so on when another name has
+// it. It fails with ErrExists when the name is taken.
 func (s *Store) CreateCollection(name string) (Ref, error) {
-	ref := Ref(Slug(name))
+	slug, err := s.freeSlug("", name, "")
+	if err != nil {
+		return "", err
+	}
+	ref := Ref(slug)
 	if err := os.Mkdir(s.dirPath(ref), 0o700); err != nil {
-		if errors.Is(err, os.ErrExist) {
-			err = ErrExists
-		}
 		return "", err
 	}
 	return refOr(ref, s.SaveCollection(ref, core.Collection{Name: name, Auth: inherit()}))
 }
 
-// CreateFolder makes a new, empty folder under a collection or another folder.
+// CreateFolder makes a new, empty folder under a collection or another
+// folder, named as CreateCollection names a collection.
 func (s *Store) CreateFolder(parent Ref, name string) (Ref, error) {
 	if err := s.guard(parent); err != nil {
 		return "", err
@@ -52,10 +56,11 @@ func (s *Store) CreateFolder(parent Ref, name string) (Ref, error) {
 	if !isDirectory(s.dirPath(parent)) {
 		return "", ErrNotFound
 	}
-	ref := parent.join(Slug(name))
-	if taken(s.dirPath(ref)) {
-		return "", ErrExists
+	slug, err := s.freeSlug(parent, name, "")
+	if err != nil {
+		return "", err
 	}
+	ref := parent.join(slug)
 	if err := os.Mkdir(s.dirPath(ref), 0o700); err != nil {
 		return "", err
 	}

@@ -135,7 +135,7 @@ func (s *Store) renameTarget(old, name string) (string, bool, error) {
 	}
 	moves := old != "" && Slug(old) != Slug(name)
 	if (old == "" || moves) && exists(to) {
-		return "", false, ErrExists
+		return "", false, &TakenError{Name: name}
 	}
 	if moves {
 		if _, err := s.environmentPath(old); err != nil {

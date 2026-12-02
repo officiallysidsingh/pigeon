@@ -27,6 +27,16 @@ var (
 	ErrReservedName = errors.New("reserved name")
 )
 
+// TakenError is the ErrExists of a display name another item in the same
+// place already has. It names the name.
+type TakenError struct{ Name string }
+
+// Error says which name is taken.
+func (e *TakenError) Error() string { return `"` + e.Name + `" ` + ErrExists.Error() }
+
+// Is makes errors.Is(err, ErrExists) true.
+func (*TakenError) Is(target error) bool { return target == ErrExists }
+
 // FileError is the error for any failure to load a file. It names the file.
 type FileError struct {
 	Path string

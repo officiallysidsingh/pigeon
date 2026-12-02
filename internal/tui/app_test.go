@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -202,6 +203,9 @@ func TestBackendErrorShownInFooter(t *testing.T) {
 		want string
 	}{
 		{store.ErrExists, "something with that name already exists here"},
+		{&store.TakenError{Name: "注文"}, `"注文" already exists here`},
+		{&store.TakenError{Name: "a\x1b[2Jb"}, `"a\x1b[2Jb" already exists here`},
+		{fmt.Errorf("create: %w", &store.TakenError{Name: "Café"}), `"Café" already exists here`},
 		{store.ErrReservedName, "that name is reserved"},
 		{store.ErrInvalidRef, "that name cannot be used"},
 		{&store.FileError{Path: "a.yaml", Err: store.ErrExists}, "something with that name already exists here"},

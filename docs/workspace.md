@@ -41,13 +41,26 @@ when they are missing. `pigeon version` does not open the workspace.
 - `collection.yaml` and `folder.yaml` are optional. A directory without one is
   still a collection or folder, with an empty description, `inherit` auth and
   (for a collection) no variables; its name is the directory name.
-- File and directory names are slugs of the name: lower case, every run of
-  characters other than `a-z` and `0-9` becomes one `-`, and an empty result
-  is `untitled`. "Create order" is `create-order.yaml`. The name itself is
-  kept inside the file.
+- File and directory names are slugs of the name: its letters, in lower
+  case, and its digits are kept, in any script, with the marks that combine
+  with them; every other run of characters (spaces, punctuation, symbols,
+  emoji) becomes one `-`, and none is left at either end. "Create order" is
+  `create-order.yaml`, "注文" is `注文.yaml` and "Заказ №5" is `заказ-5.yaml`.
+  The name is first put in Unicode's composed form (NFC), so a name gives the
+  same slug however its accents were typed. A name with no letter or digit,
+  such as "🐦", is `untitled`. The name itself is kept inside the file.
+- When the slug is already used in the same place by an item with another
+  name, the new item gets the slug with `-2`, then `-3`, and so on: "🐦" and
+  "🚀" in one collection are `untitled.yaml` and `untitled-2.yaml`. A moved
+  request or folder keeps its file name, with a number added in the same way
+  when the destination needs it.
+- Two items in the same place cannot have the same name. Requests and folders
+  share the names of a place, as collections share those of the workspace.
+  Names are compared without regard to case or to how accents were typed, so
+  "Café" and "CAFÉ" are the same name; creating, renaming to or moving in a
+  second one is refused with `"<name>" already exists here`.
 - A request cannot be named `collection` or `folder`, because those slugs are
-  the metadata files. A name that clashes with another request or folder in
-  the same place is rejected.
+  the metadata files.
 - A request is referred to by its reference: its path below `collections/`
   without the extension, such as `orders-api/admin/cancel-order`.
 - Other files, such as a stray file directly under `collections/` or a file
@@ -259,9 +272,13 @@ variables:
   - {name: token, value: abc123, secret: true}
 ```
 
-- The display name is kept in `name`; the file name is its slug, so the name
-  "Prod / EU" is stored in `prod-eu.yaml`. A symbolic link at that path is
-  refused.
+- The display name is kept in `name`; the file name is its slug, by the
+  [same rule](#layout) as a request's, so the name "Prod / EU" is stored in
+  `prod-eu.yaml` and "本番" in `本番.yaml`. An environment is found by the
+  slug of its name, so no number is added to it: two environments whose names
+  have the same slug, such as "🐦" and "🚀", cannot both exist, and the second
+  is refused with `"<name>" already exists here`. A symbolic link at that
+  path is refused.
 - A variable name may appear only once in an environment; a file that repeats
   one is an error. `secret` is optional and defaults to `false`.
 - The interface lists the display names sorted without regard to case. A file
