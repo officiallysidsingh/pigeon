@@ -543,7 +543,7 @@ line says `Saved and switched to environment "<name>"`. If `config.yaml`
 cannot be written the environment is saved all the same, the one that was
 active stays, and the bottom line says
 `Saved environment "<name>", but could not switch to it:` and why. Saving an
-environment that already existed says `saved environment "<name>"` and
+environment that already existed says `Saved environment "<name>"` and
 leaves the active one alone.
 
 #### Variables in a request

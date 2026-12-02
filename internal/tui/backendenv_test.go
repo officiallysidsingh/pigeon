@@ -111,7 +111,7 @@ func TestEnvironmentInAFileNamedByAnOlderRule(t *testing.T) {
 	m = press(t, editEnv(t, m, 1), "down", "right", "enter", "ctrl+u")
 	m = press(t, typeText(t, m, "two"), "enter", "ctrl+s")
 	require.Nil(t, m.dlg)
-	assert.Contains(t, footer(m), "aved environment \"Café\"")
+	assert.Contains(t, footer(m), "Saved environment \"Café\"")
 	entries, err := os.ReadDir(envs)
 	require.NoError(t, err)
 	require.Len(t, entries, 1)

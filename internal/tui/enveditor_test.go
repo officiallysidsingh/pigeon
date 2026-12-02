@@ -291,7 +291,7 @@ func TestEnvironmentEditorWaitsForItsSave(t *testing.T) {
 	m = editEnv(t, m, 1)
 	next, save = press(t, m, "down", "x").Update(keyMsg("ctrl+s"))
 	m = settle(t, next.(Model).closeDialog(), save).m
-	assert.Contains(t, footer(m), `saved environment "staging"`)
+	assert.Contains(t, footer(m), `Saved environment "staging"`)
 }
 
 func TestEnvironmentDialogsWithoutColour(t *testing.T) {
@@ -434,7 +434,7 @@ func TestEditingAnEnvironmentDoesNotSwitch(t *testing.T) {
 	assert.Nil(t, m.dlg)
 	assert.Empty(t, m.env)
 	assert.Contains(t, header(m), "env: none")
-	assert.Contains(t, footer(m), `saved environment "staging"`)
+	assert.Contains(t, footer(m), `Saved environment "staging"`)
 	assert.NotContains(t, footer(m), "switched")
 	assert.Zero(t, count(f.calls, "SaveConfig"))
 	assert.Empty(t, f.cfg.Environment)
@@ -443,7 +443,7 @@ func TestEditingAnEnvironmentDoesNotSwitch(t *testing.T) {
 	m = press(t, editEnv(t, m, 1), "enter", "end")
 	m = press(t, typeText(t, m, "2"), "enter", "ctrl+s")
 	assert.Empty(t, m.env)
-	assert.Contains(t, footer(m), `saved environment "staging2"`)
+	assert.Contains(t, footer(m), `Saved environment "staging2"`)
 }
 
 func TestNewEnvironmentThatCannotBeSelected(t *testing.T) {

@@ -298,7 +298,7 @@ func (m *Model) envSaved(msg envSavedMsg) {
 		if msg.old == m.env {
 			m.env = msg.env.Name
 		}
-		m.message = "saved " + name
+		m.message = "Saved " + name
 	}
 }
 
