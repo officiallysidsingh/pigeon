@@ -55,7 +55,8 @@ func (c *Client) dial(spec core.GRPCSpec) (*grpc.ClientConn, error) {
 	if dial == nil {
 		dial = grpc.NewClient
 	}
-	conn, err := dial(spec.Target, grpc.WithTransportCredentials(creds), grpc.WithDisableServiceConfig())
+	conn, err := dial(spec.Target, grpc.WithTransportCredentials(creds), grpc.WithDisableServiceConfig(),
+		grpc.WithUserAgent(c.UserAgent))
 	if err != nil {
 		return nil, fmt.Errorf("connect to %s: %w", spec.Target, err)
 	}

@@ -125,7 +125,7 @@ auth:
 | `rest.method` | The HTTP method, any text. | `GET` |
 | `rest.url` | The address, with `{{variables}}`. It must be an `http` or `https` URL with a host once variables are filled in. Required to send. | none |
 | `rest.params` | Query parameters added to the URL, a list of pairs. | none |
-| `rest.headers` | Request headers, a list of pairs. | none |
+| `rest.headers` | Request headers, a list of pairs. `User-Agent: pigeon/<version>` and `Accept-Encoding: gzip` are sent unless an enabled header of the same name is listed. | none |
 | `rest.body` | The body; see below. | `type: none` |
 | `rest.timeout` | How long the whole request may take. `0s` also means the default. | `30s` |
 | `rest.follow_redirects` | Whether to follow redirects. | `true` |
@@ -193,7 +193,7 @@ auth:
 | `grpc.discovery.import_paths` | Directories to search for imports, for `proto`. With none, the directory of each proto file is searched. | none |
 | `grpc.service` | The full service name, such as `ratelimiter.v1.RateLimiterService`. | none |
 | `grpc.method` | The method name. | none |
-| `grpc.metadata` | Request metadata, a list of pairs. | none |
+| `grpc.metadata` | Request metadata, a list of pairs. The `user-agent` is always `pigeon/<version> grpc-go/<version>`. | none |
 | `grpc.message` | The request message as JSON (the protobuf JSON mapping of the method's input type). | `{}` when empty or blank |
 | `grpc.timeout` | How long a call may take. | unset |
 | `auth` | See [auth](#auth). | `type: inherit` |

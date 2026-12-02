@@ -21,7 +21,9 @@ import (
 )
 
 func TestDefaultEngine(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	var agent string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		agent = r.Header.Get("User-Agent")
 		_, _ = w.Write([]byte("pong"))
 	}))
 	t.Cleanup(srv.Close)
@@ -40,11 +42,11 @@ func TestDefaultEngine(t *testing.T) {
 		Stdout: &out, Stderr: &errb,
 		Getenv:    func(string) string { return "" },
 		HomeDir:   func() (string, error) { return "", nil },
-		Build:     buildinfo.Info{},
-		NewEngine: cli.DefaultEngine,
+		NewEngine: cli.DefaultEngine(buildinfo.Info{Version: "1.2.3"}),
 	}
 	require.Equal(t, cli.ExitOK, cli.Execute(context.Background(), d, []string{"--home", root, "run", "demo/ping"}))
 	require.Equal(t, "pong", out.String())
+	require.Equal(t, "pigeon/1.2.3", agent)
 	require.NoFileExists(t, filepath.Join(root, "pigeon.log"))
 
 	require.Equal(t, cli.ExitOK, cli.Execute(context.Background(), d, []string{"--home", root, "--debug", "run", "demo/ping"}))
@@ -59,21 +61,21 @@ func TestDefaultEngine(t *testing.T) {
 
 func TestDefaultEngineSendsGRPC(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "ws")
-	e, err := cli.DefaultEngine(root, false)
+	e, err := cli.DefaultEngine(buildinfo.Info{Version: "1.2.3"})(root, false)
 	require.NoError(t, err)
-	require.IsType(t, &rpc.Client{}, e.RPC)
+	require.Equal(t, &rpc.Client{UserAgent: "pigeon/1.2.3"}, e.RPC)
 }
 
 func TestDefaultEngineErrors(t *testing.T) {
 	base := t.TempDir()
 	file := filepath.Join(base, "file")
 	require.NoError(t, os.WriteFile(file, nil, 0o600))
-	_, err := cli.DefaultEngine(filepath.Join(file, "ws"), false)
+	_, err := cli.DefaultEngine(buildinfo.Info{})(filepath.Join(file, "ws"), false)
 	require.Error(t, err)
 
 	root := filepath.Join(base, "ws")
 	require.NoError(t, os.MkdirAll(filepath.Join(root, "pigeon.log"), 0o700))
-	_, err = cli.DefaultEngine(root, true)
+	_, err = cli.DefaultEngine(buildinfo.Info{})(root, true)
 	require.Error(t, err)
 }
 
@@ -134,7 +136,7 @@ func TestRunTransportErrorKeepsASecretInTheURLOut(t *testing.T) {
 		Stdout: &out, Stderr: &errb,
 		Getenv:    func(string) string { return "" },
 		HomeDir:   func() (string, error) { return "", nil },
-		NewEngine: cli.DefaultEngine,
+		NewEngine: cli.DefaultEngine(buildinfo.Info{}),
 	}
 	require.Equal(t, cli.ExitTransport, cli.Execute(context.Background(), d, []string{"--home", root, "run", "demo/ping"}))
 	require.Contains(t, errb.String(), "connection refused")
@@ -169,7 +171,7 @@ func TestRunWarnsWhenTheBodyWasTruncated(t *testing.T) {
 			Stdout: &out, Stderr: &errb,
 			Getenv:    func(string) string { return "" },
 			HomeDir:   func() (string, error) { return "", nil },
-			NewEngine: cli.DefaultEngine,
+			NewEngine: cli.DefaultEngine(buildinfo.Info{}),
 		}
 		args := []string{"--home", root, "run", "demo/big", "--no-history", "-o", mode}
 		require.Equal(t, cli.ExitOK, cli.Execute(context.Background(), d, args), mode)

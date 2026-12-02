@@ -69,6 +69,21 @@ func Build(ctx context.Context, spec core.RESTSpec) (*http.Request, error) {
 	return req, nil
 }
 
+// defaultUserAgent names the client when nothing more exact is known.
+const defaultUserAgent = "pigeon"
+
+// setUserAgent gives req the User-Agent ua, or pigeon when ua is empty,
+// unless the request set a User-Agent header of its own, even an empty one.
+func setUserAgent(req *http.Request, ua string) {
+	if len(req.Header.Values("User-Agent")) > 0 {
+		return
+	}
+	if ua == "" {
+		ua = defaultUserAgent
+	}
+	req.Header.Set("User-Agent", ua)
+}
+
 func buildURL(spec core.RESTSpec) (*url.URL, error) {
 	u, err := url.Parse(spec.URL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {

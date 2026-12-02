@@ -35,6 +35,9 @@ type Client struct {
 	// changed. A transport of any other type is used as is, so a request with
 	// VerifyTLS false cannot be honoured with it.
 	Transport http.RoundTripper
+	// UserAgent is the User-Agent header of a request that does not set its
+	// own. Empty means pigeon.
+	UserAgent string
 	// MaxBody is the most response body bytes kept. Zero means 10 MiB.
 	MaxBody int64
 	// Now is the clock. Nil means time.Now.
@@ -47,7 +50,8 @@ type Client struct {
 // response began keeps the status, the headers and the body read so far in
 // Result.REST. Response headers are returned exactly as received.
 //
-// Unless the request sets its own Accept-Encoding, Send asks for gzip. A
+// Unless the request sets its own User-Agent header, Send names
+// Client.UserAgent. Unless it sets its own Accept-Encoding, Send asks for gzip. A
 // response with a single gzip Content-Encoding has its body decoded into
 // RESTResult.Body, never past MaxBody bytes; any other encoding is left as
 // received. RESTResult.Size counts the bytes that came over the wire. A
@@ -92,6 +96,7 @@ func (c *Client) exchange(parent context.Context, spec core.RESTSpec) (*core.RES
 	if err != nil {
 		return nil, err.Error()
 	}
+	setUserAgent(req, c.UserAgent)
 	rt, done := c.transport(spec.VerifyTLS)
 	defer done()
 	hc := &http.Client{Transport: rt, CheckRedirect: redirectPolicy(spec.FollowRedirects)}

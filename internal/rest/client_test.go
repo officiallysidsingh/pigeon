@@ -652,3 +652,31 @@ func TestSendExplicitAcceptEncodingIsKept(t *testing.T) {
 	require.Empty(t, (&rest.Client{}).Send(context.Background(), r).Err)
 	require.Equal(t, "identity", accept)
 }
+
+func TestSendNamesPigeonAsTheUserAgent(t *testing.T) {
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.Header.Values("User-Agent")
+		if r.URL.Path == "/hop" {
+			http.Redirect(w, r, "/", http.StatusFound)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	send := func(c *rest.Client, path string, headers ...core.Pair) []string {
+		got = nil
+		r := newReq(srv.URL + path)
+		r.REST.Headers = headers
+		require.Empty(t, c.Send(context.Background(), r).Err)
+		return got
+	}
+
+	require.Equal(t, []string{"pigeon"}, send(&rest.Client{}, "/"))
+	named := &rest.Client{UserAgent: "pigeon/1.2.3"}
+	require.Equal(t, []string{"pigeon/1.2.3"}, send(named, "/"))
+	require.Equal(t, []string{"pigeon/1.2.3"}, send(named, "/hop"), "after a redirect too")
+	require.Equal(t, []string{"pigeon/1.2.3"}, send(named, "/", core.Pair{Name: "User-Agent", Value: "off"}),
+		"a header that is not enabled does not count")
+	require.Equal(t, []string{"mine/1"}, send(named, "/", core.Pair{Name: "user-AGENT", Value: "mine/1", Enabled: true}),
+		"the request's own header wins, however it is spelled")
+	require.Empty(t, send(named, "/", core.Pair{Name: "User-Agent", Enabled: true}), "an empty one sends none")
+}

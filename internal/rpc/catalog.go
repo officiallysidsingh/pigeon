@@ -49,11 +49,13 @@ type Catalog struct {
 
 // Client discovers services and caches what it learns. Dial nil uses
 // grpc.NewClient. Now reports the time for timing results (nil uses
-// time.Now); it never affects deadlines. The zero value is ready to use and a
-// Client is safe for concurrent use.
+// time.Now); it never affects deadlines. UserAgent goes in front of grpc-go's
+// own name in the user-agent of every call; empty leaves grpc-go's alone. The
+// zero value is ready to use and a Client is safe for concurrent use.
 type Client struct {
-	Dial DialFunc
-	Now  func() time.Time
+	Dial      DialFunc
+	Now       func() time.Time
+	UserAgent string
 
 	mu    sync.Mutex
 	cache map[string]*Catalog

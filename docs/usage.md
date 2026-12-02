@@ -172,6 +172,9 @@ tabs, where `Params` and `Headers` show how many rows are enabled. `[` and
   or the path of the file to send. Changing the type keeps what the other
   types held.
 - **Params** and **Headers**: tables of name, value and an enabled mark.
+  Two headers are sent without being listed: `User-Agent: pigeon/<version>`
+  and `Accept-Encoding: gzip`. An enabled header of the same name replaces
+  either; a `User-Agent` header with an empty value sends none.
 - **Auth**: the type (inherit, none, bearer, basic or api key) and its
   fields. With `inherit` the line below says where the auth comes from, for
   example `inherits bearer auth from collection "orders-api"`, or
