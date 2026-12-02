@@ -86,7 +86,7 @@ func TestEnvironmentCreateEditDelete(t *testing.T) {
 	assert.Nil(t, m.dlg)
 	assert.Contains(t, f.calls, "SaveEnvironment dev dev2")
 	assert.Equal(t, "dev2", m.env)
-	assert.Contains(t, header(m), "env: dev2 ▾")
+	assert.Contains(t, header(m), "env: dev2 (ctrl+e)")
 
 	// delete it after a question: the active one goes back to none
 	m = press(t, m, "ctrl+e", "down", "down", "ctrl+d")

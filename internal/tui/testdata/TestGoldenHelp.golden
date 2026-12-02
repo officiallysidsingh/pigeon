@@ -1,4 +1,4 @@
- pigeon                                                                           env: none  ? help 
+ pigeon                                                                  env: none (ctrl+e)  ? help 
 ┌─ ▶ Colle┌─ Help · Collections ─────────────────────────────────────────────────────────┐─────────┐
 │> ▾ go-no│ Anywhere                                                                     │         │
 │    gRPC │   tab                 next pane                                              │         │
@@ -20,11 +20,11 @@
 │         │   right / l           expand                                                 │         │
 │         │   enter               open the request, or toggle a folder                   │         │
 │         │   /                   filter by name; esc clears                             │         │
+│         │   esc                 clear the filter kept with enter; the selection stays  │         │
+│         │                       on the same item                                       │         │
 │         │   n                   new request (asks REST or gRPC, then the name)         │         │
 │         │   N                   new folder; with nothing selected, new collection      │         │
 │         │   r                   rename                                                 │         │
-│         │   c                   duplicate                                              │         │
-│         │   m                   move (pick a destination folder)                       │         │
-│         │ ↓ more   ↑/↓ scroll · esc or ? close                                         │         │
+│         │ ↓ more   ↑/↓ scroll · esc, q or ? close                                      │         │
 └─────────└──────────────────────────────────────────────────────────────────────────────┘─────────┘
- ↑/↓ scroll  esc or ? close                                                                         
+ ↑/↓ scroll  esc, q or ? close                                                                      

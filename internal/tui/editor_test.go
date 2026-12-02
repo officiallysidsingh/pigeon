@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -35,7 +36,7 @@ func TestOpenRequestPopulatesEditor(t *testing.T) {
 	assert.Equal(t, f.reqs["orders-api/create-order"], work(m))
 	assert.Equal(t, f.reqs["orders-api/create-order"], m.open.ed.saved)
 	rows := paneLines(m)
-	assert.Equal(t, ">POST     https://example.test/orders"+strings.Repeat(" ", 27)+"[ Send ]", rows[0])
+	assert.Equal(t, ">POST     https://example.test/orders"+strings.Repeat(" ", 24)+"ctrl+s send", rows[0])
 	assert.Equal(t, "[Body]  Params   Headers   Auth   Settings", rows[1])
 	assert.Equal(t, " Type             none", rows[2])
 	assert.Contains(t, lines(m)[1], "▶ Request · Create order")
@@ -238,4 +239,84 @@ func TestEditorFollowsTheWindow(t *testing.T) {
 	m = send(t, m, tea.WindowSizeMsg{Width: 80, Height: 24}).m
 	assertCursorAfter(t, m, "https://example.test/orders", "https://example.test/orders")
 	assert.Equal(t, 80, displayWidth(lines(m)[1]))
+}
+
+// draftFake is the sample workspace with a REST request that has no URL
+// and a gRPC request that has no target.
+func draftFake() *fakeBackend {
+	f := sampleFake()
+	must(f.CreateRequest("orders-api", restReq("Draft", "GET", "")))
+	must(f.CreateRequest("go-notify", grpcReq("Blank", "", "", "")))
+	f.calls = nil
+	return f
+}
+
+// The placeholders of the first line.
+const (
+	urlPlaceholder    = "Enter a URL, e.g. https://api.example.com/users"
+	targetPlaceholder = "host:port, e.g. localhost:50051"
+)
+
+func TestEmptyURLShowsAPlaceholder(t *testing.T) {
+	f := draftFake()
+	m := openREST(t, f, "orders-api/draft")
+	assert.Equal(t, ">GET      "+urlPlaceholder+strings.Repeat(" ", 4)+"ctrl+s send", paneLines(m)[0])
+	assert.Empty(t, work(m).REST.URL, "the placeholder is not the value")
+	assert.False(t, m.modified())
+
+	colour := press(t, selectRef(t, start(t, Options{Backend: draftFake()}, 100, 30), "orders-api/draft"), "enter")
+	assert.Contains(t, view(colour), colour.st.dim.Render(urlPlaceholder), "it is dimmed")
+
+	// while the empty field is edited the placeholder stays, dimmed, behind
+	// the cursor, and goes with the first character
+	m = press(t, m, "down", "enter")
+	require.True(t, m.typing())
+	assert.Contains(t, paneLines(m)[0], urlPlaceholder)
+	assert.Empty(t, work(m).REST.URL)
+	m = typeText(t, m, "h")
+	assert.NotContains(t, paneLines(m)[0], urlPlaceholder)
+	m = press(t, m, "backspace", "esc")
+	assert.Contains(t, paneLines(m)[0], urlPlaceholder)
+	assert.Empty(t, work(m).REST.URL)
+	assert.False(t, m.modified())
+
+	// it is never saved, and goes once there is a value
+	press(t, m, "up", "right", "ctrl+s")
+	assert.Equal(t, "POST", f.reqs["orders-api/draft"].REST.Method, "the draft was saved")
+	assert.Empty(t, f.reqs["orders-api/draft"].REST.URL)
+	assert.NotContains(t, requestPane(openREST(t, sampleFake(), "orders-api/create-order")), "Enter a URL")
+}
+
+func TestEmptyTargetShowsAPlaceholder(t *testing.T) {
+	f := draftFake()
+	m := openREST(t, f, "go-notify/blank")
+	assert.Equal(t, ">"+targetPlaceholder+strings.Repeat(" ", 15)+"pick a method ctrl+s send", paneLines(m)[0])
+	assert.Empty(t, work(m).GRPC.Target)
+	assert.False(t, m.modified())
+
+	colour := press(t, selectRef(t, start(t, Options{Backend: draftFake()}, 100, 30), "go-notify/blank"), "enter")
+	assert.Contains(t, view(colour), colour.st.dim.Render(targetPlaceholder), "it is dimmed")
+
+	m = press(t, m, "enter")
+	assert.Contains(t, paneLines(m)[0], targetPlaceholder)
+	m = typeText(t, m, "h")
+	assert.NotContains(t, paneLines(m)[0], targetPlaceholder)
+	press(t, m, "esc", "ctrl+s")
+	assert.Equal(t, "h", f.reqs["go-notify/blank"].GRPC.Target)
+	assert.NotContains(t, requestPane(openREST(t, sampleFake(), notifyRef)), "host:port")
+}
+
+func TestHeadLineShowsTheSendKey(t *testing.T) {
+	for _, noColor := range []bool{true, false} {
+		for _, ref := range []store.Ref{"orders-api/create-order", notifyRef} {
+			m := start(t, Options{Backend: sampleFake(), NoColor: noColor}, 100, 30)
+			m = press(t, selectRef(t, m, ref), "enter")
+			head := paneLines(m)[0]
+			assert.True(t, strings.HasSuffix(strings.TrimRight(ansi.Strip(head), " "), " ctrl+s send"), "%v %s: %q", noColor, ref, head)
+			assert.NotContains(t, view(m), "[ Send ]", "%v %s", noColor, ref)
+			if !noColor {
+				assert.Contains(t, view(m), m.st.dim.Render("ctrl+s send"), "%s: it is dimmed", ref)
+			}
+		}
+	}
 }

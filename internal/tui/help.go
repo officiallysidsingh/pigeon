@@ -119,16 +119,13 @@ func (m *Model) fitHelp() {
 	}
 }
 
-// helpKey scrolls help with the arrows, the page keys, home and end;
-// closes it with ? or esc; and quits with q.
+// helpKey scrolls help with the arrows, the page keys, home and end, and
+// closes it with ?, esc or q: q quits only once help is closed.
 func (m Model) helpKey(k string) (Model, tea.Cmd) {
 	moves := map[string]string{"up": "up", "down": "down", "pgup": "pgup", "pgdown": "pgdown", "home": "top", "end": "bottom"}
 	switch k {
-	case "?", "esc":
+	case "?", "esc", "q":
 		m.help = false
-	case "q":
-		m.help = false
-		return m.quit()
 	default:
 		if how, ok := moves[k]; ok {
 			m.helpView = m.helpView.scroll(how)

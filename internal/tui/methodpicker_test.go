@@ -88,7 +88,9 @@ func TestMethodPickerInColour(t *testing.T) {
 	m := start(t, Options{Backend: grpcFake()}, 100, 30)
 	m = press(t, selectRef(t, m, notifyRef), "enter", "tab", "ctrl+p")
 	v := view(m)
-	assert.Contains(t, v, rgb(Mocha.Overlay1)+"mserver stream", "kinds are overlay1")
+	assert.Contains(t, v, rgb(Mocha.Subtext0)+"mserver stream", "kinds are dimmed: subtext0 on the dialog's ground")
+	assert.Contains(t, v, rgb(Mocha.Subtext1)+"munary", "and subtext1 on the selected row's")
+	assert.NotContains(t, v, rgb(Mocha.Overlay2)+"mserver stream")
 	assert.Contains(t, v, "48;2;69;71;90", "the selected row is surface1")
 }
 

@@ -59,7 +59,7 @@ func TestHistoryListNewestFirst(t *testing.T) {
 		"── 2026-11-29 ──",
 		"  23:59  GET /orders",
 	}, sidebar(m))
-	assert.Equal(t, hintsFor(PaneHistory), m.footerHints())
+	assert.Equal(t, m.hints(), m.footerHints())
 
 	m = press(t, m, "down", "down")
 	assert.Equal(t, "> 23:59  GET /orders", sidebar(m)[4], "the date line is skipped")

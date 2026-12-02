@@ -459,3 +459,42 @@ func TestReloadKeepsARunningSend(t *testing.T) {
 	assert.False(t, cancelled, "the send was not cancelled")
 	assert.Contains(t, responseTop(m), "201 Created")
 }
+
+// TestNewResponseOpensOnTheFirstTab checks that a response never opens on
+// the tab the last one was left on, where it could hide an error.
+func TestNewResponseOpensOnTheFirstTab(t *testing.T) {
+	f := sampleFake()
+	f.result = created()
+	m := press(t, sendPlain(t, f), "]")
+	require.Equal(t, " Body  [Headers (1)]", responsePane(m)[0])
+	f.result = core.Result{Kind: core.KindREST, Duration: time.Millisecond, REST: &core.RESTResult{Status: 500,
+		StatusText: "Internal Server Error", Body: []byte("boom"), Size: 4}}
+	m = press(t, m, "ctrl+s")
+	assert.Equal(t, []string{"[Body]  Headers", " boom"}, responsePane(m))
+
+	// a send that is still running already forgot the tab
+	m = press(t, m, "]")
+	next, _ := m.Update(keyMsg("ctrl+s"))
+	assert.Zero(t, next.(Model).resp.tab)
+
+	// gRPC: from the trailers back to the message
+	g := grpcFake()
+	g.result = grpcNotFound()
+	c := press(t, callPlain(t, g), "[")
+	require.Equal(t, " Message   Headers  [Trailers (2)]", responsePane(c)[0])
+	g.result = grpcOK()
+	c = press(t, c, "ctrl+s")
+	assert.Equal(t, "[Message]  Headers (1)   Trailers", responsePane(c)[0])
+
+	// a gRPC request with no method says so on the first tab too
+	c = press(t, c, "]")
+	c.open.ed.work.GRPC.Method = ""
+	assert.Zero(t, press(t, c, "ctrl+s").resp.tab)
+
+	// and so does a history entry opened after a response left on its headers
+	h := historyFake()
+	h.result = created()
+	e := press(t, press(t, openREST(t, h, "orders-api/create-order"), "ctrl+s", "tab", "]"), "shift+tab", "shift+tab", "H", "enter")
+	require.True(t, e.viewingHistory())
+	assert.Zero(t, e.resp.tab)
+}

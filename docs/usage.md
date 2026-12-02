@@ -46,9 +46,9 @@ directory that does not exist is created.
 ### The layout
 
 ```
- pigeon                                                                        env: local ▾  ? help
+ pigeon                                                                 env: local (ctrl+e)  ? help
 ┌─ ▶ Collections ───────┐┌─ Request · Get order ───────────────────────────────────────────────────┐
-│  ▾ go-notify          ││ GET      https://example.test/orders/1                         [ Send ] │
+│  ▾ go-notify          ││ GET      https://example.test/orders/1                      ctrl+s send │
 │    gRPC Notify        ││[Body]  Params   Headers   Auth   Settings                               │
 │  ▾ orders-api         ││ Type             none                                                   │
 │    ▾ v1               ││                                                                         │
@@ -72,8 +72,8 @@ directory that does not exist is created.
 └───────────────────────┘└─────────────────────────────────────────────────────────────────────────┘
 ```
 
-- The top line shows the active environment, `env: <name> ▾`, or
-  `env: none`; `ctrl+e` changes it (see
+- The top line shows the active environment and the key that changes it,
+  `env: <name> (ctrl+e)`, or `env: none (ctrl+e)` (see
   [environments and variables](#environments-and-variables)).
 - **Collections**, on the left, is the workspace tree: collections, then
   their folders and requests (`H` shows the [history](#history) there
@@ -88,16 +88,32 @@ directory that does not exist is created.
   [editing a gRPC request](#editing-a-grpc-request).
 - **Response**, bottom right, shows what came back from the last send. See
   [sending and the response](#sending-and-the-response).
-- The bottom line lists the keys that work right now: those of the pane with
-  focus, or, while the filter, a prompt or help is open, that prompt's own
-  keys. A message takes its place until the next key. Errors, for example a
-  name that is already taken, appear there and change nothing.
+- The bottom line hints the keys that do something where you are: it changes
+  with the pane that has focus, with what is selected or focused in it, and
+  with what is running. `c duplicate` shows only on a request, `a add`,
+  `x remove` and `space on/off` only on a table, the gRPC keys only in a gRPC
+  request, `↑/↓ scroll` only when the response is longer than its pane. The
+  hints come in order of use: first the keys of a call that is running
+  (`ctrl+x cancel`, and on a stream `ctrl+s send message` and
+  `ctrl+d done sending`), then what the pane is for (`ctrl+s send` and
+  `enter edit` in the request pane), then the keys that work in every pane,
+  then the ones used least. The hint says what the key does on what is
+  focused: `enter open` on a request and `enter open/close` on a collection
+  or folder; `enter edit` on a text, `enter change` on a choice and
+  `enter toggle` on a checkbox. A hint such as `[ ] tabs` or `g/G top/end`
+  names two keys. When the window is too narrow for all of them, hints are
+  left out from the end, but the first one, `? help` and `q quit` always
+  stay. The line is not
+  the whole list: [help](#help) shows every key of the pane. While the
+  filter, a prompt or help is open, the line shows that prompt's own keys
+  instead. A message takes its place until the next key. Errors, for example
+  a name that is already taken, appear there and change nothing.
 
 ### Panes and focus
 
 `tab` moves the focus to the next pane and `shift+tab` to the previous one.
-The pane with focus has a mauve border; with `NO_COLOR` set, its title starts
-with `▶` instead. Each pane
+The title of the pane with focus starts with `▶`, and in colour its border is
+mauve as well. Each pane
 has its own keys, listed in the [key reference](#key-reference); a few keys
 work in every pane.
 
@@ -116,8 +132,19 @@ folder, `left` or `h` closes it or goes to the one holding the selected row,
 and `enter` opens a request, or opens or closes a folder.
 
 - **Filter** (`/`): typing filters the tree to the items whose name, or the
-  name of something inside them, contains the text, ignoring case. `enter`
-  keeps the filter and gives the keys back to the tree; `esc` clears it.
+  name of something inside them, contains the text, ignoring case, and
+  selects the first item whose own name matches. A collection or folder whose
+  name matches is shown with everything in it. `enter` keeps the filter and
+  gives the keys back to the tree, with the match still selected; `esc`
+  clears it. A kept filter is shown above the tree as
+  `/<text>  (esc clears)`: `esc` in the tree clears it and shows the whole
+  tree again, with the selection on the same item (the folders above it are
+  opened), and `/` edits it. When the sidebar is too narrow to show 12 cells
+  of a long filter beside that, the row ends with `(esc)` instead. While a
+  filter is kept the collections and folders it shows stay open: `enter`
+  does not close them, and `left` or `h` on one goes to the one holding it,
+  so nothing turns out collapsed when the filter is cleared. Folders inside
+  a folder whose own name matches open and close as usual.
 - **New request** (`n`): choose REST or gRPC with `left`/`right` or `r`/`g`,
   press `enter`, then type the name and press `enter`. It is created in the
   selected collection or folder, or in the one holding the selected request,
@@ -160,7 +187,7 @@ request does not ask and leaves the stream alone.
 
 ```
 ┌─ Request · Create order ────────────────────────────────────────────────┐
-│ POST     {{base_url}}/v1/orders                                [ Send ] │
+│ POST     {{base_url}}/v1/orders                             ctrl+s send │
 │[Body]  Params   Headers (2)   Auth   Settings                           │
 │ Type             json                                                   │
 │ {                                                                       │
@@ -170,7 +197,12 @@ request does not ask and leaves the stream alone.
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
-The first line holds the method, the URL and `[ Send ]`; the second the
+The first line holds the method, the URL and, dimmed, `ctrl+s send`, the key
+that sends the request (it is a reminder, not something to select, and its
+place is blank whenever `ctrl+s` would not send: while a send runs or a stream
+finishes, on a stream that takes no more messages, and in a history entry). A request
+with no URL yet shows `Enter a URL, e.g. https://api.example.com/users` there,
+dimmed, until you type one; it is never saved or sent. The second line holds the
 tabs, where `Params` and `Headers` show how many rows are enabled. `[` and
 `]` change tab. The rest of the pane is the active tab:
 
@@ -264,7 +296,7 @@ marked `●` and checked the same way.
 
 ```
 ┌─ ▶ Request · Notify ────────────────────────────────────────────────────┐
-│ localhost:50051                        notify.v1.Notifier/Send [ Send ] │
+│ localhost:50051                     notify.v1.Notifier/Send ctrl+s send │
 │[Message]  Metadata   Auth   Settings                                    │
 │>{                                                                       │
 │   "text": "hello"                                                       │
@@ -272,7 +304,9 @@ marked `●` and checked the same way.
 ```
 
 The first line holds the target, the method as `service/method` (or
-`pick a method` when none is chosen) and `[ Send ]`. When the pane is too
+`pick a method` when none is chosen) and `ctrl+s send`. A request with no
+target yet shows `host:port, e.g. localhost:50051` in its place, dimmed.
+When the pane is too
 narrow the method loses the start of its service, as `…Notifier/Send`, so
 that its own name stays visible. `enter` on the target edits it; `enter` on
 the method opens the picker. The tabs are:
@@ -347,7 +381,9 @@ request cancels a send that is running.
 The response pane's title shows the status, coloured by its class (2xx
 green, 3xx sky, 4xx peach, 5xx red), the time taken and the size, as in
 `201 Created · 48ms · 212 B`. Its tabs are **Body** and **Headers**
-(`[`/`]`):
+(`[`/`]`); the active tab is the one in brackets. Every new response opens on
+its first tab, whichever tab the last one was left on, so that a body or an
+error is never hidden behind the headers:
 
 - The body is formatted for its type (JSON is indented) and coloured when it
   is JSON, XML, HTML or another type the interface knows, unless it is larger
@@ -421,6 +457,13 @@ view follows the newest message until you scroll up; `G` or `end` follows it
 again, and so does scrolling down to the end. The newest 10,000 messages are
 kept; once more have arrived the first line says how many earlier ones were
 dropped, and the numbers go on counting.
+
+Until the first message the pane says which keys work on the stream:
+`No messages yet. ctrl+s sends the message above · ctrl+d finishes sending · ctrl+x cancels`,
+or `No messages yet. ctrl+x cancels` for a server-streaming method and once
+the sending side is closed (with the response expanded to the whole window
+it says `the message`, without `above`). The bottom line starts with the same keys while
+the stream is open, in every pane.
 
 While the stream is open only the **Messages** tab exists. When it ends the
 title shows the status, how many messages there were and how long it took
@@ -555,8 +598,8 @@ A reference such as `{{base_url}}` is replaced when the request is sent; see
 editor, references are coloured where the engine fills them in: the URL, the
 tables, the body's text, the gRPC target, metadata and paths, and the auth
 fields. A reference with a value in the active environment or the
-collection's variables is drawn in the variable colour, one with none in red,
-and the pane's title says how many have none, for example
+collection's variables is drawn in the variable colour, one with none in red
+and underlined, and the pane's title says how many have none, for example
 `2 unresolved variables`. A gRPC message keeps its JSON colours, so its
 references are not marked there, but they are counted in the title. Text in
 braces that is not a reference, such as `{{$uuid}}`, is left as it is. While
@@ -669,8 +712,10 @@ collections with the new request selected and open.
 pane with focus (the history's, while the sidebar shows it), then the keys of
 text fields and of the text area, one key on each line. When it does not fit
 the window it scrolls: `up`/`down`, `pgup`/`pgdown` and `home`/`end` move it,
-and its last line says `↓ more` while there is more below. `esc` or `?`
-closes it. The bottom line shows as many of the pane's hints as fit.
+and its last line says `↓ more` while there is more below. `esc`, `q` or `?`
+closes it; `q` quits only once help is closed, and `ctrl+c` quits from
+anywhere. Help lists every key of the pane, whether or not the bottom line
+hints it at the moment.
 The keys that act while a field is edited are listed in
 [editing a REST request](#editing-a-rest-request).
 
@@ -684,8 +729,12 @@ first. When it cannot be saved, the question
 under the message (cut to the window's width): `y` quits without the edits,
 `n` keeps them, and pressing `q` or `ctrl+c` again leaves the question asked.
 
-With `NO_COLOR` set to a non-empty value no colour is used, and the focused
-pane's title starts with `▶`.
+With `NO_COLOR` set to a non-empty value no colour and no text attribute is
+used. Nothing is shown by colour alone, so the screen reads the same: the
+focused pane's title starts with `▶`, the active tab is in brackets, the
+selected row starts with `>`, and the title of the request pane counts the
+variables that have no value (their underline is an attribute, so it goes
+with the colour).
 
 ### The theme
 
@@ -695,6 +744,14 @@ does not change the terminal's settings or colours; the pane with focus has a
 mauve border. Requests in the sidebar are coloured by method: GET green,
 POST yellow, PUT blue, PATCH mauve, DELETE red, HEAD and OPTIONS teal, gRPC
 sapphire. Colours are 24-bit; terminals that show fewer get the nearest ones.
+
+Every text colour has a contrast of at least 4.5 to 1 (WCAG AA) with the
+background it is drawn on. Dimmed text, such as hints, inactive tabs, times
+and masked secrets, is overlay2 on the window and a step brighter inside
+dialogs and on the selected row, whose background is lighter. Only border
+lines are fainter than that. The figure holds in 24-bit colour: a terminal
+that shows 256 colours (tmux by default, and macOS Terminal.app) gets the
+nearest ones, and dimmed text comes out slightly lower there, about 4.4 to 1.
 
 ### Key reference
 
@@ -732,6 +789,7 @@ Keys of the collections tree.
 | `right` / `l` | sidebar | expand |
 | `enter` | sidebar | open the request, or toggle a folder |
 | `/` | sidebar | filter by name; esc clears |
+| `esc` | sidebar | clear the filter kept with enter; the selection stays on the same item |
 | `n` | sidebar | new request (asks REST or gRPC, then the name) |
 | `N` | sidebar | new folder; with nothing selected, new collection |
 | `r` | sidebar | rename |
@@ -843,7 +901,7 @@ not used by that dialog.
 | `y` | delete | delete the item |
 | `n` | delete | cancel (any other key does too) |
 | `up` / `down` | help | scroll (`pgup`, `pgdown`, `home` and `end` work too) |
-| `esc` / `?` | help | close help |
+| `esc` / `q` / `?` | help | close help |
 | `esc` | edit | stop editing, keeping the text |
 | `enter` | edit | stop editing, in a one-line field |
 | `ctrl+s` | edit | send the request |

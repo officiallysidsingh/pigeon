@@ -46,8 +46,8 @@ func TestChangeClearsHidingFilter(t *testing.T) {
 		m := press(t, plain(t, f), "/")
 		m = typeText(t, m, "create")
 		m = press(t, m, "enter")
-		require.Equal(t, store.Ref("orders-api"), m.sel)
-		return press(t, m, "j", "j")
+		require.Equal(t, store.Ref("orders-api/create-order"), m.sel, "the filter selects its first match")
+		return m
 	}
 
 	// a folder that does not match

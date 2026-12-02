@@ -171,11 +171,34 @@ func (m Model) streamBody() []string {
 	case r.stream.view.size() == 0 && r.stream.phase == streamEnded:
 		rows = []string{m.st.dim.Render("No messages.")}
 	case r.stream.view.size() == 0:
-		rows = []string{m.st.dim.Render("No messages yet.")}
+		rows = m.noMessagesYet()
 	}
 	out := []string{m.responseTabs()}
 	for _, l := range rows {
 		out = append(out, " "+l)
+	}
+	return out
+}
+
+// noMessagesYet is what a stream with no messages shows while it goes on:
+// that, and the keys that work on it while it is open, wrapped to the pane.
+func (m Model) noMessagesYet() []string {
+	text := "No messages yet."
+	switch {
+	case m.resp.stream.phase != streamOpen:
+	case canWrite(m):
+		message := "the message above"
+		if m.expanded {
+			message = "the message" // the request pane is not in view
+		}
+		text += " " + keyFor(actSend) + " sends " + message + " · " + keyFor(actCloseSend) + " finishes sending · " +
+			keyFor(actCancel) + " cancels"
+	default:
+		text += " " + keyFor(actCancel) + " cancels"
+	}
+	var out []string
+	for _, l := range wrapWords(text, m.layout.Response.W-3) {
+		out = append(out, m.st.dim.Render(l))
 	}
 	return out
 }

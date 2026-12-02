@@ -460,7 +460,7 @@ func (m Model) note() string {
 }
 
 // footerHints is the keys that work now: those of the open prompt or
-// overlay, or else those of the focused pane.
+// overlay, or else those of the focused pane that fit the window.
 func (m Model) footerHints() []string {
 	switch {
 	case m.dlg != nil:
@@ -472,14 +472,14 @@ func (m Model) footerHints() []string {
 	case m.editing():
 		return m.editHints()
 	}
-	return hintsFor(m.keyPane())
+	return fitted(m.paneHints(), m.width)
 }
 
-// pane draws one pane, marking it when it has focus.
-// Without colour, focus is a ▶ before the title.
+// pane draws one pane, marking it when it has focus: a ▶ before the title,
+// with colour and without, and with colour the border's colour too.
 func (m Model) pane(r Rect, p Pane, body []string) []string {
 	title, focused := m.title(p), m.focus == p
-	if focused && m.st.plain {
+	if focused {
 		title = "▶ " + title
 	}
 	l := lookPane

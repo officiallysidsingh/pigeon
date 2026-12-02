@@ -28,9 +28,9 @@ environments and history are plain files in one directory.
 - Linux and macOS.
 
 ```
- pigeon                                                                        env: local ▾  ? help
+ pigeon                                                                 env: local (ctrl+e)  ? help
 ┌─ ▶ Collections ───────┐┌─ Request · Create order ────────────────────────────────────────────────┐
-│  ▾ go-notify          ││ POST     {{base_url}}/v1/orders                                [ Send ] │
+│  ▾ go-notify          ││ POST     {{base_url}}/v1/orders                             ctrl+s send │
 │    gRPC Notify        ││[Body]  Params   Headers (2)   Auth   Settings                           │
 │  ▾ orders-api         ││ Type             json                                                   │
 │    ▾ v1               ││ {                                                                       │
@@ -47,7 +47,7 @@ environments and history are plain files in one directory.
 │                       ││ }                                                                       │
 │                       ││                                                                         │
 └───────────────────────┘└─────────────────────────────────────────────────────────────────────────┘
- enter open  / filter  n new  N folder  r rename  c copy  m move  d delete  tab pane  q quit  ? help
+ enter open  n new  N folder  / filter  H history  tab pane  ? help  q quit  r rename  c duplicate
 ```
 
 ## Install

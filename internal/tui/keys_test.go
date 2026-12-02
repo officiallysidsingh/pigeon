@@ -16,7 +16,10 @@ func isBackgroundRequest(c tea.Cmd) bool {
 
 // TestKeysTableMatchesHandlers checks that Keys and the handlers agree: every
 // row has a handler, every handler has a row, and no key means two things.
+// The one key a pane takes from those that work anywhere is the sidebar's
+// esc, which clears a kept filter and otherwise does what esc does anywhere.
 func TestKeysTableMatchesHandlers(t *testing.T) {
+	shadows := map[string]bool{paneSidebar + " esc": true}
 	panes := []string{paneAnywhere, paneName(PaneSidebar), paneName(PaneRequest), paneName(PaneResponse),
 		paneName(PaneHistory)}
 	used := map[string]bool{}
@@ -32,7 +35,8 @@ func TestKeysTableMatchesHandlers(t *testing.T) {
 		for _, k := range b.Keys {
 			for _, scope := range []string{b.Pane, paneAnywhere} {
 				prev, dup := seen[scope+" "+k]
-				assert.False(t, dup, "key %q in %s for %q and %q", k, b.Pane, prev, b.Action)
+				assert.Equal(t, shadows[b.Pane+" "+k] && scope == paneAnywhere, dup, "key %q in %s for %q and %q", k, b.Pane,
+					prev, b.Action)
 			}
 			seen[b.Pane+" "+k] = b.Action
 		}
@@ -85,24 +89,6 @@ func TestUnboundKeysDoNothing(t *testing.T) {
 		next, cmd := hist.Update(keyMsg(k))
 		assert.Nil(t, cmd, "history key %q", k)
 		assert.Equal(t, view(hist), view(next.(Model)), "history key %q", k)
-	}
-}
-
-func TestHintsForPane(t *testing.T) {
-	for _, p := range []Pane{PaneSidebar, PaneRequest, PaneResponse, PaneHistory} {
-		hints := hintsFor(p)
-		var want []string
-		for _, b := range Keys {
-			if b.Pane == paneName(p) && b.Hint != "" {
-				want = append(want, b.Keys[0]+" "+b.Hint)
-			}
-		}
-		for _, b := range Keys {
-			if b.Pane == paneAnywhere && b.Hint != "" {
-				want = append(want, b.Keys[0]+" "+b.Hint)
-			}
-		}
-		assert.Equal(t, want, hints)
 	}
 }
 

@@ -285,16 +285,13 @@ func (m Model) responseTabs() string {
 	return strings.Join(cells, " ")
 }
 
-// tabCell draws a tab's label, marked when active.
+// tabCell draws a tab's label; the active one is in brackets, with colour
+// and without.
 func (m Model) tabCell(label string, active bool) string {
 	if !active {
 		return m.st.tabOff.Render(" " + label + " ")
 	}
-	open, shut := " ", " "
-	if m.st.plain {
-		open, shut = "[", "]"
-	}
-	return m.st.tabOn.Render(open + label + shut)
+	return m.st.tabOn.Render("[" + label + "]")
 }
 
 // status is the response pane's title on the right: the status, the time

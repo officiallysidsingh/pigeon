@@ -32,10 +32,10 @@ func dialogText(m Model) string { return strings.Join(m.dialogBox(), "\n") }
 func TestHeaderShowsEnvironment(t *testing.T) {
 	f := withEnvs(sampleFake(), "local", "staging")
 	m := plain(t, f)
-	assert.True(t, strings.HasSuffix(header(m), " env: none  ? help "), header(m))
+	assert.True(t, strings.HasSuffix(header(m), " env: none (ctrl+e)  ? help "), header(m))
 	f.cfg.Environment = "staging"
 	m = plain(t, f)
-	assert.True(t, strings.HasSuffix(header(m), " env: staging ▾  ? help "), header(m))
+	assert.True(t, strings.HasSuffix(header(m), " env: staging (ctrl+e)  ? help "), header(m))
 }
 
 func TestStoredEnvironmentMissingFallsBackToNone(t *testing.T) {
@@ -73,9 +73,9 @@ func TestPickerSelectPersists(t *testing.T) {
 	next, cmd := m.Update(keyMsg("enter"))
 	m = next.(Model)
 	assert.Nil(t, m.dlg)
-	assert.Contains(t, header(m), "env: local ▾", "the header changes once the choice is written")
+	assert.Contains(t, header(m), "env: local (ctrl+e)", "the header changes once the choice is written")
 	m = settle(t, m, cmd).m
-	assert.Contains(t, header(m), "env: staging ▾")
+	assert.Contains(t, header(m), "env: staging (ctrl+e)")
 	assert.Equal(t, store.Config{Environment: "staging", HistoryDays: 12}, f.cfg, "the rest of the config is kept")
 
 	m = press(t, m, "ctrl+e", "up", "up", "enter")

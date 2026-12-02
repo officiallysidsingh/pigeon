@@ -1,4 +1,4 @@
- pigeon                                                                           env: none  ? help 
+ pigeon                                                                  env: none (ctrl+e)  ? help 
 ┌─ ▶ Collections ───────┐┌─ Request ───────────────────────────────────────────────────────────────┐
 │ No collections yet.   ││ Press enter on a request to open it.                                    │
 │ Press N to create one.││                                                                         │
@@ -27,4 +27,4 @@
 │                       ││                                                                         │
 │                       ││                                                                         │
 └───────────────────────┘└─────────────────────────────────────────────────────────────────────────┘
- enter open  / filter  n new  N folder  r rename  c copy  m move  d delete  tab pane  q quit  ? help
+ N new collection  ? help  q quit                                                                   

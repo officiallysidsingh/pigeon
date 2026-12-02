@@ -21,13 +21,15 @@ type row struct {
 	err      error
 	depth    int
 	expanded bool
+	forced   bool // a container the filter holds open, whatever was collapsed
 }
 
 func (r row) container() bool { return r.typ != store.NodeRequest }
 
 // flatten lists the rows to show: every node whose container is expanded,
 // or, with a filter, every node whose name or a descendant's name contains
-// it, ignoring case. A filter shows matches inside collapsed containers.
+// it, ignoring case, and everything inside a container whose own name does.
+// A filter shows matches inside collapsed containers.
 func flatten(nodes []store.Node, collapsed map[store.Ref]bool, filter string) []row {
 	var out []row
 	walk(&out, nodes, "", 0, collapsed, strings.ToLower(filter))
@@ -41,16 +43,23 @@ func walk(out *[]row, nodes []store.Node, parent store.Ref, depth int, collapsed
 		}
 		r := row{ref: n.Ref, parent: parent, name: clean(n.Name), raw: n.Name, typ: n.Type, label: clean(n.Label),
 			err: n.Err, depth: depth, expanded: filter != "" || !collapsed[n.Ref]}
+		r.forced = r.container() && filter != ""
 		*out = append(*out, r)
 		if r.container() && r.expanded {
-			walk(out, n.Children, n.Ref, depth+1, collapsed, filter)
+			inside := filter
+			if named(n.Name, filter) {
+				inside = "" // the container itself matches: all of it is shown
+			}
+			walk(out, n.Children, n.Ref, depth+1, collapsed, inside)
 		}
 	}
 }
 
+// named reports whether name contains filter, which is in lower case.
+func named(name, filter string) bool { return strings.Contains(strings.ToLower(name), filter) }
+
 func matches(n store.Node, filter string) bool {
-	return strings.Contains(strings.ToLower(n.Name), filter) ||
-		slices.ContainsFunc(n.Children, func(c store.Node) bool { return matches(c, filter) })
+	return named(n.Name, filter) || slices.ContainsFunc(n.Children, func(c store.Node) bool { return matches(c, filter) })
 }
 
 // contains reports whether ref is anywhere in nodes.
@@ -189,12 +198,13 @@ func (m Model) moveBy(n int) Model {
 }
 
 // collapse closes the selected container, or selects the container of
-// anything else.
+// anything else, and of a container the filter holds open: closing that
+// would show nothing now and surprise once the filter is cleared.
 func (m Model) collapse() Model {
 	r, ok := m.selected()
 	switch {
 	case !ok:
-	case r.container() && r.expanded:
+	case r.container() && r.expanded && !r.forced:
 		m.collapsed[r.ref] = true
 	case r.parent != "":
 		m.sel = r.parent
@@ -211,7 +221,7 @@ func (m Model) expand() Model {
 }
 
 // enter opens the selected request, or opens or closes the selected
-// container.
+// container, unless the filter holds it open.
 func (m Model) enter() (Model, tea.Cmd) {
 	r, ok := m.selected()
 	switch {
@@ -219,6 +229,8 @@ func (m Model) enter() (Model, tea.Cmd) {
 		return m, nil
 	case !r.container():
 		return m.load(r.ref)
+	case r.forced:
+		return m, nil
 	case r.expanded:
 		return m.collapse(), nil
 	}
@@ -276,20 +288,78 @@ func (m Model) filterWidth() int { return m.layout.Sidebar.W - 3 }
 // filterRow is where the filter's field is drawn.
 func (m Model) filterRow() (x, y int) { return m.layout.Sidebar.X + 2, m.layout.Sidebar.Y + 1 }
 
-// filterKey edits the filter: enter keeps it, esc clears it.
+// filterKey edits the filter: enter keeps it, esc clears it, and typing
+// selects the first match.
 func (m Model) filterKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	switch msg.String() {
 	case "enter":
 		m.filtering = false
 	case "esc":
-		m.filtering, m.filter = false, ""
+		m.filtering = false
+		m = m.dropFilter()
 	default:
 		var cmd tea.Cmd
 		m.filterField, cmd = m.filterField.Update(msg)
-		m.filter = m.filterField.Value()
-		return m, cmd
+		return m.setFilter(m.filterField.Value()), cmd
 	}
 	return m, nil
+}
+
+// setFilter filters the tree by text and selects the first row whose own
+// name matches it, if any does.
+func (m Model) setFilter(text string) Model {
+	m.filter = text
+	want := strings.ToLower(text)
+	if want == "" {
+		return m
+	}
+	for _, r := range flatten(m.nodes, m.collapsed, text) {
+		if named(r.raw, want) {
+			m.sel = r.ref
+			break
+		}
+	}
+	return m
+}
+
+// dropFilter shows the whole tree again, the selection on the same item:
+// the containers above it are expanded so that it stays in view.
+func (m Model) dropFilter() Model {
+	m.filter = ""
+	for _, a := range ancestors(m.nodes, m.sel) {
+		delete(m.collapsed, a)
+	}
+	return m
+}
+
+// filterKept reports whether the tree is filtered and the keys are the
+// tree's again.
+func filterKept(m Model) bool { return m.filter != "" && !m.filtering }
+
+// clearFilter is esc in the tree. It clears the filter that was kept with
+// enter. While a method is being looked up it stops that first, as esc does
+// in every pane, and with no filter it does what esc does anywhere.
+func (m Model) clearFilter() (Model, tea.Cmd) {
+	if m.tmpl.on || !filterKept(m) {
+		return m.stopLookup()
+	}
+	return m.dropFilter(), nil
+}
+
+// minFilterShown is how many cells of a kept filter's text stay in view
+// before the way to clear it is said shorter.
+const minFilterShown = 12
+
+// keptFilterRow is the filter as the tree shows it once kept, w cells wide:
+// the text, cut when long, then how to clear it, in fewer words when the
+// text would be cut to less than minFilterShown cells.
+func (m Model) keptFilterRow(w int) string {
+	text := "/" + clean(m.filter)
+	how := "  (" + keyFor(actClearFilter) + " clears)"
+	if room := w - 1 - len(how); displayWidth(text) > room && room < minFilterShown {
+		how = "  (" + keyFor(actClearFilter) + ")"
+	}
+	return " " + truncate(text, w-1-len(how)) + m.st.dim.Render(how)
 }
 
 // gotTree shows a newly read tree. After a rename or move it asks again
@@ -406,7 +476,7 @@ func (m Model) sidebarBody(w int) []string {
 	case m.filtering:
 		out = append(out, " "+m.filterField.View())
 	case m.filter != "":
-		out = append(out, " /"+clean(m.filter))
+		out = append(out, m.keptFilterRow(w))
 	}
 	if len(m.rows) == 0 {
 		text := "No collections yet. Press N to create one."

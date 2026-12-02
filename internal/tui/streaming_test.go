@@ -33,7 +33,7 @@ func TestServerStreamAppendsAndFollows(t *testing.T) {
 	assert.Equal(t, 1, count(f.calls, "OpenStream go-notify/notify local"))
 	assert.Zero(t, count(f.calls, "Send"))
 	assert.Contains(t, responseTop(m), " streaming · 0 messages ┐")
-	assert.Equal(t, []string{"[Messages]", " No messages yet."}, responsePane(m))
+	assert.Equal(t, []string{"[Messages]", " No messages yet. ctrl+x cancels"}, responsePane(m))
 
 	s.emit(numbered(1))
 	m, read = pump(t, m, read, 1)
@@ -180,7 +180,7 @@ func TestStreamColours(t *testing.T) {
 	assert.Contains(t, v, rgb(Mocha.Sapphire)+"m↑")
 	assert.Contains(t, v, rgb(Mocha.Green)+"m#2")
 	assert.Contains(t, v, rgb(Mocha.Green)+"m↓")
-	assert.Contains(t, v, rgb(Mocha.Overlay1)+"m10:00:00.001")
+	assert.Contains(t, v, rgb(Mocha.Overlay2)+"m10:00:00.001")
 	assert.Contains(t, v, rgb(Mocha.Green)+`m"a"`, "the JSON is coloured")
 	s.Cancel()
 	_ = settle(t, m, read)

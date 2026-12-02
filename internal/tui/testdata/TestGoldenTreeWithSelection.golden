@@ -1,6 +1,6 @@
- pigeon                                                                        env: local ▾  ? help 
+ pigeon                                                                 env: local (ctrl+e)  ? help 
 ┌─ ▶ Collections ───────┐┌─ Request · Get order ───────────────────────────────────────────────────┐
-│  ▾ go-notify          ││ GET      https://example.test/orders/1                         [ Send ] │
+│  ▾ go-notify          ││ GET      https://example.test/orders/1                      ctrl+s send │
 │    gRPC Notify        ││[Body]  Params   Headers   Auth   Settings                               │
 │  ▾ orders-api         ││ Type             none                                                   │
 │    ▾ v1               ││                                                                         │
@@ -27,4 +27,4 @@
 │                       ││                                                                         │
 │                       ││                                                                         │
 └───────────────────────┘└─────────────────────────────────────────────────────────────────────────┘
- enter open  / filter  n new  N folder  r rename  c copy  m move  d delete  tab pane  q quit  ? help
+ enter open  n new  N folder  / filter  H history  tab pane  ? help  q quit  r rename  c duplicate  
