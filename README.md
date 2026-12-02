@@ -195,7 +195,8 @@ methods and `ctrl+s` sends it.
 
 ## Status
 
-pigeon is pre-release: no version has been tagged yet.
+pigeon is in its 0.x series: the file format, keys and command-line flags may
+still change between minor versions. See the [changelog](CHANGELOG.md).
 
 ## Contributing
 

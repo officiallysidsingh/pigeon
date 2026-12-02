@@ -7,4 +7,9 @@ They are not copied into this file.
 
 ## Unreleased
 
-Nothing has been released yet.
+Changes merged into `main` after the latest release tag are not in a release
+yet. They are the commits since that tag, or every commit while there is no
+tag, and they become the notes of the next release.
+
+pigeon is in its 0.x series: the file format, keys and command-line flags may
+still change between minor versions.
