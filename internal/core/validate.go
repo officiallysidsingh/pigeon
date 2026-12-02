@@ -20,9 +20,10 @@ func (e *ValidationError) Error() string {
 func (r Request) Validate() error { return r.check(false) }
 
 // ValidateDraft reports every problem that keeps the request from being
-// saved, or nil when there is none: every rule of Validate but the two a
-// request still being written breaks, a REST request's URL and a gRPC
-// request's target.
+// saved, or nil when there is none: every rule of Validate but those a
+// request still being written breaks, which are a REST request's URL, a
+// gRPC request's target, and the proto files of one that discovers its
+// methods from them.
 func (r Request) ValidateDraft() error { return r.check(true) }
 
 // check lists the problems of the request, as a draft or as one to send.
@@ -82,7 +83,7 @@ func validateGRPC(s *GRPCSpec, draft bool) []string {
 	default:
 		p = append(p, fmt.Sprintf("grpc: unknown tls mode %q", s.TLS))
 	}
-	if s.Discovery.Source == DiscoveryProto && len(s.Discovery.ProtoFiles) == 0 {
+	if s.Discovery.Source == DiscoveryProto && len(s.Discovery.ProtoFiles) == 0 && !draft {
 		p = append(p, "grpc: proto discovery needs at least one proto file")
 	}
 	return p

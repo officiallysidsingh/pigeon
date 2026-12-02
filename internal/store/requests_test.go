@@ -218,10 +218,21 @@ func TestSaveRequestWithoutURLRoundTrips(t *testing.T) {
 	require.Empty(t, gotCall.GRPC.Target+gotCall.GRPC.Service+gotCall.GRPC.Method)
 	require.NoError(t, gotCall.ValidateDraft())
 
-	// neither is a broken file in the tree
+	// nor one that reads proto files and names none yet
+	files := core.NewGRPC("Files")
+	files.GRPC.Discovery.Source = core.DiscoveryProto
+	fref, err := s.CreateRequest(coll, files)
+	require.NoError(t, err)
+	gotFiles, err := s.LoadRequest(fref)
+	require.NoError(t, err)
+	require.Equal(t, core.DiscoveryProto, gotFiles.GRPC.Discovery.Source)
+	require.Empty(t, gotFiles.GRPC.Discovery.ProtoFiles)
+	require.NoError(t, gotFiles.ValidateDraft())
+
+	// none is a broken file in the tree
 	nodes, err := s.Tree()
 	require.NoError(t, err)
-	require.Len(t, nodes[0].Children, 2)
+	require.Len(t, nodes[0].Children, 3)
 	for _, n := range nodes[0].Children {
 		require.NoError(t, n.Err, n.Ref)
 	}

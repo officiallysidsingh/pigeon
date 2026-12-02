@@ -29,8 +29,18 @@ func TestValidateDraftStillRejectsUnknownBodyType(t *testing.T) {
 	require.Equal(t, []string{`rest: unknown body type "x"`}, ve.Problems)
 }
 
+func TestValidateDraftAllowsProtoDiscoveryWithoutFiles(t *testing.T) {
+	r := core.NewGRPC("Draft")
+	r.GRPC.Target = "localhost:1"
+	r.GRPC.Discovery.Source = core.DiscoveryProto
+	require.NoError(t, r.ValidateDraft(), "the source was just switched: the files come next")
+	require.EqualError(t, r.Validate(), "invalid request: grpc: proto discovery needs at least one proto file",
+		"it still cannot be sent or discovered")
+}
+
 // TestValidateDraftKeepsEveryOtherRule checks that a draft is refused for
-// everything a request is, but a missing URL or target.
+// everything a request is, but what one still being written lacks: a URL,
+// a target, the proto files.
 func TestValidateDraftKeepsEveryOtherRule(t *testing.T) {
 	rest := func(f func(r *core.Request)) core.Request {
 		r := core.NewREST("x")
@@ -51,8 +61,6 @@ func TestValidateDraftKeepsEveryOtherRule(t *testing.T) {
 		{"bad kind", rest(func(r *core.Request) { r.Kind = "x" }), []string{"kind must be rest or grpc"}},
 		{"no method", rest(func(r *core.Request) { r.REST.Method = "" }), []string{"rest: method is required"}},
 		{"bad tls", grpc(func(r *core.Request) { r.GRPC.TLS = "x" }), []string{`grpc: unknown tls mode "x"`}},
-		{"proto no files", grpc(func(r *core.Request) { r.GRPC.Discovery.Source = core.DiscoveryProto }),
-			[]string{"grpc: proto discovery needs at least one proto file"}},
 		{"bad auth", rest(func(r *core.Request) { r.Auth.Type = "x" }), []string{`auth: unknown type "x"`}},
 		{"rest missing spec", core.Request{Name: "x", Kind: core.KindREST, Auth: core.Auth{Type: core.AuthNone}},
 			[]string{"rest: method is required"}},

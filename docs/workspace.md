@@ -408,9 +408,10 @@ reported together as `invalid request: <problem>; <problem>`, and nothing is
 sent or recorded in the history. A URL that is not `http` or `https` is
 reported when the request is built.
 
-The interface checks the same before it saves a request, except for the URL
-and the target: a request that has neither yet is a draft, and is saved with
-`url: ""` or `target: ""`, which load like any other value. `pigeon list`
+The interface checks the same before it saves a request, except for the
+URL, the target and the proto files: a request that lacks them is a draft,
+and is saved with `url: ""`, `target: ""` or `proto_files: []`, which load
+like any other value. `pigeon list`
 lists a draft, and `pigeon run` refuses it as above, with exit code 2.
 
 The auth of a collection or folder is not checked this way: an unknown

@@ -219,8 +219,9 @@ and in the pane's title; editing a value back to what it was clears the
 mark. Edits are saved when the request is sent, when another request is
 opened, before the request is renamed, moved or duplicated, and when
 quitting; deleting the request drops them. A request that is not finished is
-saved like any other: one with no URL yet, or a gRPC request with no target
-or no method picked, can be left and come back to. What it lacks is checked
+saved like any other: one with no URL yet, or a gRPC request with no target,
+no method picked, or its discovery set to proto files with none listed yet,
+can be left and come back to. What it lacks is checked
 when it is sent; see [sending and the response](#sending-and-the-response).
 Only a request that cannot be written is not saved, for example one whose
 method was emptied: the bottom line shows the first problem and how many
@@ -292,8 +293,12 @@ the method opens the picker. The tabs are:
 `ctrl+p` saves the request (a request that cannot be saved says why in the
 bottom line instead) and opens **Pick a method**, which shows `Discovering…`
 while it asks the server by reflection, or reads the proto files; `esc`
-cancels it. With no target yet there is no server to ask, and the dialog
-says `invalid request: grpc: target is required`. Then it lists every method as `service/method`, with its kind
+cancels it. The saved request is checked whole before anything is
+discovered, whichever the source: with no target yet the dialog says
+`invalid request: grpc: target is required` (for `proto` too, though the
+files could be read without a server), and with the source `proto` and no
+proto file listed it says
+`invalid request: grpc: proto discovery needs at least one proto file`. Then it lists every method as `service/method`, with its kind
 beside it (`unary`, `server stream`, `client stream` or `bidi`), in the order
 the server gives them:
 
