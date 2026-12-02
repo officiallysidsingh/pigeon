@@ -37,7 +37,7 @@ func (m Model) modified() bool {
 }
 
 // problems is the text the footer shows for a save that was refused: the
-// first problem of a request that is not valid and how many more there
+// first problem of a request that cannot be saved and how many more there
 // are, or the error.
 func problems(err error) string {
 	var v *core.ValidationError
@@ -54,9 +54,10 @@ func problems(err error) string {
 // save saves the open request when it has edits and then does then; with
 // no edits, or while a stream is open, it does then at once: the edits
 // made to the message while streaming are saved once the stream has
-// ended. A request that is not valid, or a save that fails, keeps the
-// edits, says why in the footer and does not do then. Saving is a change:
-// while another runs it does nothing.
+// ended. A request with no URL or target yet is saved like any other:
+// that is checked when it is sent. One that cannot be saved, or a save
+// that fails, keeps the edits, says why in the footer and does not do
+// then. Saving is a change: while another runs it does nothing.
 func (m Model) save(then afterSave) (Model, tea.Cmd) {
 	switch {
 	case !m.modified(), m.streaming():
@@ -65,7 +66,7 @@ func (m Model) save(then afterSave) (Model, tea.Cmd) {
 		return m, nil
 	}
 	e, _ := m.ed()
-	if err := e.work.Validate(); err != nil {
+	if err := e.work.ValidateDraft(); err != nil {
 		m.message, m.failed = problems(err), true
 		return m, nil
 	}

@@ -190,6 +190,43 @@ func TestSaveRequestRejectsUnsavable(t *testing.T) {
 	require.ErrorIs(t, s.SaveRequest("nope/x", r), store.ErrNotFound)
 }
 
+func TestSaveRequestWithoutURLRoundTrips(t *testing.T) {
+	s, root := openAt(t)
+	coll, err := s.CreateCollection("c")
+	require.NoError(t, err)
+
+	draft := core.NewREST("Draft")
+	draft.REST.Body = core.Body{Type: core.BodyJSON, Content: "{}"}
+	ref, err := s.CreateRequest(coll, draft)
+	require.NoError(t, err)
+	require.NoError(t, s.SaveRequest(ref, draft))
+	got, err := s.LoadRequest(ref)
+	require.NoError(t, err)
+	require.Equal(t, draft, got)
+	b, err := os.ReadFile(filepath.Join(root, "collections", "c", "draft.yaml"))
+	require.NoError(t, err)
+	require.Contains(t, string(b), "\n  url: \"\"\n", "an empty URL, as the format writes it")
+
+	// a gRPC request with no target and no method picked
+	call := core.NewGRPC("Call")
+	gref, err := s.CreateRequest(coll, call)
+	require.NoError(t, err)
+	gotCall, err := s.LoadRequest(gref)
+	require.NoError(t, err)
+	require.Equal(t, "Call", gotCall.Name)
+	require.Equal(t, core.KindGRPC, gotCall.Kind)
+	require.Empty(t, gotCall.GRPC.Target+gotCall.GRPC.Service+gotCall.GRPC.Method)
+	require.NoError(t, gotCall.ValidateDraft())
+
+	// neither is a broken file in the tree
+	nodes, err := s.Tree()
+	require.NoError(t, err)
+	require.Len(t, nodes[0].Children, 2)
+	for _, n := range nodes[0].Children {
+		require.NoError(t, n.Err, n.Ref)
+	}
+}
+
 func TestSaveRequestMode0600(t *testing.T) {
 	s, root := openAt(t)
 	_, ref := seed(t, s)

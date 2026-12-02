@@ -389,12 +389,17 @@ is 1, no field is unknown, a duration parses, and a request has a known
 `kind`. An environment file also may not repeat a variable name.
 
 Loading does not check that a request can be sent. That is checked when you
-send it with `pigeon run` or `ctrl+s`, and before the interface saves it: a
-request needs a name, a method and a URL (REST) or a target (gRPC), a known
-body type, TLS mode and auth type, and, with `source: proto`, at least one
-proto file. All the problems are reported together as
-`invalid request: <problem>; <problem>`. A URL that is not `http` or `https`
-is reported when the request is built.
+send it with `pigeon run` or `ctrl+s`: a request needs a name, a method and a
+URL (REST) or a target (gRPC), a known body type, TLS mode and auth type,
+and, with `source: proto`, at least one proto file. All the problems are
+reported together as `invalid request: <problem>; <problem>`, and nothing is
+sent or recorded in the history. A URL that is not `http` or `https` is
+reported when the request is built.
+
+The interface checks the same before it saves a request, except for the URL
+and the target: a request that has neither yet is a draft, and is saved with
+`url: ""` or `target: ""`, which load like any other value. `pigeon list`
+lists a draft, and `pigeon run` refuses it as above, with exit code 2.
 
 The auth of a collection or folder is not checked this way: an unknown
 `auth.type` there is not reported, and because the first level that is not

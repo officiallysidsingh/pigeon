@@ -264,6 +264,31 @@ func TestRunUsageMessages(t *testing.T) {
 	require.Zero(t, h.engines)
 }
 
+func TestRunDraftExitsAsInvalid(t *testing.T) {
+	h := newHarness(t)
+	h.addRequest("draft", "")
+	_, err := h.st.CreateRequest("demo", core.NewGRPC("call"))
+	require.NoError(t, err)
+
+	require.Equal(t, cli.ExitUsage, h.run("run", "demo/draft"))
+	require.Equal(t, "pigeon: invalid request: rest: url is required\n", h.err.String())
+	require.Empty(t, h.out.String())
+	h.err.Reset()
+	require.Equal(t, cli.ExitUsage, h.run("run", "demo/call"))
+	require.Equal(t, "pigeon: invalid request: grpc: target is required\n", h.err.String())
+	require.Empty(t, h.out.String())
+
+	require.Zero(t, h.sender.calls, "nothing was sent")
+	entries, err := h.st.History(0)
+	require.NoError(t, err)
+	require.Empty(t, entries, "nor recorded")
+
+	// the drafts are listed like any other request
+	h.out.Reset()
+	require.Equal(t, cli.ExitOK, h.run("list"))
+	require.Equal(t, "demo/call\ndemo/draft\ndemo/get\n", h.out.String())
+}
+
 func TestRunVarOverride(t *testing.T) {
 	h := newHarness(t)
 	require.Equal(t, cli.ExitOK, h.run("run", "demo/get", "--var", "path=first", "--var", "path=a=b,c"))

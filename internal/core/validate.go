@@ -15,17 +15,27 @@ func (e *ValidationError) Error() string {
 	return "invalid request: " + strings.Join(e.Problems, "; ")
 }
 
-// Validate reports every problem with the request, or nil when it is valid.
-func (r Request) Validate() error {
+// Validate reports every problem that keeps the request from being sent,
+// or nil when it is valid.
+func (r Request) Validate() error { return r.check(false) }
+
+// ValidateDraft reports every problem that keeps the request from being
+// saved, or nil when there is none: every rule of Validate but the two a
+// request still being written breaks, a REST request's URL and a gRPC
+// request's target.
+func (r Request) ValidateDraft() error { return r.check(true) }
+
+// check lists the problems of the request, as a draft or as one to send.
+func (r Request) check(draft bool) error {
 	var p []string
 	if r.Name == "" {
 		p = append(p, "name is required")
 	}
 	switch r.Kind {
 	case KindREST:
-		p = append(p, validateREST(r.REST)...)
+		p = append(p, validateREST(r.REST, draft)...)
 	case KindGRPC:
-		p = append(p, validateGRPC(r.GRPC)...)
+		p = append(p, validateGRPC(r.GRPC, draft)...)
 	default:
 		p = append(p, "kind must be rest or grpc")
 	}
@@ -40,7 +50,7 @@ func (r Request) Validate() error {
 	return &ValidationError{Problems: p}
 }
 
-func validateREST(s *RESTSpec) []string {
+func validateREST(s *RESTSpec, draft bool) []string {
 	if s == nil {
 		s = &RESTSpec{Body: Body{Type: BodyNone}}
 	}
@@ -48,7 +58,7 @@ func validateREST(s *RESTSpec) []string {
 	if s.Method == "" {
 		p = append(p, "rest: method is required")
 	}
-	if s.URL == "" {
+	if s.URL == "" && !draft {
 		p = append(p, "rest: url is required")
 	}
 	switch s.Body.Type {
@@ -59,12 +69,12 @@ func validateREST(s *RESTSpec) []string {
 	return p
 }
 
-func validateGRPC(s *GRPCSpec) []string {
+func validateGRPC(s *GRPCSpec, draft bool) []string {
 	if s == nil {
 		s = &GRPCSpec{TLS: TLSPlaintext, Discovery: Discovery{Source: DiscoveryReflection}}
 	}
 	var p []string
-	if s.Target == "" {
+	if s.Target == "" && !draft {
 		p = append(p, "grpc: target is required")
 	}
 	switch s.TLS {

@@ -217,14 +217,18 @@ A request with edits not saved is marked `●` before its name, in the sidebar
 and in the pane's title; editing a value back to what it was clears the
 mark. Edits are saved when the request is sent, when another request is
 opened, before the request is renamed, moved or duplicated, and when
-quitting; deleting the request drops them. A request that is not valid, for
-example one with no URL, is not saved: the bottom line shows the first
-problem and how many more there are, and you stay on the request with your
-edits. Renaming or moving the request, or a folder above it, keeps the
-edits.
+quitting; deleting the request drops them. A request that is not finished is
+saved like any other: one with no URL yet, or a gRPC request with no target
+or no method picked, can be left and come back to. What it lacks is checked
+when it is sent; see [sending and the response](#sending-and-the-response).
+Only a request that cannot be written is not saved, for example one whose
+method was emptied: the bottom line shows the first problem and how many
+more there are, and you stay on the request with your edits. Renaming or
+moving the request, or a folder above it, keeps the edits.
 
 Quitting with `q` or `ctrl+c`, from any pane and from help, saves the open
-request first. When it cannot be saved, quitting asks
+request first, finished or not. When it cannot be saved (its method was
+emptied, or the file cannot be written), quitting asks
 `Discard unsaved changes to "<name>"? y/n`: `y` quits without the edits, and
 `n` or any other key keeps them and stays. The environment editor and the
 settings dialogs ask the same of their own changes; see
@@ -287,7 +291,8 @@ the method opens the picker. The tabs are:
 `ctrl+p` saves the request (a request that cannot be saved says why in the
 bottom line instead) and opens **Pick a method**, which shows `Discovering…`
 while it asks the server by reflection, or reads the proto files; `esc`
-cancels it. Then it lists every method as `service/method`, with its kind
+cancels it. With no target yet there is no server to ask, and the dialog
+says `invalid request: grpc: target is required`. Then it lists every method as `service/method`, with its kind
 beside it (`unary`, `server stream`, `client stream` or `bidi`), in the order
 the server gives them:
 
@@ -355,13 +360,15 @@ and restores it; `tab` restores it and moves on.
 with the terminal's OSC 52 escape and the system clipboard; the bottom line
 says `copied`, or why it failed.
 
-When nothing was sent (a missing variable, a body that is not valid JSON, an
-environment that does not exist) the pane says `Not sent:` and why; when the
-request did not complete it says `Failed:` and the error. A REST request that
-fails after its response began (the timeout passes, or the connection drops,
-while the body is still arriving) shows the status, the headers and the part
-of the body that arrived, under the lines `Failed: <error>` and
-`Received before the failure:`. A request that reaches its `timeout` fails
+When nothing was sent (a request with no URL or target yet, a missing
+variable, a body that is not valid JSON, an environment that does not exist)
+the pane says `Not sent:` and why, for example
+`invalid request: rest: url is required`; the request is saved all the same.
+When the request did not complete the pane says `Failed:` and the error. A
+REST request that fails after its response began (the timeout passes, or the
+connection drops, while the body is still arriving) shows the status, the
+headers and the part of the body that arrived, under the lines
+`Failed: <error>` and `Received before the failure:`. A request that reaches its `timeout` fails
 with `timed out after <timeout>`.
 
 #### Unary gRPC calls
@@ -1190,7 +1197,7 @@ Run `pigeon completion <shell> --help` for how to install it permanently.
 | --- | --- |
 | 0 | Success: the call completed with a status below 400 (REST) or `OK` (gRPC), or `list` and `version` succeeded. |
 | 1 | The call completed with an error status: 400 or more (REST) or any gRPC code other than `OK`. The response is still printed (for `body` of a gRPC error status, only the one line on standard error). |
-| 2 | Bad usage: an unknown command or flag, a bad `--var` or `--output`, a request or environment that does not exist, a missing variable, an invalid file, or a workspace that cannot be opened. Also a stream that ended with `OK` after a line of standard input was rejected. |
+| 2 | Bad usage: an unknown command or flag, a bad `--var` or `--output`, a request or environment that does not exist, a request that cannot be sent as it is saved (`invalid request: rest: url is required`), a missing variable, an invalid file, or a workspace that cannot be opened. Also a stream that ended with `OK` after a line of standard input was rejected. |
 | 3 | The call could not be completed (connection refused, timeout, cancelled, and so on). |
 
 ### Standard input and output

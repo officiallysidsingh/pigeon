@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"path/filepath"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -8,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
+	"github.com/officiallysidsingh/pigeon/internal/engine"
 	"github.com/officiallysidsingh/pigeon/internal/store"
 )
 
@@ -213,4 +215,116 @@ func TestLeaveQuestionForARemovedRequest(t *testing.T) {
 	assert.Nil(t, res.m.dlg)
 	require.NotNil(t, res.m.open)
 	assert.Equal(t, store.Ref("orders-api/v1/get-order"), res.m.open.ref)
+}
+
+// draftIn starts the interface on a workspace on disk that holds the
+// request c/other, creates the REST request Draft in c, which has no URL,
+// and types a body into it. It returns the store too.
+func draftIn(t *testing.T) (Model, *store.Store) {
+	t.Helper()
+	st, err := store.Open(filepath.Join(t.TempDir(), "ws"))
+	require.NoError(t, err)
+	_, err = st.CreateCollection("c")
+	require.NoError(t, err)
+	_, err = st.CreateRequest("c", restReq("Other", "GET", "https://example.test/other"))
+	require.NoError(t, err)
+
+	m := plain(t, NewBackend(&engine.Engine{Store: st}))
+	m = press(t, selectRef(t, m, "c"), "n", "enter")
+	m = press(t, typeText(t, m, "Draft"), "enter")
+	require.NotNil(t, m.open)
+	require.Equal(t, store.Ref("c/draft"), m.open.ref)
+	for m.focus != PaneRequest {
+		m = press(t, m, "tab")
+	}
+	m = press(t, m, "down", "down", "right", "down", "enter")
+	m = press(t, typeText(t, m, "{}"), "esc")
+	require.Equal(t, "{}", work(m).REST.Body.Content)
+	require.Empty(t, work(m).REST.URL)
+	require.True(t, m.modified())
+	return m, st
+}
+
+func TestLeavingADraftSavesIt(t *testing.T) {
+	m, st := draftIn(t)
+	m = press(t, selectRef(t, press(t, m, "shift+tab"), "c/other"), "enter")
+	require.NotNil(t, m.open)
+	assert.Equal(t, store.Ref("c/other"), m.open.ref, "the other request opens")
+	assert.Nil(t, m.dlg, "no discard question")
+	assert.False(t, m.failed, footer(m))
+	saved, err := st.LoadRequest("c/draft")
+	require.NoError(t, err)
+	assert.Equal(t, "{}", saved.REST.Body.Content, "the draft is on disk")
+	assert.Equal(t, core.BodyJSON, saved.REST.Body.Type)
+	assert.Empty(t, saved.REST.URL)
+
+	// and it opens again as it was left
+	m = press(t, selectRef(t, m, "c/draft"), "enter")
+	assert.Equal(t, store.Ref("c/draft"), m.open.ref)
+	assert.Equal(t, "{}", work(m).REST.Body.Content)
+	assert.False(t, m.modified())
+}
+
+func TestQuittingADraftSavesIt(t *testing.T) {
+	m, st := draftIn(t)
+	res := send(t, m, keyMsg("q"))
+	assert.True(t, res.quit, "no discard question")
+	assert.Nil(t, res.m.dlg)
+	saved, err := st.LoadRequest("c/draft")
+	require.NoError(t, err)
+	assert.Equal(t, "{}", saved.REST.Body.Content)
+}
+
+func TestSendingADraftSavesItAndSendsNothing(t *testing.T) {
+	m, st := draftIn(t)
+	m = press(t, m, "ctrl+s")
+	assert.False(t, m.modified(), "the draft is saved")
+	saved, err := st.LoadRequest("c/draft")
+	require.NoError(t, err)
+	assert.Equal(t, "{}", saved.REST.Body.Content)
+	assert.Equal(t, []string{"Not sent:", "invalid request: rest: url is required"}, trimAll(responsePane(m)))
+	entries, err := st.History(0)
+	require.NoError(t, err)
+	assert.Empty(t, entries, "nothing was sent, so nothing is in the history")
+}
+
+func TestLeavingAGRPCDraftSavesIt(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "ws"))
+	require.NoError(t, err)
+	_, err = st.CreateCollection("c")
+	require.NoError(t, err)
+	_, err = st.CreateRequest("c", restReq("Other", "GET", "https://example.test/other"))
+	require.NoError(t, err)
+
+	m := plain(t, NewBackend(&engine.Engine{Store: st}))
+	m = press(t, selectRef(t, m, "c"), "n", "g", "enter")
+	m = press(t, typeText(t, m, "Call"), "enter")
+	require.Equal(t, store.Ref("c/call"), m.open.ref)
+	require.Equal(t, core.KindGRPC, work(m).Kind)
+	for m.focus != PaneRequest {
+		m = press(t, m, "tab")
+	}
+	e := m.open.ed
+	e.work.GRPC.Message = `{"n": 1}`
+	m.setEd(e)
+	require.True(t, m.modified())
+	require.Empty(t, work(m).GRPC.Target+work(m).GRPC.Service+work(m).GRPC.Method)
+
+	// sending says a method is missing, and the draft is saved
+	sent := press(t, m, "ctrl+s")
+	assert.Equal(t, []string{"Not sent:", "pick a method first (ctrl+p)"}, trimAll(responsePane(sent)))
+	assert.False(t, sent.modified())
+
+	// the picker opens and says why nothing can be discovered
+	picking := press(t, m, "ctrl+p")
+	require.IsType(t, methodPicker{}, picking.dlg)
+	assert.Contains(t, view(picking), "invalid request: grpc: target is required")
+
+	m = press(t, selectRef(t, press(t, m, "shift+tab"), "c/other"), "enter")
+	assert.Equal(t, store.Ref("c/other"), m.open.ref)
+	assert.Nil(t, m.dlg)
+	saved, err := st.LoadRequest("c/call")
+	require.NoError(t, err)
+	assert.Equal(t, `{"n": 1}`, saved.GRPC.Message)
+	assert.Empty(t, saved.GRPC.Target)
 }

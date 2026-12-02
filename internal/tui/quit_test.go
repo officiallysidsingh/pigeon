@@ -21,8 +21,8 @@ func TestQuitFromHelpSaves(t *testing.T) {
 	assert.True(t, res.quit)
 	assert.Equal(t, "https://example.test/help", f.reqs["orders-api/list-orders"].REST.URL)
 
-	// an invalid draft asks first
-	m = setURL(t, m, "")
+	// a request that cannot be saved asks first
+	m = clearMethod(t, m)
 	res = send(t, press(t, m, "?"), keyMsg("q"))
 	assert.False(t, res.quit)
 	assert.Contains(t, view(res.m), `Discard unsaved changes to "List orders"? y/n`)
@@ -50,7 +50,7 @@ func TestOnlyQuitFileQuits(t *testing.T) {
 	}
 }
 
-// invalidDraft opens List orders and empties its URL, so it cannot be
+// invalidDraft opens List orders and empties its method, so it cannot be
 // saved.
 func invalidDraft(t *testing.T, o Options) Model {
 	t.Helper()
@@ -59,7 +59,7 @@ func invalidDraft(t *testing.T, o Options) Model {
 	}
 	m := start(t, o, 100, 30)
 	m = press(t, selectRef(t, m, "orders-api/list-orders"), "enter", "tab")
-	return setURL(t, m, "")
+	return clearMethod(t, m)
 }
 
 func TestDiscardQuestionInASmallWindow(t *testing.T) {

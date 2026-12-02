@@ -276,13 +276,24 @@ func TestPickerSavesFirst(t *testing.T) {
 	_, open := m.dlg.(methodPicker)
 	assert.True(t, open)
 
-	// a request that cannot be saved is not discovered
+	// a request with no target is saved too; discovery then says why not
 	m = press(t, m, "esc", "enter", "ctrl+u", "enter")
+	f.calls = nil
+	m = press(t, m, "ctrl+p")
+	assert.Equal(t, []string{"SaveRequest go-notify/notify", "Tree", "Catalog go-notify/notify "}, f.calls)
+	assert.Empty(t, f.reqs[notifyRef].GRPC.Target)
+	require.IsType(t, methodPicker{}, m.dlg)
+
+	// a request that cannot be saved is not discovered
+	m = press(t, m, "esc")
+	e := m.open.ed
+	e.work.GRPC.TLS = "x"
+	m.setEd(e)
 	f.calls = nil
 	m = press(t, m, "ctrl+p")
 	assert.Empty(t, f.calls)
 	assert.Nil(t, m.dlg)
-	assert.Contains(t, footer(m), "grpc: target is required")
+	assert.Contains(t, footer(m), `grpc: unknown tls mode "x"`)
 }
 
 func TestEnterOnTheMethodOpensThePicker(t *testing.T) {
