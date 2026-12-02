@@ -320,7 +320,11 @@ func (m Model) status() string {
 	r := m.resp.res.REST
 	code := strings.TrimSpace(fmt.Sprintf("%d %s", r.Status, clean(r.StatusText)))
 	rest := " · " + core.FormatDuration(m.resp.res.Duration) + " · " + core.FormatSize(r.Size)
-	if m.resp.res.Err != "" {
+	switch {
+	case m.resp.res.Err == "":
+	case explain(m.resp.failure()).note:
+		return m.st.busy.Render("cancelled after "+code) + m.st.dim.Render(rest)
+	default:
 		return m.st.err.Render("failed after "+code) + m.st.dim.Render(rest)
 	}
 	return m.st.statusStyle(r.Status).Render(code) + m.st.dim.Render(rest)

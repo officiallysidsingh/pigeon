@@ -106,9 +106,13 @@ func TestExplainCouldNotConnect(t *testing.T) {
 	got = explain(failure{res: failedResult(core.KindGRPC, core.ReasonConnect, "tls: bad\x1b certificate"), spec: g})
 	assert.Equal(t, explanation{label: "Failed", text: `Could not connect to nope.invalid:443: tls: bad\x1b certificate`}, got)
 
-	// a discovery that could not connect says so too
-	got = explain(failure{err: core.WithReason(core.ReasonConnect, errors.New("connect to x: no route")), spec: g})
-	assert.Equal(t, explanation{label: "Failed", text: "Could not connect to nope.invalid:443: connect to x: no route"}, got)
+	// a gRPC failure says the cause once: without the target the engine puts in front, or grpc-go's wrapping
+	got = explain(failure{err: core.WithReason(core.ReasonConnect, errors.New("connect to nope.invalid:443: no route")), spec: g})
+	assert.Equal(t, explanation{label: "Failed", text: "Could not connect to nope.invalid:443: no route"}, got)
+	wrapped := `connect to nope.invalid:443: rpc error: code = Unavailable desc = connection error: desc = ` +
+		`"transport: authentication handshake failed: tls: first record does not look like a TLS handshake"`
+	got = explain(failure{res: failedResult(core.KindGRPC, core.ReasonConnect, wrapped), spec: g})
+	assert.Equal(t, "Could not connect to nope.invalid:443: tls: first record does not look like a TLS handshake", got.text)
 
 	// with no request to name the host, or a URL that names none, it is left out
 	got = explain(failure{res: failedResult(core.KindREST, core.ReasonRefused, transport)})
@@ -127,6 +131,10 @@ func TestExplainAnythingElse(t *testing.T) {
 	assert.Equal(t, explanation{label: "Not sent", text: "pkg.Svc/Watch is a streaming method; open a stream"}, got)
 	got = explain(failure{err: errPickMethod})
 	assert.Equal(t, explanation{label: "Not sent", text: "Pick a method first (ctrl+p)."}, got)
+}
+
+func TestFriendlyNamesVariablesWithNoValue(t *testing.T) {
+	assert.Equal(t, "No value for {{a}}, {{b}}", friendly(&core.MissingVariablesError{Names: []string{"a", "b"}}))
 }
 
 func TestSentence(t *testing.T) {

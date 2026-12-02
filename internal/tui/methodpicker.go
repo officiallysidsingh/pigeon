@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -42,6 +43,7 @@ type catalogMsg struct {
 	gen   int
 	items []pickItem
 	err   error
+	spec  core.Request // the request as it would be sent, when err is set
 }
 
 // kindName names a method's kind.
@@ -70,6 +72,7 @@ type methodPicker struct {
 	cancel  context.CancelFunc
 	loading bool
 	err     error
+	spec    core.Request // what err is explained with
 	// noTarget is set when the request names no server, so that there is
 	// nothing to discover.
 	noTarget bool
@@ -122,14 +125,16 @@ func (m Model) discover(d methodPicker, again bool) (Model, tea.Cmd) {
 	}
 	b, ref, env, gen := m.backend, d.ref, m.env, d.gen
 	return m, func() tea.Msg {
+		var err error
 		if again {
-			if err := b.ForgetCatalog(ref, env); err != nil {
-				return catalogMsg{gen: gen, err: err}
-			}
+			err = b.ForgetCatalog(ref, env)
 		}
-		cat, err := b.Catalog(ctx, ref, env)
+		var cat *rpc.Catalog
+		if err == nil {
+			cat, err = b.Catalog(ctx, ref, env)
+		}
 		if err != nil {
-			return catalogMsg{gen: gen, err: err}
+			return catalogMsg{gen: gen, err: err, spec: b.Sent(ref, env)}
 		}
 		return catalogMsg{gen: gen, items: pickItems(cat)}
 	}
@@ -142,7 +147,7 @@ func (m Model) gotCatalog(msg catalogMsg) Model {
 	if !ok || d.gen != msg.gen {
 		return m
 	}
-	d.loading, d.items, d.err = false, msg.items, msg.err
+	d.loading, d.items, d.err, d.spec = false, msg.items, msg.err, msg.spec
 	m = m.keepDialog(d.refilter())
 	return m
 }
@@ -168,15 +173,15 @@ func (d methodPicker) refilter() methodPicker {
 }
 
 func (d methodPicker) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
+	if d.noTarget {
+		return d.noTargetKey(m, msg), nil
+	}
 	switch msg.String() {
 	case "esc":
 		return m.closeDialog(), nil
 	case "enter":
 		return d.choose(m)
 	case "ctrl+r":
-		if d.noTarget {
-			return m, nil
-		}
 		return m.discover(d, true)
 	case "up":
 		d.cursor = max(d.cursor-1, 0)
@@ -190,6 +195,21 @@ func (d methodPicker) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	}
 	m = m.keepDialog(d)
 	return m, nil
+}
+
+// noTargetKey handles a key in the picker of a request that names no
+// server: esc closes it and starts editing the target, so that the address
+// can be typed at once; no other key does anything.
+func (methodPicker) noTargetKey(m Model, msg tea.KeyPressMsg) Model {
+	if msg.String() != "esc" {
+		return m
+	}
+	m = m.closeDialog()
+	e, _ := m.ed()
+	e.focus = slices.IndexFunc(e.stops(), func(s stop) bool { return s.what == wTarget })
+	m.focus = PaneRequest
+	m.setEd(m.openField(e))
+	return m
 }
 
 // choose sets the selected method on the request. An empty message is
@@ -219,7 +239,11 @@ func (d methodPicker) choose(m Model) (Model, tea.Cmd) {
 const pickerFieldRow = 1
 
 func (d methodPicker) view(st styles, w int) (string, []string) {
-	body := append([]string{"", " " + d.filter.View(), ""}, d.rows(st, w)...)
+	body := []string{""}
+	if !d.noTarget {
+		body = append(body, " "+d.filter.View(), "")
+	}
+	body = append(body, d.rows(st, w)...)
 	return "Pick a method", append(body, "", hintLine(st, d.context(), " · "))
 }
 
@@ -233,7 +257,7 @@ func (d methodPicker) rows(st styles, w int) []string {
 		note = "Discovering…"
 	case d.err != nil:
 		var out []string
-		for _, l := range wrapWords(friendly(d.err), w-1) {
+		for _, l := range wrapWords(explain(failure{err: d.err, spec: d.spec}).text, w-1) {
 			out = append(out, " "+st.err.Render(l))
 		}
 		return out
@@ -302,6 +326,9 @@ func (d methodPicker) context() string {
 
 // caret is on the filter, after the space before it.
 func (d methodPicker) caret() *tea.Cursor {
+	if d.noTarget {
+		return nil
+	}
 	c := d.filter.Cursor()
 	c.X++
 	c.Y += pickerFieldRow
@@ -310,6 +337,9 @@ func (d methodPicker) caret() *tea.Cursor {
 
 // paste puts pasted text in the filter.
 func (d methodPicker) paste(m Model, msg tea.PasteMsg) Model {
+	if d.noTarget {
+		return m
+	}
 	d.filter, _ = d.filter.Update(msg)
 	return m.keepDialog(d.refilter())
 }

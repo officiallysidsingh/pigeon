@@ -534,6 +534,28 @@ func TestCancelIsNotDrawnAsAnError(t *testing.T) {
 	assert.NotContains(t, view(m), rgb(Mocha.Red)+"m", "nothing is in the error colour")
 	assert.NotContains(t, view(m), "Failed")
 	assert.NotContains(t, view(m), "context canceled")
+
+	// nor is a response that had begun when it was cancelled
+	f.sendHook = func(ctx context.Context) (core.Result, error) {
+		<-ctx.Done()
+		return core.Result{Kind: core.KindREST, Duration: 2 * time.Second, Reason: core.ReasonCanceled, Err: "context canceled",
+			REST: &core.RESTResult{Status: 200, StatusText: "OK", Size: 4, Body: []byte("one\n")}}, nil
+	}
+	next, cmd = m.Update(keyMsg("ctrl+s"))
+	m = settle(t, press(t, next.(Model), "ctrl+x"), cmd).m
+	assert.Contains(t, view(m), rgb(Mocha.Peach)+"mcancelled after 200 OK", "the title is a note too")
+	assert.Contains(t, view(m), rgb(Mocha.Peach)+"mCancelled after 2.0s.")
+	assert.NotContains(t, view(m), "failed after")
+	assert.NotContains(t, view(m), rgb(Mocha.Red)+"m")
+	assert.Contains(t, responseTop(sendPlainWith(t, f, "ctrl+x")), " cancelled after 200 OK · 2000ms · 4 B ┐")
+}
+
+// sendPlainWith opens Create order in a plain interface over f, sends it
+// and presses key while it runs.
+func sendPlainWith(t *testing.T, f *fakeBackend, key string) Model {
+	t.Helper()
+	next, cmd := openREST(t, f, "orders-api/create-order").Update(keyMsg("ctrl+s"))
+	return settle(t, press(t, next.(Model), key), cmd).m
 }
 
 func TestFailuresSayWhatToDoNext(t *testing.T) {

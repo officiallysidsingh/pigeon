@@ -91,7 +91,7 @@ func (a *app) runGRPC(e *engine.Engine, o engine.SendOptions, p engine.Prepared,
 	}
 	m, err := e.Method(a.ctx, p)
 	if err != nil {
-		res := core.Result{Kind: core.KindGRPC, Err: err.Error()}
+		res := core.Result{Kind: core.KindGRPC, Err: err.Error(), Reason: core.ReasonOf(err)}
 		a.record(e, o, p, res, nil)
 		return true, a.render(output, res)
 	}

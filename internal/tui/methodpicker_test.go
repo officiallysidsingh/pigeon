@@ -152,20 +152,39 @@ func TestMethodPickerNeedsATarget(t *testing.T) {
 	m := openREST(t, f, notifyRef)
 	f.calls = nil
 	m = press(t, m, "ctrl+p")
-	assert.Equal(t, []string{"", " /", "", " Enter the server address (host:port) first.", "", " esc close"}, pickerBody(t, m))
+	assert.Equal(t, []string{"", " Enter the server address (host:port) first.", "", " esc close"}, pickerBody(t, m),
+		"there is nothing to filter, so no filter is drawn")
+	assert.Nil(t, m.dlg.caret())
+	assert.Equal(t, view(m), view(typeText(t, m, "x")), "and typing does nothing")
 	assert.Equal(t, " esc close", trimRight(footer(m)))
 	assert.Empty(t, f.calls, "nothing is discovered")
 	next, cmd := m.Update(keyMsg("ctrl+r"))
 	assert.Nil(t, cmd, "and there is nothing to try again")
 	assert.Equal(t, view(m), view(next.(Model)))
-	assert.Nil(t, press(t, m, "esc").dlg)
+	m = press(t, m, "esc")
+	assert.Nil(t, m.dlg)
+	require.True(t, m.editing(), "the target is ready to type")
+	assert.Equal(t, wTarget, m.open.ed.edit.at.what)
+	assert.Equal(t, PaneRequest, m.focus)
+	m = press(t, typeText(t, m, "localhost:1"), "enter")
+	assert.Equal(t, "localhost:1", work(m).GRPC.Target)
 }
 
 func TestMethodPickerSaysWhichVariablesHaveNoValue(t *testing.T) {
 	f := grpcFake()
 	f.catalogErr = &core.MissingVariablesError{Names: []string{"host", "port"}}
 	m := press(t, openREST(t, f, notifyRef), "ctrl+p")
-	assert.Equal(t, " no value for {{host}}, {{port}}", pickerBody(t, m)[3])
+	assert.Equal(t, []string{" No value for {{host}}, {{port}}. Pick an environment (ctrl+e) or add them",
+		" to one."}, pickerBody(t, m)[3:5])
+}
+
+func TestMethodPickerExplainsAServerThatIsDown(t *testing.T) {
+	f := grpcFake()
+	f.catalogErr = core.WithReason(core.ReasonRefused, errors.New(`connect to localhost:50051: rpc error: code = `+
+		`Unavailable desc = connection error: desc = "transport: Error while dialing: dial tcp [::1]:50051: connect: connection refused"`))
+	m := press(t, openREST(t, f, notifyRef), "ctrl+p")
+	assert.Equal(t, []string{"", " /", "", " Could not connect to localhost:50051: connection refused. Is the server",
+		" running?", "", " ctrl+r retry · esc close"}, pickerBody(t, m), "as the response pane words it")
 }
 
 func TestMethodPickerRefresh(t *testing.T) {

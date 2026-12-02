@@ -133,6 +133,9 @@ func (f failure) unreachable(reason core.Reason) string {
 	if f.err != nil {
 		detail = f.err.Error()
 	}
+	if f.spec.GRPC != nil {
+		detail = rpc.ConnectCause(detail, f.spec.GRPC.Target)
+	}
 	return text + ": " + clean(detail)
 }
 
@@ -179,7 +182,7 @@ func unresolvedText(names []string) string {
 	if len(names) == 1 {
 		them = "it"
 	}
-	return sentence(noValueFor(names)) + ". Pick an environment (" + keyFor(actEnvPicker) + ") or add " + them + " to one."
+	return friendly(&core.MissingVariablesError{Names: names}) + ". Pick an environment (" + keyFor(actEnvPicker) + ") or add " + them + " to one."
 }
 
 // noValueFor says that the variables called names have no value, naming

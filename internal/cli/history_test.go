@@ -124,6 +124,7 @@ func TestRunStreamCannotOpenIsRecorded(t *testing.T) {
 	got := h.history()
 	require.Len(t, got, 1)
 	require.Equal(t, "connect to x:1: no route", got[0].Result.Err)
+	require.Equal(t, core.ReasonConnect, got[0].Result.Reason, "so that the interface can explain the entry")
 	require.Equal(t, "demo/chat", got[0].Ref)
 
 	h = protoHarness(t)
@@ -147,6 +148,7 @@ func TestRunDiscoveryFailureIsRecorded(t *testing.T) {
 	require.Equal(t, "demo/rpc", got[0].Ref)
 	require.Equal(t, core.KindGRPC, got[0].Result.Kind)
 	require.Equal(t, "connect to localhost:50051: no route", got[0].Result.Err)
+	require.Equal(t, core.ReasonConnect, got[0].Result.Reason, "so that the interface can explain the entry")
 	require.False(t, got[0].Result.Started.IsZero())
 
 	h = newHarness(t)

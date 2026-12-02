@@ -354,8 +354,8 @@ bottom line instead) and opens **Pick a method**, which shows `Discovering…`
 while it asks the server by reflection, or reads the proto files; `esc`
 cancels it. With no target yet nothing is discovered, whichever the source
 (for `proto` too, though the files could be read without a server): the
-dialog says `Enter the server address (host:port) first.` and `esc` closes
-it. The saved request is checked whole before anything is discovered: with
+dialog says `Enter the server address (host:port) first.`, and `esc` closes
+it and starts editing the target, so that the address can be typed at once. The saved request is checked whole before anything is discovered: with
 the source `proto` and no proto file listed the dialog says
 `invalid request: grpc: proto discovery needs at least one proto file`. Then it lists every method as `service/method`, with its kind
 beside it (`unary`, `server stream`, `client stream` or `bidi`), in the order
@@ -376,8 +376,10 @@ the server gives them:
 
 Typing filters the list to the names that hold the text, ignoring case. What
 discovery learned is kept for the session; `ctrl+r` forgets it and asks
-again. A failure, such as a server that is down, is shown in the picker, with
-`ctrl+r retry`.
+again. A failure is shown in the picker in the words the response pane uses
+for it, such as
+`Could not connect to 127.0.0.1:50051: connection refused. Is the server running?`
+for a server that is down, with `ctrl+r retry`.
 
 Picking a method sets the request's service and method. When the message is
 empty (or only spaces) it is filled with a template of the method's input:
@@ -446,7 +448,9 @@ do next:
 | `Failed:` and the error | any other failure |
 
 The host is the one the request names, with its variables resolved and its
-secrets replaced by `***`. When nothing was sent the request is saved all the
+secrets replaced by `***`. For a gRPC request the name of a server that does
+not exist is reported as `no such host` too, and `<error>` is the cause
+alone, without what the gRPC library wraps it in. When nothing was sent the request is saved all the
 same.
 
 A REST request that fails after its response began (the timeout passes, or
@@ -454,7 +458,8 @@ the connection drops, while the body is still arriving) shows the headers and
 the part of the body that arrived, under the failure on one or more lines, as
 `Timed out: No complete response after 2s. …`, and the line
 `Received before the failure:`. Its title says `failed after 200 OK` in the
-error colour in place of the status.
+error colour in place of the status, or `cancelled after 200 OK`, as a note,
+when `ctrl+x` cancelled it.
 
 A URL that names no scheme is sent with `http://` in front:
 `localhost:8080/health` goes to `http://localhost:8080/health`. The saved
@@ -958,7 +963,7 @@ not used by that dialog.
 | `y` | delete | delete the item |
 | `n` | delete | cancel (any other key does too) |
 | `Y` | delete-all | delete the item and everything in it |
-| `n` | delete-all | cancel (any other key but `y` does too) |
+| `n` | delete-all | cancel (any key other than `Y` or `y` cancels) |
 | `up` / `down` | help | scroll (`pgup`, `pgdown`, `home` and `end` work too) |
 | `esc` / `q` / `?` | help | close help |
 | `enter` | edit | stop editing, keeping the text |

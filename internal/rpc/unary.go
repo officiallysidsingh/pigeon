@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -190,12 +191,36 @@ func timeoutError(timeout time.Duration) error {
 // the address refused the connection, the name has no address, or anything
 // else. grpc-go reports all of them as text, so the text is what tells
 // them apart.
+// ConnectCause is the cause in text, the text of a failure to connect to
+// target: without the "connect to <target>: " this package puts in front,
+// and without what grpc-go wraps a cause in, where the text has exactly
+// that shape. Anything else is returned as it is.
+func ConnectCause(text, target string) string {
+	text = strings.TrimPrefix(text, "connect to "+target+": ")
+	text = strings.TrimPrefix(text, "rpc error: code = Unavailable desc = ")
+	if quoted, ok := strings.CutPrefix(text, "connection error: desc = "); ok {
+		if inner, err := strconv.Unquote(quoted); err == nil {
+			text = inner
+		}
+	}
+	for _, wrap := range []string{"transport: Error while dialing: ", "transport: authentication handshake failed: ",
+		"name resolver error: "} {
+		text = strings.TrimPrefix(text, wrap)
+	}
+	return text
+}
+
+// zeroAddresses is in what grpc-go says when its resolver found no address
+// for the target's name: its dns resolver reports a name that does not
+// exist this way, not as the system's "no such host".
+const zeroAddresses = "produced zero addresses"
+
 func unreachable(err error) error {
 	reason := core.ReasonConnect
 	switch text := err.Error(); {
 	case strings.Contains(text, "connection refused"):
 		reason = core.ReasonRefused
-	case strings.Contains(text, "no such host"):
+	case strings.Contains(text, "no such host"), strings.Contains(text, zeroAddresses):
 		reason = core.ReasonNoHost
 	}
 	return core.WithReason(reason, err)
