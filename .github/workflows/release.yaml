@@ -9,21 +9,20 @@ on:
 permissions:
   contents: read
 
+# One release at a time: two tags pushed close together must not both commit
+# the cask to the tap. Not named ci-*: the called ci.yaml uses ci-<ref>.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
-  # The same gates every change passes, run again on the tagged commit.
-  ci:
-    name: CI
-    uses: ./.github/workflows/ci.yaml
+  # Cheap checks first, so a bad tag or a missing token fails before the gates.
+  preflight:
+    name: Preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     permissions:
       contents: read
-
-  release:
-    name: Release
-    needs: [ci]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v4.2.2
         with:
@@ -43,6 +42,26 @@ jobs:
             echo "::error::The HOMEBREW_TAP_TOKEN secret is empty or missing. Create or renew it (see docs/development.md, Releasing) and push the tag again."
             exit 1
           fi
+
+  # The same gates every change passes, run again on the tagged commit.
+  ci:
+    name: CI
+    needs: [preflight]
+    uses: ./.github/workflows/ci.yaml
+    permissions:
+      contents: read
+
+  release:
+    name: Release
+    needs: [preflight, ci]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@v5.2.0
         with:
           go-version-file: go.mod
