@@ -29,10 +29,20 @@ archives:
   - id: pigeon
     formats: [tar.gz]
     name_template: "pigeon_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    # Pin every member's mtime to the commit date so a re-run of a release
+    # produces byte-identical archives and checksums.
+    builds_info:
+      mtime: "{{ .CommitDate }}"
     files:
-      - LICENSE
-      - README.md
-      - completions/*
+      - src: LICENSE
+        info:
+          mtime: "{{ .CommitDate }}"
+      - src: README.md
+        info:
+          mtime: "{{ .CommitDate }}"
+      - src: completions/*
+        info:
+          mtime: "{{ .CommitDate }}"
 
 checksum:
   name_template: checksums.txt
@@ -63,6 +73,9 @@ release:
     name: pigeon
   draft: false
   prerelease: auto
+  # A re-run after a failed publish (for example the tap push) replaces the
+  # assets already uploaded instead of failing with HTTP 422.
+  replace_existing_artifacts: true
   header: |
     Usage guide: [docs/usage.md](https://github.com/officiallysidsingh/pigeon/blob/{{ .Tag }}/docs/usage.md)
   footer: |
