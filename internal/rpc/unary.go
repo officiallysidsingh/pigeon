@@ -19,6 +19,14 @@ import (
 // defaultUnaryTimeout bounds a unary call whose spec sets no timeout.
 const defaultUnaryTimeout = 30 * time.Second
 
+// deadlineMargin is how close to a call's deadline a DEADLINE_EXCEEDED
+// status may arrive and still be the call timing out. The server enforces
+// the deadline too, and its status can reach the client a moment before the
+// client's own timer fires.
+// A call whose timeout is no longer than the margin is always within it, so
+// every DEADLINE_EXCEEDED on such a call is reported as the timeout.
+const deadlineMargin = 250 * time.Millisecond
+
 func (c *Client) now() time.Time {
 	if c.Now == nil {
 		return time.Now()
@@ -86,7 +94,7 @@ func (c *Client) invoke(ctx context.Context, conn *grpc.ClientConn, spec core.GR
 	if timeout == 0 {
 		timeout = defaultUnaryTimeout
 	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	ctx, cancel, timeout := callContext(ctx, timeout)
 	defer cancel()
 	ctx = metadata.NewOutgoingContext(ctx, outgoingMetadata(spec.Metadata))
 	resp := dynamicpb.NewMessage(m.Output)
@@ -139,15 +147,58 @@ func (c *Client) receive(out *core.GRPCResult, resp proto.Message, r resolver) e
 	return nil
 }
 
+// callContext is ctx bounded by timeout when it is set. It also returns the
+// timeout that bounds the call: zero when there is none, or when ctx's own
+// deadline comes first.
+func callContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc, time.Duration) {
+	if timeout <= 0 {
+		ctx, cancel := context.WithCancel(ctx)
+		return ctx, cancel, 0
+	}
+	parent, bounded := ctx.Deadline()
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	// An earlier parent deadline is kept as it is, so the two are equal.
+	if d, _ := ctx.Deadline(); bounded && d.Equal(parent) {
+		return ctx, cancel, 0
+	}
+	return ctx, cancel, timeout
+}
+
+// timedOut reports whether a DEADLINE_EXCEEDED status on a call on ctx is
+// the call's deadline passing: ctx has a deadline and it has passed or is
+// within deadlineMargin. The server enforces the deadline too, so its status
+// may arrive before ctx expires. Far from the deadline, or without one, the
+// status is the server's own answer. The deadline is measured with the
+// clock ctx uses, not Client.Now.
+func timedOut(ctx context.Context) bool {
+	d, ok := ctx.Deadline()
+	return ok && time.Until(d) < deadlineMargin
+}
+
+// timeoutError says the call timed out, and after how long when the
+// deadline was pigeon's own timeout.
+func timeoutError(timeout time.Duration) error {
+	if timeout == 0 {
+		return errors.New("timed out")
+	}
+	return fmt.Errorf("timed out after %s", timeout)
+}
+
 // localFailure returns an error when err did not come from the server: the
 // call's context ended, or the transport failed before the server answered.
-// Anything else is a status the server sent.
+// Anything else is a status the server sent. timeout is the one callContext
+// returned: zero when the deadline, if any, was the caller's.
+//
+// CANCELLED is local only once ctx has ended. Unlike a deadline, a
+// cancellation starts at the local context and reaches the server only
+// after ctx has ended, so there is no race: a CANCELLED status on a live
+// context is the server's own.
 func localFailure(ctx context.Context, err error, target string, timeout time.Duration, header, trailer metadata.MD) error {
 	switch code := status.Code(err); {
 	case code == codes.Canceled && ctx.Err() != nil:
 		return errors.New("cancelled")
-	case code == codes.DeadlineExceeded && ctx.Err() != nil:
-		return fmt.Errorf("timed out after %s", timeout)
+	case code == codes.DeadlineExceeded && timedOut(ctx):
+		return timeoutError(timeout)
 	case code == codes.Unavailable && len(header) == 0 && len(trailer) == 0:
 		return fmt.Errorf("connect to %s: %s", target, status.Convert(err).Message())
 	}

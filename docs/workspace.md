@@ -186,7 +186,7 @@ auth:
 | --- | --- | --- |
 | `name` | The display name. Required to send. | none |
 | `kind` | `grpc`. Required. | none |
-| `grpc.target` | The server address, `host:port`. Required to send. | none |
+| `grpc.target` | The server address, `host:port`. Required to send. pigeon ignores any gRPC service config published for the target in DNS. | none |
 | `grpc.tls` | `plaintext`, `tls` or `tls_insecure` (TLS without verifying the certificate). | `plaintext` |
 | `grpc.discovery.source` | How the method is found: `reflection` or `proto`. | `reflection` |
 | `grpc.discovery.proto_files` | The `.proto` files to read, for `proto`. At least one is required with `proto`. | none |

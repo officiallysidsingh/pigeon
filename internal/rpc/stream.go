@@ -41,10 +41,12 @@ type Stream struct {
 	r      resolver
 	conn   *grpc.ClientConn
 	// ctx is the call's context, with its deadline; abort ends the call
-	// alone. cancel is the consumer's: Cancel, or the caller's context
-	// ending, closes stopped, and only then may events be discarded.
+	// alone, and timeout is the one callContext says bounds it. cancel is
+	// the consumer's: Cancel, or the caller's context ending, closes
+	// stopped, and only then may events be discarded.
 	ctx     context.Context
 	abort   context.CancelFunc
+	timeout time.Duration
 	cancel  context.CancelFunc
 	stopped <-chan struct{}
 	started time.Time
@@ -108,14 +110,6 @@ func (c *Client) Stream(ctx context.Context, spec core.GRPCSpec) (*Stream, error
 	return s, nil
 }
 
-// streamContext is ctx with a deadline only when timeout is set.
-func streamContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
-	if timeout > 0 {
-		return context.WithTimeout(ctx, timeout)
-	}
-	return context.WithCancel(ctx)
-}
-
 // encodeMessage parses text as a md message and renders what will be sent.
 func encodeMessage(md protoreflect.MessageDescriptor, text string, r resolver) (proto.Message, string, error) {
 	msg, err := parseMessage(md, text, r)
@@ -131,8 +125,8 @@ func encodeMessage(md protoreflect.MessageDescriptor, text string, r resolver) (
 func (s *Stream) open(ctx context.Context, first proto.Message, firstJSON string) {
 	ctx, cancel := context.WithCancel(ctx)
 	s.cancel, s.stopped = cancel, ctx.Done()
-	ctx, abort := streamContext(ctx, s.spec.Timeout)
-	s.ctx, s.abort = ctx, abort
+	ctx, abort, timeout := callContext(ctx, s.spec.Timeout)
+	s.ctx, s.abort, s.timeout = ctx, abort, timeout
 	desc := &grpc.StreamDesc{
 		ServerStreams: s.method.Kind != ClientStream,
 		ClientStreams: s.method.Kind != ServerStream,
@@ -172,7 +166,8 @@ func (s *Stream) open(ctx context.Context, first proto.Message, firstJSON string
 // the stream with a status, OK included, and its Messages is empty: the
 // consumer owns the messages. When no status came from the server Done.Err
 // says why (cancelled, timed out after <timeout>, connect to <target>: ...)
-// and Done.GRPC is nil.
+// and Done.GRPC is nil. A DEADLINE_EXCEEDED status that arrives at or just
+// before the stream's deadline is the stream timing out, not a status.
 func (s *Stream) Events() <-chan Event { return s.events }
 
 // Send emits the sent event of one message, the JSON form of the method's
@@ -315,5 +310,5 @@ func (s *Stream) outcome(err error) (*core.GRPCResult, error) {
 	if errors.Is(err, io.EOF) {
 		err = nil
 	}
-	return completion(s.ctx, err, s.spec.Target, s.spec.Timeout, s.header, s.trailer, s.r)
+	return completion(s.ctx, err, s.spec.Target, s.timeout, s.header, s.trailer, s.r)
 }
