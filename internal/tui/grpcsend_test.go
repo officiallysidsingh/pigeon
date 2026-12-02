@@ -195,12 +195,14 @@ func TestDiscoveryForAnotherRequestIsDropped(t *testing.T) {
 	assert.Zero(t, count(f.calls, "Send"))
 }
 
-func TestResponseTabKeptWithinTheResult(t *testing.T) {
+// TestOpeningAnotherRequestForgetsTheTab checks that the response of the
+// next request opens on its first tab, not on the one the last was left on.
+func TestOpeningAnotherRequestForgetsTheTab(t *testing.T) {
 	f := grpcFake()
 	f.result = grpcOK()
 	m := press(t, callPlain(t, f), "[")
 	require.Equal(t, " Message   Headers (1)  [Trailers]", responsePane(m)[0])
 	f.result = created()
 	m = press(t, m, "tab", "tab", "down", "down", "down", "down", "down", "enter", "ctrl+s", "tab")
-	assert.Equal(t, " Body  [Headers (1)]", responsePane(m)[0], "a REST response has two tabs")
+	assert.Equal(t, "[Body]  Headers (1)", responsePane(m)[0])
 }

@@ -64,7 +64,7 @@ func TestGRPCHeadWithoutAMethod(t *testing.T) {
 
 	c := start(t, Options{Backend: withNotify(func(r *core.Request) { r.GRPC.Service = "" })}, 100, 30)
 	c = press(t, selectRef(t, c, notifyRef), "enter")
-	assert.Contains(t, lines(c)[2], rgb(Mocha.Overlay1)+"mpick a method", "pick a method is dimmed")
+	assert.Contains(t, lines(c)[2], rgb(Mocha.Overlay2)+"mpick a method", "pick a method is dimmed")
 }
 
 func TestGRPCMethodNameStaysVisible(t *testing.T) {

@@ -180,7 +180,7 @@ func TestStreamColours(t *testing.T) {
 	assert.Contains(t, v, rgb(Mocha.Sapphire)+"m↑")
 	assert.Contains(t, v, rgb(Mocha.Green)+"m#2")
 	assert.Contains(t, v, rgb(Mocha.Green)+"m↓")
-	assert.Contains(t, v, rgb(Mocha.Overlay1)+"m10:00:00.001")
+	assert.Contains(t, v, rgb(Mocha.Overlay2)+"m10:00:00.001")
 	assert.Contains(t, v, rgb(Mocha.Green)+`m"a"`, "the JSON is coloured")
 	s.Cancel()
 	_ = settle(t, m, read)

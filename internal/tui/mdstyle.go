@@ -60,7 +60,7 @@ func plainMarkdown() mdansi.StyleConfig { return structure() }
 
 // markdown is the style descriptions are rendered in, from the theme:
 // headings mauve and bold, links blue and underlined, inline code peach
-// on surface0, code blocks text on mantle, quotes overlay1 and italic
+// on surface0, code blocks text on mantle, quotes subtext0 and italic
 // behind a surface2 bar, list markers lavender, emphasis italic, strong
 // text bold, rules surface2, and the rest text.
 func (st styles) markdown() mdansi.StyleConfig {
@@ -73,7 +73,7 @@ func (st styles) markdown() mdansi.StyleConfig {
 	s.LinkText = text
 	s.Code = mdansi.StyleBlock{StylePrimitive: mdansi.StylePrimitive{Color: hexOf(t.Peach), BackgroundColor: hexOf(t.Surface0)}}
 	s.CodeBlock.Color, s.CodeBlock.BackgroundColor = hexOf(t.Text), hexOf(t.Mantle)
-	s.BlockQuote.Color, s.BlockQuote.Italic = hexOf(t.Overlay1), on()
+	s.BlockQuote.Color, s.BlockQuote.Italic = hexOf(t.Subtext0), on()
 	s.BlockQuote.IndentToken = ptr(ansi.NewStyle().ForegroundColor(t.Surface2).Styled("│") + " ")
 	s.Item.Color, s.Enumeration.Color = hexOf(t.Lavender), hexOf(t.Lavender)
 	s.Emph = mdansi.StylePrimitive{Color: hexOf(t.Text), Italic: on()}

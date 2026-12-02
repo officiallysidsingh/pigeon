@@ -13,8 +13,10 @@ import (
 )
 
 // styles is how each part of the interface is drawn, by role, from one
-// Theme. With plain set no colour or attribute is ever applied, and focus is
-// shown with a marker.
+// Theme. With plain set no colour or attribute is ever applied. Every text
+// colour has a contrast of at least 4.5 to 1 with the ground it is drawn
+// on, which TestTextStylesMeetContrast checks; only border lines are
+// fainter.
 type styles struct {
 	plain bool
 	theme Theme
@@ -23,13 +25,20 @@ type styles struct {
 	// bar, a dialog, the selected sidebar row and the choice in a dialog. Each
 	// is the SGR sequence paint applies; empty when plain.
 	window, bar, dialog, selection, choice string
+	// The dimmed text colour as Lip Gloss writes it, and what paint writes
+	// in its place on each ground it is too faint on.
+	faint string
+	lift  map[string]string
 
 	text, dim, key, app, env, err, busy lipgloss.Style
 	// The active tab and the others, a {{variable}} reference, the mark of
 	// a request with edits not saved, and a gRPC method's kind.
 	tabOn, tabOff, variable, modified, kind lipgloss.Style
-	// A secret value drawn masked, and a {{variable}} that has no value.
+	// A secret value drawn masked, and how many variables have no value.
 	secret, unresolved lipgloss.Style
+	// The sequence that starts a {{variable}} that has no value: the
+	// unresolved colour, underlined.
+	underlined string
 	// A history entry whose call failed.
 	failed lipgloss.Style
 	// A stream message sent and received, and its time.
@@ -65,28 +74,39 @@ func newStyles(noColor bool) styles {
 		selection:    ground(t.Surface0).Bold().String(),
 		choice:       ground(t.Surface1).Bold().String(),
 		text:         fg(t.Text),
-		dim:          fg(t.Overlay1),
+		dim:          fg(t.Overlay2),
 		key:          fg(t.Lavender),
 		app:          fg(t.Mauve).Bold(true),
 		env:          fg(t.Green),
 		err:          fg(t.Red).Bold(true),
 		busy:         fg(t.Peach),
 		border:       fg(t.Surface2),
-		title:        fg(t.Surface2),
+		title:        fg(t.Subtext0),
 		focusBorder:  fg(t.Mauve),
 		focusTitle:   fg(t.Mauve).Bold(true),
 		dialogBorder: fg(t.Lavender),
 		dialogTitle:  fg(t.Lavender).Bold(true),
 		tabOn:        fg(t.Mauve).Bold(true),
-		tabOff:       fg(t.Overlay1),
+		tabOff:       fg(t.Overlay2),
 		variable:     fg(t.Flamingo),
 		modified:     fg(t.Peach),
-		kind:         fg(t.Overlay1),
-		secret:       fg(t.Overlay0),
+		kind:         fg(t.Overlay2),
+		secret:       fg(t.Overlay2),
 		unresolved:   fg(t.Red),
+		underlined:   ansi.NewStyle().ForegroundColor(t.Red).Underline(true).String(),
 		failed:       fg(t.Red),
 	}
-	return st.withContent(t)
+	return st.withContent(t).withLift(t)
+}
+
+// withLift sets what paint does with dimmed text on the grounds it is too
+// faint on: overlay2 becomes subtext0 on a dialog and on a selected row,
+// which are on surface0, and subtext1 on a dialog's choice, on surface1.
+func (st styles) withLift(t Theme) styles {
+	seq := func(c color.Color) string { return ansi.NewStyle().ForegroundColor(c).String() }
+	st.faint = seq(t.Overlay2)
+	st.lift = map[string]string{st.dialog: seq(t.Subtext0), st.selection: seq(t.Subtext0), st.choice: seq(t.Subtext1)}
+	return st
 }
 
 // withContent sets the styles of what the response shows: the status
@@ -95,25 +115,42 @@ func (st styles) withContent(t Theme) styles {
 	fg := lipgloss.NewStyle().Foreground
 	st.ok, st.redirect, st.clientErr, st.serverErr = fg(t.Green), fg(t.Sky), fg(t.Peach), fg(t.Red)
 	st.codeOK, st.codeErr = fg(t.Green), fg(t.Red)
-	st.sent, st.received, st.stamp = fg(t.Sapphire), fg(t.Green), fg(t.Overlay1)
+	st.sent, st.received, st.stamp = fg(t.Sapphire), fg(t.Green), fg(t.Overlay2)
 	st.synString, st.synNumber, st.synConst = fg(t.Green), fg(t.Peach), fg(t.Peach)
 	st.synName, st.synKeyword = fg(t.Blue), fg(t.Mauve)
-	st.synPunct, st.synComment = fg(t.Overlay2), fg(t.Overlay0)
+	st.synPunct, st.synComment = fg(t.Overlay2), fg(t.Overlay2)
 	return st
 }
 
 // paint puts s on ground, one of the grounds in st: every cell of s that
 // its own styles leave without a background gets the ground's background,
-// and text without a colour gets the text colour. Without colour s is
+// and text without a colour gets the text colour. Dimmed text gets the
+// brighter colour the ground needs, if it needs one. Without colour s is
 // returned as it is.
 func (st styles) paint(ground, s string) string {
 	if st.plain {
 		return s
 	}
+	if lifted, ok := st.lift[ground]; ok {
+		// Lip Gloss writes a style that only sets the text colour as
+		// exactly this sequence; TestTextStylesMeetContrast fails if not.
+		s = strings.ReplaceAll(s, st.faint, lifted)
+	}
 	// Lip Gloss ends every styled segment with exactly ansi.ResetStyle, so
 	// matching it exactly finds every place the ground must come back;
 	// TestEveryCellHasABackground fails if Lip Gloss ever resets otherwise.
 	return ground + strings.ReplaceAll(s, ansi.ResetStyle, ansi.ResetStyle+ground) + ansi.ResetStyle
+}
+
+// missing draws s, a {{variable}} that has no value: in the unresolved
+// colour and underlined, so that it does not differ from a variable with a
+// value by its colour alone. It is one run of text, which Lip Gloss's own
+// underline is not.
+func (st styles) missing(s string) string {
+	if st.plain {
+		return s
+	}
+	return st.underlined + s + ansi.ResetStyle
 }
 
 // method is the style of a request's label.

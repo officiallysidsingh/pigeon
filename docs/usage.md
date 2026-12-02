@@ -108,8 +108,8 @@ directory that does not exist is created.
 ### Panes and focus
 
 `tab` moves the focus to the next pane and `shift+tab` to the previous one.
-The pane with focus has a mauve border; with `NO_COLOR` set, its title starts
-with `▶` instead. Each pane
+The title of the pane with focus starts with `▶`, and in colour its border is
+mauve as well. Each pane
 has its own keys, listed in the [key reference](#key-reference); a few keys
 work in every pane.
 
@@ -370,7 +370,9 @@ request cancels a send that is running.
 The response pane's title shows the status, coloured by its class (2xx
 green, 3xx sky, 4xx peach, 5xx red), the time taken and the size, as in
 `201 Created · 48ms · 212 B`. Its tabs are **Body** and **Headers**
-(`[`/`]`):
+(`[`/`]`); the active tab is the one in brackets. Every new response opens on
+its first tab, whichever tab the last one was left on, so that a body or an
+error is never hidden behind the headers:
 
 - The body is formatted for its type (JSON is indented) and coloured when it
   is JSON, XML, HTML or another type the interface knows, unless it is larger
@@ -584,8 +586,8 @@ A reference such as `{{base_url}}` is replaced when the request is sent; see
 editor, references are coloured where the engine fills them in: the URL, the
 tables, the body's text, the gRPC target, metadata and paths, and the auth
 fields. A reference with a value in the active environment or the
-collection's variables is drawn in the variable colour, one with none in red,
-and the pane's title says how many have none, for example
+collection's variables is drawn in the variable colour, one with none in red
+and underlined, and the pane's title says how many have none, for example
 `2 unresolved variables`. A gRPC message keeps its JSON colours, so its
 references are not marked there, but they are counted in the title. Text in
 braces that is not a reference, such as `{{$uuid}}`, is left as it is. While
@@ -715,8 +717,12 @@ first. When it cannot be saved, the question
 under the message (cut to the window's width): `y` quits without the edits,
 `n` keeps them, and pressing `q` or `ctrl+c` again leaves the question asked.
 
-With `NO_COLOR` set to a non-empty value no colour is used, and the focused
-pane's title starts with `▶`.
+With `NO_COLOR` set to a non-empty value no colour and no text attribute is
+used. Nothing is shown by colour alone, so the screen reads the same: the
+focused pane's title starts with `▶`, the active tab is in brackets, the
+selected row starts with `>`, and the title of the request pane counts the
+variables that have no value (their underline is an attribute, so it goes
+with the colour).
 
 ### The theme
 
@@ -726,6 +732,12 @@ does not change the terminal's settings or colours; the pane with focus has a
 mauve border. Requests in the sidebar are coloured by method: GET green,
 POST yellow, PUT blue, PATCH mauve, DELETE red, HEAD and OPTIONS teal, gRPC
 sapphire. Colours are 24-bit; terminals that show fewer get the nearest ones.
+
+Every text colour has a contrast of at least 4.5 to 1 (WCAG AA) with the
+background it is drawn on. Dimmed text, such as hints, inactive tabs, times
+and masked secrets, is overlay2 on the window and a step brighter inside
+dialogs and on the selected row, whose background is lighter. Only border
+lines are fainter than that.
 
 ### Key reference
 

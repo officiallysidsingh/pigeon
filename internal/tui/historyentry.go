@@ -63,7 +63,7 @@ func (m Model) showEntry(e core.HistoryEntry) (Model, tea.Cmd) {
 	m.open = &opened{req: e.Sent, ed: newEditor(e.Sent), hist: &e}
 	m.known = knownVars{gen: m.known.gen + 1}
 	gen := m.resp.gen + 1
-	m, _ = m.setResponse(response{gen: gen, tab: m.resp.tab}) // dropped above: nothing is finishing
+	m, _ = m.setResponse(response{gen: gen}) // dropped above: nothing is finishing
 	st, zone, res := m.st, m.zone, e.Result
 	return m, tea.Batch(drop, func() tea.Msg { return entryShownMsg{gen: gen, view: presentEntry(st, zone, res)} })
 }
@@ -75,7 +75,6 @@ func (m Model) gotEntryShown(msg entryShownMsg) Model {
 		return m
 	}
 	m.resp.shown, m.resp.res, m.resp.view = true, m.open.hist.Result, msg.view
-	m.resp.tab = min(m.resp.tab, max(len(msg.view.pages)-1, 0))
 	return m
 }
 

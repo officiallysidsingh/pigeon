@@ -30,7 +30,7 @@ func TestDescriptionRenderedAsMarkdown(t *testing.T) {
 		"link blue underlined":   rgb(Mocha.Blue) + ";4m",
 		"code peach on surface0": rgb(Mocha.Peach) + ";48;" + rgb(Mocha.Surface0),
 		"block on mantle":        rgb(Mocha.Text) + ";48;" + rgb(Mocha.Mantle),
-		"quote overlay1 italic":  rgb(Mocha.Overlay1) + ";3m",
+		"quote subtext0 italic":  rgb(Mocha.Subtext0) + ";3m",
 		"quote bar surface2":     rgb(Mocha.Surface2) + "m│",
 		"list marker lavender":   rgb(Mocha.Lavender) + "m",
 		"emphasis italic":        rgb(Mocha.Text) + ";3m",

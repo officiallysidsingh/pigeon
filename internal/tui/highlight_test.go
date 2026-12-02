@@ -38,8 +38,8 @@ func TestHighlightMarkup(t *testing.T) {
 	st := newStyles(false)
 	xml := strings.Join(highlight(st, "application/atom+xml", bodyText("<a b=\"c\"><!-- note\nmore --></a>")), "\n")
 	assert.True(t, coloured(xml, "<a", rgb(Mocha.Blue)), "tags blue")
-	assert.True(t, coloured(xml, "<!-- note", rgb(Mocha.Overlay0)), "comments overlay0")
-	assert.True(t, coloured(xml, "more -->", rgb(Mocha.Overlay0)), "on each line")
+	assert.True(t, coloured(xml, "<!-- note", rgb(Mocha.Overlay2)), "comments overlay2")
+	assert.True(t, coloured(xml, "more -->", rgb(Mocha.Overlay2)), "on each line")
 
 	js := strings.Join(highlight(st, "application/javascript", bodyText("var a = 1; // c")), "\n")
 	assert.True(t, coloured(js, "var", rgb(Mocha.Mauve)), "keywords mauve")

@@ -7,8 +7,10 @@ import (
 	"go/parser"
 	"go/token"
 	"image/color"
+	"math"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -16,6 +18,8 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/alecthomas/chroma/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -450,7 +454,7 @@ func TestThemeColoursUsed(t *testing.T) {
 	v := view(m)
 	for name, c := range map[string]color.Color{
 		"base": Mocha.Base, "mantle": Mocha.Mantle, "mauve": Mocha.Mauve, "text": Mocha.Text,
-		"overlay1": Mocha.Overlay1, "surface2": Mocha.Surface2, "surface0": Mocha.Surface0,
+		"overlay2": Mocha.Overlay2, "subtext0": Mocha.Subtext0, "surface2": Mocha.Surface2, "surface0": Mocha.Surface0,
 		"lavender": Mocha.Lavender, "green": Mocha.Green, "yellow": Mocha.Yellow, "sapphire": Mocha.Sapphire,
 	} {
 		assert.Contains(t, v, rgb(c), name)
@@ -553,4 +557,198 @@ func TestHintsSplitIntoKeysAndAction(t *testing.T) {
 		keys, action := splitHint(hint)
 		assert.Equal(t, want, [2]string{keys, action}, hint)
 	}
+}
+
+// luminance is the WCAG 2 relative luminance of c.
+func luminance(c color.Color) float64 {
+	r, g, b, _ := c.RGBA()
+	lin := func(v uint32) float64 {
+		s := float64(v>>8) / 255
+		if s <= 0.03928 {
+			return s / 12.92
+		}
+		return math.Pow((s+0.055)/1.055, 2.4)
+	}
+	return 0.2126*lin(r) + 0.7152*lin(g) + 0.0722*lin(b)
+}
+
+// contrast is the WCAG 2 contrast ratio of two colours.
+func contrast(a, b color.Color) float64 {
+	la, lb := luminance(a), luminance(b)
+	return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+}
+
+func TestContrastFormula(t *testing.T) {
+	assert.InDelta(t, 21, contrast(color.White, color.Black), 0.001)
+	assert.InDelta(t, 4.44, contrast(Mocha.Overlay1, Mocha.Base), 0.005, "the pair the review measured")
+	assert.InDelta(t, 5.81, contrast(Mocha.Overlay2, Mocha.Base), 0.005)
+}
+
+var sgrSeq = regexp.MustCompile(`\x1b\[([0-9;]*)m`)
+
+// foreground is the text colour in force at the first x of s, which the
+// SGR sequences before it set.
+func foreground(t *testing.T, s string) color.Color {
+	t.Helper()
+	var fg color.Color
+	before, _, found := strings.Cut(s, "x")
+	require.True(t, found, "%q draws no x", s)
+	for _, m := range sgrSeq.FindAllStringSubmatch(before, -1) {
+		p := strings.Split(m[1], ";")
+		if m[1] == "" || m[1] == "0" {
+			fg = nil
+		}
+		for i := 0; i+4 < len(p); i++ {
+			if p[i] == "38" && p[i+1] == "2" {
+				var rgb [3]uint8
+				for j, v := range p[i+2 : i+5] {
+					n, err := strconv.Atoi(v)
+					require.NoError(t, err)
+					rgb[j] = uint8(n)
+				}
+				fg = color.RGBA{R: rgb[0], G: rgb[1], B: rgb[2], A: 255}
+			}
+		}
+	}
+	require.NotNil(t, fg, "%q sets no text colour", s)
+	return fg
+}
+
+// minContrast is the WCAG 2 AA ratio for text.
+const minContrast = 4.5
+
+// TestTextStylesMeetContrast draws a character in every text style on every
+// ground it can be drawn on and requires the colour it gets there to stand
+// out from the ground. Styles that only draw border lines are exempt, by
+// name; a style added to the struct must be put in one list or the other.
+func TestTextStylesMeetContrast(t *testing.T) {
+	st := newStyles(false)
+	text := map[string]lipgloss.Style{
+		"text": st.text, "dim": st.dim, "key": st.key, "app": st.app, "env": st.env, "err": st.err, "busy": st.busy,
+		"tabOn": st.tabOn, "tabOff": st.tabOff, "variable": st.variable, "modified": st.modified, "kind": st.kind,
+		"secret": st.secret, "unresolved": st.unresolved, "failed": st.failed, "sent": st.sent, "received": st.received,
+		"stamp": st.stamp, "ok": st.ok, "redirect": st.redirect, "clientErr": st.clientErr, "serverErr": st.serverErr,
+		"codeOK": st.codeOK, "codeErr": st.codeErr, "synString": st.synString, "synNumber": st.synNumber,
+		"synConst": st.synConst, "synName": st.synName, "synKeyword": st.synKeyword, "synPunct": st.synPunct,
+		"synComment": st.synComment, "title": st.title, "focusTitle": st.focusTitle, "dialogTitle": st.dialogTitle,
+	}
+	lines := []string{"border", "focusBorder", "dialogBorder"}
+	style := reflect.TypeOf(lipgloss.Style{})
+	for i := range reflect.TypeOf(st).NumField() {
+		f := reflect.TypeOf(st).Field(i)
+		if f.Type != style {
+			continue
+		}
+		_, isText := text[f.Name]
+		assert.NotEqual(t, isText, slices.Contains(lines, f.Name), "style %q must be tested as text or exempted as a border", f.Name)
+	}
+	for _, label := range append(slices.Clone(methods), "gRPC", "other") {
+		text["method "+label] = st.method(label)
+	}
+	for _, tt := range []chroma.TokenType{chroma.KeywordConstant, chroma.Keyword, chroma.LiteralString, chroma.LiteralNumber,
+		chroma.NameTag, chroma.NameAttribute, chroma.Punctuation, chroma.Comment, chroma.CommentSingle, chroma.Text,
+		chroma.Name, chroma.Operator, chroma.Error} {
+		text[fmt.Sprintf("token %v", tt)] = st.token(tt)
+	}
+	grounds := map[string]struct {
+		sgr string
+		bg  color.Color
+	}{"window": {st.window, Mocha.Base}, "bar": {st.bar, Mocha.Mantle}, "dialog": {st.dialog, Mocha.Surface0},
+		"selection": {st.selection, Mocha.Surface0}}
+	for name, s := range text {
+		for where, g := range grounds {
+			fg := foreground(t, st.paint(g.sgr, s.Render("x")))
+			assert.GreaterOrEqual(t, contrast(fg, g.bg), minContrast, "%s on the %s: %s on %s", name, where, hex(fg), hex(g.bg))
+		}
+	}
+	// the highlighted row of a list in a dialog: its text, a gRPC method's
+	// kind, the active environment and anything dimmed
+	for _, name := range []string{"text", "kind", "env", "dim"} {
+		fg := foreground(t, st.paint(st.dialog, st.paint(st.choice, text[name].Render("x"))))
+		assert.GreaterOrEqual(t, contrast(fg, Mocha.Surface1), minContrast, "%s on the choice: %s", name, hex(fg))
+	}
+	for where, g := range grounds {
+		fg := foreground(t, st.paint(g.sgr, st.missing("x")))
+		assert.GreaterOrEqual(t, contrast(fg, g.bg), minContrast, "a variable with no value on the %s", where)
+	}
+	// plain text takes the ground's own colour
+	for where, g := range grounds {
+		assert.GreaterOrEqual(t, contrast(foreground(t, st.paint(g.sgr, "x")), g.bg), minContrast, where)
+	}
+	assert.GreaterOrEqual(t, contrast(foreground(t, st.paint(st.choice, "x")), Mocha.Surface1), minContrast)
+}
+
+// markdownColours lists the text colours of a Glamour style, each with the
+// background it sets for itself, if any, by the path of its field.
+func markdownColours(v reflect.Value, path string, out map[string][2]string) {
+	switch v.Kind() {
+	case reflect.Struct:
+		for i := range v.NumField() {
+			markdownColours(v.Field(i), path+"."+v.Type().Field(i).Name, out)
+		}
+		c, bg := v.FieldByName("Color"), v.FieldByName("BackgroundColor")
+		if c.IsValid() && c.Kind() == reflect.Pointer && !c.IsNil() {
+			pair := [2]string{c.Elem().String(), ""}
+			if bg.IsValid() && !bg.IsNil() {
+				pair[1] = bg.Elem().String()
+			}
+			out[path] = pair
+		}
+	case reflect.Pointer:
+		if !v.IsNil() {
+			markdownColours(v.Elem(), path, out)
+		}
+	}
+}
+
+// fromHex reads #rrggbb.
+func fromHex(t *testing.T, s string) color.Color {
+	t.Helper()
+	n, err := strconv.ParseUint(strings.TrimPrefix(s, "#"), 16, 32)
+	require.NoError(t, err)
+	return color.RGBA{R: uint8(n >> 16), G: uint8(n >> 8), B: uint8(n), A: 255}
+}
+
+// TestMarkdownColoursMeetContrast checks every text colour of the Markdown
+// style against the dialog's ground, where descriptions are drawn, or the
+// background the style sets for itself. The rule's colour draws a line.
+func TestMarkdownColoursMeetContrast(t *testing.T) {
+	found := map[string][2]string{}
+	markdownColours(reflect.ValueOf(newStyles(false).markdown()), "", found)
+	require.Greater(t, len(found), 8, "the style's colours were not found: %v", found)
+	require.Contains(t, found, ".BlockQuote.StylePrimitive")
+	for path, pair := range found {
+		if strings.HasPrefix(path, ".HorizontalRule") {
+			continue
+		}
+		bg := Mocha.Surface0
+		if pair[1] != "" {
+			bg = fromHex(t, pair[1])
+		}
+		assert.GreaterOrEqual(t, contrast(fromHex(t, pair[0]), bg), minContrast, "%s: %s on %s", path, pair[0], hex(bg))
+	}
+}
+
+// TestSignalsDoNotRestOnColourAlone checks the marks that go with a colour
+// signal in colour mode too: brackets on the active tab, ▶ on the focused
+// pane and an underline under a variable with no value.
+func TestSignalsDoNotRestOnColourAlone(t *testing.T) {
+	f := varsFake()
+	f.result = created()
+	m := start(t, Options{Backend: f}, 100, 30)
+	m = press(t, m, "down", "down", "down", "down", "down", "enter", "ctrl+s")
+	v := ansi.Strip(view(m))
+	assert.Contains(t, v, "[Body]  Params", "the request's active tab")
+	assert.Contains(t, v, "│[Body]  Headers (1)", "the response's active tab")
+	assert.Contains(t, v, "┌─ ▶ Collections ")
+	assert.NotContains(t, v, "▶ Request")
+	m = press(t, m, "tab")
+	assert.Contains(t, ansi.Strip(view(m)), "┌─ ▶ Request · ")
+	assert.NotContains(t, ansi.Strip(view(m)), "▶ Collections")
+
+	assert.Contains(t, view(m), m.st.missing("{{path}}"))
+	assert.Equal(t, "\x1b["+rgb(Mocha.Red)[2:]+";4m{{path}}\x1b[m", strings.ReplaceAll(m.st.missing("{{path}}"), "38;2;", ""),
+		"red and underlined, in one run")
+	assert.NotContains(t, m.st.variable.Render("{{path}}"), ";4m", "a variable with a value is not")
+	assert.Equal(t, "{{path}}", newStyles(true).missing("{{path}}"))
 }

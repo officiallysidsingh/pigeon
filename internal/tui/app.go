@@ -475,11 +475,11 @@ func (m Model) footerHints() []string {
 	return fitted(m.paneHints(), m.width)
 }
 
-// pane draws one pane, marking it when it has focus.
-// Without colour, focus is a ▶ before the title.
+// pane draws one pane, marking it when it has focus: a ▶ before the title,
+// with colour and without, and with colour the border's colour too.
 func (m Model) pane(r Rect, p Pane, body []string) []string {
 	title, focused := m.title(p), m.focus == p
-	if focused && m.st.plain {
+	if focused {
 		title = "▶ " + title
 	}
 	l := lookPane

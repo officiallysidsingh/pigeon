@@ -105,18 +105,18 @@ func (m Model) gotKnown(msg knownMsg) Model {
 func (m Model) unknown(name string) bool { return m.known.loaded && m.known.names[name] }
 
 // vars draws s, already made safe to draw, with each {{name}} the engine
-// would expand in the variable style, or in the unresolved style when it
-// has no value. Other text in braces is left as it is.
+// would expand in the variable style, or in the unresolved colour and
+// underlined when it has no value. Other text in braces is left as it is.
 func (m Model) vars(s string) string {
 	var b strings.Builder
 	at := 0
 	for _, r := range core.References(s) {
-		style := m.st.variable
+		ref := m.st.variable.Render(s[r.Start:r.End])
 		if m.unknown(r.Name) {
-			style = m.st.unresolved
+			ref = m.st.missing(s[r.Start:r.End])
 		}
 		b.WriteString(s[at:r.Start])
-		b.WriteString(style.Render(s[r.Start:r.End]))
+		b.WriteString(ref)
 		at = r.End
 	}
 	b.WriteString(s[at:])

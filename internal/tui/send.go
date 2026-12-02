@@ -54,10 +54,11 @@ func (m Model) send() (Model, tea.Cmd) {
 
 // begin starts something new in the response pane, as send number gen,
 // saying it is doing it, with a context ctrl+x cancels; the clock starts.
+// What comes back opens on its first tab, whichever the last one was on.
 // While a stream is finishing nothing new starts, and ok is false.
 func (m Model) begin(doing string) (_ Model, _ context.Context, gen int, ok bool) {
 	gen = m.resp.gen + 1
-	if m, ok = m.setResponse(response{sending: true, doing: doing, gen: gen, tab: m.resp.tab}); !ok {
+	if m, ok = m.setResponse(response{sending: true, doing: doing, gen: gen}); !ok {
 		return m, nil, 0, false
 	}
 	m = m.cancelLookup()
@@ -129,7 +130,6 @@ func (m Model) gotSent(msg sentMsg) Model {
 	m.resp.cancel()
 	m.resp.sending, m.resp.shown = false, true
 	m.resp.res, m.resp.err, m.resp.view = msg.res, msg.err, msg.view
-	m.resp.tab = min(m.resp.tab, max(len(msg.view.pages)-1, 0))
 	return m
 }
 
@@ -148,6 +148,6 @@ func (m *Model) dropResponse() tea.Cmd {
 		m.resp.stream.cancel()
 		cmd = abandon(m.resp.stream.s)
 	}
-	*m, _ = m.setResponse(response{gen: m.resp.gen, tab: m.resp.tab}) // not finishing: see above
+	*m, _ = m.setResponse(response{gen: m.resp.gen}) // not finishing: see above
 	return cmd
 }

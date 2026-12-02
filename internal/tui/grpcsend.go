@@ -34,7 +34,7 @@ type methodMsg struct {
 // sent.
 func (m Model) startCall() (Model, tea.Cmd) {
 	if g := m.open.ed.work.GRPC; g.Service == "" || g.Method == "" {
-		m, _ = m.setResponse(response{gen: m.resp.gen + 1, shown: true, err: errPickMethod, tab: m.resp.tab})
+		m, _ = m.setResponse(response{gen: m.resp.gen + 1, shown: true, err: errPickMethod})
 		return m, nil
 	}
 	m, ctx, gen, ok := m.begin(discoveringText)

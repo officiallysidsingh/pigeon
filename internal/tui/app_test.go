@@ -186,7 +186,7 @@ func TestNoColorEmitsNoEscapes(t *testing.T) {
 
 	colour := start(t, Options{Backend: sampleFake()}, 100, 30)
 	assert.Contains(t, view(colour), "\x1b[")
-	assert.NotContains(t, view(colour), "▶")
+	assert.Contains(t, view(colour), "▶ ", "the focused pane is marked with colour too")
 }
 
 func TestQuit(t *testing.T) {

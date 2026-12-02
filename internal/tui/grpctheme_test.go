@@ -1,10 +1,13 @@
 package tui
 
 import (
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
 )
@@ -108,4 +111,46 @@ func TestGRPCStatesWithoutColour(t *testing.T) {
 			assert.NotContains(t, view(m), "\x1b", name)
 		}
 	}
+}
+
+// tabRows are the tab rows of the request and the response panes as drawn,
+// without colour.
+func tabRows(m Model) [2]string {
+	return [2]string{strings.TrimRight(ansi.Strip(paneLines(m)[1]), " "), strings.TrimRight(ansi.Strip(responsePane(m)[0]), " ")}
+}
+
+// TestTabRowsAt80 checks every set of tabs in the narrowest window: the
+// REST and gRPC request's, and the response's for REST, gRPC and a stream.
+// With colour the active tab is in brackets as it is without, the row is
+// the same text in both, and nothing of it is cut.
+func TestTabRowsAt80(t *testing.T) {
+	rows := map[bool]map[string][2]string{}
+	for _, noColor := range []bool{true, false} {
+		rows[noColor] = map[string][2]string{}
+		states := grpcStates(t, noColor, 80, 24)
+		for _, name := range []string{"unary", "unary headers", "error status trailers", "streaming", "stream ended",
+			"stream headers"} {
+			rows[noColor]["gRPC "+name] = tabRows(states[name])
+		}
+		f := sampleFake()
+		f.result = created()
+		for name, keys := range map[string][]string{"body": nil, "headers": {"]"}, "request params": {"shift+tab", "]"},
+			"request settings": {"shift+tab", "["}} {
+			m := start(t, Options{Backend: f, NoColor: noColor}, 80, 24)
+			m = press(t, selectRef(t, m, "orders-api/create-order"), "enter", "ctrl+s", "tab", "tab")
+			rows[noColor]["REST "+name] = tabRows(press(t, m, keys...))
+		}
+	}
+	require.Len(t, rows[true], 10)
+	for name, plain := range rows[true] {
+		assert.Equal(t, plain, rows[false][name], name)
+		for _, row := range plain {
+			assert.Regexp(t, `\[[A-Z][a-z]+( \(\d+\))?\]`, row, "%s: the active tab is in brackets", name)
+			assert.NotContains(t, row, "…", name)
+			assert.LessOrEqual(t, displayWidth(row), 80-24-2, name)
+		}
+	}
+	assert.Equal(t, [2]string{" Body  [Params]  Headers   Auth   Settings", "[Body]  Headers (1)"}, rows[false]["REST request params"])
+	assert.Equal(t, [2]string{"[Message]  Metadata   Auth   Settings", " Message   Headers  [Trailers (2)]"},
+		rows[false]["gRPC error status trailers"])
 }
