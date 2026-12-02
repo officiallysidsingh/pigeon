@@ -100,8 +100,15 @@ func (s *Store) loadName(ref Ref, isDir bool) (string, error) {
 // freeBase is the first of want, want-2, want-3 and so on that nothing
 // directly under parent uses as its file name, or that is self.
 func (s *Store) freeBase(parent Ref, want, self string) string {
+	return firstFree(want, func(base string) bool {
+		return base == self || !taken(s.dirPath(parent.child(base)))
+	})
+}
+
+// firstFree is the first of want, want-2, want-3 and so on that is free.
+func firstFree(want string, free func(base string) bool) string {
 	base := want
-	for i := 2; base != self && taken(s.dirPath(parent.child(base))); i++ {
+	for i := 2; !free(base); i++ {
 		base = want + "-" + strconv.Itoa(i)
 	}
 	return base

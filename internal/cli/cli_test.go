@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -329,6 +330,30 @@ func TestRunAndListNamesInAnyScript(t *testing.T) {
 		require.Equal(t, cli.ExitUsage, h.run("run", bad), bad)
 		require.Zero(t, h.sender.calls, bad)
 	}
+}
+
+func TestRunEnvIsFoundByItsName(t *testing.T) {
+	file := "version: 1\nname: %s\nvariables:\n  - {name: path, value: %s}\n"
+	for _, tt := range []struct{ rule, file, name, arg string }{
+		{"the old rule", "caf.yaml", "Caf\u00e9", "Caf\u00e9"},
+		{"the old rule, untitled", "untitled.yaml", "本番", "本番"},
+		{"the new rule", "caf\u00e9.yaml", "Caf\u00e9", "Caf\u00e9"},
+		{"another spelling", "caf\u00e9.yaml", "Caf\u00e9", "CAFE\u0301"},
+		{"named by hand", "prod.yaml", "Production", "Production"},
+	} {
+		h := newHarness(t)
+		path := filepath.Join(h.root, "environments", tt.file)
+		require.NoError(t, os.WriteFile(path, fmt.Appendf(nil, file, tt.name, "from-env"), 0o600))
+		require.Equal(t, cli.ExitOK, h.run("run", "demo/get", "--env", tt.arg), "%s: %s", tt.rule, h.err.String())
+		require.Equal(t, "https://example.test/from-env", h.sender.got.REST.URL, tt.rule)
+	}
+
+	// a file name is not a name
+	h := newHarness(t)
+	require.NoError(t, os.WriteFile(filepath.Join(h.root, "environments", "prod.yaml"),
+		fmt.Appendf(nil, file, "Production", "x"), 0o600))
+	require.Equal(t, cli.ExitUsage, h.run("run", "demo/get", "--env", "prod"))
+	require.Equal(t, "pigeon: environment \"prod\" not found\n", h.err.String())
 }
 
 func TestRunBadVar(t *testing.T) {

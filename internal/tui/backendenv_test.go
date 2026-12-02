@@ -1,7 +1,10 @@
 package tui
 
 import (
+	"context"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -70,4 +73,57 @@ func TestBackendEnvironmentsAndSettings(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, h, 1)
 	assert.Equal(t, "1", h[0].ID)
+}
+
+// urlSender is a REST sender that answers 200 and keeps the URL it was
+// asked for.
+type urlSender struct{ url string }
+
+func (s *urlSender) Send(_ context.Context, r core.Request) core.Result {
+	s.url = r.REST.URL
+	return core.Result{Kind: core.KindREST, REST: &core.RESTResult{Status: 200, StatusText: "OK"}}
+}
+
+// TestEnvironmentInAFileNamedByAnOlderRule drives the interface over a
+// workspace on disk whose active environment, Café, is in caf.yaml, the
+// file name the rule that dropped letters outside a-z gave it.
+func TestEnvironmentInAFileNamedByAnOlderRule(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "ws")
+	st, err := store.Open(root)
+	require.NoError(t, err)
+	envs := filepath.Join(root, "environments")
+	require.NoError(t, os.WriteFile(filepath.Join(envs, "caf.yaml"),
+		[]byte("version: 1\nname: Café\nvariables:\n  - {name: a, value: one}\n"), 0o600))
+	require.NoError(t, st.SaveConfig(store.Config{Environment: "Café", HistoryDays: 30}))
+	_, err = st.CreateCollection("c")
+	require.NoError(t, err)
+	_, err = st.CreateRequest("c", restReq("Get", "GET", "https://example.test/{{a}}"))
+	require.NoError(t, err)
+	sender := &urlSender{}
+	m := plain(t, NewBackend(&engine.Engine{Store: st, REST: sender}))
+	require.Contains(t, header(m), "env: Café")
+
+	// the environment config.yaml names is the one a send uses
+	m = press(t, selectRef(t, m, "c/get"), "enter", "ctrl+s")
+	assert.Equal(t, "https://example.test/one", sender.url, strings.Join(responsePane(m), "\n"))
+
+	// editing it saves it, in one file
+	m = press(t, editEnv(t, m, 1), "down", "right", "enter", "ctrl+u")
+	m = press(t, typeText(t, m, "two"), "enter", "ctrl+s")
+	require.Nil(t, m.dlg)
+	assert.Contains(t, footer(m), "aved environment \"Café\"")
+	entries, err := os.ReadDir(envs)
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	assert.Equal(t, "café.yaml", entries[0].Name())
+	m = press(t, m, "ctrl+s")
+	assert.Equal(t, "https://example.test/two", sender.url)
+
+	// and deleting it removes it
+	m = press(t, m, "ctrl+e", "ctrl+d", "y")
+	assert.Contains(t, footer(m), "deleted environment \"Café\"")
+	assert.Contains(t, header(m), "env: none")
+	entries, err = os.ReadDir(envs)
+	require.NoError(t, err)
+	assert.Empty(t, entries)
 }

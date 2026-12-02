@@ -4,9 +4,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
 	"github.com/officiallysidsingh/pigeon/internal/store"
@@ -320,4 +322,145 @@ func TestEnvironmentNamedInAnotherScript(t *testing.T) {
 	c, err = s.LoadConfig()
 	require.NoError(t, err)
 	require.Empty(t, c.Environment)
+}
+
+// envFiles lists the files in environments/.
+func envFiles(t *testing.T, root string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(filepath.Join(root, "environments"))
+	require.NoError(t, err)
+	names := []string{}
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names
+}
+
+// oddlyNamed is a workspace whose environments are in files their names
+// do not give: one named by the rule that dropped letters outside a-z,
+// one that rule called untitled, and one named by hand.
+func oddlyNamed(t *testing.T) (*store.Store, string) {
+	t.Helper()
+	s, root := openAt(t)
+	put(t, root, "environments/caf.yaml", "version: 1\nname: Café\nvariables:\n  - {name: a, value: '1'}\n")
+	put(t, root, "environments/untitled.yaml", "version: 1\nname: 本番\n")
+	put(t, root, "environments/prod.yaml", "version: 1\nname: Production\n")
+	return s, root
+}
+
+func TestEnvironmentIsFoundByItsName(t *testing.T) {
+	s, root := oddlyNamed(t)
+	names, err := s.Environments()
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{"Café", "本番", "Production"}, names)
+	for _, name := range []string{"Café", "CAFÉ", "本番", "Production", "production"} {
+		got, err := s.LoadEnvironment(name)
+		require.NoError(t, err, name)
+		require.Equal(t, fold(name), fold(got.Name))
+	}
+	for _, name := range []string{"caf", "untitled", "prod", "nope"} {
+		_, err := s.LoadEnvironment(name)
+		require.ErrorIs(t, err, store.ErrNotFound, "%q is a file name, not a name", name)
+	}
+
+	// saving it writes the file it is in
+	require.NoError(t, s.SaveEnvironment(core.Environment{Name: "Production", Variables: []core.Variable{{Name: "x"}}}))
+	require.ElementsMatch(t, []string{"caf.yaml", "untitled.yaml", "prod.yaml"}, envFiles(t, root))
+	got, err := s.LoadEnvironment("Production")
+	require.NoError(t, err)
+	require.Len(t, got.Variables, 1)
+
+	// creating one of the same name is refused
+	err = s.RenameEnvironment("", core.Environment{Name: "PRODUCTION"})
+	require.ErrorIs(t, err, store.ErrExists)
+	require.ErrorIs(t, s.RenameEnvironment("本番", core.Environment{Name: "café"}), store.ErrExists)
+
+	// deleting it removes that file, and config.yaml follows
+	require.NoError(t, s.SaveConfig(store.Config{Environment: "本番", HistoryDays: 30}))
+	require.NoError(t, s.DeleteEnvironment("本番"))
+	require.ElementsMatch(t, []string{"caf.yaml", "prod.yaml"}, envFiles(t, root))
+	c, err := s.LoadConfig()
+	require.NoError(t, err)
+	require.Empty(t, c.Environment)
+	require.ErrorIs(t, s.DeleteEnvironment("本番"), store.ErrNotFound)
+}
+
+// fold spells a name as the store compares names, for the names used here.
+func fold(name string) string { return strings.ToLower(norm.NFC.String(name)) }
+
+func TestRenameEnvironmentInAFileItsNameDoesNotGive(t *testing.T) {
+	s, root := oddlyNamed(t)
+	require.NoError(t, s.SaveConfig(store.Config{Environment: "Café", HistoryDays: 30}))
+
+	// saved under the same name: the file moves to the one the name gives
+	env, err := s.LoadEnvironment("Café")
+	require.NoError(t, err)
+	env.Variables = append(env.Variables, core.Variable{Name: "b", Value: "2"})
+	require.NoError(t, s.RenameEnvironment("Café", env))
+	require.ElementsMatch(t, []string{"café.yaml", "untitled.yaml", "prod.yaml"}, envFiles(t, root))
+	got, err := s.LoadEnvironment("Café")
+	require.NoError(t, err)
+	require.Equal(t, env, got)
+
+	// renamed: the old file goes, and exactly one file holds it
+	env.Name = "Bistro"
+	require.NoError(t, s.RenameEnvironment("Café", env))
+	require.ElementsMatch(t, []string{"bistro.yaml", "untitled.yaml", "prod.yaml"}, envFiles(t, root))
+	c, err := s.LoadConfig()
+	require.NoError(t, err)
+	require.Equal(t, "Bistro", c.Environment)
+
+	require.NoError(t, s.RenameEnvironment("Production", core.Environment{Name: "Live"}))
+	require.ElementsMatch(t, []string{"bistro.yaml", "untitled.yaml", "live.yaml"}, envFiles(t, root))
+	require.NoError(t, s.RenameEnvironment("本番", core.Environment{Name: "本番 2"}))
+	require.ElementsMatch(t, []string{"bistro.yaml", "本番-2.yaml", "live.yaml"}, envFiles(t, root))
+}
+
+func TestEnvironmentsWhoseNamesHaveTheSameSlug(t *testing.T) {
+	s, root := openAt(t)
+	require.NoError(t, s.RenameEnvironment("", core.Environment{Name: "🐦"}))
+	require.NoError(t, s.RenameEnvironment("", core.Environment{Name: "🚀", Variables: []core.Variable{{Name: "a"}}}))
+	require.NoError(t, s.SaveEnvironment(core.Environment{Name: "✨"}))
+	require.Equal(t, []string{"untitled-2.yaml", "untitled-3.yaml", "untitled.yaml"}, envFiles(t, root))
+	for name, vars := range map[string]int{"🐦": 0, "🚀": 1, "✨": 0} {
+		got, err := s.LoadEnvironment(name)
+		require.NoError(t, err, name)
+		require.Equal(t, name, got.Name)
+		require.Len(t, got.Variables, vars)
+	}
+	require.ErrorIs(t, s.RenameEnvironment("", core.Environment{Name: "🚀"}), store.ErrExists, "the same name")
+
+	// edited, it stays in its file; renamed to a name of the same slug too
+	require.NoError(t, s.RenameEnvironment("🚀", core.Environment{Name: "🚀"}))
+	require.NoError(t, s.RenameEnvironment("🚀", core.Environment{Name: "🛰"}))
+	require.Equal(t, []string{"untitled-2.yaml", "untitled-3.yaml", "untitled.yaml"}, envFiles(t, root))
+	got, err := s.LoadEnvironment("🛰")
+	require.NoError(t, err)
+	require.Equal(t, "🛰", got.Name)
+	require.ErrorIs(t, s.RenameEnvironment("🛰", core.Environment{Name: "🐦"}), store.ErrExists)
+
+	// deleting the first leaves the others where they are
+	require.NoError(t, s.DeleteEnvironment("🐦"))
+	require.Equal(t, []string{"untitled-2.yaml", "untitled-3.yaml"}, envFiles(t, root))
+	require.NoError(t, s.RenameEnvironment("", core.Environment{Name: "🌙"}))
+	require.Equal(t, []string{"untitled-2.yaml", "untitled-3.yaml", "untitled.yaml"}, envFiles(t, root))
+}
+
+func TestEnvironmentLookupFailures(t *testing.T) {
+	s, root := openAt(t)
+	// a file that cannot be loaded is reported when asked for by its file name
+	put(t, root, "environments/dev.yaml", "not: [valid")
+	_, err := s.LoadEnvironment("dev")
+	var fe *store.FileError
+	require.ErrorAs(t, err, &fe)
+	require.ErrorIs(t, s.RenameEnvironment("", core.Environment{Name: "Dev"}), store.ErrExists, "its file is taken")
+	require.NoError(t, s.DeleteEnvironment("dev"))
+
+	readOnly(t, filepath.Join(root, "environments"), 0o000)
+	_, err = s.LoadEnvironment("x")
+	require.ErrorIs(t, err, os.ErrPermission)
+	require.ErrorIs(t, s.SaveEnvironment(core.Environment{Name: "x"}), os.ErrPermission)
+	require.ErrorIs(t, s.DeleteEnvironment("x"), os.ErrPermission)
+	require.ErrorIs(t, s.RenameEnvironment("", core.Environment{Name: "x"}), os.ErrPermission)
+	require.ErrorIs(t, s.RenameEnvironment("x", core.Environment{Name: "y"}), os.ErrPermission)
 }

@@ -272,20 +272,27 @@ variables:
   - {name: token, value: abc123, secret: true}
 ```
 
-- The display name is kept in `name`; the file name is its slug, by the
-  [same rule](#layout) as a request's, so the name "Prod / EU" is stored in
-  `prod-eu.yaml` and "本番" in `本番.yaml`. An environment is found by the
-  slug of its name, so no number is added to it: two environments whose names
-  have the same slug, such as "🐦" and "🚀", cannot both exist, and the second
-  is refused with `"<name>" already exists here`. A symbolic link at that
-  path is refused.
+- The display name is kept in `name`. A new environment is written to the
+  file its slug gives, by the [same rule](#layout) as a request's: "Prod / EU"
+  is stored in `prod-eu.yaml` and "本番" in `本番.yaml`. When another
+  environment has that file, the new one gets the slug with `-2`, then `-3`,
+  and so on: "🐦" and "🚀" are `untitled.yaml` and `untitled-2.yaml`.
+- An environment is found by its `name`, whatever its file is called: the
+  interface, `--env` and `config.yaml` all use the name, compared without
+  regard to case or to how accents were typed. So a file you named yourself,
+  `prod.yaml` holding `name: Production`, is the environment "Production"
+  (and not "prod"), and a file written by an earlier version under another
+  slug is still found. Two environments cannot have the same name; creating
+  or renaming to a second one is refused with `"<name>" already exists here`.
+  A symbolic link where the slug of the name would be is refused.
 - A variable name may appear only once in an environment; a file that repeats
   one is an error. `secret` is optional and defaults to `false`.
 - The interface lists the display names sorted without regard to case. A file
-  that cannot be loaded is left out of the list; loading it by name reports
-  the error.
-- Renaming an environment in the interface writes the file of the new name
-  and then removes the old one; it never replaces another environment's file.
+  that cannot be loaded is left out of the list; loading it by the name its
+  file name gives reports the error.
+- Saving an environment in the interface writes the file its name gives and,
+  when it was in another file (it was renamed, or its file was not named by
+  this rule), removes that one; it never replaces another environment's file.
   A new spelling of the same slug (`local` to `Local`) rewrites the same
   file. When `config.yaml` names the environment, it names the new name
   afterwards; deleting the environment it names clears `environment`.

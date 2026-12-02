@@ -19,4 +19,5 @@ func TestRenameEnvironmentReportsAFailedRemoval(t *testing.T) {
 	removeFile = func(string) error { return errors.New("boom") }
 
 	require.ErrorContains(t, s.RenameEnvironment("old", core.Environment{Name: "new"}), "boom")
+	require.ErrorContains(t, s.DeleteEnvironment("old"), "boom")
 }
