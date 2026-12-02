@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strings"
 
@@ -69,15 +68,6 @@ func (s *Store) scanEnvironments(match func(path, base string) bool) (string, er
 // fileBase is the name of the file at path without its extension.
 func fileBase(path string) string { return strings.TrimSuffix(filepath.Base(path), ext) }
 
-// nameIn is the name of the environment in the file p, or name when it
-// cannot be loaded.
-func nameIn(p, name string) string {
-	if e, err := loadEnvironmentFile(p); err == nil {
-		return e.Name
-	}
-	return name
-}
-
 // newEnvironmentFile is the file a new environment called name is written
 // to, or one that is in the file self now: the slug of name, or the slug
 // with -2, -3 and so on when another environment has that file.
@@ -139,11 +129,11 @@ func (s *Store) DeleteEnvironment(name string) error {
 	if err != nil {
 		return err
 	}
-	was := nameIn(p, name)
+	follow := s.configFollower(p)
 	if err := notFound(removeFile(p)); err != nil {
 		return err
 	}
-	return s.followConfig("", name, was, fileBase(p))
+	return follow("")
 }
 
 // Environments returns the display names of all environments, sorted without
@@ -181,14 +171,11 @@ func (s *Store) RenameEnvironment(old string, e core.Environment) error {
 	if err != nil {
 		return err
 	}
-	was := nameIn(from, old)
+	follow := s.configFollower(from)
 	if err := rewrite(from, to, environmentToFile(e)); err != nil {
 		return err
 	}
-	if old == "" {
-		return nil
-	}
-	return s.followConfig(e.Name, old, was, fileBase(from))
+	return follow(e.Name)
 }
 
 // rewrite writes v to the file to, in place of the file from, which is
@@ -231,18 +218,28 @@ func (s *Store) renameTarget(old, name string) (from, to string, err error) {
 	return from, s.newEnvironmentFile(name, from), nil
 }
 
-// followConfig makes config.yaml name the environment called name, or none
-// when name is empty, when it names the environment by one of was: what
-// it was chosen with, what it was called, and what its file was called.
-func (s *Store) followConfig(name string, was ...string) error {
+// configFollower finds out, before the environment in the file p is
+// renamed or removed, whether config.yaml names it: whether what it names
+// is found, as a send finds it, in that file. It returns what to call
+// once the change is made: with the environment's new name, or none, it
+// makes config.yaml name that, when it named the environment and names
+// it otherwise now. With p empty there was no environment, and nothing
+// follows. A config.yaml that cannot be read is reported then.
+func (s *Store) configFollower(p string) func(name string) error {
+	if p == "" {
+		return func(string) error { return nil }
+	}
 	c, err := s.LoadConfig()
-	if err != nil {
-		return err
+	names := false
+	if err == nil && c.Environment != "" {
+		q, findErr := s.findEnvironment(c.Environment)
+		names = findErr == nil && (q == p || sameFile(q, p))
 	}
-	named := func(old string) bool { return fold(old) == fold(c.Environment) }
-	if c.Environment == "" || c.Environment == name || !slices.ContainsFunc(was, named) {
-		return nil
+	return func(name string) error {
+		if err != nil || !names || c.Environment == name {
+			return err
+		}
+		c.Environment = name
+		return s.SaveConfig(c)
 	}
-	c.Environment = name
-	return s.SaveConfig(c)
 }

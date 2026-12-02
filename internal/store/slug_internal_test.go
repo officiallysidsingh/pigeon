@@ -145,3 +145,27 @@ func TestSameFile(t *testing.T) {
 	require.False(t, sameFile(a, filepath.Join(dir, "missing")))
 	require.False(t, sameFile(filepath.Join(dir, "missing"), a))
 }
+
+// TestRenameOntoItsOwnFileThatCannotBeRenamed renames a request whose new
+// file name is its own file to the file system, when giving the file that
+// name fails: the request is saved under the name it has, and that
+// reference is returned with the error.
+func TestRenameOntoItsOwnFileThatCannotBeRenamed(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "ws"))
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(s.dirPath("c"), 0o700))
+	require.NoError(t, os.WriteFile(s.filePath("c/Abc"),
+		[]byte("version: 1\nname: Abc\nkind: rest\nrest:\n  method: GET\n  url: http://x\n"), 0o600))
+	origSame, origRename := sameFile, renameFile
+	t.Cleanup(func() { sameFile, renameFile = origSame, origRename })
+	sameFile = strings.EqualFold
+	renameFile = func(string, string) error { return errors.New("rename failed") }
+
+	got, err := s.Rename("c/Abc", "abc")
+	require.ErrorContains(t, err, "rename failed")
+	require.Equal(t, Ref("c/Abc"), got, "where the request still is")
+	require.Equal(t, []string{"Abc.yaml"}, leftovers(t, s.dirPath("c")))
+	r, err := s.LoadRequest(got)
+	require.NoError(t, err)
+	require.Equal(t, "abc", r.Name, "with the name it was given")
+}

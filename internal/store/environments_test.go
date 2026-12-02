@@ -590,3 +590,89 @@ func TestEnvironmentFileWithoutAName(t *testing.T) {
 	require.NoError(t, s.DeleteEnvironment("Scratch"))
 	require.Empty(t, envFiles(t, root))
 }
+
+// twoWithOneSlug is a workspace with the environments "A B", in a-b.yaml,
+// and "a-b", in a-b-2.yaml, the second named by config.yaml.
+func twoWithOneSlug(t *testing.T) (*store.Store, string) {
+	t.Helper()
+	s, root := openAt(t)
+	require.NoError(t, s.RenameEnvironment("", core.Environment{Name: "A B"}))
+	require.NoError(t, s.RenameEnvironment("", core.Environment{Name: "a-b"}))
+	require.Equal(t, []string{"a-b-2.yaml", "a-b.yaml"}, envFiles(t, root))
+	require.NoError(t, s.SaveConfig(store.Config{Environment: "a-b", HistoryDays: 30}))
+	return s, root
+}
+
+// active is the environment config.yaml names, as a send would find it.
+func active(t *testing.T, s *store.Store) (configured, name string) {
+	t.Helper()
+	c, err := s.LoadConfig()
+	require.NoError(t, err)
+	e, err := s.LoadEnvironment(c.Environment)
+	require.NoError(t, err)
+	return c.Environment, e.Name
+}
+
+func TestConfigIsLeftAloneWhenItNamesAnotherEnvironment(t *testing.T) {
+	// the file of "A B" is called a-b, which is the other's name
+	s, _ := twoWithOneSlug(t)
+	require.NoError(t, s.RenameEnvironment("A B", core.Environment{Name: "C"}))
+	configured, name := active(t, s)
+	require.Equal(t, []string{"a-b", "a-b"}, []string{configured, name}, "after renaming the other")
+
+	s, _ = twoWithOneSlug(t)
+	require.NoError(t, s.RenameEnvironment("A B", core.Environment{Name: "A B", Variables: []core.Variable{{Name: "x"}}}))
+	configured, name = active(t, s)
+	require.Equal(t, []string{"a-b", "a-b"}, []string{configured, name}, "after saving the other")
+
+	s, _ = twoWithOneSlug(t)
+	require.NoError(t, s.DeleteEnvironment("A B"))
+	configured, name = active(t, s)
+	require.Equal(t, []string{"a-b", "a-b"}, []string{configured, name}, "after deleting the other")
+}
+
+func TestConfigFollowsTheEnvironmentItNames(t *testing.T) {
+	for _, tt := range []struct{ why, configured string }{
+		{"by its name", "Production"},
+		{"by its name in another case", "PRODUCTION"},
+		{"by its file name", "prod"},
+	} {
+		s, root := openAt(t)
+		put(t, root, "environments/prod.yaml", "version: 1\nname: Production\n")
+		require.NoError(t, s.SaveEnvironment(core.Environment{Name: "local"}))
+		cfg := store.Config{Environment: tt.configured, HistoryDays: 30}
+
+		require.NoError(t, s.SaveConfig(cfg))
+		require.NoError(t, s.RenameEnvironment("Production", core.Environment{Name: "Live"}))
+		c, err := s.LoadConfig()
+		require.NoError(t, err)
+		require.Equal(t, "Live", c.Environment, "renamed, named %s", tt.why)
+
+		put(t, root, "environments/prod.yaml", "version: 1\nname: Production\n")
+		require.NoError(t, s.SaveConfig(cfg))
+		require.NoError(t, s.DeleteEnvironment("production"))
+		c, err = s.LoadConfig()
+		require.NoError(t, err)
+		require.Empty(t, c.Environment, "deleted, named %s", tt.why)
+
+		// changing another leaves it
+		put(t, root, "environments/prod.yaml", "version: 1\nname: Production\n")
+		require.NoError(t, s.SaveConfig(cfg))
+		require.NoError(t, s.RenameEnvironment("local", core.Environment{Name: "dev"}))
+		require.NoError(t, s.DeleteEnvironment("dev"))
+		c, err = s.LoadConfig()
+		require.NoError(t, err)
+		require.Equal(t, tt.configured, c.Environment, "another changed, named %s", tt.why)
+	}
+
+	// saved under the name config.yaml has for it, nothing is written
+	s, root := openAt(t)
+	require.NoError(t, s.SaveEnvironment(core.Environment{Name: "local"}))
+	require.NoError(t, s.SaveConfig(store.Config{Environment: "local", HistoryDays: 30}))
+	before, err := os.Stat(filepath.Join(root, "config.yaml"))
+	require.NoError(t, err)
+	require.NoError(t, s.RenameEnvironment("local", core.Environment{Name: "local", Variables: []core.Variable{{Name: "x"}}}))
+	after, err := os.Stat(filepath.Join(root, "config.yaml"))
+	require.NoError(t, err)
+	require.True(t, os.SameFile(before, after), "config.yaml was not rewritten")
+}

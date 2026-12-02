@@ -189,3 +189,41 @@ func TestConfigNamingAnEnvironmentByItsFile(t *testing.T) {
 	assert.Contains(t, header(none), "env: none")
 	assert.False(t, none.failed, footer(none))
 }
+
+// TestActiveEnvironmentStaysWhenAnotherOfItsFileNameChanges drives the
+// interface over a workspace with the environments "A B", in a-b.yaml,
+// and "a-b", the active one: changing the first leaves the second active.
+func TestActiveEnvironmentStaysWhenAnotherOfItsFileNameChanges(t *testing.T) {
+	for _, change := range []string{"rename", "delete"} {
+		root := filepath.Join(t.TempDir(), "ws")
+		st, err := store.Open(root)
+		require.NoError(t, err)
+		require.NoError(t, st.RenameEnvironment("", core.Environment{Name: "A B"}))
+		require.NoError(t, st.RenameEnvironment("", core.Environment{Name: "a-b"}))
+		require.NoError(t, st.SaveConfig(store.Config{Environment: "a-b", HistoryDays: 30}))
+		backend := func() Backend { return NewBackend(&engine.Engine{Store: st}) }
+		m := plain(t, backend())
+		require.Contains(t, header(m), "env: a-b")
+		m = press(t, m, "ctrl+e", "up", "up", "up", "down") // none, A B, a-b
+		require.Contains(t, dialogText(m), " > A B")
+
+		if change == "rename" {
+			m = press(t, m, "ctrl+t", "enter", "ctrl+u")
+			m = press(t, typeText(t, m, "C"), "enter", "ctrl+s")
+			require.Contains(t, footer(m), `Saved environment "C"`)
+		} else {
+			m = press(t, m, "ctrl+d", "y")
+			require.Contains(t, footer(m), `eleted environment "A B"`)
+		}
+		assert.Contains(t, header(m), "env: a-b", change)
+		assert.Contains(t, dialogText(press(t, m, "ctrl+e")), "a-b ✓", change)
+		cfg, err := st.LoadConfig()
+		require.NoError(t, err)
+		assert.Equal(t, "a-b", cfg.Environment, change)
+
+		// and at the next start
+		again := plain(t, backend())
+		assert.Contains(t, header(again), "env: a-b", change)
+		assert.Contains(t, dialogText(press(t, again, "ctrl+e")), "a-b ✓", change)
+	}
+}

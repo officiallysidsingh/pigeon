@@ -80,7 +80,9 @@ func (s *Store) Delete(ref Ref) error {
 // Rename gives a request, folder or collection a new display name and moves
 // it to the matching slug, or the slug with -2, -3 and so on when another
 // name has it. It returns the new reference, and fails with ErrExists when
-// the name is taken.
+// the name is taken. When a request is saved under its new name but its
+// file cannot be given its new spelling, the reference it still has comes
+// back with the error.
 func (s *Store) Rename(ref Ref, newName string) (Ref, error) {
 	_, isDir, err := s.locate(ref)
 	if err != nil {
@@ -112,7 +114,10 @@ func (s *Store) renameRequest(ref Ref, newName string) (Ref, error) {
 		if err := s.SaveRequest(ref, r); err != nil {
 			return "", err
 		}
-		return refOr(newRef, os.Rename(from, to))
+		if err := renameFile(from, to); err != nil {
+			return ref, err // saved, where it was
+		}
+		return newRef, nil
 	}
 	// the new file first, so that a write that fails changes nothing
 	if err := s.SaveRequest(newRef, r); err != nil {

@@ -146,6 +146,10 @@ func exists(path string) bool {
 	return err == nil
 }
 
+// renameFile gives a file another name. Tests replace it to make that
+// fail.
+var renameFile = os.Rename
+
 // sameFile reports whether a and b are on disk and are one file, as two
 // spellings of a name are on a file system that takes them for the same.
 // Tests replace it to stand in for such a file system.
