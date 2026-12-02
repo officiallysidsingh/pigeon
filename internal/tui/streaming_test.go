@@ -207,7 +207,7 @@ func TestLargeStreamMessageIsCut(t *testing.T) {
 	m, read = pump(t, m, read, 1)
 	m = press(t, m, "G")
 	rows := responsePane(m)
-	assert.Equal(t, "   … message truncated for display (128.0 kB)", rows[len(rows)-1])
+	assert.Equal(t, "   … message truncated for display (128.0 KiB)", rows[len(rows)-1])
 	assert.LessOrEqual(t, len(m.resp.stream.view.lines[2]), maxDisplayMessage+2)
 	s.Cancel()
 	_ = settle(t, m, read)

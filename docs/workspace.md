@@ -396,7 +396,7 @@ the version `"v": 1` first. This is the shape of a line, shortened:
 - A REST body is a string with `"body_encoding":"utf8"` when it is valid
   UTF-8, and base64 with `"body_encoding":"base64"` otherwise.
 - Secret values are written as `***` (also inside binary bodies and `-bin`
-  metadata), and a body or a stream's messages are cut at 1 MB; see
+  metadata), and a body or a stream's messages are cut at 1 MiB; see
   [history and redaction](usage.md#history-and-redaction) for what that does
   and does not cover.
 - New entries are appended to the end of the file with a single write, so two

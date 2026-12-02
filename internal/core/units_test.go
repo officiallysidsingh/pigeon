@@ -11,8 +11,8 @@ import (
 
 func TestFormatSize(t *testing.T) {
 	for n, want := range map[int64]string{
-		0: "0 B", 212: "212 B", 1023: "1023 B", 1024: "1.0 kB", 1434: "1.4 kB",
-		1<<20 - 1: "1024.0 kB", 1 << 20: "1.0 MB", 10 << 20: "10.0 MB",
+		0: "0 B", 212: "212 B", 1023: "1023 B", 1024: "1.0 KiB", 1434: "1.4 KiB",
+		1<<20 - 1: "1024.0 KiB", 1 << 20: "1.0 MiB", 10 << 20: "10.0 MiB",
 	} {
 		assert.Equal(t, want, core.FormatSize(n), n)
 	}

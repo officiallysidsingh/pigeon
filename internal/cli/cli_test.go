@@ -130,8 +130,8 @@ func TestRunFull(t *testing.T) {
 
 func TestRunFullSizes(t *testing.T) {
 	for size, want := range map[int64]string{
-		0: "0 B", 1023: "1023 B", 1024: "1.0 kB", 1536: "1.5 kB",
-		1<<20 - 1: "1024.0 kB", 5 << 20: "5.0 MB",
+		0: "0 B", 1023: "1023 B", 1024: "1.0 KiB", 1536: "1.5 KiB",
+		1<<20 - 1: "1024.0 KiB", 5 << 20: "5.0 MiB",
 	} {
 		h := newHarness(t)
 		h.sender.res.REST.Size = size

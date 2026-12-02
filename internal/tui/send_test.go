@@ -295,7 +295,7 @@ func TestTruncatedNotice(t *testing.T) {
 	f.result = core.Result{Kind: core.KindREST, REST: &core.RESTResult{Status: 200, StatusText: "OK",
 		Body: []byte("abc"), Size: 15 << 20, Truncated: true}}
 	m := sendPlain(t, f)
-	assert.Equal(t, []string{"[Body]  Headers", "showing the first 10 MiB of 15.0 MB", "abc"}, trimAll(responsePane(m)))
+	assert.Equal(t, []string{"[Body]  Headers", "showing the first 10 MiB of 15.0 MiB", "abc"}, trimAll(responsePane(m)))
 }
 
 func TestResponseEscapesAreNeutralised(t *testing.T) {

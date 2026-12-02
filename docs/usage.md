@@ -1130,8 +1130,8 @@ Content-Type: application/json
 5ms  18 B
 ```
 
-Sizes below 1024 bytes are shown as `<n> B`, larger ones as `<x.y> kB` or
-`<x.y> MB` (base 1024).
+Sizes below 1024 bytes are shown as `<n> B`, larger ones as `<x.y> KiB` or
+`<x.y> MiB` (units of 1024).
 
 At most 10 MiB (10485760 bytes) of a response body are kept; for a gzip
 response that is 10 MiB of the decoded body. When a body is longer, `body`
@@ -1404,7 +1404,7 @@ a credential. A credential typed literally into a request (a bearer token, a
 password, an API key value) is replaced by `***` in history, so a request
 re-opened from history needs it typed again.
 
-A response body, or the messages of a stream together, longer than 1 MB
+A response body, or the messages of a stream together, longer than 1 MiB
 (1048576 bytes) are cut at that size and marked truncated.
 
 ### What redaction cannot catch
