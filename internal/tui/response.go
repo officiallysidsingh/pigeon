@@ -60,8 +60,9 @@ const maxBodyLimit = "10 MiB"
 
 // present makes the result of f ready to show, with st: the body formatted
 // for its content type and made safe to draw, and the headers. A failure
-// after the response began heads the body, wrapped to w cells.
-func present(st styles, f failure, w int) respView {
+// after the response began is not part of it: the pane draws that above
+// the body (see partialHead).
+func present(st styles, f failure) respView {
 	res := f.res
 	switch {
 	case f.err != nil:
@@ -74,7 +75,7 @@ func present(st styles, f failure, w int) respView {
 	r := res.REST
 	ct := contentType(r.Headers)
 	text, ok := rest.Format(ct, r.Body)
-	lines := failureLines(st, f, w)
+	var lines []string
 	if r.Truncated {
 		lines = append(lines, st.dim.Render("showing the first "+maxBodyLimit+" of "+core.FormatSize(r.Size)))
 	}
@@ -92,18 +93,20 @@ func present(st styles, f failure, w int) respView {
 		labels: []string{"Body", counted("Headers", len(r.Headers))}, raw: text, text: ok}
 }
 
-// failureLines head the body of a response whose call failed after it
-// began with why; there are none when it did not fail.
-func failureLines(st styles, f failure, w int) []string {
-	if !f.failed() {
+// partialHead is what stands above the body of a REST response whose call
+// failed after it began: why, wrapped to w cells, as wide as the pane is
+// now. There is nothing for any other response.
+func (m Model) partialHead(w int) []string {
+	r := m.resp
+	if !r.shown || r.err != nil || r.res.REST == nil || r.res.Err == "" {
 		return nil
 	}
-	x := explain(f)
+	x := explain(r.failure())
 	if !strings.HasPrefix(x.text, x.label) {
 		x.text = x.label + ": " + x.text
 	}
 	x.label = ""
-	return append(x.lines(st, w), st.dim.Render("Received before the failure:"))
+	return append(x.lines(m.st, w), m.st.dim.Render("Received before the failure:"))
 }
 
 // counted is a tab's label: its name, with n when there are any.
@@ -234,13 +237,17 @@ func (m Model) turnResponse(n int) Model {
 // syncResponse fits the response's pagers to the pane.
 func (m *Model) syncResponse() {
 	w, h := m.layout.Response.W-3, m.layout.Response.H-3
+	head := len(m.partialHead(w))
 	pages := make([]pager, len(m.resp.view.pages))
 	for i, p := range m.resp.view.pages {
 		pages[i] = p.resize(w, h)
+		if i == 0 {
+			pages[i] = p.resize(w, max(h-head, 0)) // the body shares its page with the failure
+		}
 	}
 	m.resp.view.pages = pages
 	if m.resp.stream.phase != streamNone {
-		m.resp.stream.view = m.resp.stream.view.fit(w, h)
+		m.resp.stream.view = m.resp.stream.view.fit(m.st, w, h)
 	}
 }
 
@@ -263,6 +270,11 @@ func (m Model) responseBody(w int) []string {
 		return out
 	}
 	out := []string{m.responseTabs()}
+	if r.tab == 0 {
+		for _, l := range m.partialHead(w - 1) {
+			out = append(out, " "+l)
+		}
+	}
 	for _, l := range r.view.pages[r.tab].View() {
 		out = append(out, " "+l)
 	}

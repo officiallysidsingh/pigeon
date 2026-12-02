@@ -94,13 +94,13 @@ const sendingText = "Sending…"
 
 // sendCmd sends the saved open request with ctx, as send number gen.
 func (m Model) sendCmd(ctx context.Context, gen int) tea.Cmd {
-	b, ref, env, st, w := m.backend, m.open.ref, m.env, m.st, m.layout.Response.W-3
+	b, ref, env, st := m.backend, m.open.ref, m.env, m.st
 	return func() tea.Msg {
 		f := failure{}
 		if f.res, f.err = b.Send(ctx, ref, env); f.failed() {
 			f.spec = b.Sent(ref, env)
 		}
-		return sentMsg{gen: gen, res: f.res, err: f.err, spec: f.spec, view: present(st, f, w)}
+		return sentMsg{gen: gen, res: f.res, err: f.err, spec: f.spec, view: present(st, f)}
 	}
 }
 

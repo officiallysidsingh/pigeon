@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/assert"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
@@ -358,4 +359,24 @@ func TestFailedOpenTooLateIsDropped(t *testing.T) {
 	m, drain := drive(t, m, cmd)
 	assert.Nil(t, drain)
 	assert.Equal(t, []string{"No response yet."}, trimAll(responsePane(m)))
+}
+
+func TestStreamFailureIsWrappedToThePaneAsItIsNow(t *testing.T) {
+	const said = "Timed out: No complete response after 30s. The timeout is in the Settings tab."
+	// the label has a line of its own, so the words follow it
+	s := newFakeStream()
+	m, read := openStream(t, streamFake("Count", s))
+	s.emit(numbered(1))
+	m, read = pump(t, m, read, 1)
+	s.end(core.Result{Kind: core.KindGRPC, Reason: core.ReasonTimeout, Err: "timed out"})
+	m = settle(t, m, read).m
+	whole := func(m Model) string {
+		return strings.Join(strings.Fields(strings.Join(responsePane(m), " ")), " ")
+	}
+	assert.Contains(t, strings.Join(responsePane(m), "\n"), " No complete response after 30s. The timeout is in the Settings tab.")
+	m = send(t, m, tea.WindowSizeMsg{Width: 84, Height: 30}).m
+	assert.Contains(t, whole(m), said, "the whole sentence, on wrapped lines")
+	for _, row := range responsePane(m) {
+		assert.LessOrEqual(t, displayWidth(row), m.layout.Response.W-2)
+	}
 }

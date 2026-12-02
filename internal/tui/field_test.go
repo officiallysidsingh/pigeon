@@ -99,6 +99,8 @@ func TestFieldKeysAreTheComponentsOnly(t *testing.T) {
 			}
 		}
 	}
+	// the word keys are the field's own, since the component's stop at spaces only
+	bound = append(bound, "alt+left", "alt+b", "alt+right", "alt+f", "ctrl+left", "ctrl+right", "ctrl+w", "alt+backspace")
 	for _, k := range fieldKeyNames() {
 		assert.Contains(t, bound, k)
 	}
@@ -344,6 +346,68 @@ func TestFieldCursorKeys(t *testing.T) {
 	assert.Equal(t, "0 one two 3", p.dlg.(promptDialog).field.Value())
 	fl := typeText(t, press(t, plain(t, sampleFake()), "/"), "rders")
 	assert.Equal(t, "orders", typeText(t, press(t, fl, "ctrl+a"), "o").filter)
+}
+
+// cursorStops presses key until the cursor stops moving and lists where it
+// was after each press, as the text before the cursor.
+func cursorStops(f field, key string) []string {
+	var out []string
+	for {
+		before := f.in.Position()
+		f, _ = f.Update(keyMsg(key))
+		if f.in.Position() == before {
+			return out
+		}
+		out = append(out, string([]rune(f.Value())[:f.in.Position()]))
+	}
+}
+
+func TestWordKeysStopInsideAURL(t *testing.T) {
+	const u = "http://127.0.0.1:18473/one/two?a=b"
+	st := newStyles(true)
+	f := newField(st, "", u, 60)
+
+	// back a word: to the start of each run of letters and digits
+	back := []string{"http://127.0.0.1:18473/one/two?a=", "http://127.0.0.1:18473/one/two?", "http://127.0.0.1:18473/one/",
+		"http://127.0.0.1:18473/", "http://127.0.0.1:", "http://127.0.0.", "http://127.0.", "http://127.", "http://", ""}
+	for _, key := range []string{"alt+b", "alt+left", "ctrl+left"} {
+		assert.Equal(t, back, cursorStops(f, key), key)
+	}
+	// forward a word: to the end of each
+	home, _ := f.Update(keyMsg("home"))
+	forward := []string{"http", "http://127", "http://127.0", "http://127.0.0", "http://127.0.0.1", "http://127.0.0.1:18473",
+		"http://127.0.0.1:18473/one", "http://127.0.0.1:18473/one/two", "http://127.0.0.1:18473/one/two?a", u}
+	for _, key := range []string{"alt+f", "alt+right", "ctrl+right"} {
+		assert.Equal(t, forward, cursorStops(home, key), key)
+	}
+	// deleting a word takes what back a word would pass over
+	for _, key := range []string{"alt+backspace", "ctrl+w"} {
+		d := f
+		var got []string
+		for range 4 {
+			d, _ = d.Update(keyMsg(key))
+			got = append(got, d.Value())
+		}
+		assert.Equal(t, []string{"http://127.0.0.1:18473/one/two?a=", "http://127.0.0.1:18473/one/two?",
+			"http://127.0.0.1:18473/one/", "http://127.0.0.1:18473/"}, got, key)
+	}
+	// in the middle the rest of the text stays
+	mid, _ := home.Update(keyMsg("alt+f"))
+	mid, _ = mid.Update(keyMsg("alt+f"))
+	mid, _ = mid.Update(keyMsg("alt+backspace"))
+	assert.Equal(t, "http://.0.0.1:18473/one/two?a=b", mid.Value())
+	assert.Equal(t, 7, mid.in.Position())
+
+	// every boundary: / ? & = . : # @ - _ and the space
+	all := newField(st, "", "a/b?c&d=e.f:g#h@i-j_k l", 60)
+	assert.Len(t, cursorStops(all, "alt+b"), 12)
+	// a hidden value gives nothing away: the keys go to its ends
+	secret := newField(st, "", "one two", 60).masked()
+	assert.Equal(t, []string{""}, cursorStops(secret, "alt+b"))
+	gone, _ := secret.Update(keyMsg("alt+backspace"))
+	assert.Empty(t, gone.Value())
+	start, _ := secret.Update(keyMsg("home"))
+	assert.Equal(t, []string{"one two"}, cursorStops(start, "alt+f"))
 }
 
 func TestEscRestoresTheField(t *testing.T) {

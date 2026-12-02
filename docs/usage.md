@@ -168,7 +168,8 @@ and `enter` opens a request, or opens or closes a folder.
   in it, so the question counts the folders and requests inside, at any
   depth: `Delete collection "api" with its 2 folders and 18 requests? This
   cannot be undone.` It then takes a capital `Y`, and the last line reads
-  `Y delete everything   n cancel`: `y` does nothing, and any other key
+  `Y delete everything   n cancel`: `y` deletes nothing and makes the
+  question say `Press Y (shift+y) to delete everything.`, and any other key
   cancels. An empty collection or folder is asked about as a request is.
 - **Settings** (`e`): opens the settings of the selected collection or folder;
   see [collection and folder settings](#collection-and-folder-settings).
@@ -244,14 +245,22 @@ While editing, these keys act as commands: `ctrl+s`, `ctrl+x`, `ctrl+o`,
 types. One of them changes with the place: in a one-line field `ctrl+e`
 goes to the end of the line, as `ctrl+a` goes to its start, and only in the
 body's text area does it pick the environment. The cursor also moves a word
-at a time; see the keys of [text fields](#text-fields).
+at a time; see the keys of [text fields](#text-fields). In a one-line field
+a word ends at a space and at each of `/ ? & = . : # @ - _`, so that the
+word keys stop at every part of a URL: from the end of
+`http://127.0.0.1:8080/one/two?a=b`, back a word goes to before `b`, `a`,
+`two`, `one`, `8080`, `1`, `0`, `0`, `127` and `http`; forward a word goes to
+the end of each; and deleting a word takes `b`, then `a=`, then `two?`. In a
+field that hides its value they go to its ends and delete all of it.
 
 The same holds in the prompts and the filter: letters go into them, so `q`
 types a `q`, and the terminal's cursor shows where. Text longer than the
 field scrolls inside it. Pasted text goes into the name prompts and the
 filter at the cursor, on one line: line breaks and tabs become spaces and
-other control characters are dropped, and so are the spaces and line breaks
-around the text, which a copied line often ends with. A paste into the body's
+other control characters are dropped, and so are the line breaks around the
+text, which a copied line often ends with. The spaces around it go too when
+the field is empty, as for a URL copied with a space before it; in a field
+that holds text they are kept, since there they may be meant. A paste into the body's
 text area keeps its lines: `\r\n` and `\r` become line breaks, tabs become
 two spaces (as the `tab` key types) and other control characters are dropped.
 A paste onto a one-line text of the request that is not being edited (the
@@ -448,7 +457,8 @@ do next:
 | `Failed:` `Could not connect to <host>: <error>` | the connection failed another way, a TLS certificate that is not trusted included |
 | `Failed:` and the error | any other failure |
 
-The host is the one the request names, with its variables resolved and its
+These lines are wrapped to the pane as wide as it is, and wrapped again when
+the window changes size. The host is the one the request names, with its variables resolved and its
 secrets replaced by `***`. For a gRPC request the name of a server that does
 not exist is reported as `no such host` too, and `<error>` is the cause
 alone, without what the gRPC library wraps it in. When nothing was sent the request is saved all the

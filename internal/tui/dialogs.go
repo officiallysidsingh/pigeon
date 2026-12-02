@@ -400,13 +400,15 @@ type confirmDialog struct {
 	typ      store.NodeType
 	folders  int
 	requests int
+	// nudged is set once y was pressed where only Y deletes.
+	nudged bool
 }
 
 // full reports whether deleting removes more than the item itself.
 func (d confirmDialog) full() bool { return d.folders+d.requests > 0 }
 
 // key deletes on y, or on Y alone when there is something inside; y then
-// does nothing, and any other key cancels.
+// only makes the dialog say so, and any other key cancels.
 func (d confirmDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	yes := "y"
 	if d.full() {
@@ -415,7 +417,8 @@ func (d confirmDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	switch msg.String() {
 	case yes:
 	case "y":
-		return m, nil
+		d.nudged = true
+		return m.keepDialog(d), nil
 	default:
 		return m.closeDialog(), nil
 	}
@@ -469,8 +472,16 @@ func (d confirmDialog) view(st styles, w int) (string, []string) {
 			body, line = append(body, " "+line), p
 		}
 	}
-	return "Delete", append(body, " "+line, "", hintLine(st, d.context(), "   "))
+	body = append(body, " "+line, "")
+	if d.nudged {
+		body = append(body, " "+st.busy.Render(needCapital), "")
+	}
+	return "Delete", append(body, hintLine(st, d.context(), "   "))
 }
+
+// needCapital is what the delete question says after y, where only Y
+// deletes.
+const needCapital = "Press Y (shift+y) to delete everything."
 
 // boxWidth is as wide as the whole question, so that it is on one line
 // when the window has room.

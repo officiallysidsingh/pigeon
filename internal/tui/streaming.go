@@ -193,7 +193,7 @@ func (m Model) streamEnded() (Model, tea.Cmd) {
 	}
 	st.phase, st.writes, st.writing = streamEnded, nil, false
 	m.resp.res, m.resp.shown = res, true
-	st.view = st.view.ending(endingLines(m.st, m.resp.failure()), st.win.Total() > 0)
+	st.view = st.view.ending(m.resp.failure(), st.win.Total() > 0)
 	m.resp.stream = st
 	if g := res.GRPC; g != nil {
 		m.resp.view = respView{pages: []pager{newPager(nil), newPager(headerLines(g.Headers)), newPager(headerLines(g.Trailers))},
@@ -228,11 +228,11 @@ func (m Model) gotRecorded(msg streamRecordedMsg) (Model, tea.Cmd) {
 }
 
 // endingLines say how a stream that ended as f says went wrong, if it did:
-// why it failed, or its status's message and details.
-func endingLines(st styles, f failure) []string {
+// why it failed, wrapped to w cells, or its status's message and details.
+func endingLines(st styles, f failure, w int) []string {
 	switch f.res.Outcome() {
 	case core.OutcomeTransport:
-		return explain(f).lines(st, 0)
+		return explain(f).lines(st, w)
 	case core.OutcomeErrorStatus:
 		lines, _ := statusLines(st, f.res.GRPC)
 		return lines

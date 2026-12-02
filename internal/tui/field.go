@@ -2,6 +2,7 @@ package tui
 
 import (
 	"strings"
+	"unicode"
 
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/textinput"
@@ -43,7 +44,8 @@ var FieldKeys = []FieldKey{
 	{Keys: []string{"ctrl+k"}, Action: "delete everything after the cursor", Hint: "delete-after"},
 }
 
-// fieldKeyMap binds the keys FieldKeys lists and nothing else: the
+// fieldKeyMap binds the keys FieldKeys lists, but the word keys, which
+// the field handles itself (see wordKey), and nothing else: the
 // component's other default bindings, such as suggestions, are left
 // unbound. Paste in particular stays unbound on purpose, so that Update
 // never reads the system clipboard; terminal pastes still arrive as
@@ -53,13 +55,10 @@ func fieldKeyMap() textinput.KeyMap {
 	return textinput.KeyMap{
 		CharacterForward:        bind("right"),
 		CharacterBackward:       bind("left"),
-		WordForward:             bind("alt+right", "ctrl+right", "alt+f"),
-		WordBackward:            bind("alt+left", "ctrl+left", "alt+b"),
 		LineStart:               bind("home", "ctrl+a"),
 		LineEnd:                 bind("end", lineEndKey),
 		DeleteCharacterBackward: bind("backspace"),
 		DeleteCharacterForward:  bind("delete"),
-		DeleteWordBackward:      bind("ctrl+w", "alt+backspace"),
 		DeleteBeforeCursor:      bind("ctrl+u"),
 		DeleteAfterCursor:       bind("ctrl+k"),
 	}
@@ -112,19 +111,87 @@ func (f field) resize(width int) field {
 
 // Update handles a key or a paste. Typed and pasted text is made to fit
 // one line first: line breaks and tabs become spaces and other control
-// characters are dropped. Pasted text also loses the spaces and line
-// breaks around it, which a copied line often carries.
+// characters are dropped. Pasted text loses the line breaks around it,
+// which a copied line often carries; into an empty field it loses the
+// spaces around it too, and into any other it keeps them, since there they
+// may be meant.
 func (f field) Update(msg tea.Msg) (field, tea.Cmd) {
 	switch m := msg.(type) {
 	case tea.KeyPressMsg:
+		if moved, ok := f.wordKey(m.String()); ok {
+			return moved, nil
+		}
 		m.Text = pasted(m.Text)
 		msg = m
 	case tea.PasteMsg:
-		msg = tea.PasteMsg{Content: strings.TrimSpace(pasted(m.Content))}
+		text := pasted(strings.Trim(m.Content, "\r\n"))
+		if f.in.Value() == "" {
+			text = strings.TrimSpace(text)
+		}
+		msg = tea.PasteMsg{Content: text}
 	}
 	var cmd tea.Cmd
 	f.in, cmd = f.in.Update(msg)
 	return f, cmd
+}
+
+// wordBreaks are the characters, besides spaces, that words end at in a
+// one-line field: the ones that divide a URL, a header or a name.
+const wordBreaks = "/?&=.:#@-_"
+
+// wordBreak reports whether r divides words.
+func wordBreak(r rune) bool { return unicode.IsSpace(r) || strings.ContainsRune(wordBreaks, r) }
+
+// wordBack is where back a word goes from pos in text: over what divides
+// words, then to the start of the word before it. In a hidden value it is
+// the start, so that the cursor gives nothing away.
+func wordBack(text []rune, pos int, hidden bool) int {
+	if hidden {
+		return 0
+	}
+	for pos > 0 && wordBreak(text[pos-1]) {
+		pos--
+	}
+	for pos > 0 && !wordBreak(text[pos-1]) {
+		pos--
+	}
+	return pos
+}
+
+// wordForward is where forward a word goes from pos in text: over what
+// divides words, then to the end of the word after it; the end of a hidden
+// value.
+func wordForward(text []rune, pos int, hidden bool) int {
+	if hidden {
+		return len(text)
+	}
+	for pos < len(text) && wordBreak(text[pos]) {
+		pos++
+	}
+	for pos < len(text) && !wordBreak(text[pos]) {
+		pos++
+	}
+	return pos
+}
+
+// wordKey does what a word key of FieldKeys does: move back or forward a
+// word, or delete the word before the cursor. ok is false for another key.
+func (f field) wordKey(k string) (_ field, ok bool) {
+	text, pos := []rune(f.in.Value()), f.in.Position()
+	hidden := f.in.EchoMode != textinput.EchoNormal
+	switch k {
+	case "alt+left", "ctrl+left", "alt+b":
+		f.in.SetCursor(wordBack(text, pos, hidden))
+	case "alt+right", "ctrl+right", "alt+f":
+		f.in.SetCursor(wordForward(text, pos, hidden))
+	case "ctrl+w", "alt+backspace":
+		to := wordBack(text, pos, hidden)
+		f.in.SetValue(string(text[:to]) + string(text[pos:]))
+		f.in.SetCursor(to)
+	default:
+		return f, false
+	}
+	return f, true
 }
 
 // Value is the text in the field.

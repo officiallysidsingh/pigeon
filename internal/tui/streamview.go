@@ -19,7 +19,9 @@ type streamView struct {
 	lines   []string // each kept message's lines: a blank line, a header, its JSON
 	counts  []int    // how many lines each kept message has, oldest first
 	dropped string   // the line saying how many messages were forgotten, if any
-	tail    []string // how the stream ended, after the messages
+	tail    []string // how the stream ended, after the messages, as last fitted
+	end     *failure // how it ended, which the tail is drawn from
+	gap     bool     // a blank line stands between the messages and the tail
 	top     int      // the first line in view
 	follow  bool     // the newest line stays in view
 	h       int      // how many lines are in view
@@ -75,14 +77,24 @@ func (v streamView) push(st styles, entry []string, drop, dropped int) streamVie
 	return v
 }
 
-// ending adds the lines saying how the stream ended, after a blank line
-// when there are messages above them.
-func (v streamView) ending(lines []string, messages bool) streamView {
-	if len(lines) > 0 && messages {
+// ending notes how the stream ended, to be said after the messages, after
+// a blank line when there are any. The lines are drawn when the view is
+// fitted, so that they are wrapped to the pane as wide as it is then.
+func (v streamView) ending(f failure, messages bool) streamView {
+	v.end, v.gap = &f, messages
+	return v
+}
+
+// tailLines are the lines saying how the stream ended, w cells wide.
+func (v streamView) tailLines(st styles, w int) []string {
+	if v.end == nil {
+		return nil
+	}
+	lines := endingLines(st, *v.end, w)
+	if len(lines) > 0 && v.gap {
 		lines = append([]string{""}, lines...)
 	}
-	v.tail = lines
-	return v
+	return lines
 }
 
 // size is how many lines the view has: the note on dropped messages, the
@@ -117,8 +129,9 @@ func (v streamView) line(i int) string {
 
 // fit shows h lines w cells wide: the newest when following, and gives
 // them to the pager.
-func (v streamView) fit(w, h int) streamView {
+func (v streamView) fit(st styles, w, h int) streamView {
 	v.h = h
+	v.tail = v.tailLines(st, w)
 	bottom := max(v.size()-h, 0)
 	v.top = min(v.top, bottom)
 	if v.follow {

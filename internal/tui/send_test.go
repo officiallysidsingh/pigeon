@@ -578,3 +578,34 @@ func TestFailuresSayWhatToDoNext(t *testing.T) {
 		assert.Equal(t, c.want, trimAll(responsePane(sendPlain(t, f))))
 	}
 }
+
+func TestFailureIsWrappedToThePaneAsItIsNow(t *testing.T) {
+	whole := func(m Model) string { return strings.Join(trimAll(responsePane(m)), " ") }
+	const said = "Could not connect to 127.0.0.1:1: connection refused. Is the server running?"
+	sent := restReq("Create order", "POST", "http://127.0.0.1:1/orders")
+	body := strings.Repeat("line\n", 40)
+	for name, res := range map[string]core.Result{
+		"nothing came back": {Kind: core.KindREST, Reason: core.ReasonRefused, Err: "x"},
+		"a response had begun": {Kind: core.KindREST, Reason: core.ReasonRefused, Err: "x",
+			REST: &core.RESTResult{Status: 200, StatusText: "OK", Size: 200, Body: []byte(body + "last")}},
+	} {
+		f := sampleFake()
+		f.result, f.sent = res, &sent
+		m := start(t, Options{Backend: f, NoColor: true}, 200, 30)
+		m = press(t, selectRef(t, m, "orders-api/create-order"), "enter", "ctrl+s", "tab", "tab")
+		assert.Contains(t, whole(m), said, "%s: on one line in a wide window", name)
+		assert.Contains(t, strings.Join(responsePane(m), "\n"), said, name)
+
+		m = send(t, m, tea.WindowSizeMsg{Width: 80, Height: 30}).m
+		assert.Contains(t, whole(m), said, "%s: the whole sentence, wrapped, in a narrow one", name)
+		assert.NotContains(t, strings.Join(responsePane(m), "\n"), said, name)
+		for _, row := range responsePane(m) {
+			assert.LessOrEqual(t, displayWidth(row), m.layout.Response.W-2, name)
+		}
+		if res.REST != nil {
+			assert.Contains(t, whole(m), "Received before the failure: line", name)
+			assert.Contains(t, whole(press(t, m, "G")), "last", "%s: the end of the body can be reached", name)
+			assert.Contains(t, whole(press(t, m, "G")), said, "%s: under the failure, which stays", name)
+		}
+	}
+}

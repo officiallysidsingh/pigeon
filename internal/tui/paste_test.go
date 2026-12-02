@@ -35,11 +35,31 @@ func TestPasteIntoNamePrompts(t *testing.T) {
 
 	m = press(t, selectRef(t, m, "orders-api/list-orders"), "r")
 	m = paste(t, m, " (v2)\n")
-	assert.Equal(t, "List orders(v2)", m.dlg.(promptDialog).field.Value(), "the spaces and line breaks around it go")
+	assert.Equal(t, "List orders (v2)", m.dlg.(promptDialog).field.Value(), "the line break goes, the space stays")
 
 	m = press(t, m, "esc", "n", "enter")
 	m = paste(t, m, "Ping\tme")
 	assert.Equal(t, "Ping me", m.dlg.(promptDialog).field.Value())
+}
+
+func TestPasteKeepsItsSpacesUnlessTheFieldIsEmpty(t *testing.T) {
+	st := newStyles(true)
+	for _, tt := range []struct{ before, pasted, want string }{
+		{"List orders", " (v2)", "List orders (v2)"},
+		{"List orders", "\r\n (v2) \n", "List orders (v2) "},
+		{"", "  http://x/y \n", "http://x/y"},
+		{"", "\n one two \n", "one two"},
+		{"a", "b\nc", "ab c"},
+		{"", "a\nb", "a b"},
+	} {
+		f, _ := newField(st, "", tt.before, 40).Update(tea.PasteMsg{Content: tt.pasted})
+		assert.Equal(t, tt.want, f.Value(), "%q after %q", tt.pasted, tt.before)
+	}
+	// in the middle of a field too
+	f := newField(st, "", "ac", 40)
+	f, _ = f.Update(keyMsg("left"))
+	f, _ = f.Update(tea.PasteMsg{Content: " b\nb "})
+	assert.Equal(t, "a b b c", f.Value())
 }
 
 func TestPasteIgnoredWithoutAField(t *testing.T) {

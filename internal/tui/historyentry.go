@@ -84,13 +84,13 @@ func (m Model) gotEntryShown(msg entryShownMsg) Model {
 func presentEntry(st styles, zone timeZone, f failure, w int) respView {
 	g := f.res.GRPC
 	if g == nil || !streamed(g) {
-		return present(st, f, w)
+		return present(st, f)
 	}
 	var lines []string
 	for i, msg := range g.Messages {
 		lines = append(lines, entryLines(st, zone, i+1, msg)...)
 	}
-	if end := endingLines(st, f); len(end) > 0 {
+	if end := endingLines(st, f, w); len(end) > 0 {
 		lines = append(append(lines, ""), end...)
 	}
 	return respView{pages: []pager{newPager(lines[1:]), newPager(headerLines(g.Headers)), newPager(headerLines(g.Trailers))},
