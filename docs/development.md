@@ -202,7 +202,9 @@ configured in `.goreleaser.yaml`.
      the quarantine attribute, because the binaries are not signed or
      notarized.
 
-A tag with a suffix, such as `v0.1.0-rc.1`, is published as a pre-release.
+A tag with a suffix, such as `v0.1.0-rc.1`, is published as a pre-release on
+GitHub and does not update the tap: the cask is not committed
+(`skip_upload: auto`), so the tap keeps offering the last full release.
 
 `make snapshot` runs the same build locally into `dist/` without publishing;
 the `Release configuration` CI job runs it on every pull request, so a broken
@@ -223,9 +225,13 @@ officiallysidsingh/tap/pigeon` to work:
 If a release fails part-way, for example when the push to the tap is
 rejected, fix the cause and re-run the failed workflow from the Actions page.
 The release is created first and the cask last, so the GitHub release already
-exists; the re-run replaces its assets (`replace_existing_artifacts`), and the
-archives are built reproducibly (file times are the commit date), so the
-checksums do not change.
+exists; the re-run builds everything again and replaces the release's assets,
+`checksums.txt` included (`replace_existing_artifacts`), then writes the cask
+from the archives it has just built, so the release and the cask agree with
+each other whatever the first run uploaded. The build is set up to be
+reproducible (`-trimpath`, file times set to the commit date, and the Go and
+GoReleaser versions pinned), so the checksums are expected to come out the
+same as the first run's, but nothing checks that they do.
 
 The tap needs, besides being public:
 
@@ -235,9 +241,12 @@ The tap needs, besides being public:
 - a current Homebrew (5.1.15 or later; run `brew update`), because the
   generated cask uses the install-steps syntax.
 
-Pushing a pre-release tag such as `v0.1.0-rc.1` first exercises the whole
-pipeline. The cask in the tap is then updated to that pre-release, and stays
-there until the next tag is released.
+Pushing a pre-release tag such as `v0.1.0-rc.1` first exercises the pipeline
+up to and including the GitHub release, which is marked as a pre-release. It
+does not exercise the tap: the cask is not committed for a pre-release, so
+the push to the tap, and with it the token's write access, is first tried by
+a full release. The workflow still requires the `HOMEBREW_TAP_TOKEN` secret
+to be set for a pre-release tag.
 
 The workflow file at the tagged commit is what runs, so restrict who can
 create `v*` tags with a tag ruleset in the repository settings.

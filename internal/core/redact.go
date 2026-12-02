@@ -3,6 +3,7 @@ package core
 import (
 	"bytes"
 	"encoding/json"
+	"net/url"
 	"sort"
 	"strings"
 )
@@ -16,15 +17,16 @@ type Redactor struct {
 }
 
 // NewRedactor returns a Redactor for secrets. Empty strings are ignored.
-// Longer secrets are replaced first, so one that contains another is hidden
-// whole.
+// Each secret is matched as it is, as a JSON encoder writes it inside a
+// string, and as it is percent-encoded in a URL. Longer secrets are replaced
+// first, so one that contains another is hidden whole.
 func NewRedactor(secrets []string) Redactor {
 	var uniq []string
 	for _, s := range secrets {
 		if s == "" {
 			continue
 		}
-		for _, form := range append([]string{s}, jsonForms(s)...) {
+		for _, form := range append(append([]string{s}, jsonForms(s)...), urlForms(s)...) {
 			uniq = appendOnce(uniq, form)
 		}
 	}
@@ -49,6 +51,12 @@ func jsonForms(s string) []string {
 		forms = append(forms, q[1:len(q)-1])
 	}
 	return forms
+}
+
+// urlForms are the ways s is percent-encoded in a URL: as a query value, as
+// one path segment, and as net/url writes a path that holds it.
+func urlForms(s string) []string {
+	return []string{url.QueryEscape(s), url.PathEscape(s), (&url.URL{Path: s}).EscapedPath()}
 }
 
 // String returns s with every secret replaced. The zero Redactor changes

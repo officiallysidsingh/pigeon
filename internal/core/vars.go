@@ -30,7 +30,8 @@ type Scope struct {
 
 // NewScope builds a scope. env may be nil. The arguments are copied, so later
 // changes to them do not affect the scope. Within one layer the first
-// variable of a name wins. Override values are never secret.
+// variable of a name wins. An override is secret when the environment or the
+// collection marks a variable of its name as secret, and not otherwise.
 func NewScope(overrides map[string]string, env *Environment, collection []Variable) Scope {
 	s := Scope{overrides: make(map[string]string, len(overrides))}
 	for k, v := range overrides {
@@ -55,7 +56,7 @@ func index(vars []Variable) map[string]Variable {
 
 func (s Scope) lookup(name string) (Variable, bool) {
 	if v, ok := s.overrides[name]; ok {
-		return Variable{Name: name, Value: v}, true
+		return Variable{Name: name, Value: v, Secret: s.secret(name)}, true
 	}
 	for _, layer := range s.layers {
 		if v, ok := layer[name]; ok {
@@ -63,6 +64,17 @@ func (s Scope) lookup(name string) (Variable, bool) {
 		}
 	}
 	return Variable{}, false
+}
+
+// secret reports whether the environment or the collection marks a variable
+// called name as secret.
+func (s Scope) secret(name string) bool {
+	for _, layer := range s.layers {
+		if layer[name].Secret {
+			return true
+		}
+	}
+	return false
 }
 
 // Expand replaces every {{name}} in in with its value. A reference with no

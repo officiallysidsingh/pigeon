@@ -21,7 +21,7 @@ writes see [the workspace](workspace.md).
 | `internal/rest` | Sends a resolved REST request over HTTP, and makes response bodies safe and readable to show. |
 | `internal/rpc` | Talks to gRPC servers with no generated code: discovery by reflection or from `.proto` files, unary calls and streams. |
 | `internal/rpc/rpctest` | A test gRPC server (`EchoService`) the gRPC tests run in memory, with its generated code in `testpb`. |
-| `internal/buildinfo` | The version, commit and build date the `version` command prints. |
+| `internal/buildinfo` | The version, commit and build date the `version` command prints, and the `pigeon/<version>` user agent requests are sent with. |
 | `internal/docs` | Tests only: they keep these documents in step with the code. |
 
 ## The dependency rule

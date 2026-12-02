@@ -138,29 +138,32 @@ func (a *app) engine() (*engine.Engine, error) {
 	return e, nil
 }
 
-// DefaultEngine opens the workspace at root and returns an engine that sends
-// REST and gRPC requests over the network. With debug set it logs one line per send
-// to <root>/pigeon.log (mode 0600); otherwise it logs nothing. The log file
-// stays open until the process exits.
-func DefaultEngine(root string, debug bool) (*engine.Engine, error) {
-	st, err := store.Open(root)
-	if err != nil {
-		return nil, err
-	}
-	w := io.Discard
-	if debug {
-		f, err := os.OpenFile(filepath.Join(root, "pigeon.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+// DefaultEngine returns the function that opens the workspace at root and
+// returns an engine that sends REST and gRPC requests over the network,
+// naming build's version as the user agent. With debug set the engine logs
+// one line per send to <root>/pigeon.log (mode 0600); otherwise it logs
+// nothing. The log file stays open until the process exits.
+func DefaultEngine(build buildinfo.Info) func(root string, debug bool) (*engine.Engine, error) {
+	return func(root string, debug bool) (*engine.Engine, error) {
+		st, err := store.Open(root)
 		if err != nil {
 			return nil, err
 		}
-		w = f
+		w := io.Discard
+		if debug {
+			f, err := os.OpenFile(filepath.Join(root, "pigeon.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+			if err != nil {
+				return nil, err
+			}
+			w = f
+		}
+		return &engine.Engine{
+			Store: st,
+			REST:  &rest.Client{UserAgent: build.UserAgent()},
+			RPC:   &rpc.Client{UserAgent: build.UserAgent()},
+			Log:   slog.New(slog.NewTextHandler(w, nil)),
+		}, nil
 	}
-	return &engine.Engine{
-		Store: st,
-		REST:  &rest.Client{},
-		RPC:   &rpc.Client{},
-		Log:   slog.New(slog.NewTextHandler(w, nil)),
-	}, nil
 }
 
 // exitFor maps how a call ended to an exit code.

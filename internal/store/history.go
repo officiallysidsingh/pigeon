@@ -192,7 +192,7 @@ func (s *Store) dayFiles() ([]dayFile, error) {
 // each stream message) is returned in the local time zone with no monotonic
 // reading, however it was written; a time that was never set is the zero
 // time. A line that cannot be read is skipped, and so is a line
-// of a newer format version.
+// of a newer format version or without the request that was sent.
 func (s *Store) History(limit int) ([]core.HistoryEntry, error) {
 	files, err := s.dayFiles()
 	if err != nil {
@@ -218,14 +218,26 @@ func (s *Store) History(limit int) ([]core.HistoryEntry, error) {
 }
 
 // parseHistoryLine decodes one line; ok is false for one that is not a
-// version 1 entry.
+// version 1 entry, or that does not hold the request that was sent.
 func parseHistoryLine(b []byte) (core.HistoryEntry, bool) {
 	var l historyLine
-	if json.Unmarshal(b, &l) != nil || l.V != fileVersion {
+	if json.Unmarshal(b, &l) != nil || l.V != fileVersion || !hasSpec(l.Sent) {
 		return core.HistoryEntry{}, false
 	}
 	e, err := l.entry()
 	return localTimes(e), err == nil
+}
+
+// hasSpec reports whether r is of a known kind and holds the spec of that
+// kind.
+func hasSpec(r core.Request) bool {
+	switch r.Kind {
+	case core.KindREST:
+		return r.REST != nil
+	case core.KindGRPC:
+		return r.GRPC != nil
+	}
+	return false
 }
 
 // localTimes puts every time of e in the local zone, whatever offset it was

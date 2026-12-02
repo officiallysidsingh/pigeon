@@ -70,7 +70,14 @@ func TestScopePrecedence(t *testing.T) {
 
 	out, _, secrets := s.Expand("{{x}} {{y}} {{z}}")
 	require.Equal(t, "override env-y coll-z", out)
-	require.Equal(t, []string{"coll-z"}, secrets, "override values are never secret")
+	require.Equal(t, []string{"override", "coll-z"}, secrets, "an override of a secret variable is secret")
+
+	// An override is secret when any variable of its name is marked secret,
+	// and not otherwise.
+	over := map[string]string{"y": "over-y", "z": "over-z", "new": "over-new"}
+	out, _, secrets = core.NewScope(over, env, coll).Expand("{{y}} {{z}} {{new}}")
+	require.Equal(t, "over-y over-z over-new", out)
+	require.Equal(t, []string{"over-z"}, secrets)
 
 	// Without overrides the environment wins over the collection.
 	out, _, secrets = core.NewScope(nil, env, coll).Expand("{{x}}")

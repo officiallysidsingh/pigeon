@@ -172,6 +172,9 @@ tabs, where `Params` and `Headers` show how many rows are enabled. `[` and
   or the path of the file to send. Changing the type keeps what the other
   types held.
 - **Params** and **Headers**: tables of name, value and an enabled mark.
+  Two headers are sent without being listed: `User-Agent: pigeon/<version>`
+  and `Accept-Encoding: gzip`. An enabled header of the same name replaces
+  either; a `User-Agent` header with an empty value sends none.
 - **Auth**: the type (inherit, none, bearer, basic or api key) and its
   fields. With `inherit` the line below says where the auth comes from, for
   example `inherits bearer auth from collection "orders-api"`, or
@@ -348,7 +351,12 @@ says `copied`, or why it failed.
 
 When nothing was sent (a missing variable, a body that is not valid JSON, an
 environment that does not exist) the pane says `Not sent:` and why; when the
-request did not complete it says `Failed:` and the error.
+request did not complete it says `Failed:` and the error. A REST request that
+fails after its response began (the timeout passes, or the connection drops,
+while the body is still arriving) shows the status, the headers and the part
+of the body that arrived, under the lines `Failed: <error>` and
+`Received before the failure:`. A request that reaches its `timeout` fails
+with `timed out after <timeout>`.
 
 #### Unary gRPC calls
 
@@ -913,7 +921,9 @@ The flags of `pigeon completion <shell>` are `-h, --help` and
 Sends the saved request `<ref>` (for example `orders-api/create-order`) and
 prints the response. Variables are filled in from `--var`, then from the
 environment named by `--env`, then from the collection. Secret values never
-appear in error messages: they are shown as `***`. The response itself is
+appear in error messages: they are shown as `***`. The error of a REST call
+that could not be completed gives the reason without the URL (for example
+`dial tcp 127.0.0.1:1: connect: connection refused`). The response itself is
 printed exactly as received.
 
 | Flag | Meaning |
@@ -947,11 +957,20 @@ Content-Type: application/json
 Sizes below 1024 bytes are shown as `<n> B`, larger ones as `<x.y> kB` or
 `<x.y> MB` (base 1024).
 
+At most 10 MiB (10485760 bytes) of a response body are kept; for a gzip
+response that is 10 MiB of the decoded body. When a body is longer, `body`
+and `full` print the first 10 MiB and then one line on standard error,
+`pigeon: body truncated at 10 MiB`; the exit code does not change. `json`
+prints no warning: its `truncated` is `true` instead. `size`, and the size
+`full` prints, count the bytes received over the network, not the bytes
+printed.
+
 `json` prints one JSON object and a newline. `headers` is a list of
 `{"name","value"}`. `body` is a string when the body is valid UTF-8;
 otherwise it is base64 and an extra `"body_encoding":"base64"` key follows
 it. `error` is empty unless the call could not be completed, in which case
-`status` is 0:
+`status` is 0, unless the response had begun: then `status`, `headers`,
+`body` and `size` hold what arrived before the failure:
 
 ```
 $ pigeon run demo/get --output json
@@ -959,7 +978,12 @@ $ pigeon run demo/get --output json
 ```
 
 When the call could not be completed, `body` and `full` print nothing on
-standard output and `pigeon: <error>` on standard error.
+standard output and `pigeon: <error>` on standard error. A request that
+reaches its `timeout` fails with `timed out after <timeout>`. When the call
+fails after the response began, for example when the timeout passes while the
+body is still arriving, `body` and `full` first print what arrived, as they
+print a whole response, and then `pigeon: <error>` on standard error; the
+exit code is 3 all the same.
 
 #### Unary gRPC requests
 
@@ -1180,7 +1204,7 @@ Every request that `pigeon run` or the interface sends is recorded in the
 workspace's `history/` directory; the interface [lists and re-opens](#history)
 past requests. A request that could not be completed (a refused connection, a
 timeout, a gRPC method that cannot be discovered) is recorded too, with its
-error; a request that was never sent, because a variable is missing or the
+error and, when a REST response had begun, with what arrived of it; a request that was never sent, because a variable is missing or the
 reference is wrong, is not. A stream is recorded once, when it ends. Pass
 `--no-history` to record nothing for one run.
 
@@ -1214,11 +1238,13 @@ nothing else. It does not hide:
 
 - a secret that was never marked: a plain variable, or a value typed into a
   URL, a header, a query parameter or a body rather than into an auth field;
-- a value set with `--var`, which is never secret, even when the variable of
-  that name is marked secret in an environment;
-- a secret the server returns in another form, such as encoded, hashed or
-  cut in pieces, because only the exact text and its JSON-escaped spelling are
-  replaced;
+- a value set with `--var` for a name that no variable marked `secret` has.
+  A `--var` value is secret, and replaced like any other, when the selected
+  environment or the collection marks a variable of that name as secret;
+- a secret the server returns in another form, such as base64-encoded, hashed
+  or cut in pieces, because only the exact text, its JSON-escaped spelling and
+  its percent-encoded spellings in a URL (as a query value and in a path, with
+  upper-case hex digits as pigeon writes them) are replaced;
 - anything else in a response that is sensitive, such as a session token or
   personal data: bodies and headers are stored as received, apart from the
   replacements above.

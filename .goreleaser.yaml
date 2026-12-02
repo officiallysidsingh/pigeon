@@ -95,6 +95,9 @@ homebrew_casks:
       branch: main
       token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
     directory: Casks
+    # A pre-release tag (v0.1.0-rc.1) creates its GitHub release but does not
+    # commit the cask, so the tap only ever offers full releases.
+    skip_upload: auto
     commit_author:
       name: pigeon release
       email: 41898282+github-actions[bot]@users.noreply.github.com

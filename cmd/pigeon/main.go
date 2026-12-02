@@ -15,14 +15,15 @@ var version, commit, date = "dev", "none", "unknown"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	build := buildinfo.Info{Version: version, Commit: commit, Date: date}
 	deps := cli.Deps{
 		Stdin:     os.Stdin,
 		Stdout:    os.Stdout,
 		Stderr:    os.Stderr,
 		Getenv:    os.Getenv,
 		HomeDir:   os.UserHomeDir,
-		Build:     buildinfo.Info{Version: version, Commit: commit, Date: date},
-		NewEngine: cli.DefaultEngine,
+		Build:     build,
+		NewEngine: cli.DefaultEngine(build),
 	}
 	deps.RunTUI = cli.DefaultTUI(deps)
 	code := cli.Execute(ctx, deps, os.Args[1:])

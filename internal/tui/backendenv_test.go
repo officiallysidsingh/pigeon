@@ -65,7 +65,7 @@ func TestBackendEnvironmentsAndSettings(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, cfg.Environment, "deleting the active environment clears the config in the same call")
 
-	require.NoError(t, st.AppendHistory(core.HistoryEntry{ID: "1", At: time.Unix(5, 0), Ref: string(ref)}))
+	require.NoError(t, st.AppendHistory(core.HistoryEntry{ID: "1", At: time.Unix(5, 0), Ref: string(ref), Sent: core.NewREST("r")}))
 	h, err := b.History(10)
 	require.NoError(t, err)
 	require.Len(t, h, 1)

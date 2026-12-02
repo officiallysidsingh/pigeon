@@ -125,7 +125,7 @@ auth:
 | `rest.method` | The HTTP method, any text. | `GET` |
 | `rest.url` | The address, with `{{variables}}`. It must be an `http` or `https` URL with a host once variables are filled in. Required to send. | none |
 | `rest.params` | Query parameters added to the URL, a list of pairs. | none |
-| `rest.headers` | Request headers, a list of pairs. | none |
+| `rest.headers` | Request headers, a list of pairs. `User-Agent: pigeon/<version>` and `Accept-Encoding: gzip` are sent unless an enabled header of the same name is listed. | none |
 | `rest.body` | The body; see below. | `type: none` |
 | `rest.timeout` | How long the whole request may take. `0s` also means the default. | `30s` |
 | `rest.follow_redirects` | Whether to follow redirects. | `true` |
@@ -193,7 +193,7 @@ auth:
 | `grpc.discovery.import_paths` | Directories to search for imports, for `proto`. With none, the directory of each proto file is searched. | none |
 | `grpc.service` | The full service name, such as `ratelimiter.v1.RateLimiterService`. | none |
 | `grpc.method` | The method name. | none |
-| `grpc.metadata` | Request metadata, a list of pairs. | none |
+| `grpc.metadata` | Request metadata, a list of pairs. The `user-agent` is always `pigeon/<version> grpc-go/<version>`. | none |
 | `grpc.message` | The request message as JSON (the protobuf JSON mapping of the method's input type). | `{}` when empty or blank |
 | `grpc.timeout` | How long a call may take. | unset |
 | `auth` | See [auth](#auth). | `type: inherit` |
@@ -290,7 +290,9 @@ variables:
 - A value is substituted as it is; it is not expanded again.
 - Lookup order, first match wins: values given with `--var`, the environment
   (`--env` on the command line, the active one in the interface), then the
-  collection's variables. A value given with `--var` is never secret.
+  collection's variables. A value given with `--var` is secret when the
+  environment or the collection marks a variable of that name as secret, and
+  not otherwise.
 - A reference with no value stops the send, and the error names every missing
   variable, for example `missing variables: base_url, token`.
 - Values of variables marked `secret`, and the credentials that auth adds,
@@ -350,8 +352,9 @@ the version `"v": 1` first. This is the shape of a line, shortened:
 - New entries are appended to the end of the file with a single write, so two
   pigeon processes cannot interleave a line; a file that ends in a torn line
   first gets a newline.
-- A line that cannot be read, or that has a newer `v`, is skipped when history
-  is read; other files in the directory are ignored.
+- A line that cannot be read, that has a newer `v`, or whose `sent` is not a
+  `rest` or `grpc` request with its section, is skipped when history is read;
+  other files in the directory are ignored.
 - Files dated more than `history_days` days before today are deleted when
   `pigeon run`, `pigeon list` or the interface starts.
 

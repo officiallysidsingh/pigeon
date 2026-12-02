@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -34,6 +35,9 @@ type Client struct {
 	// changed. A transport of any other type is used as is, so a request with
 	// VerifyTLS false cannot be honoured with it.
 	Transport http.RoundTripper
+	// UserAgent is the User-Agent header of a request that does not set its
+	// own. Empty means pigeon.
+	UserAgent string
 	// MaxBody is the most response body bytes kept. Zero means 10 MiB.
 	MaxBody int64
 	// Now is the clock. Nil means time.Now.
@@ -41,10 +45,13 @@ type Client struct {
 }
 
 // Send sends a resolved REST request and reports the outcome. It never
-// returns an error: every failure is in Result.Err. Response headers are
-// returned exactly as received.
+// returns an error: every failure is in Result.Err, which is "timed out
+// after <timeout>" when the request's timeout passed. A failure after the
+// response began keeps the status, the headers and the body read so far in
+// Result.REST. Response headers are returned exactly as received.
 //
-// Unless the request sets its own Accept-Encoding, Send asks for gzip. A
+// Unless the request sets its own User-Agent header, Send names
+// Client.UserAgent. Unless it sets its own Accept-Encoding, Send asks for gzip. A
 // response with a single gzip Content-Encoding has its body decoded into
 // RESTResult.Body, never past MaxBody bytes; any other encoding is left as
 // received. RESTResult.Size counts the bytes that came over the wire. A
@@ -67,19 +74,29 @@ func (c *Client) Send(ctx context.Context, r core.Request) core.Result {
 }
 
 // exchange performs the HTTP call and reads the response. On failure the
-// result is nil and the text is non-empty.
-func (c *Client) exchange(ctx context.Context, spec core.RESTSpec) (*core.RESTResult, string) {
+// text is non-empty; the result is then nil unless the response had begun,
+// in which case it holds what arrived before the failure.
+func (c *Client) exchange(parent context.Context, spec core.RESTSpec) (*core.RESTResult, string) {
 	timeout := spec.Timeout
 	if timeout == 0 {
 		timeout = defaultTimeout
 	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
+	// explain is the text of a failure of the call: that it timed out when
+	// its own deadline has passed, and otherwise the error.
+	explain := func(err error) string {
+		if ctx.Err() != nil && parent.Err() == nil {
+			return fmt.Sprintf("timed out after %s", timeout)
+		}
+		return transportError(err)
+	}
 
 	req, err := Build(ctx, spec)
 	if err != nil {
 		return nil, err.Error()
 	}
+	setUserAgent(req, c.UserAgent)
 	rt, done := c.transport(spec.VerifyTLS)
 	defer done()
 	hc := &http.Client{Transport: rt, CheckRedirect: redirectPolicy(spec.FollowRedirects)}
@@ -88,15 +105,27 @@ func (c *Client) exchange(ctx context.Context, spec core.RESTSpec) (*core.RESTRe
 		if errors.Is(err, errTooManyRedirects) {
 			return nil, redirectLimitMsg
 		}
-		return nil, err.Error()
+		return nil, explain(err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	return c.collect(resp)
+	return c.collect(resp, explain)
 }
 
-// collect turns a response into a result. On a wire failure the result is
-// nil. On a gzip decoding failure the result keeps the bytes decoded so far.
-func (c *Client) collect(resp *http.Response) (*core.RESTResult, string) {
+// transportError is the text of a failed call without the URL that
+// net/http puts in front of it: the URL as sent can hold a secret, percent
+// encoded.
+func transportError(err error) string {
+	var ue *url.Error
+	for errors.As(err, &ue) {
+		err = ue.Err
+	}
+	return err.Error()
+}
+
+// collect turns a response into a result. When the body cannot be read to
+// its end the result keeps what arrived before the failure, and the text
+// says why: explain's account of a wire failure, or the gzip decoding error.
+func (c *Client) collect(resp *http.Response, explain func(error) string) (*core.RESTResult, string) {
 	out := &core.RESTResult{
 		Status:     resp.StatusCode,
 		StatusText: strings.TrimPrefix(resp.Status, strconv.Itoa(resp.StatusCode)+" "),
@@ -109,7 +138,7 @@ func (c *Client) collect(resp *http.Response) (*core.RESTResult, string) {
 	}
 	wire, decode := readBody(out, resp.Header, resp.Body, limit)
 	if wire != nil {
-		return nil, wire.Error()
+		return out, explain(wire)
 	}
 	if decode != nil {
 		return out, decode.Error()
@@ -190,7 +219,8 @@ func (c *countReader) Read(p []byte) (int, error) {
 // readBody fills out.Body, Size and Truncated. Size counts the bytes received
 // on the wire. A single gzip encoding is decoded, never past limit bytes;
 // other encodings are kept as received. It returns a wire error, or a decode
-// error when the gzip stream is bad (out.Body then holds what was decoded).
+// error when the gzip stream is bad; out.Body then holds what was read, or
+// decoded, before the error.
 func readBody(out *core.RESTResult, h http.Header, body io.Reader, limit int64) (wire, decode error) {
 	cr := &countReader{r: body}
 	src, err := bodySource(h, cr)
@@ -201,17 +231,17 @@ func readBody(out *core.RESTResult, h http.Header, body io.Reader, limit int64) 
 	// Count the rest of the wire bytes without decoding them.
 	_, _ = io.Copy(io.Discard, cr)
 	out.Size = cr.n
+	out.Truncated = int64(len(data)) > limit
+	if out.Truncated {
+		data = trimPartialRune(data[:limit])
+	}
+	out.Body = data
 	if cr.err != nil {
 		return cr.err, nil
 	}
 	if err != nil {
 		decode = fmt.Errorf("decode gzip body: %w", err)
 	}
-	out.Truncated = int64(len(data)) > limit
-	if out.Truncated {
-		data = trimPartialRune(data[:limit])
-	}
-	out.Body = data
 	return nil, decode
 }
 

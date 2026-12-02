@@ -209,9 +209,35 @@ func TestSendBodyReadError(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 	res := (&rest.Client{}).Send(context.Background(), newReq(srv.URL))
-	require.NotEmpty(t, res.Err)
-	require.Nil(t, res.REST)
+	require.Equal(t, "unexpected EOF", res.Err)
 	require.Equal(t, core.OutcomeTransport, res.Outcome())
+	require.NotNil(t, res.REST, "what arrived is kept")
+	require.Equal(t, 200, res.REST.Status)
+	require.Equal(t, "100", headerValue(res.REST.Headers, "Content-Length"))
+	require.Equal(t, "short", string(res.REST.Body))
+	require.EqualValues(t, 5, res.REST.Size)
+	require.False(t, res.REST.Truncated)
+}
+
+func TestSendBodyReadErrorKeepsWhatWasDecoded(t *testing.T) {
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	_, _ = io.WriteString(zw, strings.Repeat("decoded ", 1000))
+	require.NoError(t, zw.Flush())
+	sent := buf.Len()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Encoding", "gzip")
+		w.Header().Set("Content-Length", strconv.Itoa(sent+100))
+		_, _ = w.Write(buf.Bytes())
+		w.(http.Flusher).Flush()
+		panic(http.ErrAbortHandler)
+	}))
+	t.Cleanup(srv.Close)
+	res := (&rest.Client{MaxBody: 16}).Send(context.Background(), newReq(srv.URL))
+	require.Equal(t, "unexpected EOF", res.Err)
+	require.Equal(t, "decoded decoded ", string(res.REST.Body))
+	require.True(t, res.REST.Truncated)
+	require.EqualValues(t, sent, res.REST.Size)
 }
 
 func TestSendTimeout(t *testing.T) {
@@ -219,14 +245,24 @@ func TestSendTimeout(t *testing.T) {
 	r := newReq(srv.URL)
 	r.REST.Timeout = 50 * time.Millisecond
 	res := (&rest.Client{}).Send(context.Background(), r)
-	require.Contains(t, res.Err, "deadline exceeded")
+	require.Equal(t, "timed out after 50ms", res.Err)
 	require.Nil(t, res.REST)
 	require.Equal(t, core.OutcomeTransport, res.Outcome())
+}
+
+func TestSendCallerDeadlineIsNotTheTimeout(t *testing.T) {
+	srv := blockingServer(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+	t.Cleanup(cancel)
+	res := (&rest.Client{}).Send(ctx, newReq(srv.URL))
+	require.Equal(t, "context deadline exceeded", res.Err)
+	require.Nil(t, res.REST)
 }
 
 func TestSendTimeoutCoversBody(t *testing.T) {
 	release := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Early", "yes")
 		_, _ = io.WriteString(w, "start")
 		w.(http.Flusher).Flush()
 		select {
@@ -240,8 +276,23 @@ func TestSendTimeoutCoversBody(t *testing.T) {
 	r := newReq(srv.URL)
 	r.REST.Timeout = 50 * time.Millisecond
 	res := (&rest.Client{}).Send(context.Background(), r)
-	require.NotEmpty(t, res.Err)
-	require.Nil(t, res.REST)
+	require.Equal(t, "timed out after 50ms", res.Err)
+	require.Equal(t, core.OutcomeTransport, res.Outcome())
+	require.NotNil(t, res.REST, "what arrived before the timeout is kept")
+	require.Equal(t, 200, res.REST.Status)
+	require.Equal(t, "OK", res.REST.StatusText)
+	require.Equal(t, "yes", headerValue(res.REST.Headers, "X-Early"))
+	require.Equal(t, "start", string(res.REST.Body))
+	require.EqualValues(t, 5, res.REST.Size)
+}
+
+func headerValue(headers []core.Pair, name string) string {
+	for _, h := range headers {
+		if h.Name == name {
+			return h.Value
+		}
+	}
+	return ""
 }
 
 func TestSendCancel(t *testing.T) {
@@ -257,8 +308,27 @@ func TestSendConnectionRefused(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	url := srv.URL
 	srv.Close()
-	res := (&rest.Client{}).Send(context.Background(), newReq(url))
+	res := (&rest.Client{}).Send(context.Background(), newReq(url+"/v1/path-part?key=query-part"))
+	require.Contains(t, res.Err, "connection refused")
+	require.NotContains(t, res.Err, "path-part", "the URL is not in the error")
+	require.NotContains(t, res.Err, "query-part")
+	require.Nil(t, res.REST)
+}
+
+func TestSendRedirectErrorOmitsTheURL(t *testing.T) {
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/start" {
+			http.Redirect(w, r, "/next-part?key=query-part", http.StatusFound)
+			return
+		}
+		srv.CloseClientConnections()
+	}))
+	t.Cleanup(srv.Close)
+	res := (&rest.Client{}).Send(context.Background(), newReq(srv.URL+"/start"))
 	require.NotEmpty(t, res.Err)
+	require.NotContains(t, res.Err, "next-part", "the URL redirected to is not in the error")
+	require.NotContains(t, res.Err, "query-part")
 	require.Nil(t, res.REST)
 }
 
@@ -386,7 +456,7 @@ func TestSendTransportError(t *testing.T) {
 		return nil, errors.New("boom")
 	})}
 	res := c.Send(context.Background(), newReq("http://example.invalid/"))
-	require.Contains(t, res.Err, "boom")
+	require.Equal(t, "boom", res.Err)
 	require.Nil(t, res.REST)
 }
 
@@ -581,4 +651,32 @@ func TestSendExplicitAcceptEncodingIsKept(t *testing.T) {
 	r.REST.Headers = []core.Pair{{Name: "Accept-Encoding", Value: "identity", Enabled: true}}
 	require.Empty(t, (&rest.Client{}).Send(context.Background(), r).Err)
 	require.Equal(t, "identity", accept)
+}
+
+func TestSendNamesPigeonAsTheUserAgent(t *testing.T) {
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.Header.Values("User-Agent")
+		if r.URL.Path == "/hop" {
+			http.Redirect(w, r, "/", http.StatusFound)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	send := func(c *rest.Client, path string, headers ...core.Pair) []string {
+		got = nil
+		r := newReq(srv.URL + path)
+		r.REST.Headers = headers
+		require.Empty(t, c.Send(context.Background(), r).Err)
+		return got
+	}
+
+	require.Equal(t, []string{"pigeon"}, send(&rest.Client{}, "/"))
+	named := &rest.Client{UserAgent: "pigeon/1.2.3"}
+	require.Equal(t, []string{"pigeon/1.2.3"}, send(named, "/"))
+	require.Equal(t, []string{"pigeon/1.2.3"}, send(named, "/hop"), "after a redirect too")
+	require.Equal(t, []string{"pigeon/1.2.3"}, send(named, "/", core.Pair{Name: "User-Agent", Value: "off"}),
+		"a header that is not enabled does not count")
+	require.Equal(t, []string{"mine/1"}, send(named, "/", core.Pair{Name: "user-AGENT", Value: "mine/1", Enabled: true}),
+		"the request's own header wins, however it is spelled")
+	require.Empty(t, send(named, "/", core.Pair{Name: "User-Agent", Enabled: true}), "an empty one sends none")
 }

@@ -246,6 +246,21 @@ func TestTransportErrorShown(t *testing.T) {
 	assert.Equal(t, view(m), view(press(t, m, "]", "down", "pgdown", "end", "right")), "nothing to scroll")
 }
 
+func TestFailureAfterTheResponseBeganShowsWhatArrived(t *testing.T) {
+	f := sampleFake()
+	f.result = core.Result{Kind: core.KindREST, Duration: 2 * time.Second, Err: "timed out after 2s\x07",
+		REST: &core.RESTResult{Status: 200, StatusText: "OK", Size: 9,
+			Headers: []core.Pair{{Name: "X-A", Value: "1", Enabled: true}}, Body: []byte("one\ntwo\n")}}
+	m := sendPlain(t, f)
+	assert.Equal(t, []string{"[Body]  Headers (1)", `Failed: timed out after 2s\x07`, "Received before the failure:", "one", "two"},
+		trimAll(responsePane(m)))
+	assert.Contains(t, responseTop(m), " 200 OK · 2000ms · 9 B ")
+	assert.Equal(t, []string{"Body  [Headers (1)]", "X-A: 1"}, trimAll(responsePane(press(t, m, "]"))))
+
+	c := openAndSend(t, f.result)
+	assert.Contains(t, view(c), rgb(Mocha.Red)+"mFailed: timed out after 2s", "the failure is in the error colour")
+}
+
 func TestBinaryBodyDescription(t *testing.T) {
 	f := sampleFake()
 	f.result = core.Result{Kind: core.KindREST, REST: &core.RESTResult{Status: 200, StatusText: "OK",

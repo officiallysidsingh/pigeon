@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -25,6 +26,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/descriptorpb"
 	"google.golang.org/protobuf/types/known/anypb"
+	"google.golang.org/protobuf/types/known/emptypb"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
 	"github.com/officiallysidsingh/pigeon/internal/rpc"
@@ -475,4 +477,36 @@ service Fake { rpc Get(google.protobuf.FileDescriptorProto) returns (google.prot
 	res := c.Unary(t.Context(), spec)
 	require.Regexp(t, `^render response: `, res.Err)
 	require.Nil(t, res.GRPC)
+}
+
+func TestUnaryNamesPigeonAsTheUserAgent(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "fake.proto")
+	require.NoError(t, os.WriteFile(file, []byte(`syntax = "proto3";
+package fake.v1;
+import "google/protobuf/empty.proto";
+service Fake { rpc Get(google.protobuf.Empty) returns (google.protobuf.Empty); }
+`), 0o600))
+	var agent []string
+	lis := bufconn.Listen(1 << 20)
+	gs := grpc.NewServer(grpc.UnknownServiceHandler(func(_ any, st grpc.ServerStream) error {
+		md, _ := metadata.FromIncomingContext(st.Context())
+		agent = md.Get("user-agent")
+		if err := st.RecvMsg(&emptypb.Empty{}); err != nil {
+			return err
+		}
+		return st.SendMsg(&emptypb.Empty{})
+	}))
+	go func() { _ = gs.Serve(lis) }()
+	t.Cleanup(gs.Stop)
+	// The options the client dials with are kept; the listener is added.
+	c := &rpc.Client{UserAgent: "pigeon/1.2.3", Dial: func(target string, opts ...grpc.DialOption) (*grpc.ClientConn, error) {
+		return grpc.NewClient(target, append(opts,
+			grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) { return lis.DialContext(ctx) }))...)
+	}}
+	spec := protoSpec([]string{file})
+	spec.Target, spec.Service, spec.Method, spec.Message = "passthrough:///fake", "fake.v1.Fake", "Get", `{}`
+	res := c.Unary(t.Context(), spec)
+	require.Empty(t, res.Err)
+	require.Len(t, agent, 1)
+	require.True(t, strings.HasPrefix(agent[0], "pigeon/1.2.3 grpc-go/"), agent[0])
 }

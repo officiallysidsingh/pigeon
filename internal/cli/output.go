@@ -12,7 +12,8 @@ import (
 )
 
 // render prints a result in the chosen mode and returns the exit status as
-// an error. The response is printed exactly as received.
+// an error. The response is printed exactly as received. A REST call that
+// failed after its response began prints what arrived, then the error.
 func (a *app) render(mode string, res core.Result) error {
 	code := exitFor(res.Outcome())
 	switch {
@@ -21,6 +22,7 @@ func (a *app) render(mode string, res core.Result) error {
 			return err
 		}
 	case res.Err != "":
+		writeArrived(a, mode, res)
 		return &codeError{code: code, err: fmt.Errorf("%s", res.Err)}
 	case mode == "full":
 		writeFull(a, res)
@@ -41,11 +43,38 @@ func exitError(code int) error {
 	return &codeError{code: code, err: errSilent}
 }
 
+// writeArrived prints what a failed REST call received before it failed, if
+// anything, as the mode prints a response.
+func writeArrived(a *app, mode string, res core.Result) {
+	switch {
+	case res.REST == nil:
+	case mode == "full":
+		writeRESTFull(a, res)
+	default:
+		writeRESTBody(a, res.REST)
+	}
+}
+
+// writeRESTBody prints the body as received, and a warning on standard
+// error when it was cut.
+func writeRESTBody(a *app, r *core.RESTResult) {
+	_, _ = a.d.Stdout.Write(r.Body)
+	warnTruncated(a, r)
+}
+
+// warnTruncated says on standard error that the body was cut at the most
+// the REST client keeps.
+func warnTruncated(a *app, r *core.RESTResult) {
+	if r.Truncated {
+		fmt.Fprintln(a.d.Stderr, "pigeon: body truncated at 10 MiB")
+	}
+}
+
 // writeBody prints just the response body. A gRPC error status has none: it
 // is returned as the error to report.
 func writeBody(a *app, res core.Result) error {
 	if res.GRPC == nil {
-		_, _ = a.d.Stdout.Write(res.REST.Body)
+		writeRESTBody(a, res.REST)
 		return nil
 	}
 	return writeGRPCBody(a, res.GRPC)
@@ -62,7 +91,7 @@ func writeFull(a *app, res core.Result) {
 }
 
 // writeRESTFull prints the status line, headers and body to stdout and the
-// timing line to stderr.
+// timing line to stderr, then a warning when the body was cut.
 func writeRESTFull(a *app, res core.Result) {
 	r := res.REST
 	fmt.Fprintln(a.d.Stdout, strings.TrimRight(fmt.Sprintf("%s %d %s", r.Proto, r.Status, r.StatusText), " "))
@@ -72,6 +101,7 @@ func writeRESTFull(a *app, res core.Result) {
 	fmt.Fprintln(a.d.Stdout)
 	_, _ = a.d.Stdout.Write(r.Body)
 	fmt.Fprintf(a.d.Stderr, "%s  %s\n", core.FormatDuration(res.Duration), core.FormatSize(r.Size))
+	warnTruncated(a, r)
 }
 
 type jsonHeader struct {
@@ -101,7 +131,7 @@ func newJSONResult(res core.Result) jsonResult {
 		Error:      res.Err,
 	}
 	r := res.REST
-	if res.Err != "" {
+	if r == nil {
 		return out
 	}
 	out.Status, out.StatusText, out.Size, out.Truncated = r.Status, r.StatusText, r.Size, r.Truncated

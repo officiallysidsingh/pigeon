@@ -40,6 +40,35 @@ func TestRunRecordsHistory(t *testing.T) {
 	require.Equal(t, "hello", string(got[0].Result.REST.Body))
 }
 
+func TestRunVarOverridingASecretIsRedacted(t *testing.T) {
+	h := newHarness(t)
+	require.NoError(t, h.st.SaveCollection("demo", core.Collection{Name: "demo",
+		Variables: []core.Variable{{Name: "path", Value: "saved", Secret: true}}}))
+	h.sender.res = ok(200, "OK", "you sent OVERRIDESECRET")
+	require.Equal(t, cli.ExitOK, h.run("run", "demo/get", "--var", "path=OVERRIDESECRET"))
+	require.Equal(t, "https://example.test/OVERRIDESECRET", h.sender.got.REST.URL, "the override is what is sent")
+	got := h.history()
+	require.Len(t, got, 1)
+	require.Equal(t, "https://example.test/***", got[0].Sent.REST.URL)
+	require.Equal(t, "you sent ***", string(got[0].Result.REST.Body))
+	files, err := filepath.Glob(filepath.Join(h.root, "history", "*.jsonl"))
+	require.NoError(t, err)
+	require.Len(t, files, 1)
+	raw, err := os.ReadFile(files[0])
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), "OVERRIDESECRET")
+
+	h.sender.res = core.Result{Kind: core.KindREST, Err: "dial OVERRIDESECRET: refused"}
+	require.Equal(t, cli.ExitTransport, h.run("run", "demo/get", "--var", "path=OVERRIDESECRET"))
+	require.Equal(t, "pigeon: dial ***: refused\n", h.err.String())
+}
+
+func TestRunVarForAPlainVariableIsNotRedacted(t *testing.T) {
+	h := newHarness(t)
+	require.Equal(t, cli.ExitOK, h.run("run", "demo/get", "--var", "path=PLAINVALUE"))
+	require.Equal(t, "https://example.test/PLAINVALUE", h.history()[0].Sent.REST.URL)
+}
+
 func TestRunNoHistoryFlag(t *testing.T) {
 	h := newHarness(t)
 	require.Equal(t, cli.ExitOK, h.run("run", "demo/get", "--var", "path=x", "--no-history"))

@@ -80,13 +80,12 @@ func TestHistoryRoundTripsEveryShape(t *testing.T) {
 	nobody.Result.REST.Body = nil
 	failed := restEntry("failed", noon.Add(3*time.Second))
 	failed.Result = core.Result{Kind: core.KindREST, Started: noon, Err: "dial failed"}
-	zero := core.HistoryEntry{ID: "zero", At: noon.Add(4 * time.Second)}
 	// Written in UTC, read back as the same instant in the local zone.
 	utc := restEntry("utc", noon.Add(6*time.Second).UTC())
 	utc.Result.Started = utc.At
-	es := []core.HistoryEntry{bin, empty, nobody, failed, zero, utc, grpcEntry("g", noon.Add(5*time.Second))}
+	es := []core.HistoryEntry{bin, empty, nobody, failed, utc, grpcEntry("g", noon.Add(5*time.Second))}
 	appendAll(t, s, es...)
-	es[5].At, es[5].Result.Started = utc.At.Local(), utc.At.Local()
+	es[4].At, es[4].Result.Started = utc.At.Local(), utc.At.Local()
 
 	got, err := s.History(0)
 	require.NoError(t, err)
@@ -180,8 +179,8 @@ func TestHistorySkipsCorruptLine(t *testing.T) {
 	require.NoError(t, err)
 	_, err = f.WriteString("not json\n\n{\"v\":2,\"id\":\"future\"}\n{\"id\":\"nov\"}\n" +
 		"{\"v\":1,\"at\":\"yesterday\"}\n" +
-		"{\"v\":1,\"id\":\"b\",\"result\":{\"rest\":{\"body\":\"!!\",\"body_encoding\":\"base64\"}}}\n" +
-		"{\"v\":1,\"id\":\"e\",\"result\":{\"rest\":{\"body\":\"x\",\"body_encoding\":\"rot13\"}}}\n" +
+		"{\"v\":1,\"id\":\"b\",\"sent\":{\"kind\":\"rest\",\"rest\":{}},\"result\":{\"rest\":{\"body\":\"!!\",\"body_encoding\":\"base64\"}}}\n" +
+		"{\"v\":1,\"id\":\"e\",\"sent\":{\"kind\":\"rest\",\"rest\":{}},\"result\":{\"rest\":{\"body\":\"x\",\"body_encoding\":\"rot13\"}}}\n" +
 		"{\"v\":1,\"id\":\"partial\n")
 	require.NoError(t, err)
 	require.NoError(t, f.Close())
@@ -221,7 +220,7 @@ func TestHistoryIgnoresOtherFiles(t *testing.T) {
 	s, root := openAt(t)
 	e := restEntry("1", noon)
 	appendAll(t, s, e)
-	line := `{"v":1,"id":"other"}` + "\n"
+	line := `{"v":1,"id":"other","sent":{"kind":"rest","rest":{}}}` + "\n"
 	for _, name := range []string{"notes.txt", "2026-13-45.jsonl", "2026-11-20.jsonl.bak", "x2026-11-20.jsonl", "2026-1-2.jsonl"} {
 		put(t, root, "history/"+name, line)
 	}
@@ -353,7 +352,7 @@ func inZone(t *testing.T, name string) *time.Location {
 func TestHistoryReturnsLocalTimes(t *testing.T) {
 	s, root := openAt(t)
 	zone := inZone(t, "Asia/Kolkata")
-	line := `{"v":1,"id":"x","at":"2026-11-20T23:30:00.5Z","result":{"started":"2026-11-21T01:00:00+01:00",` +
+	line := `{"v":1,"id":"x","at":"2026-11-20T23:30:00.5Z","sent":{"kind":"grpc","grpc":{}},"result":{"started":"2026-11-21T01:00:00+01:00",` +
 		`"grpc":{"messages":[{"at":"2026-11-20T12:00:00-08:00","json":"{}"}]}}}` + "\n"
 	put(t, root, "history/2026-11-21.jsonl", line)
 
@@ -371,7 +370,7 @@ func TestHistoryReturnsLocalTimes(t *testing.T) {
 	require.Equal(t, zone.String(), at.Location().String())
 
 	// A time that was never set stays the zero time.
-	put(t, root, "history/2026-11-22.jsonl", `{"v":1,"id":"z"}`+"\n")
+	put(t, root, "history/2026-11-22.jsonl", `{"v":1,"id":"z","sent":{"kind":"rest","rest":{}}}`+"\n")
 	got, err = s.History(1)
 	require.NoError(t, err)
 	require.Equal(t, time.Time{}, got[0].Result.Started)
@@ -418,4 +417,22 @@ func TestPruneUsesTheLocalDate(t *testing.T) {
 		}
 		require.Equal(t, kept, left, zone)
 	}
+}
+
+func TestHistorySkipsALineWithoutARequest(t *testing.T) {
+	s, root := openAt(t)
+	good := `{"v":1,"id":"rest","sent":{"kind":"rest","rest":{}}}` + "\n" +
+		`{"v":1,"id":"grpc","sent":{"kind":"grpc","grpc":{}}}` + "\n"
+	bad := `{"v":1,"id":"none","at":"2026-12-02T10:00:00Z"}` + "\n" +
+		`{"v":1,"id":"no-rest","sent":{"kind":"rest"}}` + "\n" +
+		`{"v":1,"id":"no-grpc","sent":{"kind":"grpc","rest":{}}}` + "\n" +
+		`{"v":1,"id":"other-kind","sent":{"kind":"soap","rest":{},"grpc":{}}}` + "\n" +
+		`{"v":1,"id":"saved-only","saved":{"kind":"rest","rest":{}}}` + "\n"
+	put(t, root, "history/2026-12-02.jsonl", bad+good+bad)
+
+	got, err := s.History(0)
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	require.Equal(t, "grpc", got[0].ID)
+	require.Equal(t, "rest", got[1].ID)
 }

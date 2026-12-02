@@ -179,6 +179,30 @@ func TestRunTransportFailure(t *testing.T) {
 	require.Empty(t, h.err.String())
 }
 
+func TestRunFailureAfterTheResponseBeganPrintsWhatArrived(t *testing.T) {
+	partial := core.Result{Kind: core.KindREST, Duration: 2 * time.Second, Err: "timed out after 2s",
+		REST: &core.RESTResult{Status: 200, StatusText: "OK", Proto: "HTTP/1.1", Size: 6,
+			Headers: []core.Pair{{Name: "X-A", Value: "1"}}, Body: []byte("chunk\n")}}
+	h := newHarness(t)
+	h.sender.res = partial
+	require.Equal(t, cli.ExitTransport, h.run("run", "demo/get", "--var", "path=x"))
+	require.Equal(t, "chunk\n", h.out.String())
+	require.Equal(t, "pigeon: timed out after 2s\n", h.err.String())
+
+	h = newHarness(t)
+	h.sender.res = partial
+	require.Equal(t, cli.ExitTransport, h.run("run", "demo/get", "--var", "path=x", "-o", "full"))
+	require.Equal(t, "HTTP/1.1 200 OK\nX-A: 1\n\nchunk\n", h.out.String())
+	require.Equal(t, "2000ms  6 B\npigeon: timed out after 2s\n", h.err.String())
+
+	h = newHarness(t)
+	h.sender.res = partial
+	require.Equal(t, cli.ExitTransport, h.run("run", "demo/get", "--var", "path=x", "-o", "json"))
+	require.Equal(t, `{"kind":"rest","status":200,"status_text":"OK","headers":[{"name":"X-A","value":"1"}],`+
+		`"body":"chunk\n","size":6,"truncated":false,"duration_ms":2000,"error":"timed out after 2s"}`+"\n", h.out.String())
+	require.Empty(t, h.err.String())
+}
+
 func TestRunNoResponseIsTransport(t *testing.T) {
 	h := newHarness(t)
 	h.sender.res = core.Result{Kind: core.KindREST}
