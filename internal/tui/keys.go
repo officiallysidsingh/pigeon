@@ -103,12 +103,13 @@ const (
 // Keys is every key the interface responds to outside a prompt. The footer
 // and the help overlay are generated from it, and a key does something only
 // if it is listed here. The ranks put the keys of a call that is running
-// first (10 to 12), then what the pane is for (20 to 54), then the keys that
-// work in every pane (60 to 63), then what is used least (70 and over).
+// first (10 to 12), then clearing a kept filter (15), then what the pane is
+// for (20 to 54), then the keys that work in every pane (60 to 63), then
+// what is used least (70 and over).
 var Keys = []KeyBinding{
 	{Keys: []string{"tab"}, Pane: paneAnywhere, Action: actNextPane, Hint: "pane", Rank: 60, When: canLeavePane},
 	{Keys: []string{"shift+tab"}, Pane: paneAnywhere, Action: actPrevPane},
-	{Keys: []string{"q", "ctrl+c"}, Pane: paneAnywhere, Action: actQuit, Hint: "quit", Rank: 63},
+	{Keys: []string{"q", "ctrl+c"}, Pane: paneAnywhere, Action: actQuit, Hint: "quit", Rank: 63, Keep: true},
 	{Keys: []string{"?"}, Pane: paneAnywhere, Action: actHelp, Hint: "help", Rank: 62, Keep: true},
 	{Keys: []string{"ctrl+s"}, Pane: paneAnywhere, Action: actSend, Hint: "send", Rank: 10, When: sendHinted, HintIn: sendHint},
 	{Keys: []string{"ctrl+x"}, Pane: paneAnywhere, Action: actCancel, Hint: "cancel", Rank: 12, When: canCancel},
@@ -119,7 +120,7 @@ var Keys = []KeyBinding{
 	{Keys: []string{"down", "j"}, Pane: paneSidebar, Action: actDown},
 	{Keys: []string{"left", "h"}, Pane: paneSidebar, Action: actCollapse},
 	{Keys: []string{"right", "l"}, Pane: paneSidebar, Action: actExpand},
-	{Keys: []string{"enter"}, Pane: paneSidebar, Action: actEnter, Hint: "open", Rank: 20, When: canOpen},
+	{Keys: []string{"enter"}, Pane: paneSidebar, Action: actEnter, Hint: "open", Rank: 20, When: canOpen, HintIn: openHint},
 	{Keys: []string{"/"}, Pane: paneSidebar, Action: actFilter, Hint: "filter", Rank: 23, When: treeShown},
 	{Keys: []string{"esc"}, Pane: paneSidebar, Action: actClearFilter, Hint: "clear filter", Rank: 15, When: filterKept},
 	{Keys: []string{"n"}, Pane: paneSidebar, Action: actNew, Hint: "new", Rank: 21, When: onItem},
@@ -140,7 +141,7 @@ var Keys = []KeyBinding{
 	{Keys: []string{"down", "j"}, Pane: paneRequest, Action: actRowDown},
 	{Keys: []string{"["}, Pane: paneRequest, Action: actTabPrev},
 	{Keys: []string{"]"}, Pane: paneRequest, Action: actTabNext, Hint: "tabs", HintKeys: "[ ]", Rank: 50, When: requestShown},
-	{Keys: []string{"enter", "i"}, Pane: paneRequest, Action: actActivate, Hint: "edit", Rank: 20, When: canActivate},
+	{Keys: []string{"enter", "i"}, Pane: paneRequest, Action: actActivate, Hint: "edit", Rank: 20, When: canActivate, HintIn: activateHint},
 	{Keys: []string{"space"}, Pane: paneRequest, Action: actSpace, Hint: "on/off", Rank: 32, When: onMarkedRow},
 	{Keys: []string{"left"}, Pane: paneRequest, Action: actLeft},
 	{Keys: []string{"right"}, Pane: paneRequest, Action: actRight},
@@ -324,3 +325,15 @@ func dialogHints(context string) []string {
 
 // fieldHint is k as help shows it: its keys, then its hint.
 func fieldHint(k FieldKey) string { return strings.Join(k.Keys, "/") + " " + k.Hint }
+
+// keyFor is the key that does action, as Keys writes it: the first key of
+// the action's row. Text that names a key outside the footer is built from
+// it, so that it follows the table.
+func keyFor(action string) string {
+	for _, b := range Keys {
+		if b.Action == action {
+			return b.Keys[0]
+		}
+	}
+	return ""
+}

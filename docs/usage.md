@@ -97,9 +97,13 @@ directory that does not exist is created.
   (`ctrl+x cancel`, and on a stream `ctrl+s send message` and
   `ctrl+d done sending`), then what the pane is for (`ctrl+s send` and
   `enter edit` in the request pane), then the keys that work in every pane,
-  then the ones used least. A hint such as `[ ] tabs` or `g/G top/end` names
-  two keys. When the window is too narrow for all of them, hints are left out
-  from the end, but the first one and `? help` always stay. The line is not
+  then the ones used least. The hint says what the key does on what is
+  focused: `enter open` on a request and `enter open/close` on a collection
+  or folder; `enter edit` on a text, `enter change` on a choice and
+  `enter toggle` on a checkbox. A hint such as `[ ] tabs` or `g/G top/end`
+  names two keys. When the window is too narrow for all of them, hints are
+  left out from the end, but the first one, `? help` and `q quit` always
+  stay. The line is not
   the whole list: [help](#help) shows every key of the pane. While the
   filter, a prompt or help is open, the line shows that prompt's own keys
   instead. A message takes its place until the next key. Errors, for example
@@ -135,7 +139,12 @@ and `enter` opens a request, or opens or closes a folder.
   clears it. A kept filter is shown above the tree as
   `/<text>  (esc clears)`: `esc` in the tree clears it and shows the whole
   tree again, with the selection on the same item (the folders above it are
-  opened), and `/` edits it.
+  opened), and `/` edits it. When the sidebar is too narrow to show 12 cells
+  of a long filter beside that, the row ends with `(esc)` instead. While a
+  filter is kept the collections and folders it shows stay open: `enter`
+  does not close them, and `left` or `h` on one goes to the one holding it,
+  so nothing turns out collapsed when the filter is cleared. Folders inside
+  a folder whose own name matches open and close as usual.
 - **New request** (`n`): choose REST or gRPC with `left`/`right` or `r`/`g`,
   press `enter`, then type the name and press `enter`. It is created in the
   selected collection or folder, or in the one holding the selected request,
@@ -189,7 +198,9 @@ request does not ask and leaves the stream alone.
 ```
 
 The first line holds the method, the URL and, dimmed, `ctrl+s send`, the key
-that sends the request (it is a reminder, not something to select). A request
+that sends the request (it is a reminder, not something to select, and its
+place is blank whenever `ctrl+s` would not send: while a send runs or a stream
+finishes, on a stream that takes no more messages, and in a history entry). A request
 with no URL yet shows `Enter a URL, e.g. https://api.example.com/users` there,
 dimmed, until you type one; it is never saved or sent. The second line holds the
 tabs, where `Params` and `Headers` show how many rows are enabled. `[` and
@@ -450,7 +461,8 @@ dropped, and the numbers go on counting.
 Until the first message the pane says which keys work on the stream:
 `No messages yet. ctrl+s sends the message above · ctrl+d finishes sending · ctrl+x cancels`,
 or `No messages yet. ctrl+x cancels` for a server-streaming method and once
-the sending side is closed. The bottom line starts with the same keys while
+the sending side is closed (with the response expanded to the whole window
+it says `the message`, without `above`). The bottom line starts with the same keys while
 the stream is open, in every pane.
 
 While the stream is open only the **Messages** tab exists. When it ends the

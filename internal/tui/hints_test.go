@@ -47,6 +47,7 @@ func hintContexts() []hintContext {
 		tail     = "tab pane  ? help  q quit"
 		reqTail  = "[ ] tabs  tab pane  ctrl+e env  ? help  q quit"
 		sideHead = "enter open  n new  N folder  / filter  H history  "
+		boxHead  = "enter open/close  n new  N folder  / filter  H history  "
 		stream   = "ctrl+s send message  ctrl+d done sending  ctrl+x cancel  "
 	)
 	return []hintContext{
@@ -55,9 +56,9 @@ func hintContexts() []hintContext {
 		{"sidebar, on a request", func(t *testing.T) Model { return selectRef(t, plain(t, sampleFake()), "orders-api/list-orders") },
 			sideHead + tail + "  r rename  c duplicate  m move  d delete"},
 		{"sidebar, on a folder", func(t *testing.T) Model { return selectRef(t, plain(t, sampleFake()), "orders-api/v1") },
-			sideHead + "e settings  " + tail + "  r rename  m move  d delete"},
+			boxHead + "e settings  " + tail + "  r rename  m move  d delete"},
 		{"sidebar, on a collection", func(t *testing.T) Model { return selectRef(t, plain(t, sampleFake()), "orders-api") },
-			sideHead + "e settings  " + tail + "  r rename  d delete"},
+			boxHead + "e settings  " + tail + "  r rename  d delete"},
 		{"request, nothing open", func(t *testing.T) Model { return press(t, plain(t, sampleFake()), "tab") },
 			"tab pane  ctrl+e env  ? help  q quit"},
 		{"request, REST, plain row", rest, "ctrl+s send  enter edit  " + reqTail},
@@ -109,7 +110,7 @@ func hintContexts() []hintContext {
 			return press(t, plain(t, historyFake()), "H", "down", "down", "enter", "tab", "tab")
 		}, "[ ] tabs  z expand  " + tail},
 		{"history list, an entry shown", func(t *testing.T) Model { return press(t, plain(t, historyFake()), "H", "enter") },
-			"enter view  o reopen  / filter  H back  ? help  q quit"},
+			"enter view  o reopen  / filter  H back  tab pane  ? help  q quit"},
 		{"sidebar, a filter kept", func(t *testing.T) Model { return press(t, plain(t, sampleFake()), "/", "l", "i", "enter") },
 			"esc clear filter  " + sideHead + tail + "  r rename  c duplicate  m move  d delete"},
 		{"sidebar, a filter kept, on a folder", func(t *testing.T) Model {
@@ -124,9 +125,14 @@ func hintContexts() []hintContext {
 		{"request, gRPC, the method", func(t *testing.T) Model { return press(t, grpc(t), "down") },
 			"ctrl+s send  enter edit  ctrl+p method  ctrl+g template  " + reqTail},
 		{"request, a choice row", func(t *testing.T) Model { return press(t, rest(t), "down", "down") },
-			"ctrl+s send  enter edit  " + reqTail},
+			"ctrl+s send  enter change  " + reqTail},
 		{"request, a checkbox row", func(t *testing.T) Model { return press(t, rest(t), "[", "down", "down", "down") },
-			"ctrl+s send  enter edit  " + reqTail},
+			"ctrl+s send  enter toggle  " + reqTail},
+		{"sidebar, a filter kept, in a matching folder", func(t *testing.T) Model {
+			f := sampleFake()
+			must(f.CreateFolder("orders-api/v1", "deep"))
+			return press(t, plain(t, f), "/", "v", "1", "enter", "down")
+		}, "esc clear filter  " + boxHead + "e settings  " + tail + "  r rename  m move  d delete"},
 		{"response, the call failed", func(t *testing.T) Model {
 			f := sampleFake()
 			f.result = core.Result{Kind: core.KindREST, Err: "connection refused"}
@@ -207,6 +213,7 @@ func TestFooterAt80KeepsThePrimaryActionAndHelp(t *testing.T) {
 			require.LessOrEqual(t, displayWidth(trimRight(footer(m))), w, "%s at %d", c.name, w)
 			assert.Equal(t, all[0], shown[0], "%s at %d: the first hint", c.name, w)
 			assert.Contains(t, shown, "? help", "%s at %d", c.name, w)
+			assert.Contains(t, shown, "q quit", "%s at %d", c.name, w)
 			at := 0
 			for _, h := range shown {
 				i := indexFrom(all, h, at)
@@ -365,6 +372,41 @@ func TestHeaderShowsTheEnvironmentKey(t *testing.T) {
 	assert.Contains(t, header(colour), colour.st.key.Render("ctrl+e"))
 }
 
+func TestKeyFor(t *testing.T) {
+	assert.Equal(t, "ctrl+s", keyFor(actSend))
+	assert.Equal(t, "ctrl+e", keyFor(actEnvPicker))
+	assert.Equal(t, "q", keyFor(actQuit), "the first key of the row")
+	assert.Empty(t, keyFor("no such action"))
+	assert.Equal(t, keyFor(actSend)+" send", sendLabel)
+	assert.Equal(t, keyFor(actEnvPicker), envKey)
+}
+
+// TestHeadLineNamesTheSendKeyOnlyWhenItSends checks that the first line
+// leaves the send key's place blank, the line as wide as ever, whenever
+// ctrl+s would not send: in a history entry, while a send runs and while a
+// stream finishes.
+func TestHeadLineNamesTheSendKeyOnlyWhenItSends(t *testing.T) {
+	head := func(m Model) string {
+		return cut(lines(m)[m.layout.Request.Y+1], m.layout.Request.X+1, m.layout.Request.X+m.layout.Request.W-1)
+	}
+	open := openREST(t, sampleFake(), "orders-api/create-order")
+	assert.True(t, strings.HasSuffix(head(open), " ctrl+s send "), head(open))
+	blank := strings.TrimSuffix(head(open), "ctrl+s send ") + strings.Repeat(" ", len("ctrl+s send "))
+	assert.Equal(t, blank, head(sending(t, open)), "while a send runs")
+
+	entry := press(t, plain(t, historyFake()), "H", "enter")
+	assert.NotContains(t, head(entry), "ctrl+s")
+	assert.Equal(t, displayWidth(head(open)), displayWidth(head(entry)))
+
+	chat, _, _ := chatStream(t, "{}")
+	assert.True(t, strings.HasSuffix(head(chat), " ctrl+s send "), "a stream that takes messages")
+	assert.NotContains(t, head(halfClosed(t, chat)), "ctrl+s", "once the sending side is closed")
+	closing, _ := chat.Update(keyMsg("ctrl+x"))
+	assert.NotContains(t, head(closing.(Model)), "ctrl+s", "while the stream finishes")
+	server, _ := openStream(t, streamFake("Count", newFakeStream()))
+	assert.NotContains(t, head(server), "ctrl+s", "a server stream takes no more messages")
+}
+
 func TestStreamEmptyState(t *testing.T) {
 	const bidi = "No messages yet. ctrl+s sends the message above · ctrl+d finishes sending · ctrl+x cancels"
 	said := func(m Model) string {
@@ -375,6 +417,10 @@ func TestStreamEmptyState(t *testing.T) {
 	narrow := send(t, m, windowSize(80, 24)).m
 	assert.Equal(t, bidi, said(narrow), "it wraps to the pane")
 	assert.Greater(t, len(responsePane(narrow)), 2)
+
+	// zoomed, the message is not above
+	zoomed := press(t, m, "tab", "z")
+	assert.Equal(t, "No messages yet. ctrl+s sends the message · ctrl+d finishes sending · ctrl+x cancels", said(zoomed))
 
 	// once the sending side is closed only cancelling is left
 	next, _ := m.Update(keyMsg("ctrl+d"))

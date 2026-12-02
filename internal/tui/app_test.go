@@ -126,7 +126,7 @@ func TestFooterShowsHintsForPane(t *testing.T) {
 		assert.True(t, strings.HasPrefix(f, " "+hints[0]+"  "), f)
 		for _, b := range Keys {
 			hint := b.Keys[0] + " " + b.Hint
-			if b.Hint != "" && !slices.Contains(hints, hint) {
+			if b.Hint != "" && b.HintIn == nil && !slices.Contains(hints, hint) {
 				assert.NotContains(t, f, hint)
 			}
 		}

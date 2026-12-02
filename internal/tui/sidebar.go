@@ -21,6 +21,7 @@ type row struct {
 	err      error
 	depth    int
 	expanded bool
+	forced   bool // a container the filter holds open, whatever was collapsed
 }
 
 func (r row) container() bool { return r.typ != store.NodeRequest }
@@ -42,6 +43,7 @@ func walk(out *[]row, nodes []store.Node, parent store.Ref, depth int, collapsed
 		}
 		r := row{ref: n.Ref, parent: parent, name: clean(n.Name), raw: n.Name, typ: n.Type, label: clean(n.Label),
 			err: n.Err, depth: depth, expanded: filter != "" || !collapsed[n.Ref]}
+		r.forced = r.container() && filter != ""
 		*out = append(*out, r)
 		if r.container() && r.expanded {
 			inside := filter
@@ -196,12 +198,13 @@ func (m Model) moveBy(n int) Model {
 }
 
 // collapse closes the selected container, or selects the container of
-// anything else.
+// anything else, and of a container the filter holds open: closing that
+// would show nothing now and surprise once the filter is cleared.
 func (m Model) collapse() Model {
 	r, ok := m.selected()
 	switch {
 	case !ok:
-	case r.container() && r.expanded:
+	case r.container() && r.expanded && !r.forced:
 		m.collapsed[r.ref] = true
 	case r.parent != "":
 		m.sel = r.parent
@@ -218,7 +221,7 @@ func (m Model) expand() Model {
 }
 
 // enter opens the selected request, or opens or closes the selected
-// container.
+// container, unless the filter holds it open.
 func (m Model) enter() (Model, tea.Cmd) {
 	r, ok := m.selected()
 	switch {
@@ -226,6 +229,8 @@ func (m Model) enter() (Model, tea.Cmd) {
 		return m, nil
 	case !r.container():
 		return m.load(r.ref)
+	case r.forced:
+		return m, nil
 	case r.expanded:
 		return m.collapse(), nil
 	}
@@ -341,13 +346,20 @@ func (m Model) clearFilter() (Model, tea.Cmd) {
 	return m.dropFilter(), nil
 }
 
-// keptFilter is how to clear the filter, as its row says once it is kept.
-const keptFilter = "  (esc clears)"
+// minFilterShown is how many cells of a kept filter's text stay in view
+// before the way to clear it is said shorter.
+const minFilterShown = 12
 
-// keptFilterRow is the filter as the tree shows it once kept, w cells wide: the
-// text, cut when long, then how to clear it.
+// keptFilterRow is the filter as the tree shows it once kept, w cells wide:
+// the text, cut when long, then how to clear it, in fewer words when the
+// text would be cut to less than minFilterShown cells.
 func (m Model) keptFilterRow(w int) string {
-	return " " + truncate("/"+clean(m.filter), w-1-len(keptFilter)) + m.st.dim.Render(keptFilter)
+	text := "/" + clean(m.filter)
+	how := "  (" + keyFor(actClearFilter) + " clears)"
+	if room := w - 1 - len(how); displayWidth(text) > room && room < minFilterShown {
+		how = "  (" + keyFor(actClearFilter) + ")"
+	}
+	return " " + truncate(text, w-1-len(how)) + m.st.dim.Render(how)
 }
 
 // gotTree shows a newly read tree. After a rename or move it asks again

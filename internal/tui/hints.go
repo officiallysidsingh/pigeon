@@ -76,10 +76,31 @@ func onItem(m Model) bool {
 
 // canOpen reports whether enter does something on the sidebar's selected
 // row: it opens a request, and opens or closes a collection or folder,
-// except while a filter is kept, which shows every container open.
+// except one that the filter holds open.
 func canOpen(m Model) bool {
 	r, ok := m.selected()
-	return ok && (!r.container() || m.filter == "")
+	return ok && !r.forced
+}
+
+// openHint is what enter is hinted as in the sidebar.
+func openHint(m Model) string {
+	if onContainer(m) {
+		return "open/close"
+	}
+	return "open"
+}
+
+// activateHint is what enter is hinted as in the request pane: it ticks a
+// checkbox, changes a choice, and edits anything else.
+func activateHint(m Model) string {
+	s, _ := focusedStop(m)
+	switch s.kind {
+	case stopToggle:
+		return "toggle"
+	case stopChoice:
+		return "change"
+	}
+	return "edit"
 }
 
 // onRequest reports whether the sidebar's selected row is a request.
@@ -115,12 +136,17 @@ func folderHint(m Model) string {
 	return "new collection"
 }
 
-// canLeavePane reports whether tab is hinted: not in the history, whose
-// footer is its own keys, and not in the sidebar of an empty workspace,
-// where making a collection comes first.
+// canLeavePane reports whether tab is hinted: in the history only once an
+// entry is shown in the other panes, and not in the sidebar of an empty
+// workspace, where making a collection comes first.
 func canLeavePane(m Model) bool {
-	p := m.keyPane()
-	return p != PaneHistory && (p != PaneSidebar || treeShown(m))
+	switch m.keyPane() {
+	case PaneHistory:
+		return m.viewingHistory()
+	case PaneSidebar:
+		return treeShown(m)
+	}
+	return true
 }
 
 // inRequestPane reports whether the request pane has the focus.

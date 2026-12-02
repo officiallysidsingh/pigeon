@@ -3,7 +3,7 @@ package tui
 import "strings"
 
 // envKey is the key that picks the environment, as the header names it.
-const envKey = "ctrl+e"
+var envKey = keyFor(actEnvPicker)
 
 // headerLine is the top row: the program's name, the environment, or none,
 // with the key that changes it, and the help key.

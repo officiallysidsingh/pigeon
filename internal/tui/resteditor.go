@@ -12,14 +12,19 @@ import (
 // every element has a one-cell gutter before it, which shows > when the
 // element has the focus.
 const (
-	methodX     = 1                           // the method, after its gutter
-	methodW     = 7                           // as wide as OPTIONS
-	urlX        = 10                          // the URL, after the method, a space and its gutter
-	sendKey     = "ctrl+s send"               // the key that sends, named at the end of the first line
-	headSpare   = urlX + 1 + len(sendKey) + 1 // what the first line takes besides the URL
-	labelW      = 16                          // as wide as Follow redirects
-	valueX      = labelW + 2                  // a labelled row's value
-	paneContent = 2                           // the first content line, after the first line and the tabs
+	methodX     = 1          // the method, after its gutter
+	methodW     = 7          // as wide as OPTIONS
+	urlX        = 10         // the URL, after the method, a space and its gutter
+	labelW      = 16         // as wide as Follow redirects
+	valueX      = labelW + 2 // a labelled row's value
+	paneContent = 2          // the first content line, after the first line and the tabs
+)
+
+// sendLabel names the key that sends, at the end of the first line, and
+// headSpare is what the first line takes besides the URL.
+var (
+	sendLabel = keyFor(actSend) + " send"
+	headSpare = urlX + 1 + len(sendLabel) + 1
 )
 
 // gutter is the cell before an element: > when it has the focus.
@@ -141,13 +146,19 @@ func (m Model) editorBody(e editor, w, h int) []string {
 }
 
 // headLine is the first line: the method and the URL, or the target and
-// the gRPC method, then, dimmed, the key that sends.
+// the gRPC method, then, dimmed, the key that sends, or blanks as wide
+// while it would not send: in a history entry, while a send runs or a
+// stream finishes, and on a stream that takes no more messages.
 func (m Model) headLine(e editor, w int) string {
 	first, second := m.restHeadCells(e, w)
 	if e.grpc() {
 		first, second = m.grpcHeadCells(e, w)
 	}
-	return gutter(e.focus == 0) + first + " " + gutter(e.focus == 1) + second + " " + m.st.dim.Render(sendKey) + " "
+	label := strings.Repeat(" ", len(sendLabel))
+	if canWrite(m) || canSend(m) {
+		label = m.st.dim.Render(sendLabel)
+	}
+	return gutter(e.focus == 0) + first + " " + gutter(e.focus == 1) + second + " " + label + " "
 }
 
 // restHeadCells are the method and the URL of the first line of a REST

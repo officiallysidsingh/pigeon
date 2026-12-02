@@ -167,7 +167,7 @@ func TestSidebarFilter(t *testing.T) {
 	assert.Equal(t, []string{" /v1  (esc clears)", "  ▾ orders-api", "    ▾ v1", ">     GET  Get order"}, sidebar(m))
 	assert.Nil(t, m.View().Cursor)
 
-	// a collapsed container still shows its matches
+	// left closes nothing the filter holds open
 	m = press(t, m, "/", "backspace", "backspace")
 	m = typeText(t, m, "notify")
 	m = press(t, m, "enter", "left")
@@ -181,8 +181,8 @@ func TestSidebarFilter(t *testing.T) {
 	// esc clears it
 	m = press(t, m, "esc")
 	assert.False(t, m.filtering)
-	assert.Equal(t, "> ▸ go-notify", sidebar(m)[0])
-	assert.Len(t, sidebar(m), 6)
+	assert.Equal(t, "> ▾ go-notify", sidebar(m)[0])
+	assert.Len(t, sidebar(m), 7)
 }
 
 func TestFilterIsATextField(t *testing.T) {
@@ -516,8 +516,39 @@ func TestKeptFilterSaysHowToClear(t *testing.T) {
 	// a long filter is cut, not the way to clear it
 	long := press(t, plain(t, sampleFake()), "/")
 	long = press(t, typeText(t, long, "a very long filter indeed"), "enter")
-	assert.True(t, strings.HasSuffix(sidebar(long)[0], "…  (esc clears)"), sidebar(long)[0])
 
 	colour := press(t, start(t, Options{Backend: sampleFake()}, 100, 30), "/", "o", "enter")
 	assert.Contains(t, view(colour), colour.st.dim.Render("  (esc clears)"))
+
+	// where that would leave fewer than 12 cells of the text, the way to
+	// clear it is said shorter
+	assert.Equal(t, " /a very long f…  (esc)", sidebar(long)[0])
+	wide := press(t, start(t, Options{Backend: sampleFake(), NoColor: true}, 160, 30), "/")
+	wide = press(t, typeText(t, wide, "a very long filter indeed, longer than this"), "enter")
+	assert.True(t, strings.HasSuffix(sidebar(wide)[0], "…  (esc clears)"), sidebar(wide)[0])
+}
+
+// TestLeftUnderAKeptFilterGoesToTheContainer checks that left on a folder
+// the filter holds open selects its container, and records no collapse
+// that would only show once the filter is cleared.
+func TestLeftUnderAKeptFilterGoesToTheContainer(t *testing.T) {
+	m := press(t, plain(t, sampleFake()), "/", "g", "e", "t", "enter", "up")
+	require.Equal(t, store.Ref("orders-api/v1"), selectedRef(m))
+	m = press(t, m, "left")
+	assert.Equal(t, store.Ref("orders-api"), selectedRef(m))
+	m = press(t, m, "h")
+	assert.Equal(t, store.Ref("orders-api"), selectedRef(m), "a collection has no container")
+	before := view(m)
+	assert.Equal(t, before, view(press(t, m, "enter")), "enter cannot close what the filter holds open")
+	m = press(t, m, "esc")
+	assert.Equal(t, []string{"  ▾ go-notify", "    gRPC Notify", "> ▾ orders-api", "    ▾ v1", "      GET  Get order",
+		"    GET  List orders", "    POST Create order"}, sidebar(m), "nothing was collapsed")
+
+	// inside a folder that matches, folders open and close as usual
+	f := sampleFake()
+	must(f.CreateFolder("orders-api/v1", "deep"))
+	in := press(t, plain(t, f), "/", "v", "1", "enter", "down")
+	require.Equal(t, store.Ref("orders-api/v1/deep"), selectedRef(in))
+	assert.Contains(t, sidebar(press(t, in, "left")), ">     ▸ deep")
+	assert.Contains(t, sidebar(press(t, in, "enter")), ">     ▸ deep")
 }

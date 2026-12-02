@@ -27,4 +27,4 @@
 │                       ││       "user-agent"                                                      │
 │                       ││     ]                                                                   │
 └───────────────────────┘└─────────────────────────────────────────────────────────────────────────┘
- ctrl+s send message  ctrl+d done sending  ctrl+x cancel  enter edit  [ ] tabs  tab pane  ? help    
+ ctrl+s send message  ctrl+d done sending  ctrl+x cancel  enter edit  [ ] tabs  ? help  q quit      

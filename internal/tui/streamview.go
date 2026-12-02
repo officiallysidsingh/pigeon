@@ -187,9 +187,14 @@ func (m Model) noMessagesYet() []string {
 	switch {
 	case m.resp.stream.phase != streamOpen:
 	case canWrite(m):
-		text += " ctrl+s sends the message above · ctrl+d finishes sending · ctrl+x cancels"
+		message := "the message above"
+		if m.expanded {
+			message = "the message" // the request pane is not in view
+		}
+		text += " " + keyFor(actSend) + " sends " + message + " · " + keyFor(actCloseSend) + " finishes sending · " +
+			keyFor(actCancel) + " cancels"
 	default:
-		text += " ctrl+x cancels"
+		text += " " + keyFor(actCancel) + " cancels"
 	}
 	var out []string
 	for _, l := range wrapWords(text, m.layout.Response.W-3) {
