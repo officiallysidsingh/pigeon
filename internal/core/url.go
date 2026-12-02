@@ -20,10 +20,15 @@ var schemed = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*://`)
 // other URL without // is taken for a host, as in localhost:8080.
 var bareSchemes = []string{"mailto", "tel", "data", "javascript", "file", "about", "blob", "urn", "sms"}
 
-// bareScheme reports whether raw starts with one of bareSchemes and a colon.
+// ported matches what follows the colon after a host: a port, and then the
+// end, a path, a query or a fragment.
+var ported = regexp.MustCompile(`^[0-9]+($|[/?#])`)
+
+// bareScheme reports whether raw starts with one of bareSchemes and a
+// colon, and is not a host of that name with its port, as data:8080 is.
 func bareScheme(raw string) bool {
-	name, _, found := strings.Cut(raw, ":")
-	return found && slices.Contains(bareSchemes, strings.ToLower(name))
+	name, rest, found := strings.Cut(raw, ":")
+	return found && slices.Contains(bareSchemes, strings.ToLower(name)) && !ported.MatchString(rest)
 }
 
 // AssumeHTTP is the URL raw as it is used. One that names no scheme gets

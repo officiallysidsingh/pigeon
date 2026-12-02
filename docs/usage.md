@@ -1475,8 +1475,15 @@ A URL for anything but HTTP is not sent. The interface says
 prints `pigeon: the URL must start with http:// or https://`. That covers a
 scheme with `://` other than `http` and `https` (`ftp://`, `ws://`,
 `file:///`), and a URL that starts with `mailto:`, `tel:`, `data:`,
-`javascript:`, `file:`, `about:`, `blob:`, `urn:` or `sms:`: those are never
-taken for a host and a port.
+`javascript:`, `file:`, `about:`, `blob:`, `urn:` or `sms:`: those are not
+taken for a host and a port, unless a port is what follows. `data:8080` and
+`file:8080/x` are hosts called `data` and `file` and get `http://`: digits
+after the colon, and then the end, `/`, `?` or `#`.
+
+A URL that is not one at all, such as `host:port/x` or `http://`, is not
+sent either. The interface says `Not sent: Invalid url "host:port/x"` and
+`pigeon run` prints `pigeon: invalid url "host:port/x"`: the URL is quoted
+as it was typed, not with the `http://` that was tried in front.
 
 ### Copying over SSH
 

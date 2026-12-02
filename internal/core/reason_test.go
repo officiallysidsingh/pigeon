@@ -48,6 +48,15 @@ func TestAssumeHTTP(t *testing.T) {
 		"[::1]:8080/x":                   "http://[::1]:8080/x",
 		"localhost:8080/x?next=http://y": "http://localhost:8080/x?next=http://y",
 		"/relative":                      "http:///relative",
+		// a host may be called what a scheme is: a port after the colon tells them apart
+		"data:8080":     "http://data:8080",
+		"file:8080/x":   "http://file:8080/x",
+		"sms:8080":      "http://sms:8080",
+		"tel:8080":      "http://tel:8080",
+		"urn:8080/x":    "http://urn:8080/x",
+		"DATA:8080?a=b": "http://DATA:8080?a=b",
+		"mailto:25#top": "http://mailto:25#top",
+		"about:80/":     "http://about:80/",
 		// two slashes in front get the scheme alone
 		"//host/x": "http://host/x",
 		// a scheme is left as it is, whichever it is
@@ -64,6 +73,11 @@ func TestAssumeHTTP(t *testing.T) {
 		"data:text/plain,hi":  "data:text/plain,hi",
 		"javascript:alert(1)": "javascript:alert(1)",
 		"file:/etc/hosts":     "file:/etc/hosts",
+		"file:/etc/passwd":    "file:/etc/passwd",
+		"tel:8080x":           "tel:8080x",
+		"data:80,hi":          "data:80,hi",
+		"urn:8080:1":          "urn:8080:1",
+		"tel:":                "tel:",
 		"about:blank":         "about:blank",
 		"blob:x":              "blob:x",
 		"urn:isbn:1":          "urn:isbn:1",
@@ -83,6 +97,13 @@ func TestParseURL(t *testing.T) {
 		"[::1]:8080/x":                   "http://[::1]:8080/x",
 		"localhost:8080/x?next=http://y": "http://localhost:8080/x?next=http://y",
 		"//host/x":                       "http://host/x",
+		"data:8080":                      "http://data:8080",
+		"file:8080/x":                    "http://file:8080/x",
+		"sms:8080":                       "http://sms:8080",
+		"tel:8080":                       "http://tel:8080",
+		"urn:8080/x":                     "http://urn:8080/x",
+		"DATA:8080?a=b":                  "http://DATA:8080?a=b",
+		"mailto:25#top":                  "http://mailto:25#top",
 		"HTTP://X":                       "http://X",
 		"https://x":                      "https://x",
 	} {
@@ -91,7 +112,8 @@ func TestParseURL(t *testing.T) {
 		assert.Equal(t, want, u.String(), in)
 	}
 	for _, in := range []string{"mailto:a@b.c", "MAILTO:a@b.c", "tel:+123", "data:text/plain,hi", "javascript:alert(1)",
-		"file:/etc/hosts", "about:blank", "blob:x", "urn:isbn:1", "sms:+123", "ftp://x", "ws://x", "file:///x"} {
+		"file:/etc/hosts", "file:/etc/passwd", "about:blank", "blob:x", "urn:isbn:1", "sms:+123", "ftp://x", "ws://x",
+		"file:///x", "tel:8080x", "data:80,hi", "urn:8080:1", "tel:"} {
 		_, err := ParseURL(in)
 		require.ErrorIs(t, err, ErrURLScheme, in)
 		require.EqualError(t, err, "the URL must start with http:// or https://", in)
