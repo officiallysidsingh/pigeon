@@ -370,9 +370,20 @@ func TestRunEnvIsFoundByItsName(t *testing.T) {
 	require.Equal(t, cli.ExitOK, h.run("run", "demo/get", "--env", "bare"), h.err.String())
 	require.Equal(t, "https://example.test/bare", h.sender.got.REST.URL)
 
-	h.err.Reset()
-	require.Equal(t, cli.ExitUsage, h.run("run", "demo/get", "--env", "nope"))
-	require.Equal(t, "pigeon: environment \"nope\" not found\n", h.err.String())
+	// a file name counts exactly as written, and the slug of a name does not
+	require.NoError(t, os.WriteFile(filepath.Join(envs, "untitled.yaml"), fmt.Appendf(nil, file, "🐦", "bird"), 0o600))
+	require.Equal(t, cli.ExitOK, h.run("run", "demo/get", "--env", "untitled"), h.err.String())
+	require.Equal(t, "https://example.test/bird", h.sender.got.REST.URL)
+	require.NoError(t, os.Remove(filepath.Join(envs, "other.yaml")))
+	require.Equal(t, cli.ExitOK, h.run("run", "demo/get", "--env", "prod"), h.err.String())
+	require.Equal(t, "https://example.test/live", h.sender.got.REST.URL)
+	for _, arg := range []string{"🚀", "Prod", "nope"} {
+		h.err.Reset()
+		calls := h.sender.calls
+		require.Equal(t, cli.ExitUsage, h.run("run", "demo/get", "--env", arg), arg)
+		require.Equal(t, "pigeon: environment \""+arg+"\" not found\n", h.err.String())
+		require.Equal(t, calls, h.sender.calls, "%s: nothing was sent", arg)
+	}
 }
 
 func TestRunBadVar(t *testing.T) {

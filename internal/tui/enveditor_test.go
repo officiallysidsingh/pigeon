@@ -110,8 +110,9 @@ func TestEnvironmentCreateEditDelete(t *testing.T) {
 
 func TestEnvironmentEditorFailures(t *testing.T) {
 	f := stagingFake()
+	m := plain(t, f)
 	f.fail["LoadEnvironment"] = errors.New("staging.yaml: \x1b[31mbroken")
-	m := press(t, plain(t, f), "ctrl+e", "down", "ctrl+t")
+	m = press(t, m, "ctrl+e", "down", "ctrl+t")
 	require.IsType(t, envPicker{}, m.dlg)
 	assert.Contains(t, dialogText(m), `staging.yaml: \x1b[31mbroken`)
 	delete(f.fail, "LoadEnvironment")

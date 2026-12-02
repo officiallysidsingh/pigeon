@@ -330,6 +330,3 @@ func (d envPicker) resized(m Model) dialog {
 	d.filter = d.filter.resize(m.envFilterWidth())
 	return d
 }
-
-// envExists reports whether names holds name.
-func envExists(names []string, name string) bool { return slices.Contains(names, name) }

@@ -476,13 +476,23 @@ func TestEnvironmentLookupFailures(t *testing.T) {
 func TestEnvironmentFileNameIsAcceptedWhenNoNameMatches(t *testing.T) {
 	s, root := openAt(t)
 	put(t, root, "environments/prod.yaml", "version: 1\nname: Production\nvariables:\n  - {name: a, value: live}\n")
-	for _, name := range []string{"Production", "production", "prod", "Prod", "PROD!"} {
+	for _, name := range []string{"Production", "production", "prod"} {
 		got, err := s.LoadEnvironment(name)
 		require.NoError(t, err, name)
 		require.Equal(t, "Production", got.Name, name)
 	}
-	_, err := s.LoadEnvironment("pro")
-	require.ErrorIs(t, err, store.ErrNotFound)
+	// a file name counts exactly as written: no other case, and no slug of it
+	for _, name := range []string{"Prod", "PROD", "prod!", "pro"} {
+		_, err := s.LoadEnvironment(name)
+		require.ErrorIs(t, err, store.ErrNotFound, name)
+	}
+	put(t, root, "environments/untitled.yaml", "version: 1\nname: 🐦\n")
+	_, err := s.LoadEnvironment("🚀")
+	require.ErrorIs(t, err, store.ErrNotFound, "another name of the same slug is another environment")
+	bird, err := s.LoadEnvironment("untitled")
+	require.NoError(t, err)
+	require.Equal(t, "🐦", bird.Name)
+	require.NoError(t, s.DeleteEnvironment("untitled"))
 
 	// a file name as typed, where the slug would be another
 	put(t, root, "environments/My Env.yaml", "version: 1\nname: Mine\n")

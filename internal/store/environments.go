@@ -36,20 +36,14 @@ func (s *Store) environmentNamed(name string) (string, error) {
 
 // findEnvironment is the file of the environment chosen with name: the
 // one of that name or, when no environment has that name, the file called
-// name, as typed or as its slug, whatever the environment in it is called
-// and whether or not it can be loaded.
+// name exactly as written, whatever the environment in it is called and
+// whether or not it can be loaded.
 func (s *Store) findEnvironment(name string) (string, error) {
 	p, err := s.environmentNamed(name)
 	if !errors.Is(err, ErrNotFound) {
 		return p, err
 	}
-	for _, want := range []string{name, Slug(name)} {
-		p, err = s.scanEnvironments(func(_, base string) bool { return base == want })
-		if !errors.Is(err, ErrNotFound) {
-			break
-		}
-	}
-	return p, err
+	return s.scanEnvironments(func(_, base string) bool { return base == name })
 }
 
 // scanEnvironments looks through the files of environments/ for the first

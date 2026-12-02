@@ -150,3 +150,42 @@ func TestEnvironmentFileWithoutANameIsSelectedByConfig(t *testing.T) {
 	m = press(t, selectRef(t, m, "c/get"), "enter", "ctrl+s")
 	assert.Equal(t, "https://example.test/one", sender.url, strings.Join(responsePane(m), "\n"))
 }
+
+// TestConfigNamingAnEnvironmentByItsFile starts the interface on a
+// workspace whose config.yaml names the environment Production by the
+// name of its file, prod.
+func TestConfigNamingAnEnvironmentByItsFile(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "ws")
+	st, err := store.Open(root)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(root, "environments", "prod.yaml"),
+		[]byte("version: 1\nname: Production\nvariables:\n  - {name: a, value: live}\n"), 0o600))
+	require.NoError(t, st.SaveEnvironment(core.Environment{Name: "local"}))
+	require.NoError(t, st.SaveConfig(store.Config{Environment: "prod", HistoryDays: 30}))
+	_, err = st.CreateCollection("c")
+	require.NoError(t, err)
+	_, err = st.CreateRequest("c", restReq("Get", "GET", "https://example.test/{{a}}"))
+	require.NoError(t, err)
+	sender := &urlSender{}
+	m := plain(t, NewBackend(&engine.Engine{Store: st, REST: sender}))
+
+	assert.Equal(t, "Production", m.env, "the environment's own name")
+	assert.Contains(t, header(m), "env: Production")
+	assert.Contains(t, dialogText(press(t, m, "ctrl+e")), " > Production ✓")
+	m = press(t, selectRef(t, m, "c/get"), "enter", "ctrl+s")
+	assert.Equal(t, "https://example.test/live", sender.url, strings.Join(responsePane(m), "\n"))
+	cfg, err := st.LoadConfig()
+	require.NoError(t, err)
+	assert.Equal(t, "prod", cfg.Environment, "config.yaml is left as it is")
+
+	// a name in another case is the same name, shown as the environment has it
+	require.NoError(t, st.SaveConfig(store.Config{Environment: "LOCAL", HistoryDays: 30}))
+	again := plain(t, NewBackend(&engine.Engine{Store: st}))
+	assert.Contains(t, header(again), "env: local")
+
+	// one that is not there is none
+	require.NoError(t, st.SaveConfig(store.Config{Environment: "Prod", HistoryDays: 30}))
+	none := plain(t, NewBackend(&engine.Engine{Store: st}))
+	assert.Contains(t, header(none), "env: none")
+	assert.False(t, none.failed, footer(none))
+}

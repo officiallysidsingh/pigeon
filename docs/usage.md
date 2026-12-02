@@ -505,8 +505,10 @@ letters are typed into the filter, so these are `ctrl` keys. `esc` closes the
 picker.
 
 At start-up the environment named in `config.yaml` is used if it still
-exists; otherwise `none` is used, and `config.yaml` is left as it is until
-you pick one. The environment can be changed while a request is being sent or
+exists, found as `--env` finds one: by its name or, when no environment has
+that name, by its file name exactly as written. The top line shows the
+environment's own name. Otherwise `none` is used. Either way `config.yaml`
+is left as it is until you pick one. The environment can be changed while a request is being sent or
 a stream is open; the change applies to the next send.
 
 The **environment editor** fills the window. It holds the name, then a table

@@ -244,17 +244,17 @@ func (m Model) resize(w, h int) Model {
 // resizer is a dialog that fits itself to the window.
 type resizer interface{ resized(m Model) dialog }
 
-// gotConfig shows the environment config.yaml names, when it still
-// exists; otherwise none is used, and config.yaml is left as it is until
-// one is picked.
+// gotConfig shows the environment config.yaml names, under its own name,
+// when it still exists; otherwise none is used. Either way config.yaml is
+// left as it is until one is picked.
 func (m *Model) gotConfig(msg configMsg) {
 	switch {
 	case msg.err != nil:
 		m.fail(msg.err)
 	case msg.namesErr != nil:
 		m.fail(msg.namesErr)
-	case envExists(msg.names, msg.cfg.Environment):
-		m.env = msg.cfg.Environment
+	default:
+		m.env = msg.active
 	}
 }
 

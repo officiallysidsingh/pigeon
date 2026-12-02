@@ -288,10 +288,13 @@ variables:
   `prod.yaml` holding `name: Production`, is the environment "Production",
   and a file written by an earlier version under another slug is still
   found.
-- Its file name is accepted too, when no environment has that name: with the
-  file above, `--env prod` chooses "Production", unless another environment
-  is called "prod", which then wins. The file name is taken as typed, or as
-  its slug, without the extension. A file with no `name` is called by its
+- Its file name, exactly as written and without the extension, is accepted
+  too when no environment has that name: with the file above, `--env prod`
+  and `environment: prod` in `config.yaml` choose "Production", unless
+  another environment is called "prod", which then wins. `Prod` does not
+  choose it, and a name is never turned into a slug to look for a file: with
+  "🐦" in `untitled.yaml`, `--env 🚀` is not found. The interface shows the
+  environment under its own name. A file with no `name` is called by its
   file name, and listed under it.
 - Two environments cannot have the same name; creating or renaming to a
   second one is refused with `"<name>" already exists here`. Only names
