@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -114,6 +115,9 @@ func TestLateTemplateLeavesDialogsAlone(t *testing.T) {
 		f := withMessage(grpcFake(), `{"text": "mine"}`)
 		s := slow(f)
 		m := s.startLookup(t, openREST(t, f, notifyRef))
+		if tt.name == "discard" {
+			f.fail["SaveRequest"] = errors.New("disk full") // so that quitting asks
+		}
 		m = press(t, m, tt.keys...)
 		require.IsType(t, tt.want, m.dlg, tt.name)
 		shown := view(m)

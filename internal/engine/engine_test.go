@@ -187,6 +187,34 @@ func TestPrepareInvalidRequest(t *testing.T) {
 	require.ErrorAs(t, err, &ve)
 }
 
+func TestSendWithoutURLIsNotSent(t *testing.T) {
+	s := newStore(t)
+	col := seed(t, s, core.Collection{})
+	draft := create(t, s, col, restReq("draft", ""))
+	call := create(t, s, col, core.NewGRPC("call"))
+	fake := &fakeSender{}
+	rpcs := &fakeCaller{}
+	e := &engine.Engine{Store: s, REST: fake, RPC: rpcs}
+
+	for ref, want := range map[store.Ref]string{
+		draft: "invalid request: rest: url is required",
+		call:  "invalid request: grpc: target is required",
+	} {
+		_, res, err := e.Send(context.Background(), engine.SendOptions{Ref: ref})
+		var ve *core.ValidationError
+		require.ErrorAs(t, err, &ve, ref)
+		require.EqualError(t, err, want)
+		require.Equal(t, core.Result{}, res, "nothing came back")
+		_, _, err = e.OpenStream(context.Background(), engine.SendOptions{Ref: ref})
+		require.EqualError(t, err, want)
+	}
+	require.Zero(t, fake.calls, "no request left")
+	require.Zero(t, rpcs.calls, "no call was made")
+	got, err := s.History(0)
+	require.NoError(t, err)
+	require.Empty(t, got, "what was not sent is not in the history")
+}
+
 func TestSendDispatchesREST(t *testing.T) {
 	s := newStore(t)
 	col := seed(t, s, core.Collection{})

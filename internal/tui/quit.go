@@ -8,8 +8,9 @@ import tea "charm.land/bubbletea/v2"
 // quit saves the open request and quits. A dialog with changes not saved
 // is asked about first, and one that is saving is waited for; any other
 // dialog is closed. With a stream open it asks whether to cancel it, and
-// goes on once it has closed. When the request cannot be saved, or a
-// change is still running, it asks whether to drop the edits.
+// goes on once it has closed. A request with no URL or target yet is saved
+// like any other. When the request cannot be saved, or a change is still
+// running, it asks whether to drop the edits.
 func (m Model) quit() (Model, tea.Cmd) {
 	m = m.cancelLookup()
 	if d, ok := m.dlg.(guarded); ok {
@@ -29,7 +30,7 @@ func (m Model) quit() (Model, tea.Cmd) {
 		return m, tea.Quit
 	}
 	e, _ := m.ed()
-	if m.busy || e.work.Validate() != nil {
+	if m.busy || e.work.ValidateDraft() != nil {
 		m = m.ask(m.discard())
 		return m, nil
 	}

@@ -19,12 +19,15 @@ type envLoadedMsg struct {
 }
 
 // envSavedMsg reports the save of editor number gen: env written in place
-// of the environment called old.
+// of the environment called old. A new environment, one with old empty,
+// is then written to config.yaml as the active one: chooseErr is why that
+// could not be done.
 type envSavedMsg struct {
-	gen int
-	old string
-	env core.Environment
-	err error
+	gen       int
+	old       string
+	env       core.Environment
+	err       error
+	chooseErr error
 }
 
 // envDeletedMsg reports the environment called name deleted.
@@ -233,7 +236,8 @@ func (d envEditor) check() (envEditor, bool) {
 	return d, true
 }
 
-// save writes the environment in a command, once it is valid.
+// save writes the environment in a command, once it is valid, and makes a
+// new one the active environment in the same command.
 func (d envEditor) save(m Model) (Model, tea.Cmd) {
 	if m.busy {
 		return m.keepDialog(d), nil
@@ -246,13 +250,18 @@ func (d envEditor) save(m Model) (Model, tea.Cmd) {
 	m.busy = true
 	b, gen, old, env := m.backend, d.gen, d.old, d.work()
 	return m.keepDialog(d), func() tea.Msg {
-		return envSavedMsg{gen: gen, old: old, env: env, err: b.SaveEnvironment(old, env)}
+		msg := envSavedMsg{gen: gen, old: old, env: env, err: b.SaveEnvironment(old, env)}
+		if msg.err == nil && old == "" {
+			msg.chooseErr = chooseEnv(b, env.Name)
+		}
+		return msg
 	}
 }
 
-// gotEnvSaved closes the editor once its environment is written, and the
-// active environment follows a rename. A failure is shown in the editor,
-// or in the footer when the editor has gone.
+// gotEnvSaved closes the editor once its environment is written. The
+// active environment follows a rename, and a new environment becomes the
+// active one. A failure is shown in the editor, or in the footer when the
+// editor has gone.
 func (m Model) gotEnvSaved(msg envSavedMsg) (Model, tea.Cmd) {
 	m.busy = false
 	d, open := m.dlg.(envEditor)
@@ -270,12 +279,27 @@ func (m Model) gotEnvSaved(msg envSavedMsg) (Model, tea.Cmd) {
 	case open:
 		m = m.closeDialog()
 	}
-	if msg.old != "" && msg.old == m.env {
-		m.env = msg.env.Name
-	}
-	m.message = `saved environment "` + clean(msg.env.Name) + `"`
+	m.envSaved(msg)
 	m.forgetKnown()
 	return m.afterDialogSave(true, nil)
+}
+
+// envSaved says in the footer that the environment of msg is saved, and
+// makes it the active one when it is new and config.yaml names it, or when
+// it is the active one renamed.
+func (m *Model) envSaved(msg envSavedMsg) {
+	name := `environment "` + clean(msg.env.Name) + `"`
+	switch {
+	case msg.old == "" && msg.chooseErr != nil:
+		m.message, m.failed = "Saved "+name+", but could not switch to it: "+friendly(msg.chooseErr), true
+	case msg.old == "":
+		m.env, m.message = msg.env.Name, "Saved and switched to "+name
+	default:
+		if msg.old == m.env {
+			m.env = msg.env.Name
+		}
+		m.message = "Saved " + name
+	}
 }
 
 func (d envEditor) view(st styles, w int) (string, []string) {
@@ -447,7 +471,7 @@ func (m Model) gotEnvDeleted(msg envDeletedMsg) (Model, tea.Cmd) {
 	if msg.name == m.env {
 		m.env = ""
 	}
-	m.message = `deleted environment "` + clean(msg.name) + `"`
+	m.message = `Deleted environment "` + clean(msg.name) + `"`
 	m.forgetKnown()
 	return m, nil
 }

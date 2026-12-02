@@ -139,7 +139,7 @@ func TestCreateFailsWithoutPermission(t *testing.T) {
 	_, err = s.Rename("c/get-x", "Other")
 	require.Error(t, err)
 	_, err = s.Move("c/get-x", coll)
-	require.ErrorIs(t, err, store.ErrExists)
+	require.NoError(t, err, "it is there already")
 	require.Error(t, s.Delete("c/get-x"))
 
 	readOnly(t, filepath.Join(root, "collections"), 0o500)
@@ -158,6 +158,7 @@ func TestMoveAndRenameFailures(t *testing.T) {
 	readOnly(t, filepath.Join(root, "collections", "dst"), 0o500)
 	_, err = s.Move(req, dst)
 	require.Error(t, err)
-	_, err = s.Move(req, coll)
-	require.ErrorIs(t, err, store.ErrExists)
+	got, err := s.Move(req, coll)
+	require.NoError(t, err, "it is there already")
+	require.Equal(t, req, got)
 }

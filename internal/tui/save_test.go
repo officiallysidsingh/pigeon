@@ -28,6 +28,18 @@ func setURL(t *testing.T, m Model, url string) Model {
 	return press(t, m, "enter")
 }
 
+// clearMethod empties the method of the open REST request, which then
+// cannot be saved, leaving the request pane focused and not editing.
+func clearMethod(t *testing.T, m Model) Model {
+	t.Helper()
+	for m.open.ed.focus != 0 {
+		m = press(t, m, "up")
+	}
+	m = press(t, m, "enter", "ctrl+u", "enter")
+	require.Empty(t, work(m).REST.Method)
+	return m
+}
+
 func TestEditURLMarksModified(t *testing.T) {
 	f := sampleFake()
 	m := openREST(t, f, "orders-api/list-orders")
@@ -106,18 +118,22 @@ func index(calls []string, call string) int {
 func TestInvalidRequestIsNotLost(t *testing.T) {
 	f := sampleFake()
 	m := openREST(t, f, "orders-api/list-orders")
-	m = setURL(t, m, "")
+	m = clearMethod(t, m)
 	f.calls = nil
 
 	m = press(t, selectRef(t, press(t, m, "shift+tab"), "orders-api/create-order"), "enter")
 	assert.Equal(t, store.Ref("orders-api/list-orders"), m.open.ref, "it stays on the request")
-	assert.Equal(t, "", work(m).REST.URL)
-	assert.Contains(t, footer(m), "rest: url is required")
+	assert.Equal(t, "", work(m).REST.Method)
+	assert.Contains(t, footer(m), "rest: method is required")
+	assert.NotContains(t, footer(m), "more")
 	assert.Zero(t, count(f.calls, "SaveRequest"))
 	assert.Zero(t, count(f.calls, "LoadRequest"))
 
 	// several problems: the first, and how many more
-	m = press(t, m, "tab", "up", "enter", "ctrl+u", "enter", "shift+tab", "enter")
+	e := m.open.ed
+	e.work.REST.Body.Type = "x"
+	m.setEd(e)
+	m = press(t, m, "enter")
 	assert.Contains(t, footer(m), "rest: method is required (+1 more)")
 
 	// quitting asks before dropping the edits
@@ -209,13 +225,13 @@ func TestSidebarChangesSaveFirst(t *testing.T) {
 	assert.Equal(t, store.Ref("go-notify/all-orders"), m.open.ref)
 	assert.Equal(t, "https://example.test/moved", f.reqs["go-notify/all-orders"].REST.URL)
 
-	// an invalid request is not renamed
+	// a request that cannot be saved is not renamed
 	m = press(t, m, "tab")
-	m = setURL(t, m, "")
+	m = clearMethod(t, m)
 	m = press(t, m, "shift+tab", "r")
 	m = typeText(t, m, "2")
 	m = press(t, m, "enter")
-	assert.Contains(t, footer(m), "rest: url is required")
+	assert.Contains(t, footer(m), "rest: method is required")
 	assert.Equal(t, store.Ref("go-notify/all-orders"), m.open.ref)
 
 	// deleting it drops the edits without saving them

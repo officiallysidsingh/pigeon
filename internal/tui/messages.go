@@ -9,12 +9,14 @@ import (
 	"github.com/officiallysidsingh/pigeon/internal/store"
 )
 
-// configMsg carries config.yaml, read at start-up, with the names of the
-// environments when it names one.
+// configMsg carries config.yaml, read at start-up. When it names an
+// environment, active is the name of the one the store finds for it, as
+// a send would, and is empty when there is none; namesErr is why the
+// environments could not be listed.
 type configMsg struct {
 	cfg      store.Config
 	err      error
-	names    []string
+	active   string
 	namesErr error
 }
 
@@ -26,21 +28,31 @@ type errMsg struct {
 }
 
 // loadConfig reads the configuration and, when it names an environment,
-// lists the environments.
+// checks that the environments can be listed and asks the store which one
+// it names: by its name or, failing that, by its file name.
 func loadConfig(b Backend) tea.Cmd {
 	return func() tea.Msg {
 		c, err := b.Config()
 		if err != nil || c.Environment == "" {
 			return configMsg{cfg: c, err: err}
 		}
-		names, err := b.Environments()
-		return configMsg{cfg: c, names: names, namesErr: err}
+		msg := configMsg{cfg: c}
+		if _, msg.namesErr = b.Environments(); msg.namesErr != nil {
+			return msg
+		}
+		if e, err := b.LoadEnvironment(c.Environment); err == nil {
+			msg.active = e.Name
+		}
+		return msg
 	}
 }
 
 // friendly is the text the footer shows for err.
 func friendly(err error) string {
+	var taken *store.TakenError
 	switch {
+	case errors.As(err, &taken):
+		return `"` + clean(taken.Name) + `" already exists here`
 	case errors.Is(err, store.ErrExists):
 		return "something with that name already exists here"
 	case errors.Is(err, store.ErrReservedName):

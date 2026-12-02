@@ -106,12 +106,20 @@ func TestSendSavesFirst(t *testing.T) {
 	assert.Equal(t, []string{"SaveRequest orders-api/create-order", "Tree", "Send orders-api/create-order "}, f.calls)
 	assert.False(t, m.modified())
 
-	// an invalid request is neither saved nor sent
+	// a request with no URL is saved too; the engine then refuses to send it
 	m = setURL(t, m, "")
 	f.calls = nil
 	m = press(t, m, "ctrl+s")
+	assert.Equal(t, []string{"SaveRequest orders-api/create-order", "Tree", "Send orders-api/create-order "}, f.calls)
+	assert.Empty(t, f.reqs["orders-api/create-order"].REST.URL)
+	assert.False(t, m.modified())
+
+	// a request that cannot be saved is neither saved nor sent
+	m = clearMethod(t, m)
+	f.calls = nil
+	m = press(t, m, "ctrl+s")
 	assert.Empty(t, f.calls)
-	assert.Contains(t, footer(m), "rest: url is required")
+	assert.Contains(t, footer(m), "rest: method is required")
 }
 
 func TestSendWhileEditing(t *testing.T) {

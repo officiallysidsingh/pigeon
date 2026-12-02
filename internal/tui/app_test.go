@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -150,7 +151,7 @@ func TestNoColorEmitsNoEscapes(t *testing.T) {
 		{"enter", "tab", "[", "["}, {"enter", "tab", "[", "down", "down"},
 		{"enter", "tab", "down", "down", "right", "down", "enter", "{", "enter"},
 		{"enter", "tab", "down", "down", "right", "right", "right", "down", "a", "enter"},
-		{"enter", "tab", "right"}, {"enter", "tab", "down", "enter", "ctrl+u", "enter", "q"}, {"ctrl+e"}} {
+		{"enter", "tab", "right"}, {"enter", "tab", "enter", "ctrl+u", "enter", "q"}, {"ctrl+e"}} {
 		m := press(t, m, keys...)
 		assert.NotContains(t, view(m), "\x1b", "after %v", keys)
 	}
@@ -202,6 +203,9 @@ func TestBackendErrorShownInFooter(t *testing.T) {
 		want string
 	}{
 		{store.ErrExists, "something with that name already exists here"},
+		{&store.TakenError{Name: "注文"}, `"注文" already exists here`},
+		{&store.TakenError{Name: "a\x1b[2Jb"}, `"a\x1b[2Jb" already exists here`},
+		{fmt.Errorf("create: %w", &store.TakenError{Name: "Café"}), `"Café" already exists here`},
 		{store.ErrReservedName, "that name is reserved"},
 		{store.ErrInvalidRef, "that name cannot be used"},
 		{&store.FileError{Path: "a.yaml", Err: store.ErrExists}, "something with that name already exists here"},

@@ -72,6 +72,23 @@ func (r Ref) base() string { return path.Base(string(r)) }
 
 func (r Ref) join(name string) Ref { return Ref(string(r) + "/" + name) }
 
+// child is the reference of name directly under r, which is empty for the
+// place collections are in.
+func (r Ref) child(name string) Ref {
+	if r == "" {
+		return Ref(name)
+	}
+	return r.join(name)
+}
+
+// above is the collection or folder r is in: empty for a collection.
+func (r Ref) above() Ref {
+	if r.depth() == 1 {
+		return ""
+	}
+	return r.parent()
+}
+
 // sibling is a reference with the same parent and a different last segment.
 func (r Ref) sibling(name string) Ref {
 	if r.depth() == 1 {

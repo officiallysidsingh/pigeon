@@ -6,3 +6,7 @@ func WithFeedDone(d Deps, f func()) Deps {
 	d.feedDone = f
 	return d
 }
+
+// Prepare is prepare, which finds a request by its reference as typed or,
+// failing that, in Unicode's composed form.
+var Prepare = prepare

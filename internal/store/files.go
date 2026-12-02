@@ -27,6 +27,16 @@ var (
 	ErrReservedName = errors.New("reserved name")
 )
 
+// TakenError is the ErrExists of a display name another item in the same
+// place already has. It names the name.
+type TakenError struct{ Name string }
+
+// Error says which name is taken.
+func (e *TakenError) Error() string { return `"` + e.Name + `" ` + ErrExists.Error() }
+
+// Is makes errors.Is(err, ErrExists) true.
+func (*TakenError) Is(target error) bool { return target == ErrExists }
+
 // FileError is the error for any failure to load a file. It names the file.
 type FileError struct {
 	Path string
@@ -134,6 +144,22 @@ func fill(f tempFile, data []byte) error {
 func exists(path string) bool {
 	_, err := os.Lstat(path)
 	return err == nil
+}
+
+// renameFile gives a file another name. Tests replace it to make that
+// fail.
+var renameFile = os.Rename
+
+// sameFile reports whether a and b are on disk and are one file, as two
+// spellings of a name are on a file system that takes them for the same.
+// Tests replace it to stand in for such a file system.
+var sameFile = func(a, b string) bool {
+	fa, err := os.Lstat(a)
+	if err != nil {
+		return false
+	}
+	fb, err := os.Lstat(b)
+	return err == nil && os.SameFile(fa, fb)
 }
 
 // notFound turns "no such file" into ErrNotFound and leaves other errors alone.

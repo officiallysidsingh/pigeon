@@ -130,13 +130,20 @@ and `enter` opens a request, or opens or closes a folder.
   changes nothing.
 - **Duplicate** (`c`): copies the selected request as `<name> copy`.
 - **Move** (`m`): `up`/`down` (or `k`/`j`) choose the destination collection
-  or folder, `enter` moves, `esc` cancels. Collections cannot be moved.
+  or folder, `enter` moves, `esc` cancels. Choosing the one the item is in
+  already changes nothing. Collections cannot be moved.
 - **Delete** (`d`): the question names the item, shortening a very long name
   with `…`, and the last line reads `y delete   n cancel`. `y` deletes; any
   other key cancels. Deleting a collection or folder deletes everything in
   it.
 - **Settings** (`e`): opens the settings of the selected collection or folder;
   see [collection and folder settings](#collection-and-folder-settings).
+
+A name can be in any script. Two items in the same place cannot have the
+same name, compared without regard to case: the bottom line then says
+`"<name>" already exists here`. How a name becomes a file name, and so the
+[reference](#the-command-line) `pigeon run` takes, is in
+[the workspace layout](workspace.md#layout).
 
 After a change, the item created, renamed, moved or copied is selected: the
 folders above it are expanded, and a filter that would hide it is cleared.
@@ -211,14 +218,19 @@ A request with edits not saved is marked `●` before its name, in the sidebar
 and in the pane's title; editing a value back to what it was clears the
 mark. Edits are saved when the request is sent, when another request is
 opened, before the request is renamed, moved or duplicated, and when
-quitting; deleting the request drops them. A request that is not valid, for
-example one with no URL, is not saved: the bottom line shows the first
-problem and how many more there are, and you stay on the request with your
-edits. Renaming or moving the request, or a folder above it, keeps the
-edits.
+quitting; deleting the request drops them. A request that is not finished is
+saved like any other: one with no URL yet, or a gRPC request with no target,
+no method picked, or its discovery set to proto files with none listed yet,
+can be left and come back to. What it lacks is checked
+when it is sent; see [sending and the response](#sending-and-the-response).
+Only a request that cannot be written is not saved, for example one whose
+method was emptied: the bottom line shows the first problem and how many
+more there are, and you stay on the request with your edits. Renaming or
+moving the request, or a folder above it, keeps the edits.
 
 Quitting with `q` or `ctrl+c`, from any pane and from help, saves the open
-request first. When it cannot be saved, quitting asks
+request first, finished or not. When it cannot be saved (its method was
+emptied, or the file cannot be written), quitting asks
 `Discard unsaved changes to "<name>"? y/n`: `y` quits without the edits, and
 `n` or any other key keeps them and stays. The environment editor and the
 settings dialogs ask the same of their own changes; see
@@ -281,7 +293,12 @@ the method opens the picker. The tabs are:
 `ctrl+p` saves the request (a request that cannot be saved says why in the
 bottom line instead) and opens **Pick a method**, which shows `Discovering…`
 while it asks the server by reflection, or reads the proto files; `esc`
-cancels it. Then it lists every method as `service/method`, with its kind
+cancels it. The saved request is checked whole before anything is
+discovered, whichever the source: with no target yet the dialog says
+`invalid request: grpc: target is required` (for `proto` too, though the
+files could be read without a server), and with the source `proto` and no
+proto file listed it says
+`invalid request: grpc: proto discovery needs at least one proto file`. Then it lists every method as `service/method`, with its kind
 beside it (`unary`, `server stream`, `client stream` or `bidi`), in the order
 the server gives them:
 
@@ -349,13 +366,15 @@ and restores it; `tab` restores it and moves on.
 with the terminal's OSC 52 escape and the system clipboard; the bottom line
 says `copied`, or why it failed.
 
-When nothing was sent (a missing variable, a body that is not valid JSON, an
-environment that does not exist) the pane says `Not sent:` and why; when the
-request did not complete it says `Failed:` and the error. A REST request that
-fails after its response began (the timeout passes, or the connection drops,
-while the body is still arriving) shows the status, the headers and the part
-of the body that arrived, under the lines `Failed: <error>` and
-`Received before the failure:`. A request that reaches its `timeout` fails
+When nothing was sent (a request with no URL or target yet, a missing
+variable, a body that is not valid JSON, an environment that does not exist)
+the pane says `Not sent:` and why, for example
+`invalid request: rest: url is required`; the request is saved all the same.
+When the request did not complete the pane says `Failed:` and the error. A
+REST request that fails after its response began (the timeout passes, or the
+connection drops, while the body is still arriving) shows the status, the
+headers and the part of the body that arrived, under the lines
+`Failed: <error>` and `Received before the failure:`. A request that reaches its `timeout` fails
 with `timed out after <timeout>`.
 
 #### Unary gRPC calls
@@ -478,15 +497,18 @@ active one, `none` included when no environment is active, and the picker
 opens with the cursor on it. Typing filters the list, `up`/`down` choose and
 `enter` makes the chosen one active: it is written to `config.yaml`, and the
 top line changes once it is written. `ctrl+n` asks for the name of a new
-environment and opens the editor on it; `ctrl+t` opens the editor on the
+environment and opens the editor on it; saving it there also makes it the
+active one. `ctrl+t` opens the editor on the
 chosen environment; `ctrl+d` asks `Delete environment "<name>"? y/n` and
 deletes it on `y`. Deleting the active environment makes it `none`. Plain
 letters are typed into the filter, so these are `ctrl` keys. `esc` closes the
 picker.
 
 At start-up the environment named in `config.yaml` is used if it still
-exists; otherwise `none` is used, and `config.yaml` is left as it is until
-you pick one. The environment can be changed while a request is being sent or
+exists, found as `--env` finds one: by its name or, when no environment has
+that name, by its file name exactly as written. The top line shows the
+environment's own name. Otherwise `none` is used. Either way `config.yaml`
+is left as it is until you pick one. The environment can be changed while a request is being sent or
 a stream is open; the change applies to the next send.
 
 The **environment editor** fills the window. It holds the name, then a table
@@ -514,8 +536,17 @@ name, every variable needs a name that can be referred to (a letter or `_`,
 then letters, digits, `_`, `.` or `-`), and no two variables may have the
 same name. A changed name renames the environment, and the active
 environment follows it; a name another environment has is refused with
-`something with that name already exists here`. After a save, and after a
+`"<name>" already exists here`. After a save, and after a
 delete, what the open request's variables can be is read again.
+
+Saving a new environment makes it the active one, whichever was active
+before: it is written to `config.yaml`, the top line shows it, and the bottom
+line says `Saved and switched to environment "<name>"`. If `config.yaml`
+cannot be written the environment is saved all the same, the one that was
+active stays, and the bottom line says
+`Saved environment "<name>", but could not switch to it:` and why. Saving an
+environment that already existed says `Saved environment "<name>"` and
+leaves the active one alone.
 
 #### Variables in a request
 
@@ -926,6 +957,11 @@ that could not be completed gives the reason without the URL (for example
 `dial tcp 127.0.0.1:1: connect: connection refused`). The response itself is
 printed exactly as received.
 
+The reference is looked up as you typed it. When no request is there, it is
+looked up once more in Unicode's composed form (NFC), the form pigeon names
+files in, so `pigeon run café/menü` finds the request whether your terminal
+passes `é` as one character or as `e` and a combining accent.
+
 | Flag | Meaning |
 | --- | --- |
 | `--env <name>` | Take variables from this environment. A name that does not exist is an error. |
@@ -1184,7 +1220,7 @@ Run `pigeon completion <shell> --help` for how to install it permanently.
 | --- | --- |
 | 0 | Success: the call completed with a status below 400 (REST) or `OK` (gRPC), or `list` and `version` succeeded. |
 | 1 | The call completed with an error status: 400 or more (REST) or any gRPC code other than `OK`. The response is still printed (for `body` of a gRPC error status, only the one line on standard error). |
-| 2 | Bad usage: an unknown command or flag, a bad `--var` or `--output`, a request or environment that does not exist, a missing variable, an invalid file, or a workspace that cannot be opened. Also a stream that ended with `OK` after a line of standard input was rejected. |
+| 2 | Bad usage: an unknown command or flag, a bad `--var` or `--output`, a request or environment that does not exist, a request that cannot be sent as it is saved (`invalid request: rest: url is required`), a missing variable, an invalid file, or a workspace that cannot be opened. Also a stream that ended with `OK` after a line of standard input was rejected. |
 | 3 | The call could not be completed (connection refused, timeout, cancelled, and so on). |
 
 ### Standard input and output

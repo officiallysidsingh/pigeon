@@ -41,13 +41,32 @@ when they are missing. `pigeon version` does not open the workspace.
 - `collection.yaml` and `folder.yaml` are optional. A directory without one is
   still a collection or folder, with an empty description, `inherit` auth and
   (for a collection) no variables; its name is the directory name.
-- File and directory names are slugs of the name: lower case, every run of
-  characters other than `a-z` and `0-9` becomes one `-`, and an empty result
-  is `untitled`. "Create order" is `create-order.yaml`. The name itself is
-  kept inside the file.
+- File and directory names are slugs of the name: its letters, in lower
+  case, and its digits are kept, in any script, with the marks that combine
+  with them; every other run of characters (spaces, punctuation, symbols,
+  emoji) becomes one `-`, and none is left at either end. "Create order" is
+  `create-order.yaml`, "注文" is `注文.yaml` and "Заказ №5" is `заказ-5.yaml`.
+  The name is first put in Unicode's composed form (NFC), so a name gives the
+  same slug however its accents were typed. Characters that draw nothing by
+  themselves are left out: variation selectors (the one that turns "❤" into
+  the emoji "❤️"), fillers, a mark with no letter or digit before it, and any
+  marks beyond sixteen on one letter, which file systems refuse. A
+  slug is at most 150 bytes, cut between characters and never between a
+  letter and its marks, so a long name still gives a file name every file
+  system takes. A name with no letter or digit, such as "🐦" or "❤️", is
+  `untitled`. The name itself is kept inside the file, whole.
+- When the slug is already used in the same place by an item with another
+  name, the new item gets the slug with `-2`, then `-3`, and so on: "🐦" and
+  "🚀" in one collection are `untitled.yaml` and `untitled-2.yaml`. A moved
+  request or folder keeps its file name, with a number added in the same way
+  when the destination needs it.
+- Two items in the same place cannot have the same name. Requests and folders
+  share the names of a place, as collections share those of the workspace.
+  Names are compared without regard to case or to how accents were typed, so
+  "Café" and "CAFÉ" are the same name; creating, renaming to or moving in a
+  second one is refused with `"<name>" already exists here`.
 - A request cannot be named `collection` or `folder`, because those slugs are
-  the metadata files. A name that clashes with another request or folder in
-  the same place is rejected.
+  the metadata files.
 - A request is referred to by its reference: its path below `collections/`
   without the extension, such as `orders-api/admin/cancel-order`.
 - Other files, such as a stray file directly under `collections/` or a file
@@ -259,16 +278,37 @@ variables:
   - {name: token, value: abc123, secret: true}
 ```
 
-- The display name is kept in `name`; the file name is its slug, so the name
-  "Prod / EU" is stored in `prod-eu.yaml`. A symbolic link at that path is
-  refused.
+- The display name is kept in `name`. A new environment is written to the
+  file its slug gives, by the [same rule](#layout) as a request's: "Prod / EU"
+  is stored in `prod-eu.yaml` and "本番" in `本番.yaml`. When another
+  environment has that file, the new one gets the slug with `-2`, then `-3`,
+  and so on: "🐦" and "🚀" are `untitled.yaml` and `untitled-2.yaml`.
+- An environment is chosen by its `name`, whatever its file is called: the
+  interface, `--env` and `config.yaml` all use the name, compared without
+  regard to case or to how accents were typed. So a file you named yourself,
+  `prod.yaml` holding `name: Production`, is the environment "Production",
+  and a file written by an earlier version under another slug is still
+  found.
+- Its file name, exactly as written and without the extension, is accepted
+  too when no environment has that name: with the file above, `--env prod`
+  and `environment: prod` in `config.yaml` choose "Production", unless
+  another environment is called "prod", which then wins. `Prod` does not
+  choose it, and a name is never turned into a slug to look for a file: with
+  "🐦" in `untitled.yaml`, `--env 🚀` is not found. The interface shows the
+  environment under its own name. A file with no `name` is called by its
+  file name, and listed under it.
+- Two environments cannot have the same name; creating or renaming to a
+  second one is refused with `"<name>" already exists here`. Only names
+  count for that, not file names. A symbolic link where the slug of the name
+  would be is refused.
 - A variable name may appear only once in an environment; a file that repeats
   one is an error. `secret` is optional and defaults to `false`.
 - The interface lists the display names sorted without regard to case. A file
-  that cannot be loaded is left out of the list; loading it by name reports
-  the error.
-- Renaming an environment in the interface writes the file of the new name
-  and then removes the old one; it never replaces another environment's file.
+  that cannot be loaded is left out of the list; choosing it by its file
+  name reports the error.
+- Saving an environment in the interface writes the file its name gives and,
+  when it was in another file (it was renamed, or its file was not named by
+  this rule), removes that one; it never replaces another environment's file.
   A new spelling of the same slug (`local` to `Local`) rewrites the same
   file. When `config.yaml` names the environment, it names the new name
   afterwards; deleting the environment it names clears `environment`.
@@ -372,12 +412,18 @@ is 1, no field is unknown, a duration parses, and a request has a known
 `kind`. An environment file also may not repeat a variable name.
 
 Loading does not check that a request can be sent. That is checked when you
-send it with `pigeon run` or `ctrl+s`, and before the interface saves it: a
-request needs a name, a method and a URL (REST) or a target (gRPC), a known
-body type, TLS mode and auth type, and, with `source: proto`, at least one
-proto file. All the problems are reported together as
-`invalid request: <problem>; <problem>`. A URL that is not `http` or `https`
-is reported when the request is built.
+send it with `pigeon run` or `ctrl+s`: a request needs a name, a method and a
+URL (REST) or a target (gRPC), a known body type, TLS mode and auth type,
+and, with `source: proto`, at least one proto file. All the problems are
+reported together as `invalid request: <problem>; <problem>`, and nothing is
+sent or recorded in the history. A URL that is not `http` or `https` is
+reported when the request is built.
+
+The interface checks the same before it saves a request, except for the
+URL, the target and the proto files: a request that lacks them is a draft,
+and is saved with `url: ""`, `target: ""` or `proto_files: []`, which load
+like any other value. `pigeon list`
+lists a draft, and `pigeon run` refuses it as above, with exit code 2.
 
 The auth of a collection or folder is not checked this way: an unknown
 `auth.type` there is not reported, and because the first level that is not
