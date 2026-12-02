@@ -146,3 +146,40 @@ func TestRunTransportErrorKeepsASecretInTheURLOut(t *testing.T) {
 		require.NotContains(t, recorded, form, "the history file")
 	}
 }
+
+func TestRunWarnsWhenTheBodyWasTruncated(t *testing.T) {
+	const limit = 10 << 20
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(bytes.Repeat([]byte("#"), limit+1))
+	}))
+	t.Cleanup(srv.Close)
+	root := filepath.Join(t.TempDir(), "ws")
+	st, err := store.Open(root)
+	require.NoError(t, err)
+	_, err = st.CreateCollection("demo")
+	require.NoError(t, err)
+	r := core.NewREST("big")
+	r.REST.URL = srv.URL
+	_, err = st.CreateRequest("demo", r)
+	require.NoError(t, err)
+
+	for mode, stdout := range map[string]int{"body": limit, "full": limit, "json": 0} {
+		var out, errb bytes.Buffer
+		d := cli.Deps{
+			Stdout: &out, Stderr: &errb,
+			Getenv:    func(string) string { return "" },
+			HomeDir:   func() (string, error) { return "", nil },
+			NewEngine: cli.DefaultEngine,
+		}
+		args := []string{"--home", root, "run", "demo/big", "--no-history", "-o", mode}
+		require.Equal(t, cli.ExitOK, cli.Execute(context.Background(), d, args), mode)
+		if mode == "json" {
+			require.Contains(t, out.String(), `"truncated":true`)
+			require.Empty(t, errb.String(), "json says so itself")
+			continue
+		}
+		require.Equal(t, stdout, strings.Count(out.String(), "#"), mode)
+		require.True(t, strings.HasSuffix(errb.String(), "pigeon: body truncated at 10 MiB\n"), "%s: %q", mode, errb.String())
+		require.Equal(t, 1, strings.Count(errb.String(), "truncated"), mode)
+	}
+}

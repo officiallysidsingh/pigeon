@@ -954,6 +954,14 @@ Content-Type: application/json
 Sizes below 1024 bytes are shown as `<n> B`, larger ones as `<x.y> kB` or
 `<x.y> MB` (base 1024).
 
+At most 10 MiB (10485760 bytes) of a response body are kept; for a gzip
+response that is 10 MiB of the decoded body. When a body is longer, `body`
+and `full` print the first 10 MiB and then one line on standard error,
+`pigeon: body truncated at 10 MiB`; the exit code does not change. `json`
+prints no warning: its `truncated` is `true` instead. `size`, and the size
+`full` prints, count the bytes received over the network, not the bytes
+printed.
+
 `json` prints one JSON object and a newline. `headers` is a list of
 `{"name","value"}`. `body` is a string when the body is valid UTF-8;
 otherwise it is base64 and an extra `"body_encoding":"base64"` key follows
