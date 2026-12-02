@@ -153,7 +153,8 @@ auth:
 
 A **pair** is `{name, value, enabled}`; `enabled` defaults to `true`, and a
 pair with `enabled: false` is kept in the file but not sent. A query
-parameter, header or form field whose `name` is empty is not sent either.
+parameter, header, form field, multipart part or gRPC metadata entry whose
+`name` is empty is not sent either.
 
 `body.type` is one of:
 

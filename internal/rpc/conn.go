@@ -63,11 +63,12 @@ func (c *Client) dial(spec core.GRPCSpec) (*grpc.ClientConn, error) {
 	return conn, nil
 }
 
-// outgoingMetadata holds the enabled pairs, with names lower-cased.
+// outgoingMetadata holds the enabled pairs that have a name, with names
+// lower-cased. grpc-go refuses a call whose metadata has an empty key.
 func outgoingMetadata(pairs []core.Pair) metadata.MD {
 	md := metadata.MD{}
 	for _, p := range pairs {
-		if p.Enabled {
+		if p.Enabled && p.Name != "" {
 			md.Append(p.Name, p.Value)
 		}
 	}

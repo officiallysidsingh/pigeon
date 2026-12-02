@@ -333,3 +333,27 @@ func TestBuildSkipsRowsWithNoName(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "f=1", string(body))
 }
+
+func TestBuildSkipsPartsWithNoName(t *testing.T) {
+	path := writeFile(t, "note.txt", "file contents")
+	s := spec("POST", "http://example.com")
+	s.Body = core.Body{Type: core.BodyMultipart, Parts: []core.Part{
+		{Value: "lost", Enabled: true}, {File: path, Enabled: true}, {Name: "kept", Value: "v", Enabled: true},
+	}}
+	req, err := rest.Build(context.Background(), s)
+	require.NoError(t, err)
+	_, params, err := mime.ParseMediaType(req.Header.Get("Content-Type"))
+	require.NoError(t, err)
+	// ReadForm would leave out a part with no name itself, so the parts are counted.
+	mr := multipart.NewReader(req.Body, params["boundary"])
+	var names []string
+	for {
+		p, err := mr.NextPart()
+		if err == io.EOF {
+			break
+		}
+		require.NoError(t, err)
+		names = append(names, p.FormName())
+	}
+	require.Equal(t, []string{"kept"}, names)
+}

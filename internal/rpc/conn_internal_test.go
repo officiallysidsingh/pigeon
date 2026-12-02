@@ -82,3 +82,11 @@ func TestDialDisablesServiceConfigLookup(t *testing.T) {
 		t.Fatal("the resolver was not built")
 	}
 }
+
+func TestOutgoingMetadataSkipsRowsWithNoName(t *testing.T) {
+	md := outgoingMetadata([]core.Pair{
+		{Value: "lost", Enabled: true}, {Name: "X-A", Value: "1", Enabled: true}, {Enabled: true},
+		{Name: "x-off", Value: "2"},
+	})
+	require.Equal(t, map[string][]string{"x-a": {"1"}}, map[string][]string(md))
+}

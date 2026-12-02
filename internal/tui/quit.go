@@ -34,7 +34,7 @@ func (m Model) quit() (Model, tea.Cmd) {
 		m = m.ask(m.discard())
 		return m, nil
 	}
-	return m.startSave(e.work, func(m Model) (Model, tea.Cmd) { return m, tea.Quit }, true)
+	return m.startSave(func(m Model) (Model, tea.Cmd) { return m, tea.Quit }, true)
 }
 
 // interrupt is ctrl+c: quit as q does, or, when a discard question is

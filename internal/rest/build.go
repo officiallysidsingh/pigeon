@@ -199,7 +199,7 @@ func multipartPayload(parts []core.Part) (payload, error) {
 	var buf bytes.Buffer
 	w := multipart.NewWriter(&buf)
 	for _, p := range parts {
-		if !p.Enabled {
+		if !p.Enabled || p.Name == "" {
 			continue
 		}
 		if err := writePart(w, p); err != nil {
