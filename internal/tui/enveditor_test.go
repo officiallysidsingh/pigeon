@@ -2,6 +2,8 @@ package tui
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -12,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
+	"github.com/officiallysidsingh/pigeon/internal/engine"
 	"github.com/officiallysidsingh/pigeon/internal/store"
 )
 
@@ -64,13 +67,16 @@ func TestEnvironmentCreateEditDelete(t *testing.T) {
 	assert.Contains(t, dialogText(m), "Saving…")
 	m = settle(t, m, save).m
 	assert.Nil(t, m.dlg)
-	assert.Contains(t, footer(m), `saved environment "dev"`)
+	assert.Contains(t, footer(m), `Saved and switched to environment "dev"`)
+	assert.Equal(t, "dev", m.env, "a new environment becomes the active one")
 	assert.Contains(t, f.calls, "SaveEnvironment  dev")
 	require.Len(t, f.envs, 2)
 	assert.Equal(t, core.Environment{Name: "dev", Variables: []core.Variable{
 		{Name: "base_url", Value: "http://x"}, {Name: "token", Value: "abc", Secret: true}}}, f.envs[1])
 
-	// pick it, then rename it: the header follows
+	// pick another and then it again, then rename it: the header follows
+	m = press(t, m, "ctrl+e", "up", "enter")
+	require.Equal(t, "local", m.env)
 	m = press(t, m, "ctrl+e", "down", "down", "enter")
 	require.Equal(t, "dev", m.env)
 	m = editEnv(t, m, 2)
@@ -362,4 +368,117 @@ func TestRevealEndsWhenSecretChanges(t *testing.T) {
 	assert.Contains(t, dialogText(m), "s3cr3t-token")
 	m = press(t, m, "s", "s")
 	assert.NotContains(t, dialogText(m), "s3cr3t-token", "toggling the secret mark hides it again")
+}
+
+// newEnv creates the environment called name, with the variable base_url,
+// through the picker, and saves it.
+func newEnv(t *testing.T, m Model, name string) Model {
+	t.Helper()
+	m = press(t, m, "ctrl+e", "ctrl+n")
+	m = press(t, typeText(t, m, name), "enter")
+	require.IsType(t, envEditor{}, m.dlg)
+	m = press(t, m, "down", "a")
+	m = press(t, typeText(t, m, "base_url"), "enter", "right", "enter")
+	m = press(t, typeText(t, m, "http://x"), "enter")
+	return press(t, m, "ctrl+s")
+}
+
+func TestNewEnvironmentIsSelected(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "ws")
+	st, err := store.Open(root)
+	require.NoError(t, err)
+	m := plain(t, NewBackend(&engine.Engine{Store: st}))
+	require.Contains(t, header(m), "env: none")
+
+	m = newEnv(t, m, "local")
+	assert.Nil(t, m.dlg)
+	assert.Equal(t, "local", m.env)
+	assert.Contains(t, header(m), "env: local")
+	assert.Equal(t, ` Saved and switched to environment "local"`, trimRight(footer(m)))
+	assert.False(t, m.failed)
+	assert.False(t, m.busy)
+	cfg, err := st.LoadConfig()
+	require.NoError(t, err)
+	assert.Equal(t, "local", cfg.Environment, "config.yaml records it")
+	b, err := os.ReadFile(filepath.Join(root, "config.yaml"))
+	require.NoError(t, err)
+	assert.Contains(t, string(b), "environment: local\n")
+
+	// the picker marks it, and a start-up later it is still the one
+	assert.Contains(t, dialogText(press(t, m, "ctrl+e")), " > local ✓")
+	again := plain(t, NewBackend(&engine.Engine{Store: st}))
+	assert.Contains(t, header(again), "env: local")
+}
+
+func TestNewEnvironmentWhileAnotherIsActive(t *testing.T) {
+	f := stagingFake()
+	m := plain(t, f)
+	require.Equal(t, "staging", m.env)
+	f.calls = nil
+	m = newEnv(t, m, "local")
+	assert.Equal(t, "local", m.env, "a new environment always becomes the active one")
+	assert.Contains(t, header(m), "env: local")
+	assert.Contains(t, footer(m), `Saved and switched to environment "local"`)
+	assert.Equal(t, "local", f.cfg.Environment)
+	assert.Equal(t, []string{"Environments", "SaveEnvironment  local", "Config", "SaveConfig"}, f.calls,
+		"written in the one command, after the environment")
+}
+
+func TestEditingAnEnvironmentDoesNotSwitch(t *testing.T) {
+	f := stagingFake()
+	f.cfg.Environment = ""
+	m := plain(t, f)
+	require.Empty(t, m.env)
+	f.calls = nil
+	m = press(t, editEnv(t, m, 1), "down", "x", "ctrl+s")
+	assert.Nil(t, m.dlg)
+	assert.Empty(t, m.env)
+	assert.Contains(t, header(m), "env: none")
+	assert.Contains(t, footer(m), `saved environment "staging"`)
+	assert.NotContains(t, footer(m), "switched")
+	assert.Zero(t, count(f.calls, "SaveConfig"))
+	assert.Empty(t, f.cfg.Environment)
+
+	// nor does renaming one that is not the active one
+	m = press(t, editEnv(t, m, 1), "enter", "end")
+	m = press(t, typeText(t, m, "2"), "enter", "ctrl+s")
+	assert.Empty(t, m.env)
+	assert.Contains(t, footer(m), `saved environment "staging2"`)
+}
+
+func TestNewEnvironmentThatCannotBeSelected(t *testing.T) {
+	f := stagingFake()
+	m := plain(t, f)
+	f.fail["SaveConfig"] = errors.New("disk \x1b[2Jfull")
+	m = newEnv(t, m, "local")
+	assert.Nil(t, m.dlg, "the environment is saved, so the editor closes")
+	require.Len(t, f.envs, 2)
+	assert.Equal(t, "staging", m.env, "the active one stays")
+	assert.Contains(t, header(m), "env: staging")
+	assert.Equal(t, ` Saved environment "local", but could not switch to it: disk \x1b[2Jfull`, trimRight(footer(m)))
+	assert.True(t, m.failed)
+	assert.False(t, m.busy)
+
+	// a new environment that could not be saved changes nothing
+	delete(f.fail, "SaveConfig")
+	f.fail["SaveEnvironment"] = errors.New("no room")
+	f.calls = nil
+	m = newEnv(t, m, "other")
+	require.IsType(t, envEditor{}, m.dlg)
+	assert.Contains(t, dialogText(m), "no room")
+	assert.Equal(t, "staging", m.env)
+	assert.Zero(t, count(f.calls, "Config"))
+}
+
+func TestQuitWaitsForANewEnvironmentAndItsSelection(t *testing.T) {
+	f := sampleFake()
+	m := plain(t, f)
+	m = press(t, m, "ctrl+e", "ctrl+n")
+	m = press(t, typeText(t, m, "local"), "enter")
+	next, save := m.Update(keyMsg("ctrl+s"))
+	m = press(t, next.(Model), "ctrl+c")
+	require.IsType(t, envEditor{}, m.dlg, "quitting waits for the save")
+	res := settle(t, m, save)
+	assert.True(t, res.quit)
+	assert.Equal(t, "local", f.cfg.Environment)
 }

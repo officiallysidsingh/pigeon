@@ -491,7 +491,8 @@ active one, `none` included when no environment is active, and the picker
 opens with the cursor on it. Typing filters the list, `up`/`down` choose and
 `enter` makes the chosen one active: it is written to `config.yaml`, and the
 top line changes once it is written. `ctrl+n` asks for the name of a new
-environment and opens the editor on it; `ctrl+t` opens the editor on the
+environment and opens the editor on it; saving it there also makes it the
+active one. `ctrl+t` opens the editor on the
 chosen environment; `ctrl+d` asks `Delete environment "<name>"? y/n` and
 deletes it on `y`. Deleting the active environment makes it `none`. Plain
 letters are typed into the filter, so these are `ctrl` keys. `esc` closes the
@@ -529,6 +530,15 @@ same name. A changed name renames the environment, and the active
 environment follows it; a name another environment has is refused with
 `"<name>" already exists here`. After a save, and after a
 delete, what the open request's variables can be is read again.
+
+Saving a new environment makes it the active one, whichever was active
+before: it is written to `config.yaml`, the top line shows it, and the bottom
+line says `Saved and switched to environment "<name>"`. If `config.yaml`
+cannot be written the environment is saved all the same, the one that was
+active stays, and the bottom line says
+`Saved environment "<name>", but could not switch to it:` and why. Saving an
+environment that already existed says `saved environment "<name>"` and
+leaves the active one alone.
 
 #### Variables in a request
 

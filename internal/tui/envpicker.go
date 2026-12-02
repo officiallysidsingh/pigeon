@@ -216,14 +216,18 @@ func (d envPicker) choose(m Model) (Model, tea.Cmd) {
 	m = m.closeDialog()
 	m.busy = true
 	b := m.backend
-	return m, func() tea.Msg {
-		c, err := b.Config()
-		if err == nil {
-			c.Environment = name
-			err = b.SaveConfig(c)
-		}
-		return envChosenMsg{name: name, err: err}
+	return m, func() tea.Msg { return envChosenMsg{name: name, err: chooseEnv(b, name)} }
+}
+
+// chooseEnv writes the environment called name, or none when name is
+// empty, to config.yaml as the active one. It is called from commands.
+func chooseEnv(b Backend, name string) error {
+	c, err := b.Config()
+	if err != nil {
+		return err
 	}
+	c.Environment = name
+	return b.SaveConfig(c)
 }
 
 // gotEnvChosen makes the environment written the active one; a failure
