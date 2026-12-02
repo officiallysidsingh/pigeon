@@ -471,7 +471,7 @@ func (m Model) gotEnvDeleted(msg envDeletedMsg) (Model, tea.Cmd) {
 	if msg.name == m.env {
 		m.env = ""
 	}
-	m.message = `deleted environment "` + clean(msg.name) + `"`
+	m.message = `Deleted environment "` + clean(msg.name) + `"`
 	m.forgetKnown()
 	return m, nil
 }

@@ -101,7 +101,7 @@ func TestEnvironmentCreateEditDelete(t *testing.T) {
 	assert.Len(t, f.envs, 1)
 	assert.Empty(t, m.env)
 	assert.Contains(t, header(m), "env: none")
-	assert.Contains(t, footer(m), `deleted environment "dev2"`)
+	assert.Contains(t, footer(m), `Deleted environment "dev2"`)
 
 	// none can be neither edited nor deleted
 	m = press(t, m, "ctrl+e", "ctrl+t", "ctrl+d")

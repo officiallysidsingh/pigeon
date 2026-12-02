@@ -121,7 +121,7 @@ func TestEnvironmentInAFileNamedByAnOlderRule(t *testing.T) {
 
 	// and deleting it removes it
 	m = press(t, m, "ctrl+e", "ctrl+d", "y")
-	assert.Contains(t, footer(m), "deleted environment \"Café\"")
+	assert.Contains(t, footer(m), "Deleted environment \"Café\"")
 	assert.Contains(t, header(m), "env: none")
 	entries, err = os.ReadDir(envs)
 	require.NoError(t, err)
@@ -213,7 +213,7 @@ func TestActiveEnvironmentStaysWhenAnotherOfItsFileNameChanges(t *testing.T) {
 			require.Contains(t, footer(m), `Saved environment "C"`)
 		} else {
 			m = press(t, m, "ctrl+d", "y")
-			require.Contains(t, footer(m), `eleted environment "A B"`)
+			require.Contains(t, footer(m), `Deleted environment "A B"`)
 		}
 		assert.Contains(t, header(m), "env: a-b", change)
 		assert.Contains(t, dialogText(press(t, m, "ctrl+e")), "a-b ✓", change)
