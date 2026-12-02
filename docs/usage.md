@@ -148,7 +148,9 @@ and `enter` opens a request, or opens or closes a folder.
 - **New request** (`n`): choose REST or gRPC with `left`/`right` or `r`/`g`,
   press `enter`, then type the name and press `enter`. It is created in the
   selected collection or folder, or in the one holding the selected request,
-  and opened.
+  and opened with its URL (for gRPC, its target) ready to type: the request
+  pane has the focus and the line is being edited, so the next keys go into
+  it, whatever they are.
 - **New folder** (`N`): type the name and press `enter`. It is created in the
   same place as a new request. With nothing selected, `N` creates a
   collection. A folder name that starts with `/`, for
@@ -235,16 +237,24 @@ The same holds in the prompts and the filter: letters go into them, so `q`
 types a `q`, and the terminal's cursor shows where. Text longer than the
 field scrolls inside it. Pasted text goes into the name prompts and the
 filter at the cursor, on one line: line breaks and tabs become spaces and
-other control characters are dropped. A paste into the body's text area keeps
-its lines: `\r\n` and `\r` become line breaks, tabs become two spaces (as the
-`tab` key types) and other control characters are dropped. A paste with
-nothing being edited is ignored.
+other control characters are dropped, and so are the spaces and line breaks
+around the text, which a copied line often ends with. A paste into the body's
+text area keeps its lines: `\r\n` and `\r` become line breaks, tabs become
+two spaces (as the `tab` key types) and other control characters are dropped.
+A paste onto a one-line text of the request that is not being edited (the
+URL, a table cell, a field of a tab) starts editing it, with the pasted text
+after what is there. Anywhere else a paste with nothing being edited is
+ignored: pasted text never runs a command.
 
 On the method, `left`/`right` cycle through GET, POST, PUT, PATCH, DELETE,
 HEAD and OPTIONS, and `enter` lets you type any other method. On a type or a
 yes/no setting, `enter` or `space` changes it (`left`/`right` too, for a
-type). In a table `a` adds a row below, `x` deletes the row, `space` enables
-or disables it and `left`/`right` move between its cells.
+type). In a table `a` adds a row below and starts editing its name, `space`
+enables or disables the row and `left`/`right` move between its cells. `x`
+deletes the row, and the bottom line says `Row "X-Trace" removed · u undo`:
+`u` puts the row back where it was. Only the last row deleted can be put
+back, and only until you change tab or change the body's or the auth's type
+(or any other choice); the bottom line shows `u undo` for as long as it can.
 
 A request with edits not saved is marked `●` before its name, in the sidebar
 and in the pane's title; editing a value back to what it was clears the
@@ -826,8 +836,9 @@ Keys of the request pane.
 | `space` | request | toggle the row or setting |
 | `left` | request | previous method or choice; the cell to the left |
 | `right` | request | next method or choice; the cell to the right |
-| `a` | request | add a row below |
+| `a` | request | add a row below and edit its name |
 | `x` | request | delete the row |
+| `u` | request | put back the row just deleted |
 | `ctrl+o` | request | edit the body in $EDITOR |
 | `ctrl+p` | request | pick a gRPC method |
 | `ctrl+g` | request | replace the gRPC message with a template |

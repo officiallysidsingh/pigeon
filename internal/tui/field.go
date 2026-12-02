@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"strings"
+
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
@@ -95,14 +97,15 @@ func (f field) resize(width int) field {
 
 // Update handles a key or a paste. Typed and pasted text is made to fit
 // one line first: line breaks and tabs become spaces and other control
-// characters are dropped.
+// characters are dropped. Pasted text also loses the spaces and line
+// breaks around it, which a copied line often carries.
 func (f field) Update(msg tea.Msg) (field, tea.Cmd) {
 	switch m := msg.(type) {
 	case tea.KeyPressMsg:
 		m.Text = pasted(m.Text)
 		msg = m
 	case tea.PasteMsg:
-		msg = tea.PasteMsg{Content: pasted(m.Content)}
+		msg = tea.PasteMsg{Content: strings.TrimSpace(pasted(m.Content))}
 	}
 	var cmd tea.Cmd
 	f.in, cmd = f.in.Update(msg)

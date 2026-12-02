@@ -23,7 +23,7 @@ func TestNewRequestInCollapsedFolder(t *testing.T) {
 	assert.Contains(t, sidebar(m), ">     GET  X")
 
 	// a folder made in a collapsed folder is shown too
-	m = press(t, selectRef(t, m, "orders-api/v1"), "left", "N")
+	m = press(t, selectRef(t, press(t, m, "enter", "shift+tab"), "orders-api/v1"), "left", "N")
 	m = typeText(t, m, "deep")
 	m = press(t, m, "enter")
 	assert.Equal(t, store.Ref("orders-api/v1/deep"), m.sel)

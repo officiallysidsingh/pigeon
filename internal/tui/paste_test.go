@@ -6,6 +6,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/officiallysidsingh/pigeon/internal/core"
 )
 
 func paste(t *testing.T, m Model, s string) Model {
@@ -33,7 +35,7 @@ func TestPasteIntoNamePrompts(t *testing.T) {
 
 	m = press(t, selectRef(t, m, "orders-api/list-orders"), "r")
 	m = paste(t, m, " (v2)\n")
-	assert.Equal(t, "List orders (v2) ", m.dlg.(promptDialog).field.Value())
+	assert.Equal(t, "List orders(v2)", m.dlg.(promptDialog).field.Value(), "the spaces and line breaks around it go")
 
 	m = press(t, m, "esc", "n", "enter")
 	m = paste(t, m, "Ping\tme")
@@ -48,4 +50,59 @@ func TestPasteIgnoredWithoutAField(t *testing.T) {
 		assert.Nil(t, cmd, "%v", keys)
 		assert.Equal(t, view(m), view(next.(Model)), "%v", keys)
 	}
+}
+
+func TestPasteIsTrimmedInOneLineFields(t *testing.T) {
+	m := openREST(t, sampleFake(), "orders-api/create-order")
+	m = press(t, m, "down", "enter", "ctrl+u")
+	m = paste(t, m, "  \n https://example.test/a\nb \r\n\t ")
+	assert.Equal(t, "https://example.test/a b", work(m).REST.URL)
+
+	// the name prompts and the filter too
+	m = press(t, plain(t, sampleFake()), "N")
+	m = paste(t, m, "\n My API \n")
+	assert.Equal(t, "My API", m.dlg.(promptDialog).field.Value())
+	m = press(t, plain(t, sampleFake()), "/")
+	assert.Equal(t, "ord", paste(t, m, " ord\n").filter)
+
+	// typed spaces stay
+	f := newField(newStyles(true), "", "", 20)
+	f = typeInto(t, f, "space", "a", "space")
+	assert.Equal(t, " a ", f.Value())
+}
+
+func TestPasteNeverRunsACommand(t *testing.T) {
+	f := sampleFake()
+	r := f.reqs["orders-api/create-order"]
+	r.REST.Headers = []core.Pair{{Name: "X-Trace", Value: "on", Enabled: true}}
+	f.reqs["orders-api/create-order"] = r
+	m := press(t, openREST(t, f, "orders-api/create-order"), "]", "]", "down", "down")
+
+	// on a row not being edited the text goes in, after what is there
+	got := paste(t, m, "qax?")
+	assert.True(t, got.editing())
+	assert.Equal(t, []core.Pair{{Name: "X-Traceqax?", Value: "on", Enabled: true}}, work(got).REST.Headers)
+	assert.Nil(t, got.dlg)
+	assert.False(t, got.help)
+
+	// on the URL line too
+	got = paste(t, press(t, m, "up"), "/qax?\n")
+	assert.Equal(t, "https://example.test/orders/qax?", work(got).REST.URL)
+
+	// a choice, a checkbox, an empty table and the body's text take none
+	for _, keys := range [][]string{{"[", "["}, {"]", "]", "down"}, {"["}, {"[", "[", "right", "down"}} {
+		at := press(t, m, keys...)
+		next, cmd := at.Update(tea.PasteMsg{Content: "qax?"})
+		assert.Nil(t, cmd, "%v", keys)
+		assert.Equal(t, view(at), view(next.(Model)), "%v", keys)
+		assert.False(t, next.(Model).editing(), "%v", keys)
+	}
+
+	// nor does a request that cannot be changed, or another pane
+	chat, _, _ := chatStream(t, "{}")
+	assert.False(t, paste(t, chat, "x").editing())
+	assert.False(t, paste(t, press(t, m, "tab"), "x").editing())
+	assert.False(t, paste(t, press(t, m, "?"), "x").editing())
+	entry := press(t, plain(t, historyFake()), "H", "enter", "tab")
+	assert.False(t, paste(t, entry, "x").editing())
 }

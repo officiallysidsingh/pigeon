@@ -234,6 +234,9 @@ type changeSpec struct {
 	// copies marks a copy of target, which leaves target and its stream
 	// alone.
 	copies bool
+	// fresh marks a request made new, whose URL or target is edited as
+	// soon as it opens.
+	fresh bool
 }
 
 // change runs c, then reads the tree again, as tree number gen. A failure
@@ -245,7 +248,7 @@ func change(b Backend, c changeSpec, gen int) tea.Cmd {
 			return errMsg{err: err, change: true}
 		}
 		t := reload(b, ref, c.open, gen)
-		t.change, t.from = true, c.from
+		t.change, t.from, t.fresh = true, c.from, c.fresh
 		return t
 	}
 }
@@ -320,7 +323,8 @@ func (m Model) newRequestPrompt(parent store.Ref, grpc bool) promptDialog {
 		kind, newReq = "gRPC", core.NewGRPC
 	}
 	return m.newPrompt("New "+kind+" request", "", "", func(name string) changeSpec {
-		return changeSpec{run: func() (store.Ref, error) { return b.CreateRequest(parent, newReq(name)) }, open: true}
+		return changeSpec{run: func() (store.Ref, error) { return b.CreateRequest(parent, newReq(name)) }, open: true,
+			fresh: true}
 	})
 }
 
@@ -572,12 +576,18 @@ func (m Model) remove() (Model, tea.Cmd) {
 }
 
 // paste puts pasted text into the text field being edited, if any, at its
-// cursor.
+// cursor. On a one-line text of the request that is not being edited it
+// starts editing, with the text after what is there. Nothing else takes a
+// paste, so that pasted text never runs a command.
 func (m Model) paste(msg tea.PasteMsg) Model {
 	if d, ok := m.dlg.(paster); ok {
 		return d.paste(m, msg)
 	}
 	switch {
+	case m.pasteStartsEdit():
+		e, _ := m.ed()
+		m.setEd(m.openField(e))
+		m, _ = m.typeInto(msg)
 	case m.filtering:
 		m.filterField, _ = m.filterField.Update(msg)
 		m = m.setFilter(m.filterField.Value())
@@ -588,6 +598,16 @@ func (m Model) paste(msg tea.PasteMsg) Model {
 		m, _ = m.typeInto(msg)
 	}
 	return m
+}
+
+// pasteStartsEdit reports whether the keys go to the request pane, with
+// the focus on a one-line text that can be changed and is not being edited.
+func (m Model) pasteStartsEdit() bool {
+	if m.dlg != nil || m.help || m.layout.TooSmall || m.typing() || m.keyPane() != PaneRequest {
+		return false
+	}
+	s, ok := focusedStop(m)
+	return ok && editable(m) && (s.kind == stopField || s.kind == stopRow)
 }
 
 // paste puts pasted text in the prompt's field.

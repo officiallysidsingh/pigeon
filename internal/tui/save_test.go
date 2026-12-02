@@ -57,7 +57,7 @@ func TestEditURLMarksModified(t *testing.T) {
 	assert.Contains(t, sidebarText(m), "GET  List orders")
 
 	// so does deleting a row added
-	m = press(t, m, "]", "down", "a", "x")
+	m = press(t, m, "]", "down", "a", "enter", "x")
 	assert.False(t, m.modified())
 
 	// the marker is peach

@@ -29,7 +29,7 @@ func TestPairsAddToggleDelete(t *testing.T) {
 	m = press(t, m, "x", "space", "left") // nothing to delete, toggle or move
 	assert.Empty(t, work(m).REST.Params)
 
-	m = press(t, m, "a", "enter")
+	m = press(t, m, "a")
 	m = typeText(t, m, "page")
 	m = press(t, m, "enter", "right", "i")
 	m = typeText(t, m, "{{n}}")
@@ -43,8 +43,8 @@ func TestPairsAddToggleDelete(t *testing.T) {
 	assert.Equal(t, pairRow(false, "page", "{{n}}", 1), paneLines(m)[2])
 	assert.Equal(t, " Body  [Params]  Headers   Auth   Settings", paneLines(m)[1])
 
-	// a adds a row below and moves to its first cell
-	m = press(t, m, "a")
+	// a adds a row below and edits its first cell
+	m = press(t, m, "a", "enter")
 	require.Len(t, work(m).REST.Params, 2)
 	assert.Equal(t, core.Pair{Enabled: true}, work(m).REST.Params[1])
 	assert.Equal(t, pairRow(true, "", "", 0), paneLines(m)[3])
@@ -121,7 +121,7 @@ func TestFormAndMultipartTables(t *testing.T) {
 	m := openREST(t, sampleFake(), "orders-api/create-order")
 	m = press(t, m, "down", "down", "right", "right", "right")
 	assert.Equal(t, core.BodyForm, work(m).REST.Body.Type)
-	m = press(t, m, "down", "a", "i")
+	m = press(t, m, "down", "a")
 	m = typeText(t, m, "qty")
 	m = press(t, m, "enter", "right", "enter")
 	m = typeText(t, m, "2")
@@ -130,7 +130,7 @@ func TestFormAndMultipartTables(t *testing.T) {
 
 	m = press(t, m, "up", "right")
 	assert.Equal(t, core.BodyMultipart, work(m).REST.Body.Type)
-	m = press(t, m, "down", "a", "right", "right", "enter")
+	m = press(t, m, "down", "a", "enter", "right", "right", "enter")
 	m = typeText(t, m, "/tmp/a.png")
 	m = press(t, m, "enter", "right", "space")
 	assert.Equal(t, []core.Part{{File: "/tmp/a.png"}}, work(m).REST.Body.Parts)
@@ -166,4 +166,125 @@ func TestTablesFitTheWindow(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestAddRowStartsEditingItsName(t *testing.T) {
+	f := sampleFake()
+	r := f.reqs["orders-api/create-order"]
+	r.REST.Body.Type = core.BodyForm
+	f.reqs["orders-api/create-order"] = r
+	for name, tt := range map[string]struct {
+		keys []string
+		rows func(core.Request) []core.Pair
+	}{
+		"Params":  {[]string{"]", "down", "down"}, func(r core.Request) []core.Pair { return r.REST.Params }},
+		"Headers": {[]string{"]", "]", "down", "down"}, func(r core.Request) []core.Pair { return r.REST.Headers }},
+		"form":    {[]string{"down", "down", "down"}, func(r core.Request) []core.Pair { return r.REST.Body.Form }},
+	} {
+		m := press(t, openREST(t, f, "orders-api/create-order"), tt.keys...)
+		m = press(t, m, "a")
+		assert.True(t, m.editing(), name)
+		assert.Equal(t, " esc done  enter done  ctrl+s send", trimRight(footer(m)), name)
+		m = typeText(t, m, "page")
+		assert.Equal(t, []core.Pair{{Name: "page", Enabled: true}}, tt.rows(work(m)), name)
+		m = press(t, m, "enter")
+		assert.False(t, m.editing(), name)
+
+		// below a row too, and the letters of the commands are typed
+		m = typeText(t, press(t, m, "a"), "qax?")
+		assert.Equal(t, []core.Pair{{Name: "page", Enabled: true}, {Name: "qax?", Enabled: true}}, tt.rows(work(m)), name)
+	}
+}
+
+func TestAddRowDuringAStreamDoesNothing(t *testing.T) {
+	m, _, _ := chatStream(t, "{}")
+	m = press(t, m, "]", "down", "down", "a")
+	assert.False(t, m.editing())
+	assert.Empty(t, work(m).GRPC.Metadata)
+}
+
+// traced is a request with three headers, focus on the second, X-Trace.
+func traced(t *testing.T) Model {
+	t.Helper()
+	f := sampleFake()
+	r := f.reqs["orders-api/create-order"]
+	r.REST.Headers = []core.Pair{{Name: "Accept", Value: "*/*", Enabled: true}, {Name: "X-Trace", Value: "on"},
+		{Name: "X-Last", Enabled: true}}
+	f.reqs["orders-api/create-order"] = r
+	return press(t, openREST(t, f, "orders-api/create-order"), "]", "]", "down", "down", "down")
+}
+
+func TestRemoveRowCanBeUndone(t *testing.T) {
+	m := traced(t)
+	before := work(m).REST.Headers
+	assert.NotContains(t, m.hints(), "u undo")
+	m = press(t, m, "u")
+	assert.Equal(t, before, work(m).REST.Headers, "nothing to undo yet")
+
+	m = press(t, m, "x")
+	assert.Equal(t, ` Row "X-Trace" removed · u undo`, trimRight(footer(m)))
+	assert.False(t, m.failed)
+	assert.Empty(t, m.message, "a note, not a refusal")
+	assert.Len(t, work(m).REST.Headers, 2)
+
+	// the note passes with the next key, and the hint stays
+	m = press(t, m, "up")
+	assert.Contains(t, m.hints(), "u undo")
+	assert.Contains(t, footer(m), "x remove  space on/off  u undo")
+
+	// u puts it back where it was, and the focus on it
+	m = press(t, m, "u")
+	assert.Equal(t, before, work(m).REST.Headers)
+	assert.Equal(t, pairRow(false, "X-Trace", "on", 0), paneLines(m)[3])
+	assert.NotContains(t, m.hints(), "u undo")
+
+	// a second u does nothing
+	m = press(t, m, "u")
+	assert.Equal(t, before, work(m).REST.Headers)
+
+	// leaving the tab forgets it
+	m = press(t, m, "x", "[", "]", "u")
+	assert.Len(t, work(m).REST.Headers, 2)
+	assert.NotContains(t, m.hints(), "u undo")
+
+	// the last row, removed, comes back as the last
+	m = press(t, m, "down", "down", "down", "x")
+	assert.Equal(t, ` Row "X-Last" removed · u undo`, trimRight(footer(m)))
+	m = press(t, m, "x", "u")
+	assert.Equal(t, []core.Pair{{Name: "Accept", Value: "*/*", Enabled: true}}, work(m).REST.Headers, "one level only")
+}
+
+func TestRemoveRowNote(t *testing.T) {
+	// a row with no name is not quoted, a long name is cut, and a hostile
+	// one is made safe to draw
+	m := press(t, traced(t), "a", "enter", "x")
+	assert.Equal(t, " Row removed · u undo", trimRight(footer(m)))
+	m = press(t, m, "a")
+	m = typeText(t, m, strings.Repeat("n", 50))
+	m = press(t, m, "enter", "x")
+	assert.Equal(t, ` Row "`+strings.Repeat("n", 29)+`…" removed · u undo`, trimRight(footer(m)))
+
+	// a list of paths has rows too
+	g := press(t, openREST(t, grpcFake(), notifyRef), "[", "down", "down", "down", "enter", "down")
+	require.Equal(t, wProtoFiles, g.open.ed.at().what)
+	g = press(t, g, "a")
+	g = typeText(t, g, "a.proto")
+	g = press(t, g, "enter", "x")
+	assert.Equal(t, ` Row "a.proto" removed · u undo`, trimRight(footer(g)))
+	g = press(t, g, "u")
+	assert.Equal(t, []string{"a.proto"}, work(g).GRPC.Discovery.ProtoFiles)
+
+	// the parts of a multipart body
+	f := sampleFake()
+	r := f.reqs["orders-api/create-order"]
+	r.REST.Body.Type = core.BodyMultipart
+	r.REST.Body.Parts = []core.Part{{Name: "file", File: "a.png", Enabled: true}}
+	f.reqs["orders-api/create-order"] = r
+	p := press(t, openREST(t, f, "orders-api/create-order"), "down", "down", "down", "x")
+	assert.Empty(t, work(p).REST.Body.Parts)
+	assert.Equal(t, r.REST.Body.Parts, work(press(t, p, "u")).REST.Body.Parts)
+
+	// changing the body's type forgets the removal
+	p = press(t, p, "up", "right", "left", "u")
+	assert.Empty(t, work(p).REST.Body.Parts)
 }

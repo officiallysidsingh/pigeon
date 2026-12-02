@@ -71,7 +71,8 @@ type editor struct {
 	offset      int // the first content line shown
 	edit        editing
 	source      source
-	revealed    bool // the focused secret field is shown
+	revealed    bool     // the focused secret field is shown
+	undo        *removed // the row last deleted from a table of this tab
 }
 
 // newEditor is the editor for r, just loaded.
@@ -181,23 +182,27 @@ func (e editor) move(n int) editor {
 }
 
 // turn shows the tab n places away. Focus in a tab goes to the first row
-// of the new one; on the first line it stays.
+// of the new one; on the first line it stays. A row deleted in the tab
+// left can no longer be put back.
 func (e editor) turn(n int) editor {
 	count := tab(len(e.tabs()))
 	e.tab = (e.tab + tab(n) + count) % count
 	if e.focus >= headStops {
 		e.focus, e.col, e.revealed = headStops, 0, false
 	}
-	e.offset = 0
+	e.offset, e.undo = 0, nil
 	return e
 }
 
-// cycle changes the focused choice, or the method, by n values.
+// cycle changes the focused choice, or the method, by n values. The
+// tables shown may change with it, so a deleted row can no longer be put
+// back.
 func (e editor) cycle(n int) editor {
 	c, ok := choices[e.at().what]
 	if !ok {
 		return e
 	}
+	e.undo = nil
 	return e.change(func(r *core.Request) { c.set(r, next(c.values, c.get(*r), n)) })
 }
 

@@ -49,7 +49,7 @@ func TestNewRequestFlow(t *testing.T) {
 	assert.Equal(t, store.Ref("orders-api/new-one"), m.open.ref)
 
 	// inside the selected folder, as gRPC
-	m = selectRef(t, m, "orders-api/v1")
+	m = selectRef(t, press(t, m, "enter", "shift+tab"), "orders-api/v1")
 	m = press(t, m, "n", "g", "enter")
 	assert.Contains(t, view(m), "New gRPC request")
 	m = typeText(t, m, "Ping")
@@ -59,7 +59,7 @@ func TestNewRequestFlow(t *testing.T) {
 
 	// esc cancels either step, and an empty name is not sent
 	f.calls = nil
-	m = press(t, m, "n", "esc")
+	m = press(t, m, "enter", "shift+tab", "n", "esc")
 	assert.Nil(t, m.dlg)
 	m = press(t, m, "n", "enter", "enter", "space", "enter", "esc")
 	assert.Nil(t, m.dlg)

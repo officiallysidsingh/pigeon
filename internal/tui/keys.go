@@ -67,8 +67,9 @@ const (
 	actSpace       = "toggle the row or setting"
 	actLeft        = "previous method or choice; the cell to the left"
 	actRight       = "next method or choice; the cell to the right"
-	actAddRow      = "add a row below"
+	actAddRow      = "add a row below and edit its name"
 	actDelRow      = "delete the row"
+	actUndoRow     = "put back the row just deleted"
 	actSend        = "send the request, saving it first; on a stream, the message"
 	actCancel      = "cancel the request being sent, or the stream"
 	actScrollUp    = "scroll up"
@@ -147,6 +148,7 @@ var Keys = []KeyBinding{
 	{Keys: []string{"right"}, Pane: paneRequest, Action: actRight},
 	{Keys: []string{"a"}, Pane: paneRequest, Action: actAddRow, Hint: "add", Rank: 30, When: onTable},
 	{Keys: []string{"x"}, Pane: paneRequest, Action: actDelRow, Hint: "remove", Rank: 31, When: onTableRow},
+	{Keys: []string{"u"}, Pane: paneRequest, Action: actUndoRow, Hint: "undo", Rank: 33, When: canUndoRow},
 	{Keys: []string{"ctrl+o"}, Pane: paneRequest, Action: actExternal, Hint: "editor", Rank: 70, When: onText},
 	{Keys: []string{"ctrl+p"}, Pane: paneRequest, Action: actPick, Hint: "method", Rank: 40, When: canPick},
 	{Keys: []string{"ctrl+g"}, Pane: paneRequest, Action: actTemplate, Hint: "template", Rank: 41, When: canTemplate},
@@ -195,8 +197,9 @@ var actions = map[string]handler{
 	actSpace:       func(m Model) (Model, tea.Cmd) { return m.withEditor(editor.space) },
 	actLeft:        func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.side(-1) }) },
 	actRight:       func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.side(1) }) },
-	actAddRow:      func(m Model) (Model, tea.Cmd) { return m.withEditor(editor.addRow) },
-	actDelRow:      func(m Model) (Model, tea.Cmd) { return m.withEditor(editor.deleteRow) },
+	actAddRow:      Model.addRow,
+	actDelRow:      Model.removeRow,
+	actUndoRow:     func(m Model) (Model, tea.Cmd) { return m.withEditor(editor.undoRow) },
 	actSend:        Model.send,
 	actCancel:      Model.cancelSend,
 	actScrollUp:    scrolling("up"),

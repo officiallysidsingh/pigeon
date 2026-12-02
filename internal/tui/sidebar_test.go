@@ -552,3 +552,56 @@ func TestLeftUnderAKeptFilterGoesToTheContainer(t *testing.T) {
 	assert.Contains(t, sidebar(press(t, in, "left")), ">     ▸ deep")
 	assert.Contains(t, sidebar(press(t, in, "enter")), ">     ▸ deep")
 }
+
+func TestNewRequestStartsEditingTheURL(t *testing.T) {
+	f := sampleFake()
+	m := press(t, selectRef(t, plain(t, f), "orders-api"), "n", "enter")
+	m = typeText(t, m, "Fresh")
+	m = press(t, m, "enter")
+	require.NotNil(t, m.open)
+	assert.Equal(t, PaneRequest, m.focus)
+	assert.True(t, m.editing())
+	m = typeText(t, m, "qax?")
+	assert.Equal(t, "qax?", work(m).REST.URL)
+	assert.Nil(t, m.dlg)
+	assert.False(t, m.help)
+
+	// a request opened from the sidebar is not put in edit mode
+	m = press(t, m, "enter", "shift+tab")
+	m = press(t, selectRef(t, m, "orders-api/list-orders"), "enter")
+	assert.False(t, m.editing())
+	assert.Equal(t, PaneSidebar, m.focus)
+}
+
+func TestNewRequestStartsEditingTheTarget(t *testing.T) {
+	f := sampleFake()
+	m := press(t, selectRef(t, plain(t, f), "orders-api"), "n", "g", "enter")
+	m = typeText(t, m, "Fresh")
+	m = press(t, m, "enter")
+	assert.Equal(t, PaneRequest, m.focus)
+	assert.True(t, m.editing())
+	m = typeText(t, m, "qax?:1")
+	assert.Equal(t, "qax?:1", work(m).GRPC.Target)
+}
+
+func TestNewRequestOpeningBehindTheExpandedResponse(t *testing.T) {
+	m := press(t, selectRef(t, plain(t, sampleFake()), "orders-api"), "n", "enter")
+	m = typeText(t, m, "Fresh")
+	next, created := m.Update(keyMsg("enter"))
+	m = press(t, next.(Model), "tab", "tab", "z")
+	require.True(t, m.expanded)
+	m = settle(t, m, created).m
+	assert.False(t, m.expanded, "the request pane is shown again")
+	assert.Equal(t, PaneRequest, m.focus)
+	assert.True(t, m.editing())
+}
+
+func TestNewRequestThatCannotBeReadIsNotEdited(t *testing.T) {
+	f := sampleFake()
+	f.fail["LoadRequest"] = assert.AnError
+	m := press(t, selectRef(t, plain(t, f), "orders-api"), "n", "enter")
+	m = typeText(t, m, "Fresh")
+	m = press(t, m, "enter")
+	assert.False(t, m.editing())
+	assert.Equal(t, PaneSidebar, m.focus)
+}

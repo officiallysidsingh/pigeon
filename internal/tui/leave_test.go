@@ -234,10 +234,8 @@ func draftIn(t *testing.T) (Model, *store.Store) {
 	m = press(t, typeText(t, m, "Draft"), "enter")
 	require.NotNil(t, m.open)
 	require.Equal(t, store.Ref("c/draft"), m.open.ref)
-	for m.focus != PaneRequest {
-		m = press(t, m, "tab")
-	}
-	m = press(t, m, "down", "down", "right", "down", "enter")
+	require.Equal(t, PaneRequest, m.focus)
+	m = press(t, m, "enter", "down", "right", "down", "enter")
 	m = press(t, typeText(t, m, "{}"), "esc")
 	require.Equal(t, "{}", work(m).REST.Body.Content)
 	require.Empty(t, work(m).REST.URL)
@@ -301,9 +299,8 @@ func TestLeavingAGRPCDraftSavesIt(t *testing.T) {
 	m = press(t, typeText(t, m, "Call"), "enter")
 	require.Equal(t, store.Ref("c/call"), m.open.ref)
 	require.Equal(t, core.KindGRPC, work(m).Kind)
-	for m.focus != PaneRequest {
-		m = press(t, m, "tab")
-	}
+	require.Equal(t, PaneRequest, m.focus)
+	m = press(t, m, "enter")
 	e := m.open.ed
 	e.work.GRPC.Message = `{"n": 1}`
 	m.setEd(e)
