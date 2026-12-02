@@ -22,32 +22,62 @@ func fold(name string) string {
 	return norm.NFC.String(strings.Map(unicode.ToLower, norm.NFC.String(name)))
 }
 
+// maxMarks is how many marks a slug keeps after one letter or digit. No
+// writing system stacks as many, and file systems refuse a name with a
+// run of more than about thirty (APFS: "illegal byte sequence").
+const maxMarks = 16
+
 // Slug turns a display name into a file name: its letters, in lower case,
 // and digits, of any script, with the marks that combine with them, and
 // every other run of characters becoming a single dash. Characters that
 // draw nothing (variation selectors, fillers) are left out, a mark is kept
-// only after something it combines with, and the result is cut to maxSlug
-// bytes. A name with nothing to keep is "untitled".
+// only after something it combines with, and no more than maxMarks of
+// them, and the result is cut to maxSlug bytes. A name with nothing to
+// keep is "untitled".
 func Slug(name string) string {
 	var b strings.Builder
-	dash, kept := false, false
+	dash, kept, marks := false, false, 0
 	for _, r := range fold(name) {
-		switch {
-		case invisible(r):
-		case unicode.IsLetter(r), unicode.IsDigit(r), kept && unicode.IsMark(r):
+		switch slugRune(r, kept, marks) {
+		case keepRune:
 			if dash && b.Len() > 0 {
 				b.WriteByte('-')
 			}
 			b.WriteRune(r)
-			dash, kept = false, true
-		default:
+			dash, kept, marks = false, true, marks+1
+			if !unicode.IsMark(r) {
+				marks = 0
+			}
+		case separator:
 			dash, kept = true, false
 		}
 	}
-	if b.Len() == 0 {
-		return "untitled"
+	// leaving a character out can bring together a letter and a mark that
+	// compose
+	if slug := capSlug(norm.NFC.String(b.String())); slug != "" {
+		return slug
 	}
-	return capSlug(norm.NFC.String(b.String()))
+	return "untitled"
+}
+
+// What Slug does with a character.
+const (
+	leaveOut = iota
+	keepRune
+	separator
+)
+
+// slugRune says what Slug does with r, after a character it kept or not,
+// and after marks marks in a row.
+func slugRune(r rune, kept bool, marks int) int {
+	mark := unicode.IsMark(r)
+	switch {
+	case invisible(r), mark && kept && marks >= maxMarks:
+		return leaveOut
+	case unicode.IsLetter(r), unicode.IsDigit(r), mark && kept:
+		return keepRune
+	}
+	return separator
 }
 
 // invisible reports whether r draws nothing by itself and is left out of
@@ -59,7 +89,8 @@ func invisible(r rune) bool {
 
 // capSlug cuts s to at most maxSlug bytes: between characters, never
 // between a letter and a mark that follows it, and leaving no dash at the
-// end.
+// end. A letter with all its marks is shorter than maxSlug, so something
+// is always left.
 func capSlug(s string) string {
 	if len(s) <= maxSlug {
 		return s
@@ -68,7 +99,7 @@ func capSlug(s string) string {
 	for !utf8.RuneStart(s[cut]) {
 		cut--
 	}
-	for r, _ := utf8.DecodeRuneInString(s[cut:]); unicode.IsMark(r); r, _ = utf8.DecodeRuneInString(s[cut:]) {
+	for r, _ := utf8.DecodeRuneInString(s[cut:]); cut > 0 && unicode.IsMark(r); r, _ = utf8.DecodeRuneInString(s[cut:]) {
 		_, size := utf8.DecodeLastRuneInString(s[:cut])
 		cut -= size
 	}

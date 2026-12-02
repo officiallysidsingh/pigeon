@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"strings"
@@ -502,4 +503,71 @@ func TestMoveIntoThePlaceItIsInChangesNothing(t *testing.T) {
 	// what is not there is still not found
 	_, err = s.Move("c/ghost", coll)
 	require.ErrorIs(t, err, store.ErrNotFound)
+}
+
+func TestSlugIsNeverEmpty(t *testing.T) {
+	marks := strings.Repeat("́", 100)
+	got := store.Slug("x" + marks)
+	require.NotEmpty(t, got)
+	require.LessOrEqual(t, len(got), 150)
+	require.True(t, strings.HasPrefix(got, "x"), "%q", got)
+	require.True(t, utf8.ValidString(got))
+	require.Equal(t, "x"+strings.Repeat("\u0301", 16), got, "no more marks than any writing puts on a letter")
+	got = store.Slug("ab" + marks)
+	require.Equal(t, "ab"+strings.Repeat("\u0301", 16), got)
+	// a long name made of such letters is cut between them, and never to nothing
+	got = store.Slug(strings.Repeat("x"+marks, 20))
+	require.Equal(t, strings.Repeat("x"+strings.Repeat("\u0301", 16), 4), got)
+	// marks of four bytes each: a letter with all it keeps still fits
+	got = store.Slug(strings.Repeat("\U00010a0d", 2) + strings.Repeat("\U000e0100", 3) + "y" + strings.Repeat("\U0001e8d0", 100) + "z")
+	require.Equal(t, "y"+strings.Repeat("\U0001e8d0", 16)+"z", got)
+	require.Equal(t, "untitled", store.Slug(marks))
+
+	// a name like that can be given to anything
+	s, root := openAt(t)
+	name := "x" + marks
+	coll, err := s.CreateCollection(name)
+	require.NoError(t, err)
+	require.Equal(t, store.Ref(store.Slug(name)), coll)
+	ref, err := s.CreateRequest(coll, core.NewREST(name))
+	require.NoError(t, err)
+	r, err := s.LoadRequest(ref)
+	require.NoError(t, err)
+	require.Equal(t, name, r.Name)
+	_, err = s.CreateFolder(coll, name+"!")
+	require.NoError(t, err)
+	require.NoError(t, s.SaveEnvironment(core.Environment{Name: name}))
+	require.Equal(t, []string{store.Slug(name) + ".yaml"}, envFiles(t, root))
+	env, err := s.LoadEnvironment(name)
+	require.NoError(t, err)
+	require.Equal(t, name, env.Name)
+}
+
+// TestSlugOfGeneratedNames makes names out of the pieces that have gone
+// wrong before, with a fixed seed, and checks what every slug must be.
+func TestSlugOfGeneratedNames(t *testing.T) {
+	pieces := []string{"a", "Z", "9", "é", "é", "ß", "İ", "Σ", "ς", "注", "文", "ऑ", "र्", "क", "्", "́", "̣",
+		"ͅ", "️", "᠋", "\U000e0100", "ㅤ", "\u200d", "͏", "❤", "☀", "🐦", "🚀", " ", "-", "_", "/", `\`,
+		".", "..", "\x00", "№", "مرحبا", "Заказ", strings.Repeat("́", 90), strings.Repeat("注", 60), strings.Repeat("a", 149),
+		strings.Repeat("-", 200), strings.Repeat("ẹ́", 40), strings.Repeat("️", 80)}
+	rng := rand.New(rand.NewPCG(2026, 12))
+	for range 500 {
+		var b strings.Builder
+		for range 1 + rng.IntN(12) {
+			b.WriteString(pieces[rng.IntN(len(pieces))])
+		}
+		name := b.String()
+		got := store.Slug(name)
+		require.NotEmpty(t, got, "%q", name)
+		require.LessOrEqual(t, len(got), 150, "%q", name)
+		require.True(t, utf8.ValidString(got), "%q", name)
+		require.False(t, strings.HasPrefix(got, "-") || strings.HasSuffix(got, "-"), "%q: %q", name, got)
+		require.False(t, strings.ContainsAny(got, `/\.`+"\x00"), "%q: %q", name, got)
+		for i, r := range got {
+			require.False(t, i == 0 && unicode.IsMark(r), "%q: %q starts with a mark", name, got)
+			require.False(t, unicode.Is(unicode.Variation_Selector, r), "%q: %U", name, r)
+			require.False(t, unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r), "%q: %U", name, r)
+		}
+		require.Equal(t, got, store.Slug(got), "%q: the slug of a slug is itself", name)
+	}
 }

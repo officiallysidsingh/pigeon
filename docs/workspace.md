@@ -49,7 +49,8 @@ when they are missing. `pigeon version` does not open the workspace.
   The name is first put in Unicode's composed form (NFC), so a name gives the
   same slug however its accents were typed. Characters that draw nothing by
   themselves are left out: variation selectors (the one that turns "❤" into
-  the emoji "❤️"), fillers, and a mark with no letter or digit before it. A
+  the emoji "❤️"), fillers, a mark with no letter or digit before it, and any
+  marks beyond sixteen on one letter, which file systems refuse. A
   slug is at most 150 bytes, cut between characters and never between a
   letter and its marks, so a long name still gives a file name every file
   system takes. A name with no letter or digit, such as "🐦" or "❤️", is
