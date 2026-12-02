@@ -580,7 +580,7 @@ func (m Model) paste(msg tea.PasteMsg) Model {
 	switch {
 	case m.filtering:
 		m.filterField, _ = m.filterField.Update(msg)
-		m.filter = m.filterField.Value()
+		m = m.setFilter(m.filterField.Value())
 	case m.hist.filtering:
 		m.hist.field, _ = m.hist.field.Update(msg)
 		m.hist.filter = m.hist.field.Value()

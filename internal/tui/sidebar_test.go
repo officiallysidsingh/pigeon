@@ -158,20 +158,20 @@ func TestSidebarFilter(t *testing.T) {
 
 	m = press(t, m, "backspace", "backspace", "backspace", "backspace", "backspace")
 	m = typeText(t, m, "v1")
-	assert.Equal(t, []string{" /v1", "> ▾ orders-api", "    ▾ v1"}, sidebar(m))
+	assert.Equal(t, []string{" /v1", "  ▾ orders-api", ">   ▾ v1", "      GET  Get order"}, sidebar(m))
 	assertCursorAfter(t, m, " /v1", " /v1")
 
 	// enter keeps the filter and gives the keys back to the sidebar
 	m = press(t, m, "enter", "j")
 	assert.False(t, m.filtering)
-	assert.Equal(t, []string{" /v1", "  ▾ orders-api", ">   ▾ v1"}, sidebar(m))
+	assert.Equal(t, []string{" /v1  (esc clears)", "  ▾ orders-api", "    ▾ v1", ">     GET  Get order"}, sidebar(m))
 	assert.Nil(t, m.View().Cursor)
 
 	// a collapsed container still shows its matches
 	m = press(t, m, "/", "backspace", "backspace")
 	m = typeText(t, m, "notify")
-	m = press(t, m, "enter", "k", "left")
-	assert.Equal(t, []string{" /notify", "> ▾ go-notify", "    gRPC Notify"}, sidebar(m))
+	m = press(t, m, "enter", "left")
+	assert.Equal(t, []string{" /notify  (esc clears)", "> ▾ go-notify", "    gRPC Notify"}, sidebar(m))
 
 	m = press(t, m, "/")
 	m = typeText(t, m, "zzz")
@@ -405,4 +405,119 @@ func TestStaleOpenIgnored(t *testing.T) {
 	// the first load finishes last
 	m = settle(t, m, first).m
 	assert.Equal(t, store.Ref("orders-api/list-orders"), m.open.ref)
+}
+
+func TestEscClearsAKeptFilter(t *testing.T) {
+	m := press(t, plain(t, sampleFake()), "/")
+	m = typeText(t, m, "get")
+	m = press(t, m, "enter")
+	require.False(t, m.filtering)
+	require.Equal(t, store.Ref("orders-api/v1/get-order"), selectedRef(m))
+	assert.Equal(t, " esc clear filter  enter open  n new  N folder  / filter  H history  tab pane  ? help  q quit",
+		trimRight(footer(m)))
+
+	m = press(t, m, "esc")
+	assert.Empty(t, m.filter)
+	assert.Equal(t, store.Ref("orders-api/v1/get-order"), selectedRef(m), "the selection stays on the same item")
+	assert.Equal(t, []string{"  ▾ go-notify", "    gRPC Notify", "  ▾ orders-api", "    ▾ v1", ">     GET  Get order",
+		"    GET  List orders", "    POST Create order"}, sidebar(m))
+	assert.NotContains(t, footer(m), "esc clear filter")
+
+	// the item stays selected and shown when its folder was collapsed
+	m = press(t, m, "left", "left", "/")
+	m = typeText(t, m, "get")
+	m = press(t, m, "enter", "esc")
+	assert.Equal(t, store.Ref("orders-api/v1/get-order"), selectedRef(m))
+	assert.Contains(t, sidebar(m), ">     GET  Get order")
+
+	// with no filter kept esc does nothing in the tree
+	next, cmd := m.Update(keyMsg("esc"))
+	assert.Nil(t, cmd)
+	assert.Equal(t, view(m), view(next.(Model)))
+
+	// at 80 columns the filter's key and help both stay
+	narrow := press(t, start(t, Options{Backend: sampleFake(), NoColor: true}, 80, 24), "/", "o", "enter")
+	assert.True(t, strings.HasPrefix(footer(narrow), " esc clear filter  enter open  "), footer(narrow))
+	assert.Contains(t, footer(narrow), "  ? help")
+}
+
+func TestEscStopsALookUpBeforeItClearsTheFilter(t *testing.T) {
+	m := openREST(t, grpcFake(), notifyRef)
+	m = press(t, m, "shift+tab", "/", "n", "enter", "tab")
+	next, _ := m.Update(keyMsg("ctrl+g"))
+	m = press(t, next.(Model), "shift+tab")
+	require.True(t, m.tmpl.on)
+	m = press(t, m, "esc")
+	assert.False(t, m.tmpl.on, "the look-up stops first")
+	assert.Equal(t, "n", m.filter)
+	m = press(t, m, "esc")
+	assert.Empty(t, m.filter)
+
+	// in the history esc still goes back to the collections
+	h := press(t, plain(t, historyFake()), "/", "o", "enter", "H", "esc")
+	assert.False(t, h.hist.on)
+	assert.Equal(t, "o", h.filter, "the tree's filter is kept")
+}
+
+func TestFilterSelectsTheFirstMatch(t *testing.T) {
+	m := press(t, plain(t, sampleFake()), "/")
+	m = typeText(t, m, "li")
+	assert.Equal(t, store.Ref("orders-api/list-orders"), selectedRef(m), "while typing")
+	assert.Equal(t, []string{" /li", "  ▾ orders-api", ">   GET  List orders"}, sidebar(m))
+	m = press(t, m, "backspace", "backspace")
+	m = typeText(t, m, "ORDER")
+	assert.Equal(t, store.Ref("orders-api"), selectedRef(m), "the first row that matches itself")
+	m = press(t, m, "backspace", "backspace", "backspace", "backspace", "backspace")
+	assert.Equal(t, store.Ref("go-notify"), selectedRef(m), "it followed the text down to o; an empty filter moves nothing")
+	m = typeText(t, m, "get")
+	assert.Equal(t, store.Ref("orders-api/v1/get-order"), selectedRef(m))
+	m = typeText(t, m, "zzz")
+	assert.Equal(t, store.Ref("orders-api/v1/get-order"), selectedRef(m), "no match leaves the selection")
+	m = press(t, m, "backspace", "backspace", "backspace", "enter")
+	assert.Equal(t, store.Ref("orders-api/v1/get-order"), selectedRef(m), "after enter")
+	assert.Equal(t, ">     GET  Get order", sidebar(m)[3])
+
+	// a match inside a collapsed folder is selected too
+	c := press(t, selectRef(t, plain(t, sampleFake()), "orders-api"), "left", "/")
+	c = typeText(t, c, "create")
+	assert.Equal(t, store.Ref("orders-api/create-order"), selectedRef(c))
+
+	// and so is the match of pasted text
+	p := paste(t, press(t, plain(t, sampleFake()), "/"), "create")
+	assert.Equal(t, store.Ref("orders-api/create-order"), selectedRef(p))
+}
+
+func TestFolderMatchShowsItsContents(t *testing.T) {
+	f := sampleFake()
+	must(f.CreateFolder("orders-api", "errors"))
+	must(f.CreateRequest("orders-api/errors", restReq("Boom", "GET", "https://example.test/boom")))
+	must(f.CreateFolder("orders-api/errors", "deep"))
+	must(f.CreateRequest("orders-api/errors/deep", restReq("Timeout", "GET", "https://example.test/slow")))
+	m := press(t, plain(t, f), "/")
+	m = typeText(t, m, "errors")
+	assert.Equal(t, []string{" /errors", "  ▾ orders-api", ">   ▾ errors", "      ▾ deep", "        GET  Timeout",
+		"      GET  Boom"}, sidebar(m))
+	assert.Equal(t, store.Ref("orders-api/errors"), selectedRef(m))
+
+	// what is not in the matching folder is still filtered
+	m = press(t, m, "enter")
+	assert.NotContains(t, strings.Join(sidebar(m), "\n"), "List orders")
+}
+
+func TestKeptFilterSaysHowToClear(t *testing.T) {
+	m := press(t, plain(t, sampleFake()), "/")
+	m = typeText(t, m, "missing")
+	assert.Equal(t, " /missing", sidebar(m)[0], "while typing the footer says it")
+	m = press(t, m, "enter")
+	assert.Equal(t, []string{" /missing  (esc clears)", " No matches."}, sidebar(m))
+	assert.True(t, strings.HasPrefix(footer(m), " esc clear filter  N new collection  "), footer(m))
+	assert.Equal(t, "> ▾ go-notify", sidebar(press(t, m, "esc"))[0])
+
+	// a long filter is cut, not the way to clear it
+	long := press(t, plain(t, sampleFake()), "/")
+	long = press(t, typeText(t, long, "a very long filter indeed"), "enter")
+	assert.True(t, strings.HasSuffix(sidebar(long)[0], "…  (esc clears)"), sidebar(long)[0])
+
+	colour := press(t, start(t, Options{Backend: sampleFake()}, 100, 30), "/", "o", "enter")
+	assert.Contains(t, view(colour), colour.st.dim.Render("  (esc clears)"))
 }

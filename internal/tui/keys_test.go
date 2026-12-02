@@ -16,7 +16,10 @@ func isBackgroundRequest(c tea.Cmd) bool {
 
 // TestKeysTableMatchesHandlers checks that Keys and the handlers agree: every
 // row has a handler, every handler has a row, and no key means two things.
+// The one key a pane takes from those that work anywhere is the sidebar's
+// esc, which clears a kept filter and otherwise does what esc does anywhere.
 func TestKeysTableMatchesHandlers(t *testing.T) {
+	shadows := map[string]bool{paneSidebar + " esc": true}
 	panes := []string{paneAnywhere, paneName(PaneSidebar), paneName(PaneRequest), paneName(PaneResponse),
 		paneName(PaneHistory)}
 	used := map[string]bool{}
@@ -32,7 +35,8 @@ func TestKeysTableMatchesHandlers(t *testing.T) {
 		for _, k := range b.Keys {
 			for _, scope := range []string{b.Pane, paneAnywhere} {
 				prev, dup := seen[scope+" "+k]
-				assert.False(t, dup, "key %q in %s for %q and %q", k, b.Pane, prev, b.Action)
+				assert.Equal(t, shadows[b.Pane+" "+k] && scope == paneAnywhere, dup, "key %q in %s for %q and %q", k, b.Pane,
+					prev, b.Action)
 			}
 			seen[b.Pane+" "+k] = b.Action
 		}

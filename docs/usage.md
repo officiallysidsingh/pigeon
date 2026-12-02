@@ -128,8 +128,14 @@ folder, `left` or `h` closes it or goes to the one holding the selected row,
 and `enter` opens a request, or opens or closes a folder.
 
 - **Filter** (`/`): typing filters the tree to the items whose name, or the
-  name of something inside them, contains the text, ignoring case. `enter`
-  keeps the filter and gives the keys back to the tree; `esc` clears it.
+  name of something inside them, contains the text, ignoring case, and
+  selects the first item whose own name matches. A collection or folder whose
+  name matches is shown with everything in it. `enter` keeps the filter and
+  gives the keys back to the tree, with the match still selected; `esc`
+  clears it. A kept filter is shown above the tree as
+  `/<text>  (esc clears)`: `esc` in the tree clears it and shows the whole
+  tree again, with the selection on the same item (the folders above it are
+  opened), and `/` edits it.
 - **New request** (`n`): choose REST or gRPC with `left`/`right` or `r`/`g`,
   press `enter`, then type the name and press `enter`. It is created in the
   selected collection or folder, or in the one holding the selected request,
@@ -757,6 +763,7 @@ Keys of the collections tree.
 | `right` / `l` | sidebar | expand |
 | `enter` | sidebar | open the request, or toggle a folder |
 | `/` | sidebar | filter by name; esc clears |
+| `esc` | sidebar | clear the filter kept with enter; the selection stays on the same item |
 | `n` | sidebar | new request (asks REST or gRPC, then the name) |
 | `N` | sidebar | new folder; with nothing selected, new collection |
 | `r` | sidebar | rename |

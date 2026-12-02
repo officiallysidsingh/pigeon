@@ -42,61 +42,62 @@ const (
 
 // The actions, as help shows them.
 const (
-	actNextPane   = "next pane"
-	actPrevPane   = "previous pane"
-	actQuit       = "quit"
-	actHelp       = "toggle help"
-	actUp         = "move the selection up"
-	actDown       = "move the selection down"
-	actCollapse   = "collapse, or go to the container"
-	actExpand     = "expand"
-	actEnter      = "open the request, or toggle a folder"
-	actFilter     = "filter by name; esc clears"
-	actNew        = "new request (asks REST or gRPC, then the name)"
-	actFolder     = "new folder; with nothing selected, new collection"
-	actRename     = "rename"
-	actCopy       = "duplicate"
-	actMove       = "move (pick a destination folder)"
-	actDelete     = "delete, after a confirmation naming the item"
-	actRowUp      = "move to the row above"
-	actRowDown    = "move to the row below"
-	actTabPrev    = "previous tab"
-	actTabNext    = "next tab"
-	actActivate   = "edit the field, or change the setting"
-	actSpace      = "toggle the row or setting"
-	actLeft       = "previous method or choice; the cell to the left"
-	actRight      = "next method or choice; the cell to the right"
-	actAddRow     = "add a row below"
-	actDelRow     = "delete the row"
-	actSend       = "send the request, saving it first; on a stream, the message"
-	actCancel     = "cancel the request being sent, or the stream"
-	actScrollUp   = "scroll up"
-	actScrollDn   = "scroll down"
-	actPageUp     = "scroll up a page"
-	actPageDown   = "scroll down a page"
-	actTop        = "go to the top"
-	actBottom     = "go to the end"
-	actScrollL    = "scroll left"
-	actScrollR    = "scroll right"
-	actRespPrev   = "previous response tab"
-	actRespNext   = "next response tab"
-	actZoom       = "expand the response to the whole window, or restore it"
-	actYank       = "copy the body, or the gRPC message"
-	actExternal   = "edit the body in $EDITOR"
-	actPick       = "pick a gRPC method"
-	actTemplate   = "replace the gRPC message with a template"
-	actCloseSend  = "close the sending side of the stream"
-	actStopLookup = "stop looking up the method; in the history, go back to the collections"
-	actEnvPicker  = "pick the environment"
-	actReveal     = "reveal or hide the focused secret"
-	actSettings   = "edit the settings of the collection or folder"
-	actHistory    = "show the history"
-	actHistUp     = "select the newer entry"
-	actHistDown   = "select the older entry"
-	actHistFilter = "filter by the text shown; esc clears"
-	actHistBack   = "go back to the collections"
-	actHistView   = "view the entry: the request sent and what came back"
-	actHistReopen = "re-open the entry as a new request"
+	actNextPane    = "next pane"
+	actPrevPane    = "previous pane"
+	actQuit        = "quit"
+	actHelp        = "toggle help"
+	actUp          = "move the selection up"
+	actDown        = "move the selection down"
+	actCollapse    = "collapse, or go to the container"
+	actExpand      = "expand"
+	actEnter       = "open the request, or toggle a folder"
+	actFilter      = "filter by name; esc clears"
+	actClearFilter = "clear the filter kept with enter; the selection stays on the same item"
+	actNew         = "new request (asks REST or gRPC, then the name)"
+	actFolder      = "new folder; with nothing selected, new collection"
+	actRename      = "rename"
+	actCopy        = "duplicate"
+	actMove        = "move (pick a destination folder)"
+	actDelete      = "delete, after a confirmation naming the item"
+	actRowUp       = "move to the row above"
+	actRowDown     = "move to the row below"
+	actTabPrev     = "previous tab"
+	actTabNext     = "next tab"
+	actActivate    = "edit the field, or change the setting"
+	actSpace       = "toggle the row or setting"
+	actLeft        = "previous method or choice; the cell to the left"
+	actRight       = "next method or choice; the cell to the right"
+	actAddRow      = "add a row below"
+	actDelRow      = "delete the row"
+	actSend        = "send the request, saving it first; on a stream, the message"
+	actCancel      = "cancel the request being sent, or the stream"
+	actScrollUp    = "scroll up"
+	actScrollDn    = "scroll down"
+	actPageUp      = "scroll up a page"
+	actPageDown    = "scroll down a page"
+	actTop         = "go to the top"
+	actBottom      = "go to the end"
+	actScrollL     = "scroll left"
+	actScrollR     = "scroll right"
+	actRespPrev    = "previous response tab"
+	actRespNext    = "next response tab"
+	actZoom        = "expand the response to the whole window, or restore it"
+	actYank        = "copy the body, or the gRPC message"
+	actExternal    = "edit the body in $EDITOR"
+	actPick        = "pick a gRPC method"
+	actTemplate    = "replace the gRPC message with a template"
+	actCloseSend   = "close the sending side of the stream"
+	actStopLookup  = "stop looking up the method; in the history, go back to the collections"
+	actEnvPicker   = "pick the environment"
+	actReveal      = "reveal or hide the focused secret"
+	actSettings    = "edit the settings of the collection or folder"
+	actHistory     = "show the history"
+	actHistUp      = "select the newer entry"
+	actHistDown    = "select the older entry"
+	actHistFilter  = "filter by the text shown; esc clears"
+	actHistBack    = "go back to the collections"
+	actHistView    = "view the entry: the request sent and what came back"
+	actHistReopen  = "re-open the entry as a new request"
 )
 
 // Keys is every key the interface responds to outside a prompt. The footer
@@ -120,6 +121,7 @@ var Keys = []KeyBinding{
 	{Keys: []string{"right", "l"}, Pane: paneSidebar, Action: actExpand},
 	{Keys: []string{"enter"}, Pane: paneSidebar, Action: actEnter, Hint: "open", Rank: 20, When: onItem},
 	{Keys: []string{"/"}, Pane: paneSidebar, Action: actFilter, Hint: "filter", Rank: 23, When: treeShown},
+	{Keys: []string{"esc"}, Pane: paneSidebar, Action: actClearFilter, Hint: "clear filter", Rank: 15, When: filterKept},
 	{Keys: []string{"n"}, Pane: paneSidebar, Action: actNew, Hint: "new", Rank: 21, When: onItem},
 	{Keys: []string{"N"}, Pane: paneSidebar, Action: actFolder, Hint: "folder", Rank: 22, HintIn: folderHint},
 	{Keys: []string{"r"}, Pane: paneSidebar, Action: actRename, Hint: "rename", Rank: 70, When: onItem},
@@ -167,61 +169,62 @@ type handler func(Model) (Model, tea.Cmd)
 
 // actions maps every action in Keys to its handler.
 var actions = map[string]handler{
-	actNextPane:   func(m Model) (Model, tea.Cmd) { return m.cycle(1), nil },
-	actPrevPane:   func(m Model) (Model, tea.Cmd) { return m.cycle(paneCount - 1), nil },
-	actQuit:       Model.quit,
-	actHelp:       Model.openHelp,
-	actUp:         func(m Model) (Model, tea.Cmd) { return m.moveBy(-1), nil },
-	actDown:       func(m Model) (Model, tea.Cmd) { return m.moveBy(1), nil },
-	actCollapse:   func(m Model) (Model, tea.Cmd) { return m.collapse(), nil },
-	actExpand:     func(m Model) (Model, tea.Cmd) { return m.expand(), nil },
-	actEnter:      Model.enter,
-	actFilter:     Model.startFilter,
-	actNew:        Model.newRequest,
-	actFolder:     Model.newFolder,
-	actRename:     Model.rename,
-	actCopy:       Model.duplicate,
-	actMove:       Model.move,
-	actDelete:     Model.remove,
-	actRowUp:      func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.move(-1) }) },
-	actRowDown:    func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.move(1) }) },
-	actTabPrev:    func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.turn(-1) }) },
-	actTabNext:    func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.turn(1) }) },
-	actActivate:   Model.activate,
-	actSpace:      func(m Model) (Model, tea.Cmd) { return m.withEditor(editor.space) },
-	actLeft:       func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.side(-1) }) },
-	actRight:      func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.side(1) }) },
-	actAddRow:     func(m Model) (Model, tea.Cmd) { return m.withEditor(editor.addRow) },
-	actDelRow:     func(m Model) (Model, tea.Cmd) { return m.withEditor(editor.deleteRow) },
-	actSend:       Model.send,
-	actCancel:     Model.cancelSend,
-	actScrollUp:   scrolling("up"),
-	actScrollDn:   scrolling("down"),
-	actPageUp:     scrolling("pgup"),
-	actPageDown:   scrolling("pgdown"),
-	actTop:        scrolling("top"),
-	actBottom:     scrolling("bottom"),
-	actScrollL:    scrolling("left"),
-	actScrollR:    scrolling("right"),
-	actRespPrev:   func(m Model) (Model, tea.Cmd) { return m.turnResponse(-1), nil },
-	actRespNext:   func(m Model) (Model, tea.Cmd) { return m.turnResponse(1), nil },
-	actZoom:       func(m Model) (Model, tea.Cmd) { return m.toggleExpanded(), nil },
-	actYank:       Model.copyBody,
-	actExternal:   Model.openEditor,
-	actPick:       Model.pick,
-	actTemplate:   Model.template,
-	actCloseSend:  Model.closeSend,
-	actStopLookup: Model.stopLookup,
-	actEnvPicker:  Model.pickEnv,
-	actReveal:     Model.revealSecret,
-	actSettings:   Model.openSettings,
-	actHistory:    Model.showHistory,
-	actHistUp:     func(m Model) (Model, tea.Cmd) { return m.histMove(-1) },
-	actHistDown:   func(m Model) (Model, tea.Cmd) { return m.histMove(1) },
-	actHistFilter: Model.startHistFilter,
-	actHistBack:   Model.hideHistory,
-	actHistView:   Model.viewEntry,
-	actHistReopen: Model.reopen,
+	actNextPane:    func(m Model) (Model, tea.Cmd) { return m.cycle(1), nil },
+	actPrevPane:    func(m Model) (Model, tea.Cmd) { return m.cycle(paneCount - 1), nil },
+	actQuit:        Model.quit,
+	actHelp:        Model.openHelp,
+	actUp:          func(m Model) (Model, tea.Cmd) { return m.moveBy(-1), nil },
+	actDown:        func(m Model) (Model, tea.Cmd) { return m.moveBy(1), nil },
+	actCollapse:    func(m Model) (Model, tea.Cmd) { return m.collapse(), nil },
+	actExpand:      func(m Model) (Model, tea.Cmd) { return m.expand(), nil },
+	actEnter:       Model.enter,
+	actFilter:      Model.startFilter,
+	actClearFilter: Model.clearFilter,
+	actNew:         Model.newRequest,
+	actFolder:      Model.newFolder,
+	actRename:      Model.rename,
+	actCopy:        Model.duplicate,
+	actMove:        Model.move,
+	actDelete:      Model.remove,
+	actRowUp:       func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.move(-1) }) },
+	actRowDown:     func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.move(1) }) },
+	actTabPrev:     func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.turn(-1) }) },
+	actTabNext:     func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.turn(1) }) },
+	actActivate:    Model.activate,
+	actSpace:       func(m Model) (Model, tea.Cmd) { return m.withEditor(editor.space) },
+	actLeft:        func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.side(-1) }) },
+	actRight:       func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.side(1) }) },
+	actAddRow:      func(m Model) (Model, tea.Cmd) { return m.withEditor(editor.addRow) },
+	actDelRow:      func(m Model) (Model, tea.Cmd) { return m.withEditor(editor.deleteRow) },
+	actSend:        Model.send,
+	actCancel:      Model.cancelSend,
+	actScrollUp:    scrolling("up"),
+	actScrollDn:    scrolling("down"),
+	actPageUp:      scrolling("pgup"),
+	actPageDown:    scrolling("pgdown"),
+	actTop:         scrolling("top"),
+	actBottom:      scrolling("bottom"),
+	actScrollL:     scrolling("left"),
+	actScrollR:     scrolling("right"),
+	actRespPrev:    func(m Model) (Model, tea.Cmd) { return m.turnResponse(-1), nil },
+	actRespNext:    func(m Model) (Model, tea.Cmd) { return m.turnResponse(1), nil },
+	actZoom:        func(m Model) (Model, tea.Cmd) { return m.toggleExpanded(), nil },
+	actYank:        Model.copyBody,
+	actExternal:    Model.openEditor,
+	actPick:        Model.pick,
+	actTemplate:    Model.template,
+	actCloseSend:   Model.closeSend,
+	actStopLookup:  Model.stopLookup,
+	actEnvPicker:   Model.pickEnv,
+	actReveal:      Model.revealSecret,
+	actSettings:    Model.openSettings,
+	actHistory:     Model.showHistory,
+	actHistUp:      func(m Model) (Model, tea.Cmd) { return m.histMove(-1) },
+	actHistDown:    func(m Model) (Model, tea.Cmd) { return m.histMove(1) },
+	actHistFilter:  Model.startHistFilter,
+	actHistBack:    Model.hideHistory,
+	actHistView:    Model.viewEntry,
+	actHistReopen:  Model.reopen,
 }
 
 // scrolling is the handler that scrolls the response as how says.
@@ -259,10 +262,11 @@ func bindingsFor(p Pane) []KeyBinding {
 var changes = map[string]bool{actNew: true, actFolder: true, actRename: true, actCopy: true, actMove: true, actDelete: true,
 	actSend: true, actHistReopen: true}
 
-// lookup finds the action key k does while p has focus.
+// lookup finds the action key k does while p has focus: the pane's own
+// row for it, or else the row that works anywhere.
 func lookup(p Pane, k string) (string, bool) {
-	for _, b := range Keys {
-		if applies(b, p) && slices.Contains(b.Keys, k) {
+	for _, b := range bindingsFor(p) {
+		if slices.Contains(b.Keys, k) {
 			return b.Action, true
 		}
 	}
