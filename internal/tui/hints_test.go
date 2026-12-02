@@ -245,7 +245,7 @@ func indexFrom(list []string, s string, from int) int {
 func hintKeys(t *testing.T, hint string) []string {
 	t.Helper()
 	combined := map[string][]string{"[ ]": {"[", "]"}, "↑/↓": {"up", "down"}, "g/G": {"g", "G"}}
-	keys, _ := splitHint(hint)
+	keys, _ := SplitHint(hint)
 	require.NotEmpty(t, keys, hint)
 	if ks, ok := combined[keys]; ok {
 		return ks

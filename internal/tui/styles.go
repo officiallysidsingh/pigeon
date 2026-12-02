@@ -183,22 +183,38 @@ func keyWord(w string) bool {
 	return true
 }
 
-// splitHint splits a hint into its keys and its action. A hint is its keys,
-// one or more words that keyWord takes for keys, then an action of one or
+// SplitHint splits a hint into its keys and its action. A hint is its keys,
+// one or more words that keyAfter takes for keys, then an action of one or
 // more words. "type to filter" names no key and is all action.
-func splitHint(h string) (keys, action string) {
+func SplitHint(h string) (keys, action string) {
 	words := strings.Split(h, " ")
 	n := 0
-	for n < len(words)-1 && keyWord(words[n]) {
+	for n < len(words)-1 && keyAfter(words[:n], words[n]) {
 		n++
 	}
 	return strings.Join(words[:n], " "), strings.Join(words[n:], " ")
 }
 
+// keyAfter reports whether w goes on with the keys before it, or starts
+// them when there are none. A key's name that is also a word, such as
+// delete, goes on only when it is joined to them, by a comma or by "or":
+// "backspace, delete" is two keys, and in "Y delete everything" Y is the
+// only one.
+func keyAfter(before []string, w string) bool {
+	if !keyWord(w) {
+		return false
+	}
+	if len(before) == 0 || !slices.Contains(namedKeys, strings.TrimSuffix(w, ",")) || w == "or" {
+		return true
+	}
+	last := before[len(before)-1]
+	return strings.HasSuffix(last, ",") || last == "or"
+}
+
 // hint draws one hint of the footer, a dialog or help: its keys in the key
 // style and what they do dimmed.
 func (st styles) hint(h string) string {
-	keys, action := splitHint(h)
+	keys, action := SplitHint(h)
 	if keys == "" {
 		return st.dim.Render(action)
 	}

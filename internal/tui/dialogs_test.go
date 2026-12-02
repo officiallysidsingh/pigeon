@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -206,7 +207,7 @@ func TestDeleteNeedsConfirmation(t *testing.T) {
 	m := selectRef(t, plain(t, f), "orders-api/list-orders")
 	before := view(m)
 	m = press(t, m, "d")
-	assert.Contains(t, view(m), `Delete "List orders"? y/n`)
+	assert.Contains(t, view(m), `Delete request "List orders"? This cannot be undone.`)
 	m = press(t, m, "n")
 	assert.Nil(t, m.dlg)
 	assert.Equal(t, before, view(m))
@@ -222,8 +223,8 @@ func TestDeleteNeedsConfirmation(t *testing.T) {
 	assert.Equal(t, store.Ref("orders-api/v1/get-order"), m.sel, "the last row selects the one above")
 
 	m = press(t, selectRef(t, m, "orders-api"), "d")
-	assert.Contains(t, view(m), `Delete "orders-api" and everything in it? y/n`)
-	m = press(t, m, "y")
+	assert.Contains(t, view(m), `Delete collection "orders-api" with its 1 folder and 1 request?`)
+	m = press(t, m, "Y")
 	assert.Equal(t, []string{"  ▾ go-notify", ">   gRPC Notify"}, sidebar(m))
 }
 
@@ -386,12 +387,9 @@ func TestDeleteChoiceVisibleForLongNames(t *testing.T) {
 			m = press(t, selectRef(t, m, ref), "d")
 			v := view(m)
 			assert.Contains(t, v, "│ y delete   n cancel", "%v %s", size, typ)
-			want := `"? y/n`
-			if typ == "folder" {
-				want = `" and everything in it? y/n`
-			}
-			assert.Contains(t, v, `Delete "nnn`, "%v %s", size, typ)
-			assert.Contains(t, v, `n…`+want, "%v %s", size, typ)
+			assert.Contains(t, v, "Delete "+typ+` "nnn`, "%v %s", size, typ)
+			assert.Contains(t, v, `n…"? `, "%v %s: the name is cut to keep the question mark in view", size, typ)
+			assert.Contains(t, v, "│ This cannot be undone.", "%v %s", size, typ)
 			for i, r := range lines(m) {
 				assert.Equal(t, size[0], displayWidth(r), "row %d", i)
 			}
@@ -427,4 +425,83 @@ func TestRenameSubmitsTheEditedText(t *testing.T) {
 	f.calls = nil
 	press(t, m, "r", "backspace", "enter")
 	assert.Equal(t, []string{`Rename c` + "\x1b" + `]0;pwned` + "\x07" + ` c\x1b]0;pwned\x0`, "Tree"}, f.calls)
+}
+
+// fullFake is a workspace whose collection api holds 2 folders and 18
+// requests, some of them in the folders, after an empty collection and one
+// with a folder that holds a request.
+func fullFake() *fakeBackend {
+	f := newFake()
+	must(f.CreateCollection("empty"))
+	must(f.CreateCollection("one"))
+	must(f.CreateFolder("one", "only"))
+	must(f.CreateRequest("one/only", restReq("Get order", "GET", "https://x")))
+	must(f.CreateCollection("api"))
+	must(f.CreateFolder("api", "v1"))
+	must(f.CreateFolder("api/v1", "admin"))
+	for i := range 18 {
+		parent := []store.Ref{"api", "api/v1", "api/v1/admin"}[i%3]
+		must(f.CreateRequest(parent, restReq(fmt.Sprintf("r%d", i), "GET", "https://x")))
+	}
+	f.calls = nil
+	return f
+}
+
+func TestDeleteQuestionCountsContents(t *testing.T) {
+	m := start(t, Options{Backend: fullFake(), NoColor: true}, 120, 30)
+	for ref, want := range map[store.Ref]string{
+		"api":                `Delete collection "api" with its 2 folders and 18 requests? This cannot be undone.`,
+		"api/v1":             `Delete folder "v1" with its 1 folder and 12 requests? This cannot be undone.`,
+		"api/v1/admin":       `Delete folder "admin" with its 6 requests? This cannot be undone.`,
+		"one":                `Delete collection "one" with its 1 folder and 1 request? This cannot be undone.`,
+		"one/only":           `Delete folder "only" with its 1 request? This cannot be undone.`,
+		"empty":              `Delete collection "empty"? This cannot be undone.`,
+		"one/only/get-order": `Delete request "Get order"? This cannot be undone.`,
+	} {
+		asked := press(t, selectRef(t, m, ref), "d")
+		assert.Contains(t, view(asked), "│ "+want, "%s: on one line when there is room", ref)
+	}
+
+	// a folder that holds only folders
+	f := fullFake()
+	must(f.CreateFolder("empty", "a"))
+	must(f.CreateFolder("empty", "b"))
+	m = press(t, selectRef(t, plain(t, f), "empty"), "d")
+	assert.Contains(t, view(m), `Delete collection "empty" with its 2 folders? This cannot be undone.`)
+
+	// in a narrower window the question takes more lines, breaking between its parts
+	m = press(t, selectRef(t, start(t, Options{Backend: fullFake(), NoColor: true}, 80, 24), "api"), "d")
+	_, body := m.dlg.view(m.st, m.dialogBoxWidth()-2)
+	assert.Equal(t, []string{"", ` Delete collection "api" with its 2 folders and 18 requests?`, " This cannot be undone.", "",
+		" Y delete everything   n cancel"}, body)
+	_, body = m.dlg.view(m.st, 40)
+	assert.Equal(t, []string{"", ` Delete collection "api"`, " with its 2 folders and 18 requests?", " This cannot be undone.", "",
+		" Y delete everything   n cancel"}, body)
+}
+
+func TestNonEmptyContainerNeedsCapitalY(t *testing.T) {
+	f := fullFake()
+	m := press(t, selectRef(t, plain(t, f), "api"), "d")
+	assert.Equal(t, " Y delete everything  n cancel", trimRight(footer(m)))
+	assert.Contains(t, view(m), "│ Y delete everything   n cancel")
+	still := press(t, m, "y")
+	assert.Equal(t, view(m), view(still), "y does nothing")
+	assert.Zero(t, count(f.calls, "Delete"))
+	assert.Nil(t, press(t, still, "n").dlg)
+	assert.Nil(t, press(t, still, "esc").dlg, "any other key cancels")
+	assert.Zero(t, count(f.calls, "Delete"))
+	gone := press(t, still, "Y")
+	assert.Nil(t, gone.dlg)
+	assert.Contains(t, f.calls, "Delete api")
+
+	// an empty container, like a request, takes y; Y is any other key there
+	for _, ref := range []store.Ref{"empty", "one/only/get-order"} {
+		f := fullFake()
+		m := press(t, selectRef(t, plain(t, f), ref), "d")
+		assert.Equal(t, " y delete  n cancel", trimRight(footer(m)), ref)
+		assert.Nil(t, press(t, m, "Y").dlg)
+		assert.Zero(t, count(f.calls, "Delete"), ref)
+		press(t, m, "y")
+		assert.Contains(t, f.calls, "Delete "+string(ref))
+	}
 }

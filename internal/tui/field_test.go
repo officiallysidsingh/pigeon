@@ -432,7 +432,7 @@ func TestEditHintsAct(t *testing.T) {
 	m := press(t, openREST(t, sampleFake(), "orders-api/create-order"), "down", "enter")
 	m = typeText(t, m, "x")
 	for _, hint := range m.footerHints() {
-		k, _ := splitHint(hint)
+		k, _ := SplitHint(hint)
 		next, cmd := m.Update(keyMsg(k))
 		after := next.(Model)
 		assert.Empty(t, after.message, hint)

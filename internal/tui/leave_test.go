@@ -107,7 +107,7 @@ func TestSidebarChangesToTheStreamingRequestAsk(t *testing.T) {
 		{"delete", []string{"d", "y"}, func(t *testing.T, m Model, f *fakeBackend) {
 			assert.Nil(t, m.open)
 		}},
-		{"delete the collection", []string{"up", "d", "y"}, func(t *testing.T, m Model, f *fakeBackend) {
+		{"delete the collection", []string{"up", "d", "Y"}, func(t *testing.T, m Model, f *fakeBackend) {
 			assert.Nil(t, m.open)
 		}},
 		{"move", []string{"m", "down", "enter"}, func(t *testing.T, m Model, f *fakeBackend) {

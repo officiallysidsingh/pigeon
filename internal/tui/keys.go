@@ -292,6 +292,7 @@ var DialogHints = []HintSet{
 	{Context: "kind", Hints: []string{"←/→ or r/g choose", "enter confirm", "esc cancel"}},
 	{Context: "move", Hints: []string{"↑/↓ choose", "enter move", "esc cancel"}},
 	{Context: "delete", Hints: []string{"y delete", "n cancel"}},
+	{Context: "delete-all", Hints: []string{"Y delete everything", "n cancel"}},
 	{Context: "help", Hints: []string{"↑/↓ scroll", "esc, q or ? close"}},
 	{Context: "edit", Hints: []string{"enter done", "esc cancel", "ctrl+s send"}},
 	{Context: "text", Hints: []string{"esc done", "ctrl+s send", "ctrl+o editor"}},

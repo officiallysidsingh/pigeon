@@ -65,6 +65,6 @@ func TestPendingOpenFollowsRename(t *testing.T) {
 func TestDeleteContainerClosesOpenRequest(t *testing.T) {
 	f := sampleFake()
 	m := press(t, selectRef(t, plain(t, f), "orders-api/v1/get-order"), "enter")
-	m = press(t, selectRef(t, m, "orders-api"), "d", "y")
+	m = press(t, selectRef(t, m, "orders-api"), "d", "Y")
 	assert.Nil(t, m.open)
 }

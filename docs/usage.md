@@ -161,10 +161,15 @@ and `enter` opens a request, or opens or closes a folder.
 - **Move** (`m`): `up`/`down` (or `k`/`j`) choose the destination collection
   or folder, `enter` moves, `esc` cancels. Choosing the one the item is in
   already changes nothing. Collections cannot be moved.
-- **Delete** (`d`): the question names the item, shortening a very long name
-  with `…`, and the last line reads `y delete   n cancel`. `y` deletes; any
-  other key cancels. Deleting a collection or folder deletes everything in
-  it.
+- **Delete** (`d`): the question says what the item is and names it, as
+  `Delete request "Get order"? This cannot be undone.`, shortening a very
+  long name with `…`; the last line reads `y delete   n cancel`. `y` deletes;
+  any other key cancels. Deleting a collection or folder deletes everything
+  in it, so the question counts the folders and requests inside, at any
+  depth: `Delete collection "api" with its 2 folders and 18 requests? This
+  cannot be undone.` It then takes a capital `Y`, and the last line reads
+  `Y delete everything   n cancel`: `y` does nothing, and any other key
+  cancels. An empty collection or folder is asked about as a request is.
 - **Settings** (`e`): opens the settings of the selected collection or folder;
   see [collection and folder settings](#collection-and-folder-settings).
 
@@ -950,6 +955,8 @@ not used by that dialog.
 | `esc` | move | cancel |
 | `y` | delete | delete the item |
 | `n` | delete | cancel (any other key does too) |
+| `Y` | delete-all | delete the item and everything in it |
+| `n` | delete-all | cancel (any other key but `y` does too) |
 | `up` / `down` | help | scroll (`pgup`, `pgdown`, `home` and `end` work too) |
 | `esc` / `q` / `?` | help | close help |
 | `enter` | edit | stop editing, keeping the text |
@@ -1021,7 +1028,10 @@ not used by that dialog.
 - `name`: A name prompt (`n`, `N`, `r`).
 - `kind`: The REST or gRPC choice (`n`).
 - `move`: The move dialog (`m`).
-- `delete`: The delete question (`d`).
+- `delete`: The delete question (`d`), for a request or an empty collection
+  or folder.
+- `delete-all`: The delete question, for a collection or folder with
+  something in it.
 - `help`: Help (`?`).
 - `edit`: While a field of the request is edited.
 - `text`: While the body's text, or a gRPC message, is edited.
