@@ -607,3 +607,27 @@ func TestSendBetweenTheEndAndClosing(t *testing.T) {
 	}
 	require.Equal(t, "OK", done.GRPC.Code)
 }
+
+func TestStreamOpenedSaysWhetherTheServerWasReached(t *testing.T) {
+	target, dial := rpctest.Start(t, rpctest.WithReflection())
+	s := openStream(t, &rpc.Client{Dial: dial}, core.GRPCSpec{Target: target, Service: echoService, Method: "Chat",
+		TLS: core.TLSPlaintext, Discovery: core.Discovery{Source: core.DiscoveryReflection}})
+	require.True(t, s.Opened())
+	s.Cancel()
+	for range s.Events() {
+	}
+
+	// a port nothing listens on: the stream is returned, and its end says why
+	l, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	closed := l.Addr().String()
+	require.NoError(t, l.Close())
+	file, err := filepath.Abs("../../api/proto/pigeon/test/v1/test.proto")
+	require.NoError(t, err)
+	s = openStream(t, &rpc.Client{}, core.GRPCSpec{Target: closed, Service: echoService, Method: "Chat",
+		TLS: core.TLSPlaintext, Discovery: core.Discovery{Source: core.DiscoveryProto, ProtoFiles: []string{file}}})
+	require.False(t, s.Opened(), "known as soon as the stream is returned")
+	done := next(t, s).Done
+	require.NotNil(t, done)
+	require.Equal(t, core.ReasonRefused, done.Reason)
+}

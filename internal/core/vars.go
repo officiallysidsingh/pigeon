@@ -16,9 +16,10 @@ type MissingVariablesError struct {
 	Names []string // sorted, de-duplicated
 }
 
-// Error names every missing variable.
+// Error names every variable that has no value, each as it is written in a
+// request: "no value for {{a}}, {{b}}".
 func (e *MissingVariablesError) Error() string {
-	return "missing variables: " + strings.Join(e.Names, ", ")
+	return "no value for {{" + strings.Join(e.Names, "}}, {{") + "}}"
 }
 
 // Scope is the set of values a {{variable}} can be looked up in. Lookup order:

@@ -25,6 +25,9 @@ type Session interface {
 	Send(messageJSON string) error
 	CloseSend() error
 	Cancel()
+	// Opened reports whether the stream reached its server: see
+	// rpc.Stream.Opened. When it is false the Done event says why not.
+	Opened() bool
 }
 
 // OpenStream prepares a gRPC request and opens a stream of its method,
@@ -161,6 +164,8 @@ func (s *session) Send(messageJSON string) error {
 func (s *session) CloseSend() error { return s.stream.CloseSend() }
 
 func (s *session) Cancel() { s.stream.Cancel() }
+
+func (s *session) Opened() bool { return s.stream.Opened() }
 
 // forward passes every event on until the stream's channel closes.
 func (s *session) forward() {

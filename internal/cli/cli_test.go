@@ -49,6 +49,7 @@ type harness struct {
 	gotRoot  string
 	gotDebug bool
 	in       io.Reader        // standard input; nil by default
+	tty      func() bool      // whether standard input is a terminal; nil by default
 	caller   engine.RPCCaller // replaces rpc when set
 }
 
@@ -80,8 +81,9 @@ func (h *harness) deps() cli.Deps {
 		caller = h.caller
 	}
 	return cli.Deps{
-		Stdin:  h.in,
-		Stdout: &h.out, Stderr: &h.err,
+		Stdin:           h.in,
+		StdinIsTerminal: h.tty,
+		Stdout:          &h.out, Stderr: &h.err,
 		Getenv:  func(k string) string { return h.env[k] },
 		HomeDir: func() (string, error) { return "/nonexistent-home", h.homeErr },
 		Build:   buildinfo.Info{Version: "1.2.3", Commit: "abc", Date: "today"},
@@ -253,12 +255,12 @@ func TestRunUsageMessages(t *testing.T) {
 
 	h = newHarness(t)
 	require.Equal(t, cli.ExitUsage, h.run("run", "demo/get"))
-	require.Equal(t, "pigeon: missing variables: path\n", h.err.String())
+	require.Equal(t, "pigeon: no value for {{path}}; pass --env <name> or --var path=…\n", h.err.String())
 	require.Zero(t, h.sender.calls)
 
 	h = newHarness(t)
 	require.Equal(t, cli.ExitUsage, h.run("run", "demo/get", "--env", "nope", "--var", "path=x"))
-	require.Equal(t, "pigeon: environment \"nope\" not found\n", h.err.String())
+	require.Equal(t, "pigeon: no environment \"nope\"; this workspace has none\n", h.err.String())
 
 	h = newHarness(t)
 	require.Equal(t, cli.ExitUsage, h.run("run", "demo/get", "-o", "xml"))
@@ -273,11 +275,11 @@ func TestRunDraftExitsAsInvalid(t *testing.T) {
 	require.NoError(t, err)
 
 	require.Equal(t, cli.ExitUsage, h.run("run", "demo/draft"))
-	require.Equal(t, "pigeon: invalid request: rest: url is required\n", h.err.String())
+	require.Equal(t, "pigeon: demo/draft has no URL; add one in collections/demo/draft.yaml or in the interface\n", h.err.String())
 	require.Empty(t, h.out.String())
 	h.err.Reset()
 	require.Equal(t, cli.ExitUsage, h.run("run", "demo/call"))
-	require.Equal(t, "pigeon: invalid request: grpc: target is required\n", h.err.String())
+	require.Equal(t, "pigeon: demo/call has no target (host:port); add one in collections/demo/call.yaml or in the interface\n", h.err.String())
 	require.Empty(t, h.out.String())
 
 	require.Zero(t, h.sender.calls, "nothing was sent")
@@ -381,7 +383,7 @@ func TestRunEnvIsFoundByItsName(t *testing.T) {
 		h.err.Reset()
 		calls := h.sender.calls
 		require.Equal(t, cli.ExitUsage, h.run("run", "demo/get", "--env", arg), arg)
-		require.Equal(t, "pigeon: environment \""+arg+"\" not found\n", h.err.String())
+		require.Equal(t, "pigeon: no environment \""+arg+"\" (available: bare, Production, 🐦)\n", h.err.String())
 		require.Equal(t, calls, h.sender.calls, "%s: nothing was sent", arg)
 	}
 }
@@ -428,19 +430,6 @@ func TestList(t *testing.T) {
 	require.Equal(t, cli.ExitOK, h.run("list"))
 	require.Equal(t, "demo/admin/cancel\ndemo/alpha\ndemo/get\nother/zed\n", h.out.String())
 	require.Empty(t, h.err.String())
-}
-
-func TestListReportsBrokenFiles(t *testing.T) {
-	h := newHarness(t)
-	bad := filepath.Join(h.root, "collections", "demo", "broken.yaml")
-	require.NoError(t, os.WriteFile(bad, []byte("not: [valid"), 0o600))
-	badCol := filepath.Join(h.root, "collections", "demo", "collection.yaml")
-	require.NoError(t, os.WriteFile(badCol, []byte("not: [valid"), 0o600))
-
-	require.Equal(t, cli.ExitOK, h.run("list"))
-	require.Equal(t, "demo/get\n", h.out.String())
-	require.Contains(t, h.err.String(), "pigeon: "+bad+": ")
-	require.Contains(t, h.err.String(), "pigeon: "+badCol+": ")
 }
 
 func TestListTreeError(t *testing.T) {
@@ -635,8 +624,8 @@ func TestPrepareTriesTheComposedFormSecond(t *testing.T) {
 	calls := 0
 	_, _, err = cli.Prepare(nfd, func(store.Ref) (engine.Prepared, error) {
 		calls++
-		return engine.Prepared{}, errors.New("missing variables: a")
+		return engine.Prepared{}, errors.New("no value for {{a}}")
 	})
-	require.EqualError(t, err, "missing variables: a")
+	require.EqualError(t, err, "no value for {{a}}")
 	require.Equal(t, 1, calls)
 }

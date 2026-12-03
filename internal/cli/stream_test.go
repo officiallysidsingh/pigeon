@@ -278,12 +278,12 @@ func TestRunStreamCannotOpen(t *testing.T) {
 		h := protoHarness(t)
 		require.Equal(t, cli.ExitTransport, h.run("run", "demo/chat", "-o", mode))
 		require.Empty(t, h.out.String())
-		require.Equal(t, "pigeon: connect to x:1: no route\n", h.err.String())
+		require.Equal(t, "pigeon: could not connect to x:1: no route\n", h.err.String())
 	}
 	h := protoHarness(t)
 	require.Equal(t, cli.ExitTransport, h.run("run", "demo/chat", "-o", "json"))
 	require.Equal(t, `{"kind":"grpc","headers":[],"code":"","message":"","details":[],"trailers":[],`+
-		`"messages":[],"dropped":0,"duration_ms":0,"error":"connect to x:1: no route"}`+"\n", h.out.String())
+		`"messages":[],"dropped":0,"duration_ms":0,"error":"could not connect to x:1: no route"}`+"\n", h.out.String())
 }
 
 func TestRunDiscoveryFailureIsReportedOnce(t *testing.T) {
@@ -299,11 +299,11 @@ func TestRunDiscoveryFailureIsReportedOnce(t *testing.T) {
 		require.Equal(t, 1, dials, "%s: discovery is attempted once", mode)
 		if mode == "json" {
 			require.Equal(t, `{"kind":"grpc","headers":[],"code":"","message":"","details":[],"trailers":[],"messages":[],`+
-				`"duration_ms":0,"error":"connect to localhost:50051: no route"}`+"\n", h.out.String())
+				`"duration_ms":0,"error":"could not connect to localhost:50051: no route"}`+"\n", h.out.String())
 			continue
 		}
 		require.Empty(t, h.out.String())
-		require.Equal(t, "pigeon: connect to localhost:50051: no route\n", h.err.String())
+		require.Equal(t, "pigeon: could not connect to localhost:50051: no route\n", h.err.String())
 	}
 }
 

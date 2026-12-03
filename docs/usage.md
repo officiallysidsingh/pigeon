@@ -9,13 +9,13 @@ other.
 - **The interface.** `pigeon` with no arguments opens a full-screen
   terminal interface for browsing, editing and sending requests. See
   [the interface](#the-interface).
-- **The command line.** `pigeon run <ref>` sends one saved request and
+- **The command line.** `pigeon run <request>` sends one saved request and
   prints the response, for scripts and CI. See
   [the command line](#the-command-line).
 
 ```
 pigeon [--home <dir>] [--debug]
-pigeon run <ref> [--env name] [--var name=value]... [--output body|full|json] [--no-history]
+pigeon run <request> [--env name] [--var name=value]... [--output body|full|json] [--no-history]
 pigeon list
 pigeon version
 pigeon help [command]
@@ -1090,13 +1090,17 @@ The flags of `pigeon completion <shell>` are `-h, --help` and
 
 ### pigeon run
 
-Sends the saved request `<ref>` (for example `orders-api/create-order`) and
-prints the response. Variables are filled in from `--var`, then from the
-environment named by `--env`, then from the collection. Secret values never
-appear in error messages: they are shown as `***`. The error of a REST call
-that could not be completed gives the reason without the URL (for example
-`dial tcp 127.0.0.1:1: connect: connection refused`). The response itself is
-printed exactly as received.
+`pigeon run <request>` sends the saved request and prints the response.
+`<request>` is the request's reference: its path below `collections/`,
+without `.yaml`, as printed by `pigeon list` (for example
+`orders-api/create-order`). Variables are filled in from `--var`, then from
+the environment named by `--env`, then from the collection. Secret values
+never appear in error messages: they are shown as `***`. A call that could
+not connect names the server the request names, never the whole URL (for
+example `could not connect to 127.0.0.1:1: connection refused`). The
+response itself is printed exactly as received.
+
+`pigeon run --help` shows examples and the [exit codes](#exit-codes).
 
 The reference is looked up as you typed it. When no request is there, it is
 looked up once more in Unicode's composed form (NFC), the form pigeon names
@@ -1105,10 +1109,35 @@ passes `é` as one character or as `e` and a combining accent.
 
 | Flag | Meaning |
 | --- | --- |
-| `--env <name>` | Take variables from this environment. A name that does not exist is an error. |
+| `--env <name>` | Take variables from this environment. A name that does not exist is an error, which lists the environments there are. |
 | `--var name=value` | Set a variable; repeat for more. A later flag for the same name wins. Without an `=` (`invalid --var: use name=value`) or with an empty name (`invalid --var: name is empty`) it is a usage error; the message never repeats the value. |
 | `-o, --output <mode>` | What to print: `body` (the default), `full` or `json`. Anything else is a usage error. |
 | `--no-history` | Do not record this request in the [history](#history-and-redaction). |
+
+#### When nothing is sent
+
+Each of these is one line on standard error, starting with `pigeon: `, and
+exit code 2. Nothing is sent or recorded in the history.
+
+| Message | Meaning |
+| --- | --- |
+| `give a request to run, for example: pigeon run demo/hello (see: pigeon list)` | `pigeon run` was given no request. |
+| `no request "api/nope" (see: pigeon list)` | No request has that reference. |
+| `no request "collections/api/get-ok.yaml"; did you mean api/get-ok? (see: pigeon list)` | What was given is the path of a request, not its reference: without a leading `./` or `collections/`, and a trailing `/`, `.yaml` or `.yml`, it is one. |
+| `no request "api/get-okk"; did you mean api/get-ok? (see: pigeon list)` | Exactly one request in the same collection or folder has a name one typing mistake away, or two when the name typed is longer than six characters. |
+| `"api" is a collection, not a request (see: pigeon list)` | What was given is a collection, or `"api/sub" is a folder, not a request`. |
+| `"Get ok" is not a reference; did you mean api/get-ok? (see: pigeon list)` | What was given is the display name of exactly one request, compared without regard to case. Its reference is offered. |
+| `"Get user" is a name, not a reference; did you mean one of: api/a, api/b? (see: pigeon list)` | Several requests have that display name. At most five are listed, then `…`. |
+| `"Get ok" is not a reference; references look like api/get-ok (see: pigeon list)` | What was given cannot be a reference (for example it has no `/`, or a part of it is `..`) and is none of the above. The example is the first reference of the workspace. |
+| `no value for {{base_url}}; pass --env <name> (available: local, staging) or --var base_url=…` | The request uses a variable nothing gives a value. Up to three variables are spelled out as `--var a=… --var b=…`. At most five environments are listed, then `…`; `(available: …)` is left out when there are none. |
+| `no value for {{base_url}} in environment "local"; pass --var base_url=… or another --env (available: local, staging)` | The same when `--env` was given. `or another --env (…)` is left out when there is no other environment. |
+| `no environment "nope" (available: local, staging)` | `--env` names no environment. With no environments at all it ends `; this workspace has none`. |
+| `collections/api/bad.yaml, line 5: unknown field "metod"` | A file the request needs cannot be loaded: its path below the workspace, the line when the problem has one, and the problem. A value found where another kind belongs is described (`cannot construct text`), never repeated. |
+| `api/draft has no URL; add one in collections/api/draft.yaml or in the interface` | The request is a draft: a REST request without a URL, or a gRPC one without a target (`api/draft has no target (host:port); add one in …`). |
+| `api/draft: url is required; unknown body type "xml"` | Anything else that keeps the request from being sent as it is saved, every problem at once; see [the workspace](workspace.md#what-is-checked-when-a-file-loads). |
+
+A name from the workspace is cut to 40 characters, then `…`, and put in
+quotes when it holds a space or a quote.
 
 #### REST requests
 
@@ -1155,7 +1184,13 @@ $ pigeon run demo/get --output json
 ```
 
 When the call could not be completed, `body` and `full` print nothing on
-standard output and `pigeon: <error>` on standard error. A request that
+standard output and `pigeon: <error>` on standard error, and `json` carries
+the same text in `error`. A connection that could not be made is reported as
+`could not connect to <host>: connection refused`,
+`could not connect to <host>: no such host`, or
+`could not connect to <host>: <cause>` for anything else, a TLS certificate
+that is not trusted included; `<host>` is the host and port of the request's
+URL. A request that
 reaches its `timeout` fails with `timed out after <timeout>`. When the call
 fails after the response began, for example when the timeout passes while the
 body is still arriving, `body` and `full` first print what arrived, as they
@@ -1174,7 +1209,8 @@ messages.
 
 A status the server answers with, an error status included, is a completed
 call. The call is not completed (exit code 3) when the connection fails
-(`connect to <target>: <reason>`), the call times out
+(`could not connect to <target>: connection refused`, `: no such host` or
+`: <cause>`, worded as for REST, with the request's target), the call times out
 (`timed out after <timeout>`), is cancelled (`cancelled`), the message is not
 valid (`invalid message: <reason>`), or the service or method cannot be
 found.
@@ -1242,7 +1278,11 @@ $ pigeon run demo/health --output json
   lines are skipped, and every other line is sent as soon as it is read. The
   end of input closes the sending side, which tells the server that no more
   messages are coming. Messages the server sends are printed as they arrive,
-  while input is still being read.
+  while input is still being read. When standard input is a terminal, so that
+  you are the one typing the messages, pigeon first says so on standard
+  error, once, as soon as the server has been reached:
+  `pigeon: reading messages from the terminal, one JSON object per line; ctrl+d to finish`.
+  Input from a pipe or a file is read without that line.
 
 A line that cannot be sent is reported on standard error, and reading goes
 on. Nothing from the line itself is ever shown, since it may hold a secret: a
@@ -1298,7 +1338,7 @@ $ pigeon run demo/count --output json
 ```
 
 The exit code follows how the stream ended: 0 for `OK`, 1 for an error
-status, 3 when it could not be completed (`connect to <target>: <reason>`,
+status, 3 when it could not be completed (`could not connect to <target>: <cause>`,
 `timed out after <timeout>`, `cancelled`). When any input line was rejected
 and the stream otherwise succeeded, the exit code is 2.
 
@@ -1306,8 +1346,10 @@ and the stream otherwise succeeded, the exit code is 2.
 
 Prints the reference of every request, one per line, collection by
 collection, folders before requests. A file that cannot be read is not
-printed; it is reported on standard error as `pigeon: <path>: <error>`, and
-the exit code is still 0.
+printed; it is reported on standard error by its path below the workspace,
+with the line when the problem has one, as in
+`pigeon: collections/api/bad.yaml, line 5: unknown field "metod"`, and the
+exit code is still 0.
 
 ```
 $ pigeon list
@@ -1355,14 +1397,35 @@ $ source <(pigeon completion bash)
 
 Run `pigeon completion <shell> --help` for how to install it permanently.
 
+With the script loaded, `pigeon run <tab>` completes the references of the
+workspace's requests, `--env <tab>` the names of its environments and
+`-o <tab>` the output modes. The workspace is the one `--home` or
+`PIGEON_HOME` names, or the default one, and is only read: completing never
+creates it, and a workspace that cannot be read completes nothing.
+
 ### Exit codes
 
 | Code | Meaning |
 | --- | --- |
-| 0 | Success: the call completed with a status below 400 (REST) or `OK` (gRPC), or `list` and `version` succeeded. |
-| 1 | The call completed with an error status: 400 or more (REST) or any gRPC code other than `OK`. The response is still printed (for `body` of a gRPC error status, only the one line on standard error). |
-| 2 | Bad usage: an unknown command or flag, a bad `--var` or `--output`, a request or environment that does not exist, a request that cannot be sent as it is saved (`invalid request: rest: url is required`), a variable with no value, an invalid file, or a workspace that cannot be opened. Also a stream that ended with `OK` after a line of standard input was rejected. |
-| 3 | The call could not be completed (connection refused, timeout, cancelled, and so on). |
+| 0 | The call completed: a status below 400 (REST) or OK (gRPC). |
+| 1 | The call completed with an error status: 400 or more, or not OK. |
+| 2 | Bad usage: no such request or environment, a variable with no value. |
+| 3 | The call could not be completed: connection refused, timed out, cancelled. |
+
+`pigeon run --help` prints the same table. In more detail:
+
+- **0** is also the exit code of `list`, `version`, `help` and `completion`
+  when they succeed.
+- **1**: the response is still printed (for `body` of a gRPC error status,
+  only the one line on standard error).
+- **2** covers every case in which nothing is sent: an unknown command or
+  flag, a bad `--var` or `--output`, a request or environment that does not
+  exist, a request that cannot be sent as it is saved
+  (`api/draft has no URL; …`), a variable with no value, an
+  invalid file, or a workspace that cannot be opened; see
+  [when nothing is sent](#when-nothing-is-sent). It is also the exit code of
+  a stream that ended with `OK` after a line of standard input was rejected.
+- **3**: connection refused, timeout, cancelled, and so on.
 
 ### Standard input and output
 
@@ -1371,7 +1434,8 @@ Run `pigeon completion <shell> --help` for how to install it permanently.
   standard output holds only the response.
 - Diagnostics are written to standard error as `pigeon: <message>`.
 - Standard input is read only for client-streaming and bidirectional gRPC
-  methods, one message per line.
+  methods, one message per line. When it is a terminal, one line on standard
+  error says that pigeon is waiting for messages.
 - Ctrl-C cancels a call that is running.
 - `pigeon` with no command opens the interface; the commands never do.
 
@@ -1444,8 +1508,11 @@ on standard error.
 
 The response pane says
 `No value for {{base_url}}. Pick an environment (ctrl+e) or add it to one.`,
-and `pigeon run` prints `missing variables: base_url` and exits with 2. The
-request uses `{{base_url}}` and nothing gives it a value. In the interface
+and `pigeon run` prints
+`pigeon: no value for {{base_url}}; pass --env <name> (available: local, staging) or --var base_url=…`
+and exits with 2 (with `--env local` given:
+`no value for {{base_url}} in environment "local"; pass --var base_url=… or another --env (available: local, staging)`).
+The request uses `{{base_url}}` and nothing gives it a value. In the interface
 the request pane underlines such a variable and its title counts them.
 
 - If an environment defines it, make that environment active: `ctrl+e` in
@@ -1456,6 +1523,41 @@ the request pane underlines such a variable and its title counts them.
   value for one run.
 
 See [environments and variables](#environments-and-variables).
+
+### No request with that reference
+
+`pigeon run` takes a reference, not the name the interface shows. A request
+called "Get ok" in the collection `api` is `api/get-ok`:
+
+```
+$ pigeon run "Get ok"
+pigeon: "Get ok" is not a reference; did you mean api/get-ok? (see: pigeon list)
+$ pigeon run api/get-okk
+pigeon: no request "api/get-okk"; did you mean api/get-ok? (see: pigeon list)
+```
+
+`pigeon list` prints every reference, and with
+[completion](#pigeon-completion) loaded `pigeon run <tab>` completes them.
+See [when nothing is sent](#when-nothing-is-sent).
+
+### Could not connect
+
+`pigeon: could not connect to 127.0.0.1:8000: connection refused` (in the
+interface, `Could not connect to 127.0.0.1:8000: connection refused. Is the
+server running?`) means nothing listens at that address: the server is not
+running, or it listens on another port or address. `no such host` means the
+name has no address; check the spelling and the value of the variable the
+URL or target is made of. The exit code is 3.
+
+### pigeon run seems to hang
+
+A client-streaming or bidirectional gRPC method reads its messages from
+standard input. Run from a terminal with nothing piped in, pigeon says
+`pigeon: reading messages from the terminal, one JSON object per line; ctrl+d to finish`
+and waits for you: type one message per line, then press `ctrl+d`. The line
+is printed only once the server has been reached; when it cannot be, pigeon
+says `could not connect to …` and exits instead. To send
+none, press `ctrl+d` at once or run it with `< /dev/null`.
 
 ### A URL without a scheme
 

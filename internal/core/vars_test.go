@@ -104,7 +104,8 @@ func TestScopeDoesNotAliasInputs(t *testing.T) {
 
 func TestMissingVariablesError(t *testing.T) {
 	err := &core.MissingVariablesError{Names: []string{"a", "b"}}
-	require.Equal(t, "missing variables: a, b", err.Error())
+	require.Equal(t, "no value for {{a}}, {{b}}", err.Error())
+	require.Equal(t, "no value for {{a}}", (&core.MissingVariablesError{Names: []string{"a"}}).Error())
 }
 
 func TestReferences(t *testing.T) {

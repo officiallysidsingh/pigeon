@@ -3,7 +3,6 @@ package tui
 import (
 	"errors"
 	"fmt"
-	"net/url"
 	"strings"
 	"time"
 	"unicode"
@@ -143,17 +142,7 @@ func (f failure) unreachable(reason core.Reason) string {
 
 // host is the server the request names, made safe to draw: the host and
 // port of a URL, or a gRPC target. It is empty when there is none.
-func (f failure) host() string {
-	switch {
-	case f.spec.GRPC != nil:
-		return clean(f.spec.GRPC.Target)
-	case f.spec.REST != nil:
-		if u, err := url.Parse(core.AssumeHTTP(f.spec.REST.URL)); err == nil {
-			return clean(u.Host)
-		}
-	}
-	return ""
-}
+func (f failure) host() string { return clean(core.Host(f.spec)) }
 
 // notSent says why nothing was sent, and for what the user can put right
 // in the interface, where.
@@ -190,11 +179,7 @@ func unresolvedText(names []string) string {
 // noValueFor says that the variables called names have no value, naming
 // each as it is written in a request.
 func noValueFor(names []string) string {
-	braced := make([]string, len(names))
-	for i, n := range names {
-		braced[i] = "{{" + clean(n) + "}}"
-	}
-	return "no value for " + strings.Join(braced, ", ")
+	return clean((&core.MissingVariablesError{Names: names}).Error())
 }
 
 // sentence is s starting with a capital letter.
