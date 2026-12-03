@@ -55,7 +55,7 @@ func TestRunHelpHasExamplesAndExitCodes(t *testing.T) {
 	require.True(t, strings.HasSuffix(out, "\n\n"+block), "the exit codes end the help:\n%s", out)
 }
 
-func TestExitCodesAreTheCodesExecuteReturns(t *testing.T) {
+func TestExitCodesTableHasEveryCodeOnceInOrder(t *testing.T) {
 	var codes []int
 	for _, c := range cli.ExitCodes {
 		codes = append(codes, c.Code)

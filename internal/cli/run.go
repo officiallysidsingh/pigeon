@@ -92,15 +92,16 @@ func (a *app) run(arg, env string, vars []string, output string, noHistory bool)
 		o.Ref = ref
 		return e.Prepare(o)
 	})
+	t := attempt{st: e.Store, arg: arg, ref: o.Ref, env: env, saved: p.Saved}
 	if err != nil {
-		return usageErr("%s", notSent(e.Store, arg, err))
+		return usageErr("%s", t.notSent(err))
 	}
 	if done, err := a.runGRPC(e, o, p, output); done {
 		return err
 	}
 	_, res, err := e.Send(a.ctx, o)
 	if err != nil {
-		return usageErr("%s", notSent(e.Store, arg, err))
+		return usageErr("%s", t.notSent(err))
 	}
 	return a.render(output, explained(normalize(res), p))
 }

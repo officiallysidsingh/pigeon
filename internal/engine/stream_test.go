@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net"
+	"path/filepath"
 	"strconv"
 	"sync/atomic"
 	"testing"
@@ -304,4 +305,27 @@ func TestSendReportsDiscoveryFailure(t *testing.T) {
 	require.Equal(t, now.Add(time.Millisecond), res.Started)
 	require.Equal(t, time.Millisecond, res.Duration)
 	require.Equal(t, core.OutcomeTransport, res.Outcome())
+}
+
+func TestSessionOpenedIsTheStreams(t *testing.T) {
+	e, ref := streamEngine(t, "Chat", "")
+	_, sess, err := e.OpenStream(t.Context(), engine.SendOptions{Ref: ref})
+	require.NoError(t, err)
+	require.True(t, sess.Opened())
+	sess.Cancel()
+	drain(t, sess)
+
+	// a server that is not there: opened at the engine, not at the server
+	file, err := filepath.Abs("../../api/proto/pigeon/test/v1/test.proto")
+	require.NoError(t, err)
+	g := core.NewGRPC("down")
+	g.GRPC.Target, g.GRPC.Service, g.GRPC.Method = "127.0.0.1:1", echoService, "Chat"
+	g.GRPC.Discovery = core.Discovery{Source: core.DiscoveryProto, ProtoFiles: []string{file}}
+	down := create(t, e.Store, "api", g)
+	e.RPC = &rpc.Client{}
+	_, sess, err = e.OpenStream(t.Context(), engine.SendOptions{Ref: down})
+	require.NoError(t, err)
+	require.False(t, sess.Opened())
+	_, done := drain(t, sess)
+	require.Equal(t, core.ReasonRefused, done.Reason)
 }

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 
 	"go.yaml.in/yaml/v4"
 )
@@ -76,20 +77,26 @@ func (e *FileError) Problem() (line int, text string) {
 	return first.Mark.Line, text
 }
 
-// The YAML library's words for a key no field has, and for the Go type it
-// was filling.
+// The YAML library's words for a key no field has, for the Go type it was
+// filling, and for the value it found, which it quotes between backquotes.
 var (
 	unknownField = regexp.MustCompile(`^field (.+) not found in type \S+$`)
 	goType       = regexp.MustCompile(` (in type|into) \S*\bstore\.\w+`)
+	quotedValue  = regexp.MustCompile("(?s) `.*`")
 )
 
+// yamlKinds says in words what the YAML library calls by its tags.
+var yamlKinds = strings.NewReplacer("!!seq", "a list", "!!map", "a mapping", "!!str", "text",
+	"!!int", "a number", "!!float", "a number", "!!bool", "true or false")
+
 // plainYAML is the YAML library's message without the names of this
-// package's types.
+// package's types, with the kinds of value in words, and without the value
+// it found in the file: that may be the start of a secret.
 func plainYAML(msg string) string {
 	if m := unknownField.FindStringSubmatch(msg); m != nil {
 		return `unknown field "` + m[1] + `"`
 	}
-	return goType.ReplaceAllString(msg, "")
+	return yamlKinds.Replace(goType.ReplaceAllString(quotedValue.ReplaceAllString(msg, ""), ""))
 }
 
 // versioned is implemented by every file structure.

@@ -36,7 +36,7 @@ func (a *app) runStream(e *engine.Engine, o engine.SendOptions, kind rpc.MethodK
 		return a.endStream(output, explained(res, p), &engine.Window{}, tally{}, rep.stop())
 	}
 	if kind != rpc.ServerStream {
-		a.announceTerminal()
+		a.announceTerminal(sess)
 		go a.feed(sess, rep)
 	}
 	var w engine.Window
@@ -58,9 +58,12 @@ func (a *app) runStream(e *engine.Engine, o engine.SendOptions, kind rpc.MethodK
 
 // announceTerminal says, once, that the stream's messages are read from the
 // terminal, when standard input is one: otherwise pigeon would seem to
-// hang. A pipe or a file is read without a word.
-func (a *app) announceTerminal() {
-	if a.d.StdinIsTerminal != nil && a.d.StdinIsTerminal() {
+// hang. It says so only for a stream that reached its server, which is
+// known as soon as the stream is opened: one that did not has nothing to
+// read messages for, and its end says why. A pipe or a file is read
+// without a word.
+func (a *app) announceTerminal(sess engine.Session) {
+	if sess.Opened() && a.d.StdinIsTerminal != nil && a.d.StdinIsTerminal() {
 		fmt.Fprintln(a.d.Stderr, "pigeon: reading messages from the terminal, one JSON object per line; ctrl+d to finish")
 	}
 }

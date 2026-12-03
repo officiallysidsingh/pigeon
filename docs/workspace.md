@@ -426,8 +426,10 @@ Loading does not check that a request can be sent. That is checked when you
 send it with `pigeon run` or `ctrl+s`: a request needs a name, a method and a
 URL (REST) or a target (gRPC), a known body type, TLS mode and auth type,
 and, with `source: proto`, at least one proto file. All the problems are
-reported together as `invalid request: <problem>; <problem>`, and nothing is
-sent or recorded in the history. A URL that is not `http` or `https` is
+reported together, by `pigeon run` as `<reference>: <problem>; <problem>`
+(a request that lacks only its URL or target as
+`<reference> has no URL; add one in collections/<reference>.yaml or in the interface`),
+and nothing is sent or recorded in the history. A URL that is not `http` or `https` is
 reported when the request is built.
 
 The interface checks the same before it saves a request, except for the

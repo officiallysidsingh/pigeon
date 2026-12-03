@@ -275,11 +275,11 @@ func TestRunDraftExitsAsInvalid(t *testing.T) {
 	require.NoError(t, err)
 
 	require.Equal(t, cli.ExitUsage, h.run("run", "demo/draft"))
-	require.Equal(t, "pigeon: invalid request: rest: url is required\n", h.err.String())
+	require.Equal(t, "pigeon: demo/draft has no URL; add one in collections/demo/draft.yaml or in the interface\n", h.err.String())
 	require.Empty(t, h.out.String())
 	h.err.Reset()
 	require.Equal(t, cli.ExitUsage, h.run("run", "demo/call"))
-	require.Equal(t, "pigeon: invalid request: grpc: target is required\n", h.err.String())
+	require.Equal(t, "pigeon: demo/call has no target (host:port); add one in collections/demo/call.yaml or in the interface\n", h.err.String())
 	require.Empty(t, h.out.String())
 
 	require.Zero(t, h.sender.calls, "nothing was sent")

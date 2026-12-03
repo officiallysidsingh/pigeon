@@ -1123,13 +1123,21 @@ exit code 2. Nothing is sent or recorded in the history.
 | --- | --- |
 | `give a request to run, for example: pigeon run demo/hello (see: pigeon list)` | `pigeon run` was given no request. |
 | `no request "api/nope" (see: pigeon list)` | No request has that reference. |
-| `no request "api/get-okk"; did you mean api/get-ok? (see: pigeon list)` | The same, when exactly one reference is within two typing mistakes of it. |
+| `no request "collections/api/get-ok.yaml"; did you mean api/get-ok? (see: pigeon list)` | What was given is the path of a request, not its reference: without a leading `./` or `collections/`, and a trailing `/`, `.yaml` or `.yml`, it is one. |
+| `no request "api/get-okk"; did you mean api/get-ok? (see: pigeon list)` | Exactly one request in the same collection or folder has a name one typing mistake away, or two when the name typed is longer than six characters. |
+| `"api" is a collection, not a request (see: pigeon list)` | What was given is a collection, or `"api/sub" is a folder, not a request`. |
 | `"Get ok" is not a reference; did you mean api/get-ok? (see: pigeon list)` | What was given is the display name of exactly one request, compared without regard to case. Its reference is offered. |
-| `"Get ok" is not a reference; references look like api/get-ok (see: pigeon list)` | What was given cannot be a reference (for example it has no `/`, or a part of it is `..`) and is not the name of exactly one request. The example is the first reference of the workspace. |
-| `no value for {{base_url}}; pass --env <name> (available: local, staging) or --var base_url=…` | The request uses a variable nothing gives a value. At most five environments are listed, then `…`; `(available: …)` is left out when there are none. |
+| `"Get user" is a name, not a reference; did you mean one of: api/a, api/b? (see: pigeon list)` | Several requests have that display name. At most five are listed, then `…`. |
+| `"Get ok" is not a reference; references look like api/get-ok (see: pigeon list)` | What was given cannot be a reference (for example it has no `/`, or a part of it is `..`) and is none of the above. The example is the first reference of the workspace. |
+| `no value for {{base_url}}; pass --env <name> (available: local, staging) or --var base_url=…` | The request uses a variable nothing gives a value. Up to three variables are spelled out as `--var a=… --var b=…`. At most five environments are listed, then `…`; `(available: …)` is left out when there are none. |
+| `no value for {{base_url}} in environment "local"; pass --var base_url=… or another --env (available: local, staging)` | The same when `--env` was given. `or another --env (…)` is left out when there is no other environment. |
 | `no environment "nope" (available: local, staging)` | `--env` names no environment. With no environments at all it ends `; this workspace has none`. |
-| `collections/api/bad.yaml, line 5: unknown field "metod"` | A file the request needs cannot be loaded: its path below the workspace, the line when the problem has one, and the problem. |
-| `invalid request: rest: url is required` | The request cannot be sent as it is saved; see [the workspace](workspace.md#what-is-checked-when-a-file-loads). |
+| `collections/api/bad.yaml, line 5: unknown field "metod"` | A file the request needs cannot be loaded: its path below the workspace, the line when the problem has one, and the problem. A value found where another kind belongs is described (`cannot construct text`), never repeated. |
+| `api/draft has no URL; add one in collections/api/draft.yaml or in the interface` | The request is a draft: a REST request without a URL, or a gRPC one without a target (`api/draft has no target (host:port); add one in …`). |
+| `api/draft: url is required; unknown body type "xml"` | Anything else that keeps the request from being sent as it is saved, every problem at once; see [the workspace](workspace.md#what-is-checked-when-a-file-loads). |
+
+A name from the workspace is cut to 40 characters, then `…`, and put in
+quotes when it holds a space or a quote.
 
 #### REST requests
 
@@ -1272,7 +1280,7 @@ $ pigeon run demo/health --output json
   messages are coming. Messages the server sends are printed as they arrive,
   while input is still being read. When standard input is a terminal, so that
   you are the one typing the messages, pigeon first says so on standard
-  error, once:
+  error, once, as soon as the server has been reached:
   `pigeon: reading messages from the terminal, one JSON object per line; ctrl+d to finish`.
   Input from a pipe or a file is read without that line.
 
@@ -1413,7 +1421,7 @@ creates it, and a workspace that cannot be read completes nothing.
 - **2** covers every case in which nothing is sent: an unknown command or
   flag, a bad `--var` or `--output`, a request or environment that does not
   exist, a request that cannot be sent as it is saved
-  (`invalid request: rest: url is required`), a variable with no value, an
+  (`api/draft has no URL; …`), a variable with no value, an
   invalid file, or a workspace that cannot be opened; see
   [when nothing is sent](#when-nothing-is-sent). It is also the exit code of
   a stream that ended with `OK` after a line of standard input was rejected.
@@ -1502,8 +1510,9 @@ The response pane says
 `No value for {{base_url}}. Pick an environment (ctrl+e) or add it to one.`,
 and `pigeon run` prints
 `pigeon: no value for {{base_url}}; pass --env <name> (available: local, staging) or --var base_url=…`
-and exits with 2. The
-request uses `{{base_url}}` and nothing gives it a value. In the interface
+and exits with 2 (with `--env local` given:
+`no value for {{base_url}} in environment "local"; pass --var base_url=… or another --env (available: local, staging)`).
+The request uses `{{base_url}}` and nothing gives it a value. In the interface
 the request pane underlines such a variable and its title counts them.
 
 - If an environment defines it, make that environment active: `ctrl+e` in
@@ -1545,7 +1554,9 @@ URL or target is made of. The exit code is 3.
 A client-streaming or bidirectional gRPC method reads its messages from
 standard input. Run from a terminal with nothing piped in, pigeon says
 `pigeon: reading messages from the terminal, one JSON object per line; ctrl+d to finish`
-and waits for you: type one message per line, then press `ctrl+d`. To send
+and waits for you: type one message per line, then press `ctrl+d`. The line
+is printed only once the server has been reached; when it cannot be, pigeon
+says `could not connect to …` and exits instead. To send
 none, press `ctrl+d` at once or run it with `< /dev/null`.
 
 ### A URL without a scheme

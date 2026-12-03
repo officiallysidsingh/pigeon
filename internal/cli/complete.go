@@ -49,12 +49,7 @@ func offer(names []string, toComplete string) ([]string, cobra.ShellCompDirectiv
 // requestRefs is the reference of every request of the workspace that
 // loads, as pigeon list prints them.
 func requestRefs(st *store.Store) []string {
-	tree, _ := st.Tree() // nothing to read: nothing to offer
-	var out []string
-	for _, r := range requests(tree) {
-		out = append(out, string(r.ref))
-	}
-	return out
+	return survey(st).refs(func(saved) bool { return true })
 }
 
 // environmentNames is the name of every environment of the workspace.

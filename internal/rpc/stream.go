@@ -65,6 +65,7 @@ type Stream struct {
 	// no event follows Done.
 	sendMu sync.Mutex
 	cs     grpc.ClientStream
+	opened bool // NewStream started the call; set before the stream is returned
 	closed bool // the sending side is closed or the stream ended; guarded by sendMu
 
 	// emitMu is held only while one event is put on the channel; it keeps
@@ -134,7 +135,7 @@ func (s *Stream) open(ctx context.Context, first proto.Message, firstJSON string
 	s.started = s.c.now()
 	cs, err := s.conn.NewStream(metadata.NewOutgoingContext(ctx, outgoingMetadata(s.spec.Metadata)),
 		desc, fullMethod(s.method), grpc.Header(&s.header), grpc.Trailer(&s.trailer))
-	s.cs = cs
+	s.cs, s.opened = cs, err == nil
 	// A server stream's single message is its last: grpc-go closes the
 	// sending side after it, so the stream takes no other.
 	s.closed = err != nil || first != nil
@@ -224,6 +225,12 @@ func (s *Stream) CloseSend() error {
 	s.closed = true
 	return s.cs.CloseSend()
 }
+
+// Opened reports whether the call was started on a connection to the
+// server. grpc-go starts a call only once it has picked a transport that is
+// ready, waiting while the connection is being made, so true means the
+// server was reached; false means the Done event says why it was not.
+func (s *Stream) Opened() bool { return s.opened }
 
 // Cancel ends the stream; Done.Err is then "cancelled" unless the stream
 // had already ended. It is idempotent and safe after the end.

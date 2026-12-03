@@ -58,19 +58,69 @@ func TestRunUnknownReference(t *testing.T) {
 	h.fails(cli.ExitUsage, `no request "demo/a\x1b[31mb" (see: pigeon list)`, "run", "demo/a\x1b[31mb")
 	require.Zero(t, h.sender.calls)
 
-	// one typo away from the only request it could be
-	h.fails(cli.ExitUsage, `no request "demo/gte"; did you mean demo/get? (see: pigeon list)`, "run", "demo/gte")
-	h.fails(cli.ExitUsage, `no request "demo/gett"; did you mean demo/get? (see: pigeon list)`, "run", "demo/gett")
-	h.fails(cli.ExitUsage, `no request "dmo/get"; did you mean demo/get? (see: pigeon list)`, "run", "dmo/get")
-	h.fails(cli.ExitUsage, `no request "demo/gets-all" (see: pigeon list)`, "run", "demo/gets-all")
-
-	// two it could be: none is guessed
-	h.addRequest("got", "https://example.test/")
-	h.fails(cli.ExitUsage, `no request "demo/gxt" (see: pigeon list)`, "run", "demo/gxt")
-
 	// nothing to compare with
 	require.NoError(t, os.RemoveAll(filepath.Join(h.root, "collections")))
 	h.fails(cli.ExitUsage, `no request "demo/get" (see: pigeon list)`, "run", "demo/get")
+}
+
+func TestRunSuggestsTheOneRequestATypoAway(t *testing.T) {
+	h := newHarness(t)
+	h.addRequest("get-ok", "https://example.test/")
+	h.addRequest("list-orders", "https://example.test/")
+	_, err := h.st.CreateCollection("other")
+	require.NoError(t, err)
+	hint := func(typed, ref string) string {
+		return fmt.Sprintf("no request %q; did you mean %s? (see: pigeon list)", typed, ref)
+	}
+	plain := func(typed string) string { return fmt.Sprintf("no request %q (see: pigeon list)", typed) }
+
+	// a short name allows one mistake
+	h.fails(cli.ExitUsage, hint("demo/gett", "demo/get"), "run", "demo/gett")
+	h.fails(cli.ExitUsage, hint("demo/get-okk", "demo/get-ok"), "run", "demo/get-okk")
+	h.fails(cli.ExitUsage, plain("demo/gte"), "run", "demo/gte")
+	h.fails(cli.ExitUsage, plain("demo/put-ok"), "run", "demo/put-ok")
+	// a longer one, two
+	h.fails(cli.ExitUsage, hint("demo/list-ordres", "demo/list-orders"), "run", "demo/list-ordres")
+	h.fails(cli.ExitUsage, plain("demo/list-ordrezz"), "run", "demo/list-ordrezz")
+	h.fails(cli.ExitUsage, plain("demo/a-name-far-longer-than-any-there-is"), "run", "demo/a-name-far-longer-than-any-there-is")
+	// only within the collection or folder that was typed
+	h.fails(cli.ExitUsage, plain("dmo/get"), "run", "dmo/get")
+	h.fails(cli.ExitUsage, plain("other/get"), "run", "other/get")
+
+	// two it could be: none is guessed
+	h.addRequest("got", "https://example.test/")
+	h.fails(cli.ExitUsage, plain("demo/gt"), "run", "demo/gt")
+	require.Zero(t, h.sender.calls)
+}
+
+func TestRunPathOfARequestInsteadOfItsReference(t *testing.T) {
+	h := newHarness(t)
+	for _, typed := range []string{
+		"collections/demo/get.yaml", "./collections/demo/get.yaml", "demo/get.yaml", "demo/get.yml",
+		"./demo/get", "demo/get/", "collections/demo/get",
+	} {
+		h.fails(cli.ExitUsage, fmt.Sprintf("no request %q; did you mean demo/get? (see: pigeon list)", typed), "run", typed)
+	}
+	// a typo in a path is still a typo
+	h.fails(cli.ExitUsage, `no request "collections/demo/gett.yaml"; did you mean demo/get? (see: pigeon list)`,
+		"run", "collections/demo/gett.yaml")
+	h.fails(cli.ExitUsage, `no request "collections/demo/nope.yaml" (see: pigeon list)`, "run", "collections/demo/nope.yaml")
+	require.Zero(t, h.sender.calls)
+}
+
+func TestRunCollectionOrFolderInsteadOfARequest(t *testing.T) {
+	h := newHarness(t)
+	_, err := h.st.CreateFolder("demo", "admin")
+	require.NoError(t, err)
+	for _, typed := range []string{"demo", "demo/", "collections/demo", "./demo"} {
+		h.fails(cli.ExitUsage, fmt.Sprintf("%q is a collection, not a request (see: pigeon list)", typed), "run", typed)
+	}
+	for _, typed := range []string{"demo/admin", "demo/admin/", "collections/demo/admin"} {
+		h.fails(cli.ExitUsage, fmt.Sprintf("%q is a folder, not a request (see: pigeon list)", typed), "run", typed)
+	}
+	// one whose own file is broken is there all the same
+	h.putFile("collections/demo/admin/folder.yaml", "not: [valid")
+	h.fails(cli.ExitUsage, `"demo/admin" is a folder, not a request (see: pigeon list)`, "run", "demo/admin")
 }
 
 func TestRunDisplayNameInsteadOfAReference(t *testing.T) {
@@ -79,46 +129,78 @@ func TestRunDisplayNameInsteadOfAReference(t *testing.T) {
 	h.fails(cli.ExitUsage, `"Get ok" is not a reference; did you mean demo/get-ok? (see: pigeon list)`, "run", "Get ok")
 	h.fails(cli.ExitUsage, `"get OK" is not a reference; did you mean demo/get-ok? (see: pigeon list)`, "run", "get OK")
 	h.fails(cli.ExitUsage, `"get" is not a reference; did you mean demo/get? (see: pigeon list)`, "run", "get")
-	h.fails(cli.ExitUsage, `no request "demo/Get ok"; did you mean demo/get-ok? (see: pigeon list)`, "run", "demo/Get ok")
+	h.fails(cli.ExitUsage, `no request "demo/Get ok" (see: pigeon list)`, "run", "demo/Get ok")
 
 	// not a name either: the first reference there is shows what one looks like
-	for _, arg := range []string{"Nothing here", "../x", "demo", "demo/collection", "/demo/get"} {
+	for _, arg := range []string{"Nothing here", "../x", "demo/collection", "/demo/get", ""} {
 		h.fails(cli.ExitUsage, fmt.Sprintf(`%q is not a reference; references look like demo/get (see: pigeon list)`, arg), "run", arg)
 	}
 
-	// a name two requests have is not guessed at
-	_, err := h.st.CreateCollection("other")
-	require.NoError(t, err)
-	r := core.NewREST("get OK")
-	_, err = h.st.CreateRequest("other", r)
-	require.NoError(t, err)
-	h.fails(cli.ExitUsage, `"Get ok" is not a reference; references look like demo/get (see: pigeon list)`, "run", "Get ok")
+	// a name several requests have: all of them, up to five
+	for i, col := range []string{"b", "c", "d", "e", "f"} {
+		_, err := h.st.CreateCollection(col)
+		require.NoError(t, err)
+		_, err = h.st.CreateRequest(store.Ref(col), core.NewREST("get OK"))
+		require.NoError(t, err)
+		want := []string{
+			"b/get-ok, demo/get-ok", "b/get-ok, c/get-ok, demo/get-ok", "b/get-ok, c/get-ok, d/get-ok, demo/get-ok",
+			"b/get-ok, c/get-ok, d/get-ok, demo/get-ok, e/get-ok", "b/get-ok, c/get-ok, d/get-ok, demo/get-ok, e/get-ok, …",
+		}[i]
+		h.fails(cli.ExitUsage, `"Get ok" is a name, not a reference; did you mean one of: `+want+`? (see: pigeon list)`, "run", "Get ok")
+	}
 	require.Zero(t, h.sender.calls)
 
 	// a request named in another Unicode form is the same name
 	h = newHarness(t)
-	h.addRequest("Café menu", "https://example.test/")
-	h.fails(cli.ExitUsage, "\"Café menu\" is not a reference; did you mean demo/café-menu? (see: pigeon list)",
-		"run", "Café menu")
+	h.addRequest("Caf\u00e9 menu", "https://example.test/")
+	h.fails(cli.ExitUsage, "\"Cafe\u0301 menu\" is not a reference; did you mean demo/caf\u00e9-menu? (see: pigeon list)",
+		"run", "Cafe\u0301 menu")
 
 	// a workspace with no request
 	require.NoError(t, h.st.Delete("demo"))
 	h.fails(cli.ExitUsage, `"Get ok" is not a reference; references look like demo/hello (see: pigeon list)`, "run", "Get ok")
 }
 
+func TestNamesInMessagesAreQuotedAndCut(t *testing.T) {
+	const request = "version: 1\nname: %s\nkind: rest\nrest: {method: GET, url: \"https://example.test/{{path}}\"}\n"
+	h := newHarness(t)
+	h.putFile("collections/demo/my req.yaml", fmt.Sprintf(request, "Mine"))
+	long := strings.Repeat("x", 50)
+	h.putFile("collections/demo/"+long+".yaml", fmt.Sprintf(request, "Long"))
+	h.fails(cli.ExitUsage, `"Mine" is not a reference; did you mean "demo/my req"? (see: pigeon list)`, "run", "Mine")
+	h.fails(cli.ExitUsage, `"Long" is not a reference; did you mean demo/`+strings.Repeat("x", 35)+`…? (see: pigeon list)`, "run", "Long")
+	h.fails(cli.ExitUsage, `no request "demo/my reqq"; did you mean "demo/my req"? (see: pigeon list)`, "run", "demo/my reqq")
+
+	h.addEnvironments("Production EU", `say "hi"`, "it's", long, "plain")
+	h.fails(cli.ExitUsage, `no value for {{path}}; pass --env <name> (available: "it's", plain, "Production EU", "say \"hi\"", `+
+		strings.Repeat("x", 40)+`…) or --var path=…`, "run", "demo/get")
+	h.fails(cli.ExitUsage, `no environment "nope" (available: "it's", plain, "Production EU", "say \"hi\"", `+
+		strings.Repeat("x", 40)+`…)`, "run", "demo/get", "--env", "nope")
+}
+
 func TestRunUnresolvedVariables(t *testing.T) {
 	h := newHarness(t)
 	h.fails(cli.ExitUsage, "no value for {{path}}; pass --env <name> or --var path=…", "run", "demo/get")
 
-	h.addEnvironments("staging", "local")
+	h.addEnvironments("local")
+	h.fails(cli.ExitUsage, "no value for {{path}}; pass --env <name> (available: local) or --var path=…", "run", "demo/get")
+	h.fails(cli.ExitUsage, `no value for {{path}} in environment "local"; pass --var path=…`, "run", "demo/get", "--env", "local")
+
+	h.addEnvironments("staging")
 	h.fails(cli.ExitUsage, "no value for {{path}}; pass --env <name> (available: local, staging) or --var path=…",
 		"run", "demo/get")
-	h.fails(cli.ExitUsage, "no value for {{path}}; pass --env <name> (available: local, staging) or --var path=…",
+	h.fails(cli.ExitUsage,
+		`no value for {{path}} in environment "local"; pass --var path=… or another --env (available: local, staging)`,
 		"run", "demo/get", "--env", "local")
 
+	// up to three variables are spelled out
 	h.addRequest("two", "https://example.test/{{b}}/{{a}}")
-	h.fails(cli.ExitUsage, "no value for {{a}}, {{b}}; pass --env <name> (available: local, staging) or --var a=…",
+	h.fails(cli.ExitUsage, "no value for {{a}}, {{b}}; pass --env <name> (available: local, staging) or --var a=… --var b=…",
 		"run", "demo/two")
+	h.addRequest("four", "https://example.test/{{d}}/{{c}}/{{b}}/{{a}}")
+	h.fails(cli.ExitUsage,
+		`no value for {{a}}, {{b}}, {{c}}, {{d}} in environment "staging"; pass --var a=… --var b=… --var c=… … `+
+			`or another --env (available: local, staging)`, "run", "demo/four", "--env", "staging")
 
 	// at most five environments are listed
 	h.addEnvironments("a", "b", "c")
@@ -131,13 +213,41 @@ func TestRunUnresolvedVariables(t *testing.T) {
 
 	// a name is made safe to print
 	h = newHarness(t)
+	h.putFile("environments/odd.yaml", "version: 1\nname: \"a\\e[31mb\"\n")
+	h.fails(cli.ExitUsage, `no value for {{path}}; pass --env <name> (available: a\x1b[31mb) or --var path=…`,
+		"run", "demo/get")
 	h.putFile("environments/odd.yaml", "version: 1\nname: \"a\\e[31mb\\nc\"\n")
-	h.fails(cli.ExitUsage, `no value for {{path}}; pass --env <name> (available: a\x1b[31mb\nc) or --var path=…`,
+	h.fails(cli.ExitUsage, `no value for {{path}}; pass --env <name> (available: "a\x1b[31mb\nc") or --var path=…`,
 		"run", "demo/get")
 
 	// environments that cannot be listed are not offered
 	require.NoError(t, os.RemoveAll(filepath.Join(h.root, "environments")))
 	h.fails(cli.ExitUsage, "no value for {{path}}; pass --env <name> or --var path=…", "run", "demo/get")
+}
+
+func TestRunRequestThatCannotBeSentAsSaved(t *testing.T) {
+	h := newHarness(t)
+	h.addRequest("draft", "")
+	_, err := h.st.CreateRequest("demo", core.NewGRPC("call"))
+	require.NoError(t, err)
+	h.fails(cli.ExitUsage, "demo/draft has no URL; add one in collections/demo/draft.yaml or in the interface", "run", "demo/draft")
+	h.fails(cli.ExitUsage, "demo/call has no target (host:port); add one in collections/demo/call.yaml or in the interface",
+		"run", "demo/call")
+
+	h.putFile("collections/demo/odd.yaml",
+		"version: 1\nname: odd\nkind: rest\nrest: {method: \"\", url: \"\", body: {type: \"x\\e[31mml\"}}\n")
+	h.fails(cli.ExitUsage, `demo/odd: url is required; unknown body type "x\x1b[31mml"`, "run", "demo/odd")
+	h.putFile("collections/demo/odd rpc.yaml",
+		"version: 1\nname: odd\nkind: grpc\ngrpc: {target: \"\", service: s, method: m, tls: maybe}\n")
+	h.fails(cli.ExitUsage, `"demo/odd rpc": target is required; unknown tls mode "maybe"`, "run", "demo/odd rpc")
+	h.putFile("collections/demo/auth.yaml",
+		"version: 1\nname: auth\nkind: rest\nrest: {method: GET, url: \"\"}\nauth: {type: magic}\n")
+	h.fails(cli.ExitUsage, `demo/auth: url is required; auth: unknown type "magic"`, "run", "demo/auth")
+	for _, prefix := range []string{"invalid request", "rest:", "grpc:"} {
+		require.NotContains(t, h.err.String(), prefix)
+	}
+	require.Zero(t, h.sender.calls, "nothing was sent")
+	require.Empty(t, h.history(), "nor recorded")
 }
 
 func TestRunUnknownEnvironment(t *testing.T) {
@@ -257,13 +367,15 @@ func closedAddr(t *testing.T) string {
 
 // realRun runs args on the workspace at root with the engine a release
 // uses, which sends over the network.
-func realRun(root string, args ...string) (code int, out, errOut string) {
+func realRun(root string, tty bool, args ...string) (code int, out, errOut string) {
 	var o, e bytes.Buffer
 	d := cli.Deps{
 		Stdout: &o, Stderr: &e,
 		Getenv:    func(string) string { return "" },
 		HomeDir:   func() (string, error) { return "", errors.New("no home") },
 		NewEngine: cli.DefaultEngine(buildinfo.Info{}),
+
+		StdinIsTerminal: func() bool { return tty },
 	}
 	code = cli.Execute(context.Background(), d, append([]string{"--home", root}, args...))
 	return code, o.String(), e.String()
@@ -295,12 +407,15 @@ func TestRunRefusedConnectionsOverTheNetwork(t *testing.T) {
 	}
 
 	for _, ref := range []string{"demo/rest", "demo/unary", "demo/proto-unary", "demo/proto-stream"} {
-		code, out, errOut := realRun(root, "run", ref)
-		require.Equal(t, cli.ExitTransport, code, ref)
-		require.Equal(t, "pigeon: could not connect to "+addr+": connection refused\n", errOut, ref)
-		require.Empty(t, out, ref)
+		for _, tty := range []bool{false, true} {
+			code, out, errOut := realRun(root, tty, "run", ref)
+			require.Equal(t, cli.ExitTransport, code, ref)
+			require.Equal(t, "pigeon: could not connect to "+addr+": connection refused\n", errOut,
+				"%s: and nothing about typing messages for a stream that reached no server", ref)
+			require.Empty(t, out, ref)
+		}
 	}
-	code, out, errOut := realRun(root, "run", "demo/proto-stream", "-o", "json")
+	code, out, errOut := realRun(root, false, "run", "demo/proto-stream", "-o", "json")
 	require.Equal(t, cli.ExitTransport, code)
 	require.Contains(t, out, `"error":"could not connect to `+addr+`: connection refused"`)
 	require.Empty(t, errOut)
@@ -325,7 +440,7 @@ func TestRunBrokenFiles(t *testing.T) {
 	h.fails(cli.ExitUsage, `collections/demo/bad.yaml, line 2: unknown field "a\x1b[31mb"`, "run", "demo/bad")
 
 	h.putFile("environments/staging.yaml", "version: 1\nname: staging\nvariables: 3\n")
-	h.fails(cli.ExitUsage, "environments/staging.yaml, line 3: cannot construct !!int `3`",
+	h.fails(cli.ExitUsage, "environments/staging.yaml, line 3: cannot construct a number",
 		"run", "demo/get", "--env", "staging")
 
 	h.putFile("collections/demo/collection.yaml", "not: [valid")
@@ -333,6 +448,28 @@ func TestRunBrokenFiles(t *testing.T) {
 		"run", "demo/get", "--var", "path=x")
 	require.Zero(t, h.sender.calls)
 
+}
+
+// TestBrokenFilesNeverRepeatAValue checks no part of a value that stands
+// where another kind of value belongs, which may be a secret, is printed.
+func TestBrokenFilesNeverRepeatAValue(t *testing.T) {
+	h := newHarness(t)
+	h.putFile("collections/demo/bad.yaml", "version: 1\nname: bad\nkind: rest\nrest:\n  method: GET\n  headers: sk-live-`4f9a`-8b7c\n")
+	h.putFile("environments/prod.yaml", "version: 1\nname: prod\nvariables: sk-live-4f9a8b7c6d5e\n")
+	check := func() {
+		t.Helper()
+		for _, part := range []string{"sk", "live", "4f9a", "8b7c", "`"} {
+			require.NotContains(t, h.err.String()+h.out.String(), part)
+		}
+	}
+	h.fails(cli.ExitUsage, "collections/demo/bad.yaml, line 6: cannot construct text", "run", "demo/bad")
+	check()
+	h.fails(cli.ExitUsage, "environments/prod.yaml, line 3: cannot construct text", "run", "demo/get", "--env", "prod")
+	check()
+	h.err.Reset()
+	require.Equal(t, cli.ExitOK, h.run("list"))
+	require.Equal(t, "pigeon: collections/demo/bad.yaml, line 6: cannot construct text\n", h.err.String())
+	check()
 }
 
 func TestListReportsBrokenFilesByTheirPlaceInTheWorkspace(t *testing.T) {

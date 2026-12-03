@@ -76,8 +76,12 @@ func TestProblemGivesTheLineAndNoGoNames(t *testing.T) {
 		{"several", "version: 1\nname: bad\nkind: rest\nrest:\n  metod: GET\n  url: x\n  uurl: y\nzzz: 1\n", 5,
 			`unknown field "metod"; line 7: unknown field "uurl"; line 8: unknown field "zzz"`},
 		{"syntax", "not: [valid", 2, "did not find expected ',' or ']'"},
-		{"wrong type", "version: abc\nname: x\n", 1, "cannot construct !!str `abc` into int"},
-		{"wrong shape", "version: 1\nname: a\nkind: rest\nrest: [1,2]\n", 4, "cannot construct !!seq"},
+		{"text", "version: abc\nname: x\n", 1, "cannot construct text into int"},
+		{"a list", "version: 1\nname: a\nkind: rest\nrest: [1,2]\n", 4, "cannot construct a list"},
+		{"a mapping", "version: 1\nname: {a: b}\n", 2, "cannot construct a mapping into string"},
+		{"a number", "version: 1\nname: a\nkind: rest\nrest: 12\n", 4, "cannot construct a number"},
+		{"a fraction", "version: 1\nname: a\nkind: rest\nrest: 1.5\n", 4, "cannot construct a number"},
+		{"true or false", "version: 1\nname: a\nkind: rest\nrest: true\n", 4, "cannot construct true or false"},
 		{"repeated key", "version: 1\nname: a\nname: b\n", 3, `mapping key "name" already defined at line 2`},
 		{"empty", "", 0, "file is empty"},
 		{"no version", "name: a\n", 0, "missing version field (want version: 1)"},
@@ -109,4 +113,14 @@ func TestProblemOfAFileThatCannotBeRead(t *testing.T) {
 	line, text = fe.Problem()
 	require.Zero(t, line)
 	require.Equal(t, "no such file or directory", text, "without the path, which the file error has")
+}
+
+// TestProblemNeverRepeatsAValue checks the value the YAML library quotes
+// from the file, which may be the start of a secret, is not in the problem.
+func TestProblemNeverRepeatsAValue(t *testing.T) {
+	for _, value := range []string{"sk-live-4f9a8b7c6d5e", "sk-live-`4f9a`-8b7c", "'sk-live 4f9a ` 8b7c'", "4111111111111111"} {
+		line, text := problemOf(t, "version: 1\nname: a\nkind: rest\nrest:\n  method: GET\n  headers: "+value+"\n")
+		require.Equal(t, 6, line, value)
+		require.Contains(t, []string{"cannot construct text", "cannot construct a number"}, text, value)
+	}
 }
