@@ -238,8 +238,8 @@ table cell, a field of a tab) `enter` stops editing and keeps the text, and
 request is no more changed than it was; the bottom line shows
 `enter done  esc cancel`. In the body's text area, where `enter` starts a new
 line, `esc` stops editing and keeps the text (`esc done`). While editing,
-letters are typed, and `tab` does nothing in a field and indents in the text
-area.
+letters are typed, and `tab` goes on to the next cell in a table (see below),
+does nothing in any other field and indents in the text area.
 While editing, these keys act as commands: `ctrl+s`, `ctrl+x`, `ctrl+o`,
 `ctrl+p`, `ctrl+g`, `ctrl+d`, `ctrl+e`, `esc` and `ctrl+c`. Every other key
 types. One of them changes with the place: in a one-line field `ctrl+e`
@@ -271,10 +271,23 @@ ignored: pasted text never runs a command.
 On the method, `left`/`right` cycle through GET, POST, PUT, PATCH, DELETE,
 HEAD and OPTIONS, and `enter` lets you type any other method. On a type or a
 yes/no setting, `enter` or `space` changes it (`left`/`right` too, for a
-type). In a table `a` adds a row below and starts editing its name; ending
-the edit with the name still empty (`esc`, or `enter` with nothing typed)
-takes the new row away again, and so does sending or quitting while the
-name is still empty: a new row with no name is never saved. `space`
+type). A table has a dimmed line of headings over its columns, `Name` and
+`Value` (and `File` for the parts of a multipart body); the focus never
+goes there. In a table `a` adds a row below and starts editing its name;
+ending the edit with the row still empty (`esc`, or `enter` with nothing
+typed) takes the new row away again, and so does sending or quitting while
+it is still empty: a new row with nothing in it is never saved. While a
+cell is edited the bottom line shows `enter done  tab next  esc cancel`:
+`tab` keeps the text and edits the next cell, the value after the name and
+then the name of the row below. From the last cell of the last row `tab`
+adds a row and edits its name; when the row it leaves is empty it stops editing instead, as
+`enter` does, so pressing `tab` on through a new row you did not fill ends
+the editing and takes that row away, and empty rows never pile up.
+`shift+tab` goes back: to the name from the value, and to the last cell of
+the row above from a name; on the first cell of the table it stays where it
+is. `esc` after `tab` puts back only the cell being edited; the cells
+`tab` left keep their text. Outside editing `tab` and `shift+tab` change
+pane as everywhere. `space`
 enables or disables the row and `left`/`right` move between its cells. `x`
 deletes the row, and the bottom line says `Row "X-Trace" removed · u undo`:
 `u` puts the row back where it was. Only the last row deleted can be put
@@ -628,7 +641,12 @@ of variables with their name, value and whether they are secret:
   `left`/`right` between a row's name and value.
 - `enter` (or `i`) edits the name or the cell; `enter` stops editing,
   keeping the text, and `esc` stops without it.
-- `a` adds a row below and edits its name; `x` deletes the row.
+- `a` adds a row below and edits its name; `x` deletes the row. A new row
+  left with no name and no value when its editing ends is taken away again.
+- While a cell is edited, `tab` keeps the text and edits the next cell, and
+  `shift+tab` the one before, as in [a request's tables](#editing-a-rest-request):
+  from the last cell of the last row `tab` adds a row, or stops editing when
+  the row it leaves is empty.
 - `space` or `s` marks the row secret, or not. See
   [secrets and masking](#secrets-and-masking).
 - `ctrl+s` saves the environment (it never sends the request while the editor
@@ -721,7 +739,8 @@ window and shows:
   held. For a folder `inherit` says where the auth comes from; for a
   collection `inherit` means no auth;
 - for a collection, its **variables**, in the same table as the environment
-  editor (`a`, `x`, `s`, `v`).
+  editor (`a`, `x`, `s`, `v`, and `tab` and `shift+tab` while a cell is
+  edited).
 
 `ctrl+s` saves; `esc` closes, asking
 `Discard changes to the settings of "<name>"? y/n` when there are changes.
@@ -778,7 +797,7 @@ collections with the new request selected and open.
 
 `?` shows help over the panes: the keys that work anywhere, then those of the
 pane with focus (the history's, while the sidebar shows it), then the keys of
-text fields and of the text area, one key on each line. When it does not fit
+text fields, of table cells and of the text area, one key on each line. When it does not fit
 the window it scrolls: `up`/`down`, `pgup`/`pgdown` and `home`/`end` move it,
 and its last line says `↓ more` while there is more below. `esc`, `q` or `?`
 closes it; `q` quits only once help is closed, and `ctrl+c` quits from
@@ -943,6 +962,16 @@ arrow sends in the macOS Terminal.
 | `ctrl+u` | text field | delete everything before the cursor |
 | `ctrl+k` | text field | delete everything after the cursor |
 
+#### Table cells
+
+Keys of a table cell while it is edited, besides those of text fields: in a
+request's tables, and in the variables of an environment or a collection.
+
+| Keys | Where | Action |
+| --- | --- | --- |
+| `tab` | table cell | keep the text and edit the next cell; after the last cell of the last row, add a row and edit its name, unless that row is empty |
+| `shift+tab` | table cell | keep the text and edit the cell before |
+
 #### Body text area
 
 Editing keys of the body's text area, besides those of text fields.
@@ -983,6 +1012,10 @@ not used by that dialog.
 | `enter` | edit | stop editing, keeping the text |
 | `esc` | edit | stop editing and put back what the field held |
 | `ctrl+s` | edit | send the request |
+| `enter` | cell | stop editing, keeping the text |
+| `tab` | cell | keep the text and edit the next cell (`shift+tab` the one before) |
+| `esc` | cell | stop editing and put back what the cell held |
+| `ctrl+s` | cell | send the request |
 | `esc` | text | stop editing, keeping the text |
 | `ctrl+s` | text | send the request |
 | `ctrl+o` | text | edit the text in your editor |
@@ -1020,6 +1053,10 @@ not used by that dialog.
 | `enter` | env-edit | stop editing, keeping the text |
 | `esc` | env-edit | stop editing and put back what the field held |
 | `ctrl+s` | env-edit | save the environment |
+| `enter` | env-cell | stop editing, keeping the text |
+| `tab` | env-cell | keep the text and edit the next cell (`shift+tab` the one before) |
+| `esc` | env-cell | stop editing and put back what the cell held |
+| `ctrl+s` | env-cell | save the environment |
 | `up` / `down` | settings | move between the description, the auth and the variables |
 | `enter` | settings | edit the description or the field |
 | `left` / `right` | settings | choose the auth type, or move between a variable's name and value |
@@ -1040,6 +1077,10 @@ not used by that dialog.
 | `enter` | settings-edit | stop editing, keeping the text |
 | `esc` | settings-edit | stop editing and put back what the field held |
 | `ctrl+s` | settings-edit | save the settings |
+| `enter` | settings-cell | stop editing, keeping the text |
+| `tab` | settings-cell | keep the text and edit the next cell (`shift+tab` the one before) |
+| `esc` | settings-cell | stop editing and put back what the cell held |
+| `ctrl+s` | settings-cell | save the settings |
 | `esc` | settings-text | stop editing and show the description rendered |
 | `ctrl+o` | settings-text | edit the description in your editor |
 | `ctrl+s` | settings-text | save the settings |
@@ -1055,6 +1096,7 @@ not used by that dialog.
   something in it.
 - `help`: Help (`?`).
 - `edit`: While a field of the request is edited.
+- `cell`: While a cell of one of the request's tables is edited.
 - `text`: While the body's text, or a gRPC message, is edited.
 - `discard`: The question about unsaved changes to a request, an environment
   or settings.
@@ -1067,10 +1109,13 @@ not used by that dialog.
 - `env-picker`: The environment picker (`ctrl+e`).
 - `env-picker-busy`: The environment picker, while it loads.
 - `env-editor`: The environment editor.
-- `env-edit`: The environment editor, while a name or value is edited.
+- `env-edit`: The environment editor, while its name is edited.
+- `env-cell`: The environment editor, while a cell of its variables is
+  edited.
 - `settings`: The settings of a collection (`e`).
 - `folder-settings`: The settings of a folder (`e`).
-- `settings-edit`: The settings, while a field is edited.
+- `settings-edit`: The settings, while an auth field is edited.
+- `settings-cell`: The settings, while a cell of the variables is edited.
 - `settings-text`: The settings, while the description is edited.
 - `settings-busy`: The settings, while they load or after an error.
 

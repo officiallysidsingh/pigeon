@@ -87,8 +87,7 @@ func (d settingsDialog) navKey(m Model, k string) (Model, tea.Cmd) {
 			return m, nil
 		}
 		d.table = d.table.add()
-		d.focus = d.rowStop(d.table.row)
-		return d.activate(m)
+		return m.keepDialog(d.editCell(m, true)), nil
 	}
 	if f, ok := settingsMoves[k]; ok {
 		d = f(d)
@@ -188,37 +187,88 @@ func (d settingsDialog) activate(m Model) (Model, tea.Cmd) {
 		v := authText(d.auth, s.what)
 		d.edit = startEdit(m.st, v, w, typedHidden(secretFields[s.what], d.shown))
 	case setRow:
-		d.edit = startEdit(m.st, d.table.cell(), w, d.table.editsHidden())
+		d = d.editCell(m, false)
 	}
 	return m.keepDialog(d), nil
 }
 
+// editCell edits the focused cell of the variables, of a row just added
+// when fresh is set, with the dialog's focus on its row.
+func (d settingsDialog) editCell(m Model, fresh bool) settingsDialog {
+	d.focus = d.rowStop(d.table.row)
+	_, _, w, _ := d.place()
+	d.edit = startEdit(m.st, d.table.cell(), w, d.table.editsHidden())
+	d.edit.fresh = fresh
+	return d
+}
+
 // editKey handles a key while an auth field or a cell is being edited:
-// enter keeps the text, esc does not, and ctrl+s keeps it and saves.
+// enter keeps the text, esc does not, ctrl+s keeps it and saves, and the
+// keys of CellKeys go from cell to cell of the variables.
 func (d settingsDialog) editKey(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
-	switch msg.String() {
-	case "esc":
-		d.edit = lineEdit{}
-		return m.keepDialog(d), nil
-	case "enter":
+	k := msg.String()
+	step, steps := cellSteps[k]
+	switch {
+	case k == "esc":
+		return m.keepDialog(d.cancelEdit()), nil
+	case k == "enter":
 		return m.keepDialog(d.stopEdit()), nil
-	case "ctrl+s":
+	case k == "ctrl+s":
 		return d.stopEdit().save(m)
+	case steps:
+		return m.keepDialog(d.stepCell(m, step)), nil
 	}
 	var cmd tea.Cmd
 	d.edit.f, cmd = d.edit.f.Update(msg)
 	return m.keepDialog(d), cmd
 }
 
-// stopEdit keeps the text of the field being edited.
-func (d settingsDialog) stopEdit() settingsDialog {
-	if s := d.at(); s.kind == setField {
-		d.auth = setAuthText(d.auth, s.what, d.edit.value())
-	} else {
-		d.table = d.table.set(d.edit.value())
+// settled is the dialog once the editing of a cell has ended, with the
+// table as it is then: the focus is on the table's row, or on the line of
+// the empty table.
+func (d settingsDialog) settled(t varTable) settingsDialog {
+	d.table, d.edit = t, lineEdit{}
+	d.focus = d.rowStop(t.row)
+	return d
+}
+
+// cancelEdit stops editing without the text; a row just added and still
+// empty is removed.
+func (d settingsDialog) cancelEdit() settingsDialog {
+	if d.at().kind == setRow {
+		return d.settled(d.table.settle(d.edit.fresh))
 	}
 	d.edit = lineEdit{}
 	return d
+}
+
+// stopEdit keeps the text of the field being edited; a row just added and
+// still empty is removed.
+func (d settingsDialog) stopEdit() settingsDialog {
+	if s := d.at(); s.kind == setField {
+		d.auth = setAuthText(d.auth, s.what, d.edit.value())
+		d.edit = lineEdit{}
+		return d
+	}
+	return d.settled(d.table.set(d.edit.value()).settle(d.edit.fresh))
+}
+
+// stepCell does what tab (n = 1) or shift+tab (n = -1) does while a cell
+// of the variables is being edited: keep its text and edit the cell the
+// table steps to, if any. In an auth field it does nothing.
+func (d settingsDialog) stepCell(m Model, n int) settingsDialog {
+	if d.at().kind != setRow {
+		return d
+	}
+	t, to := d.table.set(d.edit.value()).step(n, d.edit.fresh)
+	switch to {
+	case stepStay:
+		return d
+	case stepDone:
+		return d.settled(t)
+	}
+	d.table = t
+	return d.editCell(m, to == stepFresh)
 }
 
 // textKey handles a key while the description is being edited: esc stops

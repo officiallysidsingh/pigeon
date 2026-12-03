@@ -219,6 +219,9 @@ type lineEdit struct {
 	f       field
 	initial string // the field's text when editing started
 	orig    string // the value before editing
+	// fresh marks a cell of a row of variables that was just added: the
+	// row is removed again if editing ends with it still empty.
+	fresh bool
 }
 
 // startEdit edits value in a field width cells wide, echoing bullets when

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -25,7 +26,7 @@ func TestPairsAddToggleDelete(t *testing.T) {
 	f := sampleFake()
 	m := openREST(t, f, "orders-api/list-orders")
 	m = press(t, m, "]", "down", "down")
-	assert.Equal(t, ">No rows. Press a to add one.", paneLines(m)[2])
+	assert.Equal(t, ">No rows. Press a to add one.", paneLines(m)[3])
 	m = press(t, m, "x", "space", "left") // nothing to delete, toggle or move
 	assert.Empty(t, work(m).REST.Params)
 
@@ -35,32 +36,32 @@ func TestPairsAddToggleDelete(t *testing.T) {
 	m = typeText(t, m, "{{n}}")
 	m = press(t, m, "enter")
 	assert.Equal(t, []core.Pair{{Name: "page", Value: "{{n}}", Enabled: true}}, work(m).REST.Params)
-	assert.Equal(t, pairRow(true, "page", "{{n}}", 1), paneLines(m)[2])
+	assert.Equal(t, pairRow(true, "page", "{{n}}", 1), paneLines(m)[3])
 	assert.Equal(t, " Body  [Params (1)]  Headers   Auth   Settings", paneLines(m)[1])
 
 	m = press(t, m, "space")
 	assert.False(t, work(m).REST.Params[0].Enabled)
-	assert.Equal(t, pairRow(false, "page", "{{n}}", 1), paneLines(m)[2])
+	assert.Equal(t, pairRow(false, "page", "{{n}}", 1), paneLines(m)[3])
 	assert.Equal(t, " Body  [Params]  Headers   Auth   Settings", paneLines(m)[1])
 
 	// a adds a row below and edits its first cell
 	m = press(t, m, "a", "n", "enter")
 	require.Len(t, work(m).REST.Params, 2)
 	assert.Equal(t, core.Pair{Name: "n", Enabled: true}, work(m).REST.Params[1])
-	assert.Equal(t, pairRow(true, "n", "", 0), paneLines(m)[3])
+	assert.Equal(t, pairRow(true, "n", "", 0), paneLines(m)[4])
 	m = press(t, m, "right", "right")
-	assert.Equal(t, pairRow(true, "n", "", 1), paneLines(m)[3], "right stops at the last cell")
+	assert.Equal(t, pairRow(true, "n", "", 1), paneLines(m)[4], "right stops at the last cell")
 	m = press(t, m, "up")
-	assert.Equal(t, pairRow(false, "page", "{{n}}", 1), paneLines(m)[2], "the cell stays the same")
+	assert.Equal(t, pairRow(false, "page", "{{n}}", 1), paneLines(m)[3], "the cell stays the same")
 	m = press(t, m, "left", "left")
-	assert.Equal(t, pairRow(false, "page", "{{n}}", 0), paneLines(m)[2])
+	assert.Equal(t, pairRow(false, "page", "{{n}}", 0), paneLines(m)[3])
 
 	// x deletes the focused row
 	m = press(t, m, "x")
 	assert.Equal(t, []core.Pair{{Name: "n", Enabled: true}}, work(m).REST.Params)
 	m = press(t, m, "x")
 	assert.Empty(t, work(m).REST.Params)
-	assert.Equal(t, ">No rows. Press a to add one.", paneLines(m)[2])
+	assert.Equal(t, ">No rows. Press a to add one.", paneLines(m)[3])
 
 	// a does nothing outside a table
 	m = press(t, m, "up", "a")
@@ -77,7 +78,7 @@ func TestTabLabelCounts(t *testing.T) {
 	assert.Equal(t, "[Body]  Params (1)   Headers (2)   Auth   Settings", paneLines(m)[1])
 	m = press(t, m, "]", "]", "down", "down")
 	assert.Equal(t, []string{pairRow(true, "X", "", 0), pairRow(true, "Y", "", -1), pairRow(false, "Z", "", -1)},
-		paneLines(m)[2:5])
+		paneLines(m)[3:6])
 }
 
 func TestHeadersHighlightVariables(t *testing.T) {
@@ -88,7 +89,7 @@ func TestHeadersHighlightVariables(t *testing.T) {
 	f.collections["orders-api"] = core.Collection{Variables: []core.Variable{{Name: "token"}}}
 	m := start(t, Options{Backend: f}, 100, 30)
 	m = press(t, selectRef(t, m, "orders-api/list-orders"), "enter", "tab", "]", "]")
-	assert.Contains(t, lines(m)[4], rgb(Mocha.Flamingo)+"m{{token}}")
+	assert.Contains(t, lines(m)[5], rgb(Mocha.Flamingo)+"m{{token}}")
 }
 
 func TestLongTablesScroll(t *testing.T) {
@@ -114,7 +115,7 @@ func TestLongTablesScroll(t *testing.T) {
 	for range 16 {
 		m = press(t, m, "esc", "up")
 	}
-	assert.Equal(t, pairRow(true, "H00", "", -1), paneLines(m)[2])
+	assert.Equal(t, []string{pairHead, pairRow(true, "H00", "", -1)}, paneLines(m)[2:4], "the headings come back with the first row")
 }
 
 func TestFormAndMultipartTables(t *testing.T) {
@@ -135,7 +136,7 @@ func TestFormAndMultipartTables(t *testing.T) {
 	m = press(t, m, "enter", "right", "space")
 	assert.Equal(t, []core.Part{{Name: "n", File: "/tmp/a.png"}}, work(m).REST.Body.Parts)
 	assert.Equal(t, []core.Pair{{Name: "qty", Value: "2", Enabled: true}}, work(m).REST.Body.Form, "the form stays")
-	row := paneLines(m)[3]
+	row := paneLines(m)[4]
 	assert.True(t, strings.HasPrefix(row, " [ ]  "), row)
 	assert.True(t, strings.HasSuffix(row, ">/tmp/a.png"), row)
 	m = press(t, m, "x")
@@ -184,7 +185,7 @@ func TestAddRowStartsEditingItsName(t *testing.T) {
 		m := press(t, openREST(t, f, "orders-api/create-order"), tt.keys...)
 		m = press(t, m, "a")
 		assert.True(t, m.editing(), name)
-		assert.Equal(t, " enter done  esc cancel  ctrl+s send", trimRight(footer(m)), name)
+		assert.Equal(t, cellFooter, trimRight(footer(m)), name)
 		m = typeText(t, m, "page")
 		assert.Equal(t, []core.Pair{{Name: "page", Enabled: true}}, tt.rows(work(m)), name)
 		m = press(t, m, "enter")
@@ -235,7 +236,7 @@ func TestRemoveRowCanBeUndone(t *testing.T) {
 	// u puts it back where it was, and the focus on it
 	m = press(t, m, "u")
 	assert.Equal(t, before, work(m).REST.Headers)
-	assert.Equal(t, pairRow(false, "X-Trace", "on", 0), paneLines(m)[3])
+	assert.Equal(t, pairRow(false, "X-Trace", "on", 0), paneLines(m)[4])
 	assert.NotContains(t, m.hints(), "u undo")
 
 	// a second u does nothing
@@ -318,4 +319,279 @@ func TestNewRowNeverNamedIsDropped(t *testing.T) {
 	cleared := press(t, named, "enter", "ctrl+u", "enter")
 	assert.Equal(t, []core.Pair{{Enabled: true}}, headers(cleared))
 	assert.Equal(t, []core.Pair{{Name: "X-A", Enabled: true}}, headers(press(t, named, "enter", "ctrl+u", "esc")))
+}
+
+// pairHead is the column headings of a two-column table at 100×30, over
+// the cells pairRow draws.
+var pairHead = strings.Repeat(" ", rowX+1) + pad("Name", 20) + "  Value"
+
+// cellFooter is the footer while a cell of a request's table is edited.
+const cellFooter = " enter done  tab next  esc cancel  ctrl+s send"
+
+// pairTables are the request's tables of names and values: how to reach
+// each from the request pane of create-order, or of the gRPC request, and
+// its rows.
+func pairTables() map[string]struct {
+	grpc bool
+	keys []string
+	rows func(core.Request) []core.Pair
+} {
+	return map[string]struct {
+		grpc bool
+		keys []string
+		rows func(core.Request) []core.Pair
+	}{
+		"Params":   {false, []string{"]", "down", "down"}, func(r core.Request) []core.Pair { return r.REST.Params }},
+		"Headers":  {false, []string{"]", "]", "down", "down"}, func(r core.Request) []core.Pair { return r.REST.Headers }},
+		"form":     {false, []string{"down", "down", "down"}, func(r core.Request) []core.Pair { return r.REST.Body.Form }},
+		"Metadata": {true, []string{"]", "down", "down"}, func(r core.Request) []core.Pair { return r.GRPC.Metadata }},
+	}
+}
+
+// onTableOf opens the request that has the table and puts the focus on it.
+func onTableOf(t *testing.T, grpc bool, keys []string) Model {
+	t.Helper()
+	if grpc {
+		return press(t, openREST(t, grpcFake(), notifyRef), keys...)
+	}
+	f := sampleFake()
+	r := f.reqs["orders-api/create-order"]
+	r.REST.Body.Type = core.BodyForm
+	f.reqs["orders-api/create-order"] = r
+	return press(t, openREST(t, f, "orders-api/create-order"), keys...)
+}
+
+func TestTabCommitsAndEditsTheNextCell(t *testing.T) {
+	for name, tt := range pairTables() {
+		m := press(t, onTableOf(t, tt.grpc, tt.keys), "a")
+		assert.Equal(t, cellFooter, trimRight(footer(m)), name)
+		m = press(t, typeText(t, m, "page"), "tab")
+		require.True(t, m.editing(), name)
+		assert.Equal(t, 1, m.open.ed.edit.col, "%s: the value is edited", name)
+		assert.Equal(t, []core.Pair{{Name: "page", Enabled: true}}, tt.rows(work(m)), "%s: the name is kept", name)
+		assert.Equal(t, cellFooter, trimRight(footer(m)), name)
+		m = press(t, typeText(t, m, "2"), "enter")
+		assert.False(t, m.editing(), name)
+		assert.Equal(t, []core.Pair{{Name: "page", Value: "2", Enabled: true}}, tt.rows(work(m)), name)
+		assert.Equal(t, 1, m.open.ed.col, "%s: the focus stays on the cell left", name)
+	}
+
+	// from the last cell of a row to the first of the next, adding nothing
+	m := press(t, traced(t), "up", "right", "enter")
+	m = press(t, typeText(t, m, "!"), "tab")
+	require.True(t, m.editing())
+	assert.Equal(t, stop{kind: stopRow, what: wHeaders, i: 1}, m.open.ed.edit.at)
+	assert.Equal(t, 0, m.open.ed.edit.col)
+	m = press(t, typeText(t, m, "!"), "enter")
+	assert.Equal(t, []core.Pair{{Name: "Accept", Value: "*/*!", Enabled: true}, {Name: "X-Trace!", Value: "on"},
+		{Name: "X-Last", Enabled: true}}, work(m).REST.Headers)
+	assert.Equal(t, pairRow(false, "X-Trace!", "on", 0), paneLines(m)[4], "the focus follows")
+
+	// the three cells of a part, and the one of a path
+	p := press(t, onTableOf(t, false, []string{"down", "down", "right", "down"}), "a")
+	require.Equal(t, core.BodyMultipart, work(p).REST.Body.Type)
+	p = press(t, typeText(t, p, "n"), "tab")
+	p = press(t, typeText(t, p, "v"), "tab")
+	p = press(t, typeText(t, p, "f"), "tab")
+	p = press(t, typeText(t, p, "m"), "enter")
+	assert.Equal(t, []core.Part{{Name: "n", Value: "v", File: "f", Enabled: true}, {Name: "m", Enabled: true}},
+		work(p).REST.Body.Parts)
+	g := press(t, openREST(t, grpcFake(), notifyRef), "[", "down", "down", "down", "enter", "down", "a")
+	require.Equal(t, wProtoFiles, g.open.ed.at().what)
+	g = press(t, typeText(t, g, "a.proto"), "tab")
+	g = press(t, typeText(t, g, "b.proto"), "enter")
+	assert.Equal(t, []string{"a.proto", "b.proto"}, work(g).GRPC.Discovery.ProtoFiles)
+	assert.Empty(t, work(g).GRPC.Discovery.ImportPaths, "tab stays in its table")
+}
+
+func TestTabOnTheLastCellAddsARow(t *testing.T) {
+	headers := func(m Model) []core.Pair { return work(m).REST.Headers }
+	m := press(t, onTableOf(t, false, []string{"]", "]", "down", "down"}), "a")
+	m = press(t, typeText(t, m, "A"), "tab")
+	m = press(t, typeText(t, m, "1"), "tab")
+	require.True(t, m.editing())
+	assert.Equal(t, []core.Pair{{Name: "A", Value: "1", Enabled: true}, {Enabled: true}}, headers(m))
+	assert.Equal(t, stop{kind: stopRow, what: wHeaders, i: 1}, m.open.ed.edit.at)
+	assert.Equal(t, 0, m.open.ed.edit.col, "the name of the new row is edited")
+	assert.Equal(t, cellFooter, trimRight(footer(m)))
+
+	// the new row left empty: tab goes to its value, and from there ends
+	// the editing and drops the row, so that empty rows never pile up
+	m = press(t, m, "tab")
+	require.True(t, m.editing())
+	assert.Equal(t, 1, m.open.ed.edit.col)
+	assert.Len(t, headers(m), 2)
+	m = press(t, m, "tab")
+	assert.False(t, m.editing())
+	assert.Equal(t, []core.Pair{{Name: "A", Value: "1", Enabled: true}}, headers(m))
+	assert.Equal(t, stop{kind: stopRow, what: wHeaders, i: 0}, m.open.ed.at())
+	assert.Nil(t, m.open.ed.undo, "there is nothing to put back")
+	assert.Empty(t, m.message)
+
+	// esc and enter on the new row's empty name drop it too, and so does
+	// esc on its empty value
+	for _, keys := range [][]string{{"esc"}, {"enter"}, {"tab", "esc"}, {"tab", "enter"}} {
+		got := press(t, press(t, m, "right", "enter", "tab"), keys...)
+		assert.False(t, got.editing(), "%v", keys)
+		assert.Equal(t, []core.Pair{{Name: "A", Value: "1", Enabled: true}}, headers(got), "%v", keys)
+	}
+
+	// a value with no name is the user's own: the row stays
+	got := press(t, typeText(t, press(t, m, "right", "enter", "tab", "tab"), "v"), "enter")
+	assert.Equal(t, []core.Pair{{Name: "A", Value: "1", Enabled: true}, {Value: "v", Enabled: true}}, headers(got))
+	// and a name kept by tab stays when esc gives up the value
+	got = press(t, typeText(t, press(t, typeText(t, press(t, m, "right", "enter", "tab"), "B"), "tab"), "v"), "esc")
+	assert.Equal(t, []core.Pair{{Name: "A", Value: "1", Enabled: true}, {Name: "B", Enabled: true}}, headers(got))
+
+	// a row that was there before and is empty is not followed by another,
+	// and is left alone
+	e := press(t, m, "left", "enter", "ctrl+u", "tab", "ctrl+u", "tab")
+	assert.False(t, e.editing())
+	assert.Equal(t, []core.Pair{{Enabled: true}}, headers(e))
+
+	// ctrl+s on a new row left empty saves without it
+	s := press(t, m, "right", "enter", "tab", "tab")
+	require.Len(t, headers(s), 2)
+	s = press(t, s, "ctrl+s")
+	assert.Equal(t, []core.Pair{{Name: "A", Value: "1", Enabled: true}}, s.open.ed.saved.REST.Headers)
+}
+
+func TestTabPastANewRowInTheMiddle(t *testing.T) {
+	// a row added between two others and left empty is dropped when tab
+	// or shift+tab leaves it; the editing goes on in the row beside it
+	m := press(t, traced(t), "up", "a")
+	require.Len(t, work(m).REST.Headers, 4)
+	fwd := press(t, m, "tab", "tab")
+	require.True(t, fwd.editing())
+	assert.Len(t, work(fwd).REST.Headers, 3)
+	assert.Equal(t, stop{kind: stopRow, what: wHeaders, i: 1}, fwd.open.ed.edit.at)
+	assert.Equal(t, 0, fwd.open.ed.edit.col)
+	assert.Equal(t, "X-Trace", fwd.open.ed.edit.line.Value())
+
+	back := press(t, m, "shift+tab")
+	require.True(t, back.editing())
+	assert.Len(t, work(back).REST.Headers, 3)
+	assert.Equal(t, stop{kind: stopRow, what: wHeaders, i: 0}, back.open.ed.edit.at)
+	assert.Equal(t, 1, back.open.ed.edit.col)
+	assert.Equal(t, "*/*", back.open.ed.edit.line.Value())
+
+	// named, it stays
+	kept := press(t, typeText(t, m, "X-New"), "tab", "tab")
+	assert.Len(t, work(kept).REST.Headers, 4)
+	assert.Equal(t, stop{kind: stopRow, what: wHeaders, i: 2}, kept.open.ed.edit.at)
+}
+
+func TestShiftTabGoesBack(t *testing.T) {
+	m := press(t, traced(t), "right", "enter") // the value of X-Trace
+	m = press(t, typeText(t, m, "!"), "shift+tab")
+	require.True(t, m.editing())
+	assert.Equal(t, "on!", work(m).REST.Headers[1].Value, "the text is kept")
+	assert.Equal(t, stop{kind: stopRow, what: wHeaders, i: 1}, m.open.ed.edit.at)
+	assert.Equal(t, 0, m.open.ed.edit.col, "value to name")
+	assert.Equal(t, cellFooter, trimRight(footer(m)))
+
+	m = press(t, m, "shift+tab")
+	assert.Equal(t, stop{kind: stopRow, what: wHeaders, i: 0}, m.open.ed.edit.at)
+	assert.Equal(t, 1, m.open.ed.edit.col, "the name of a row to the value of the row above")
+	assert.Equal(t, "*/*", m.open.ed.edit.line.Value())
+
+	// on the first cell it stays, still editing, the text typed still there
+	m = press(t, m, "shift+tab")
+	m = press(t, typeText(t, m, "x"), "shift+tab")
+	require.True(t, m.editing())
+	assert.Equal(t, stop{kind: stopRow, what: wHeaders, i: 0}, m.open.ed.edit.at)
+	assert.Equal(t, 0, m.open.ed.edit.col)
+	assert.Equal(t, "Acceptx", m.open.ed.edit.line.Value())
+	assert.Len(t, work(m).REST.Headers, 3)
+
+	// a new first row, still empty, is neither dropped nor left
+	n := press(t, onTableOf(t, false, []string{"]", "]", "down", "down"}), "a", "shift+tab")
+	assert.True(t, n.editing())
+	assert.Len(t, work(n).REST.Headers, 1)
+	assert.Empty(t, work(press(t, n, "esc")).REST.Headers, "and esc still drops it")
+}
+
+func TestEscAfterTabRevertsOnlyThatCell(t *testing.T) {
+	m := press(t, traced(t), "enter") // the name of X-Trace
+	m = press(t, typeText(t, m, "-Id"), "tab")
+	m = press(t, typeText(t, m, "ly"), "esc")
+	assert.False(t, m.editing())
+	assert.Equal(t, core.Pair{Name: "X-Trace-Id", Value: "on"}, work(m).REST.Headers[1])
+}
+
+func TestTabOutsideEditingStillChangesPane(t *testing.T) {
+	m := traced(t)
+	assert.Equal(t, PaneResponse, press(t, m, "tab").focus)
+	assert.Equal(t, PaneSidebar, press(t, m, "shift+tab").focus)
+
+	// in a field that is not a cell neither key does anything
+	u := press(t, openREST(t, sampleFake(), "orders-api/create-order"), "down", "enter")
+	for _, k := range []string{"tab", "shift+tab"} {
+		next, cmd := u.Update(keyMsg(k))
+		assert.Nil(t, cmd, k)
+		assert.Equal(t, view(u), view(next.(Model)), k)
+		assert.Equal(t, PaneRequest, next.(Model).focus, k)
+	}
+	assert.Equal(t, " enter done  esc cancel  ctrl+s send", trimRight(footer(u)), "and neither is hinted there")
+}
+
+func TestRequestTablesHaveColumnHeaders(t *testing.T) {
+	// over an empty table and over its rows, and never the focus
+	for name, tt := range pairTables() {
+		m := onTableOf(t, tt.grpc, tt.keys)
+		at := slices.Index(paneLines(m), pairHead)
+		require.Positive(t, at, "%s: %q", name, paneLines(m))
+		assert.Equal(t, ">No rows. Press a to add one.", paneLines(m)[at+1], name)
+		m = press(t, typeText(t, press(t, m, "a"), "n"), "enter", "a", "o", "enter")
+		assert.Equal(t, []string{pairHead, pairRow(true, "n", "", -1), pairRow(true, "o", "", 0)}, paneLines(m)[at:at+3], name)
+		m = press(t, m, "up", "up")
+		assert.NotEqual(t, stopRow, m.open.ed.at().kind, "%s: up from the first row leaves the table", name)
+		assert.Equal(t, pairHead, paneLines(m)[at], name)
+	}
+
+	// dimmed, with colour
+	c := start(t, Options{Backend: sampleFake()}, 100, 30)
+	c = press(t, selectRef(t, c, "orders-api/create-order"), "enter", "tab", "]")
+	assert.Contains(t, view(c), c.st.dim.Render(pairHead))
+
+	// the parts of a multipart body have three columns
+	p := press(t, onTableOf(t, false, []string{"down", "down", "right", "down"}), "a")
+	p = press(t, typeText(t, p, "n"), "tab")
+	p = press(t, typeText(t, p, "v"), "tab")
+	p = press(t, typeText(t, p, "f"), "enter")
+	head, row := paneLines(p)[3], paneLines(p)[4]
+	for _, col := range [][2]string{{"Name", "n"}, {"Value", "v"}, {"File", "f"}} {
+		assert.Equal(t, strings.Index(head, col[0]), strings.Index(row, col[1]), "%s is over its cell", col[0])
+	}
+
+	// a list of paths keeps its own heading
+	g := press(t, openREST(t, grpcFake(), notifyRef), "[", "down", "down", "down", "enter")
+	assert.Contains(t, paneLines(g), " Proto files")
+	assert.NotContains(t, strings.Join(paneLines(g), "\n"), "Name")
+}
+
+// TestCellHintsAct presses every key the footer hints while a cell of a
+// table is being edited: each does something that shows or starts a
+// command, and each key of CellKeys moves the editing.
+func TestCellHintsAct(t *testing.T) {
+	m := typeText(t, press(t, traced(t), "enter"), "x")
+	require.Equal(t, dialogHints("cell"), m.footerHints())
+	keys := []string{}
+	for _, hint := range m.footerHints() {
+		k, _ := SplitHint(hint)
+		keys = append(keys, k)
+	}
+	for _, k := range CellKeys {
+		keys = append(keys, k.Keys...)
+		for _, key := range k.Keys {
+			assert.Contains(t, cellSteps, key)
+		}
+	}
+	assert.Len(t, cellSteps, len(CellKeys))
+	for _, k := range keys {
+		next, cmd := m.Update(keyMsg(k))
+		after := next.(Model)
+		assert.Empty(t, after.message, k)
+		assert.True(t, cmd != nil || view(after) != view(m), "%q does nothing", k)
+	}
 }

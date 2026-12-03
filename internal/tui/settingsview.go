@@ -147,6 +147,8 @@ func (d settingsDialog) context() string {
 		return "settings-busy"
 	case d.text.on:
 		return "settings-text"
+	case d.edit.on && d.at().kind == setRow:
+		return "settings-cell"
 	case d.edit.on:
 		return "settings-edit"
 	case d.folder:

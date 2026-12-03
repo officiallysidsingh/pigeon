@@ -295,6 +295,7 @@ var DialogHints = []HintSet{
 	{Context: "delete-all", Hints: []string{"Y delete everything", "n cancel"}},
 	{Context: "help", Hints: []string{"↑/↓ scroll", "esc, q or ? close"}},
 	{Context: "edit", Hints: []string{"enter done", "esc cancel", "ctrl+s send"}},
+	{Context: "cell", Hints: []string{"enter done", "tab next", "esc cancel", "ctrl+s send"}},
 	{Context: "text", Hints: []string{"esc done", "ctrl+s send", "ctrl+o editor"}},
 	{Context: "discard", Hints: []string{"y discard", "n cancel"}},
 	{Context: "picker", Hints: []string{"type to filter", "↑/↓ choose", "enter pick", "ctrl+r rediscover", "esc close"}},
@@ -309,14 +310,28 @@ var DialogHints = []HintSet{
 	{Context: "env-editor", Hints: []string{"↑/↓ move", "enter edit", "a add", "x remove", "s secret", "v reveal",
 		"ctrl+s save", "esc close"}},
 	{Context: "env-edit", Hints: []string{"enter done", "esc cancel", "ctrl+s save"}},
+	{Context: "env-cell", Hints: []string{"enter done", "tab next", "esc cancel", "ctrl+s save"}},
 	{Context: "settings", Hints: []string{"↑/↓ move", "enter edit", "←/→ choose", "a add", "x remove", "s secret",
 		"v reveal", "ctrl+o editor", "ctrl+s save", "esc close"}},
 	{Context: "folder-settings", Hints: []string{"↑/↓ move", "enter edit", "←/→ choose", "v reveal", "ctrl+o editor",
 		"ctrl+s save", "esc close"}},
 	{Context: "settings-edit", Hints: []string{"enter done", "esc cancel", "ctrl+s save"}},
+	{Context: "settings-cell", Hints: []string{"enter done", "tab next", "esc cancel", "ctrl+s save"}},
 	{Context: "settings-text", Hints: []string{"esc done", "ctrl+o editor", "ctrl+s save"}},
 	{Context: "settings-busy", Hints: []string{"esc close"}},
 }
+
+// CellKeys are the keys of a table cell being edited beyond those of
+// FieldKeys: of a request's tables, and of the variables of an environment
+// or a collection. They move the editing from cell to cell.
+var CellKeys = []FieldKey{
+	{Keys: []string{"tab"}, Action: "keep the text and edit the next cell; after the last cell of the last row, " +
+		"add a row and edit its name, unless that row is empty", Hint: "next"},
+	{Keys: []string{"shift+tab"}, Action: "keep the text and edit the cell before", Hint: "back"},
+}
+
+// cellSteps is which way each key of CellKeys goes: on a cell, or back one.
+var cellSteps = map[string]int{"tab": 1, "shift+tab": -1}
 
 // dialogHints is the hints DialogHints lists for context.
 func dialogHints(context string) []string {

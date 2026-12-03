@@ -167,6 +167,71 @@ func (e editor) addRow() editor {
 	return e
 }
 
+// rowEmpty reports whether every cell of row i of g is empty.
+func rowEmpty(g grid, i int) bool {
+	for c := range g.cols() {
+		if g.cell(i, c) != "" {
+			return false
+		}
+	}
+	return true
+}
+
+// cellAfter is the cell n places on from cell col of row i of g, in
+// reading order, and whether there is one: none before the first cell or
+// after the last.
+func cellAfter(g grid, i, col, n int) (row, cell int, ok bool) {
+	at := i*g.cols() + col + n
+	return at / g.cols(), at % g.cols(), at >= 0 && at < g.rows()*g.cols()
+}
+
+// stepCell does what tab (n = 1) or shift+tab (n = -1) does while a field
+// is being edited. In a cell of a table it keeps the text and edits the
+// next cell, or the one before; from the first cell there is nowhere to go
+// back to, and from the last cell of the last row it adds a row and edits
+// its name, unless the row left is empty, where it stops editing as enter
+// does. In any other field it does nothing.
+func (m Model) stepCell(n int) (Model, tea.Cmd) {
+	e, _ := m.ed()
+	s := e.edit.at
+	if s.kind != stopRow {
+		return m, nil
+	}
+	g := gridOf(&e.work, s.what)
+	row, col, ok := cellAfter(g, s.i, e.edit.col, n)
+	switch {
+	case ok:
+		m.setEd(m.editCell(e, row, col))
+		return m, nil
+	case n < 0:
+		return m, nil
+	case rowEmpty(g, s.i):
+		return m.stopEdit(), nil
+	}
+	return m.stopEdit().addRow()
+}
+
+// editCell stops editing the cell of e being edited, keeping its text, and
+// edits cell col of row row of the same table. A row just added stays so
+// while the editing is in it, and is dropped, if it is empty, when the
+// editing leaves it.
+func (m Model) editCell(e editor, row, col int) editor {
+	s, fresh := e.edit.at, e.edit.fresh
+	if row == s.i {
+		e.edit = editing{}
+	} else {
+		rows := gridOf(&e.work, s.what).rows()
+		e, fresh = e.endEdit(), false
+		if row > s.i && gridOf(&e.work, s.what).rows() < rows {
+			row-- // the row left was dropped: those below moved up
+		}
+	}
+	e.focus, e.col = e.focus+row-s.i, col
+	e = m.openField(e)
+	e.edit.fresh = fresh
+	return e
+}
+
 // removed is a row taken out of a table, kept so that it can be put back:
 // the table, where the row was, and the row.
 type removed struct {

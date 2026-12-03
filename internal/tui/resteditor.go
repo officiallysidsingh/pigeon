@@ -233,7 +233,7 @@ func (m Model) stopLines(e editor, i, w int) []string {
 	s := e.stops()[i]
 	out := m.stopBody(e, i, s, w)
 	if headed(s) {
-		out = append([]string{" " + headings[s.what]}, out...)
+		out = append([]string{m.heading(s, w)}, out...)
 	}
 	return out
 }
