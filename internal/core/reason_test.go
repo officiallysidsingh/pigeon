@@ -125,3 +125,26 @@ func TestParseURL(t *testing.T) {
 		require.NotErrorIs(t, err, ErrURLScheme, in)
 	}
 }
+
+func TestHost(t *testing.T) {
+	rest := func(u string) Request {
+		r := NewREST("r")
+		r.REST.URL = u
+		return r
+	}
+	for u, want := range map[string]string{
+		"http://127.0.0.1:1/x?y=1":   "127.0.0.1:1",
+		"https://api.example.test/v": "api.example.test",
+		"localhost:8080/health":      "localhost:8080",
+		"http://***/x":               "***",
+		"http://[::1]:8080/x":        "[::1]:8080",
+		"":                           "",
+		"http://a b/":                "",
+	} {
+		require.Equal(t, want, Host(rest(u)), u)
+	}
+	g := NewGRPC("g")
+	g.GRPC.Target = "dns:///svc.test:443"
+	require.Equal(t, "dns:///svc.test:443", Host(g))
+	require.Empty(t, Host(Request{}))
+}

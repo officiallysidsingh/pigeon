@@ -137,6 +137,15 @@ func collectionOf(ref store.Ref) store.Ref {
 	return store.Ref(first)
 }
 
+// UnknownEnvironmentError means no environment is called Name. It is not
+// store.ErrNotFound, which is for the request.
+type UnknownEnvironmentError struct{ Name string }
+
+// Error says which environment was not found.
+func (e *UnknownEnvironmentError) Error() string {
+	return fmt.Sprintf("environment %q not found", e.Name)
+}
+
 // environment loads the named environment; nil means none.
 func (e *Engine) environment(name string) (*core.Environment, error) {
 	if name == "" {
@@ -144,7 +153,7 @@ func (e *Engine) environment(name string) (*core.Environment, error) {
 	}
 	env, err := e.Store.LoadEnvironment(name)
 	if errors.Is(err, store.ErrNotFound) {
-		return nil, fmt.Errorf("environment %q not found", name)
+		return nil, &UnknownEnvironmentError{Name: name}
 	}
 	if err != nil {
 		return nil, err

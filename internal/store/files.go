@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 
 	"go.yaml.in/yaml/v4"
 )
@@ -48,6 +49,48 @@ func (e *FileError) Error() string { return e.Path + ": " + e.Err.Error() }
 
 // Unwrap returns the underlying problem.
 func (e *FileError) Unwrap() error { return e.Err }
+
+// Problem is what is wrong with the file, for a reader who knows neither
+// Go nor the YAML library: the line it is at, 0 when the problem has none,
+// and the text without their names for things. Further problems follow the
+// first after "; ", each with its line.
+func (e *FileError) Problem() (line int, text string) {
+	var (
+		first *yaml.LoadError
+		all   *yaml.LoadErrors
+		op    *fs.PathError
+	)
+	switch {
+	case errors.As(e.Err, &first):
+	case errors.As(e.Err, &op):
+		return 0, op.Err.Error() // without the path, which e has
+	default:
+		return 0, e.Err.Error()
+	}
+	text = plainYAML(first.Message)
+	if errors.As(e.Err, &all) {
+		for _, more := range all.Errors[1:] {
+			text += fmt.Sprintf("; line %d: %s", more.Mark.Line, plainYAML(more.Message))
+		}
+	}
+	return first.Mark.Line, text
+}
+
+// The YAML library's words for a key no field has, and for the Go type it
+// was filling.
+var (
+	unknownField = regexp.MustCompile(`^field (.+) not found in type \S+$`)
+	goType       = regexp.MustCompile(` (in type|into) \S*\bstore\.\w+`)
+)
+
+// plainYAML is the YAML library's message without the names of this
+// package's types.
+func plainYAML(msg string) string {
+	if m := unknownField.FindStringSubmatch(msg); m != nil {
+		return `unknown field "` + m[1] + `"`
+	}
+	return goType.ReplaceAllString(msg, "")
+}
 
 // versioned is implemented by every file structure.
 type versioned interface{ version() int }

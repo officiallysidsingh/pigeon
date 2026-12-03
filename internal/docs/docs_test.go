@@ -497,3 +497,20 @@ func TestUsageListsTheKeysThatActWhileEditing(t *testing.T) {
 	}
 	assert.ElementsMatch(t, want, got)
 }
+
+// TestUsageListsTheExitCodesAsTheHelpDoes checks the table under "### Exit
+// codes" in the usage guide is the one pigeon run --help prints: the same
+// codes with the same words, in the same order.
+func TestUsageListsTheExitCodesAsTheHelpDoes(t *testing.T) {
+	var rows []string
+	for _, line := range strings.Split(section(read(t, "docs/usage.md"), "### Exit codes"), "\n") {
+		if strings.HasPrefix(line, "|") && line != "| Code | Meaning |" && line != "| --- | --- |" {
+			rows = append(rows, line)
+		}
+	}
+	var want []string
+	for _, c := range cli.ExitCodes {
+		want = append(want, fmt.Sprintf("| %d | %s |", c.Code, c.Meaning))
+	}
+	require.Equal(t, want, rows)
+}

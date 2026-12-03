@@ -152,6 +152,10 @@ func TestPrepareUnknownEnvironment(t *testing.T) {
 
 	_, err := (&engine.Engine{Store: s}).Prepare(engine.SendOptions{Ref: ref, Env: "nope"})
 	require.EqualError(t, err, `environment "nope" not found`)
+	var unknown *engine.UnknownEnvironmentError
+	require.ErrorAs(t, err, &unknown, "a front end can tell it from a request that is not found")
+	require.Equal(t, "nope", unknown.Name)
+	require.NotErrorIs(t, err, store.ErrNotFound)
 }
 
 func TestPrepareBrokenEnvironment(t *testing.T) {

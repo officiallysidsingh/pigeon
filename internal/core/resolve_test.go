@@ -129,7 +129,7 @@ func TestResolveMissingListsAll(t *testing.T) {
 	var miss *core.MissingVariablesError
 	require.True(t, errors.As(err, &miss))
 	require.Equal(t, []string{"alpha", "beta", "mid", "zeta"}, miss.Names)
-	require.EqualError(t, err, "missing variables: alpha, beta, mid, zeta")
+	require.EqualError(t, err, "no value for {{alpha}}, {{beta}}, {{mid}}, {{zeta}}")
 }
 
 func TestResolveMissingNeverLeaksSecrets(t *testing.T) {

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 
 	"github.com/officiallysidsingh/pigeon/internal/buildinfo"
@@ -29,6 +30,9 @@ type Deps struct {
 	Build          buildinfo.Info
 	NewEngine      func(root string, debug bool) (*engine.Engine, error)
 	RunTUI         func(ctx context.Context, e *engine.Engine) error // nil prints the help
+	// StdinIsTerminal reports whether Stdin is a terminal, so that someone
+	// is typing what a stream reads. Nil means it is not.
+	StdinIsTerminal func() bool
 
 	feedDone func() // called when a stream's input goroutine returns; for tests
 }
@@ -97,13 +101,18 @@ func Root(d Deps) *cobra.Command {
 
 func (a *app) rootCommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:           "pigeon",
-		Short:         "A terminal client for testing REST and gRPC APIs",
+		Use:   "pigeon",
+		Short: "A terminal client for testing REST and gRPC APIs",
+		Long: `A terminal client for testing REST and gRPC APIs.
+
+Run pigeon with no command to open the interface. The commands below use the
+same workspace without it, for scripts: pigeon list prints the saved requests
+and pigeon run sends one.`,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE:          a.runRoot,
 	}
-	cmd.PersistentFlags().StringVar(&a.home, "home", "", "workspace directory (overrides PIGEON_HOME)")
+	cmd.PersistentFlags().StringVar(&a.home, "home", "", "use the workspace in `dir` (overrides PIGEON_HOME)")
 	cmd.PersistentFlags().BoolVar(&a.debug, "debug", false, "write a debug log to <workspace>/pigeon.log")
 	cmd.AddCommand(a.runCommand(), a.listCommand(), a.versionCommand())
 	return cmd
@@ -165,6 +174,9 @@ func DefaultEngine(build buildinfo.Info) func(root string, debug bool) (*engine.
 		}, nil
 	}
 }
+
+// IsTerminal reports whether f is a terminal.
+func IsTerminal(f *os.File) bool { return term.IsTerminal(f.Fd()) }
 
 // exitFor maps how a call ended to an exit code.
 func exitFor(o core.Outcome) int {

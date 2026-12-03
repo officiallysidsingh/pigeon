@@ -3,6 +3,7 @@ package store
 import (
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // ResolveRoot decides where the workspace lives: the flag wins, then the
@@ -32,4 +33,24 @@ func Open(root string) (*Store, error) {
 		}
 	}
 	return &Store{root: root}, nil
+}
+
+// OpenExisting returns the workspace at root when root is a directory, and
+// ErrNotFound otherwise. Unlike Open it creates nothing, so reading a
+// workspace that was never made leaves no trace of it.
+func OpenExisting(root string) (*Store, error) {
+	if fi, err := os.Stat(root); err != nil || !fi.IsDir() {
+		return nil, ErrNotFound
+	}
+	return &Store{root: root}, nil
+}
+
+// Rel is path as a slash separated path below the workspace directory, or
+// path as it is when it is not below it.
+func (s *Store) Rel(path string) string {
+	rel, err := filepath.Rel(s.root, path)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return path
+	}
+	return filepath.ToSlash(rel)
 }

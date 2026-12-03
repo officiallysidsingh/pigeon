@@ -338,7 +338,7 @@ variables:
 - A reference with no value stops the send, and the error names every
   variable that has none: the interface says
   `No value for {{base_url}}, {{token}}.` and `pigeon run` prints
-  `missing variables: base_url, token`.
+  `no value for {{base_url}}, {{token}}` and how to give them one.
 - Values of variables marked `secret`, and the credentials that auth adds,
   are collected as secrets for the request, and a redactor replaces each of
   them with `***` in the history. Longer secrets are replaced first.

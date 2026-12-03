@@ -24,6 +24,8 @@ func main() {
 		HomeDir:   os.UserHomeDir,
 		Build:     build,
 		NewEngine: cli.DefaultEngine(build),
+
+		StdinIsTerminal: func() bool { return cli.IsTerminal(os.Stdin) },
 	}
 	deps.RunTUI = cli.DefaultTUI(deps)
 	code := cli.Execute(ctx, deps, os.Args[1:])

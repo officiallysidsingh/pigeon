@@ -167,7 +167,7 @@ func TestRunDiscoveryFailureHistoryFailureIsReported(t *testing.T) {
 	lines := strings.Split(strings.TrimSuffix(h.err.String(), "\n"), "\n")
 	require.Len(t, lines, 2)
 	require.True(t, strings.HasPrefix(lines[0], "pigeon: history: "), lines[0])
-	require.Equal(t, "pigeon: connect to localhost:50051: no route", lines[1])
+	require.Equal(t, "pigeon: could not connect to localhost:50051: no route", lines[1])
 }
 
 // oldDay is a day file far older than any retention.

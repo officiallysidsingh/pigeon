@@ -60,3 +60,18 @@ func ParseURL(raw string) (*url.URL, error) {
 	}
 	return u, nil
 }
+
+// Host is the server r names: the host and port of the URL a REST request
+// is sent to, or the target of a gRPC request. It is empty when r names
+// none.
+func Host(r Request) string {
+	switch {
+	case r.GRPC != nil:
+		return r.GRPC.Target
+	case r.REST != nil:
+		if u, err := url.Parse(AssumeHTTP(r.REST.URL)); err == nil {
+			return u.Host
+		}
+	}
+	return ""
+}
