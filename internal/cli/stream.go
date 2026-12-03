@@ -31,7 +31,7 @@ func (a *app) runStream(e *engine.Engine, o engine.SendOptions, kind rpc.MethodK
 	rep := &lineReporter{w: a.d.Stderr}
 	p, sess, err := e.OpenStream(a.ctx, o)
 	if err != nil {
-		res := core.Result{Kind: core.KindGRPC, Err: err.Error()}
+		res := core.Result{Kind: core.KindGRPC, Err: err.Error(), Reason: core.ReasonOf(err)}
 		a.record(e, o, p, res, nil)
 		return a.endStream(output, res, &engine.Window{}, tally{}, rep.stop())
 	}

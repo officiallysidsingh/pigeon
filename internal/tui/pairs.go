@@ -3,6 +3,8 @@ package tui
 import (
 	"slices"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/officiallysidsingh/pigeon/internal/core"
 )
 
@@ -16,6 +18,8 @@ type grid interface {
 	setCell(i, c int, v string)
 	insert(at int)
 	remove(i int)
+	row(i int) any
+	put(at int, row any)
 }
 
 // marks is a table whose rows can be enabled and disabled.
@@ -66,6 +70,10 @@ func (g pairGrid) insert(at int) { *g.p = slices.Insert(*g.p, at, core.Pair{Enab
 
 func (g pairGrid) remove(i int) { *g.p = slices.Delete(*g.p, i, i+1) }
 
+func (g pairGrid) row(i int) any { return (*g.p)[i] }
+
+func (g pairGrid) put(at int, row any) { *g.p = slices.Insert(*g.p, at, row.(core.Pair)) }
+
 // partGrid is the parts of a multipart body: a name, a value and a file.
 type partGrid struct{ p *[]core.Part }
 
@@ -89,6 +97,10 @@ func (g partGrid) insert(at int) { *g.p = slices.Insert(*g.p, at, core.Part{Enab
 
 func (g partGrid) remove(i int) { *g.p = slices.Delete(*g.p, i, i+1) }
 
+func (g partGrid) row(i int) any { return (*g.p)[i] }
+
+func (g partGrid) put(at int, row any) { *g.p = slices.Insert(*g.p, at, row.(core.Part)) }
+
 // pathGrid is a list of paths, one a row, with no enabled mark: the proto
 // files or the import paths of a gRPC request.
 type pathGrid struct{ p *[]string }
@@ -104,6 +116,10 @@ func (g pathGrid) setCell(i, _ int, v string) { (*g.p)[i] = v }
 func (g pathGrid) insert(at int) { *g.p = slices.Insert(*g.p, at, "") }
 
 func (g pathGrid) remove(i int) { *g.p = slices.Delete(*g.p, i, i+1) }
+
+func (g pathGrid) row(i int) any { return (*g.p)[i] }
+
+func (g pathGrid) put(at int, row any) { *g.p = slices.Insert(*g.p, at, row.(string)) }
 
 // rowX is where a table row's first cell starts: after a space, the
 // enabled mark and a space.
@@ -151,13 +167,76 @@ func (e editor) addRow() editor {
 	return e
 }
 
-// deleteRow deletes the focused row of a table.
+// removed is a row taken out of a table, kept so that it can be put back:
+// the table, where the row was, and the row.
+type removed struct {
+	what what
+	i    int
+	row  any
+	name string // the row's first cell
+}
+
+// removedNameWidth is how much of a removed row's name the footer shows.
+const removedNameWidth = 30
+
+// note is what the footer says once the row is removed.
+func (u removed) note() string {
+	name := ""
+	if u.name != "" {
+		name = ` "` + truncate(clean(u.name), removedNameWidth) + `"`
+	}
+	return "Row" + name + " removed · " + keyFor(actUndoRow) + " undo"
+}
+
+// deleteRow deletes the focused row of a table, keeping it for undoRow in
+// place of the one deleted before.
 func (e editor) deleteRow() editor {
 	s := e.at()
 	if s.kind != stopRow {
 		return e
 	}
+	g := gridOf(&e.work, s.what)
+	e.undo = &removed{what: s.what, i: s.i, row: g.row(s.i), name: g.cell(s.i, 0)}
 	return e.change(func(r *core.Request) { gridOf(r, s.what).remove(s.i) }).fix()
+}
+
+// undoRow puts the row last deleted back where it was, or at the end of a
+// table that has fewer rows now, and moves to it. There is one level: the
+// row is then forgotten.
+func (e editor) undoRow() editor {
+	u := e.undo
+	if u == nil {
+		return e
+	}
+	e.undo = nil
+	at := min(u.i, gridOf(&e.work, u.what).rows())
+	e = e.change(func(r *core.Request) { gridOf(r, u.what).put(at, u.row) })
+	e.focus = slices.IndexFunc(e.stops(), func(s stop) bool { return s.kind == stopRow && s.what == u.what && s.i == at })
+	e.col = 0
+	return e
+}
+
+// addRow adds a row to the focused table and starts editing its name.
+func (m Model) addRow() (Model, tea.Cmd) {
+	before, _ := m.ed()
+	m, cmd := m.withEditor(editor.addRow)
+	if e, ok := m.ed(); ok && !sameRequest(e.work, before.work) {
+		e = m.openField(e)
+		e.edit.fresh = true
+		m.setEd(e)
+	}
+	return m, cmd
+}
+
+// removeRow deletes the focused row of a table and says in the footer that
+// it can be put back.
+func (m Model) removeRow() (Model, tea.Cmd) {
+	before, _ := m.ed()
+	m, cmd := m.withEditor(editor.deleteRow)
+	if e, _ := m.ed(); e.undo != nil && e.undo != before.undo {
+		m.passing = e.undo.note()
+	}
+	return m, cmd
 }
 
 // toggleRow enables or disables the focused row of a table that has

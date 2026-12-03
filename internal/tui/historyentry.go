@@ -64,8 +64,9 @@ func (m Model) showEntry(e core.HistoryEntry) (Model, tea.Cmd) {
 	m.known = knownVars{gen: m.known.gen + 1}
 	gen := m.resp.gen + 1
 	m, _ = m.setResponse(response{gen: gen}) // dropped above: nothing is finishing
-	st, zone, res := m.st, m.zone, e.Result
-	return m, tea.Batch(drop, func() tea.Msg { return entryShownMsg{gen: gen, view: presentEntry(st, zone, res)} })
+	st, zone := m.st, m.zone
+	f := failure{res: e.Result, spec: e.Sent}
+	return m, tea.Batch(drop, func() tea.Msg { return entryShownMsg{gen: gen, view: presentEntry(st, zone, f)} })
 }
 
 // gotEntryShown shows the stored result, unless something else is shown
@@ -74,22 +75,26 @@ func (m Model) gotEntryShown(msg entryShownMsg) Model {
 	if !m.viewingHistory() || msg.gen != m.resp.gen {
 		return m
 	}
-	m.resp.shown, m.resp.res, m.resp.view = true, m.open.hist.Result, msg.view
+	m.resp.shown, m.resp.res, m.resp.spec, m.resp.view = true, m.open.hist.Result, m.open.hist.Sent, msg.view
 	return m
 }
 
 // presentEntry makes a stored result ready to show as a live one is: a
-// stream with its recorded messages, and anything else as it came.
-func presentEntry(st styles, zone timeZone, res core.Result) respView {
-	g := res.GRPC
+// stream with its recorded messages and then its status, when that is an
+// error, and anything else as it came. Nothing here depends on how wide
+// the pane is: a stream that failed with no status is not shown from these
+// pages but as its explanation, which the pane wraps when it draws it.
+func presentEntry(st styles, zone timeZone, f failure) respView {
+	g := f.res.GRPC
 	if g == nil || !streamed(g) {
-		return present(st, res, nil)
+		return present(st, f)
 	}
 	var lines []string
 	for i, msg := range g.Messages {
 		lines = append(lines, entryLines(st, zone, i+1, msg)...)
 	}
-	if end := endingLines(st, res); len(end) > 0 {
+	if f.res.Outcome() == core.OutcomeErrorStatus {
+		end, _ := statusLines(st, g)
 		lines = append(append(lines, ""), end...)
 	}
 	return respView{pages: []pager{newPager(lines[1:]), newPager(headerLines(g.Headers)), newPager(headerLines(g.Trailers))},

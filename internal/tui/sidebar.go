@@ -269,9 +269,29 @@ func (m Model) gotOpened(msg openedMsg) (Model, tea.Cmd) {
 	} else {
 		drop = m.dropResponse()
 		m.open = &opened{ref: m.opening, req: msg.req, err: msg.err, ed: newEditor(msg.req)}
+		m = m.editFresh()
 	}
 	m.opening = ""
 	return m, tea.Batch(drop, m.sourceCmd())
+}
+
+// editFresh moves to the request pane and starts editing the URL, or the
+// gRPC target, of the request just opened when it is the one just created:
+// a new request has neither, and what is typed next goes there.
+func (m Model) editFresh() Model {
+	fresh := m.fresh == m.open.ref
+	m.fresh = ""
+	e, ok := m.ed()
+	if !fresh || !ok {
+		return m
+	}
+	if m.expanded {
+		m = m.toggleExpanded()
+	}
+	m.focus = PaneRequest
+	e.focus = slices.IndexFunc(e.stops(), func(s stop) bool { return s.what == wURL || s.what == wTarget })
+	m.setEd(m.openField(e))
+	return m
 }
 
 // startFilter opens the filter for editing, holding the filter there is.
@@ -393,6 +413,9 @@ func (m Model) showTree(msg treeMsg) (Model, tea.Cmd) {
 	}
 	m.reveal(msg.sel)
 	if msg.open {
+		if msg.fresh {
+			m.fresh = msg.sel
+		}
 		m, cmd := m.load(msg.sel)
 		return m, tea.Batch(drop, cmd)
 	}

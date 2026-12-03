@@ -70,16 +70,27 @@ func (m Model) save(then afterSave) (Model, tea.Cmd) {
 		m.message, m.failed = problems(err), true
 		return m, nil
 	}
-	return m.startSave(e.work, then, false)
+	return m.startSave(then, false)
 }
 
-// startSave saves r as the open request, as change number gen, and reads
-// the tree again.
-func (m Model) startSave(r core.Request, then afterSave, quit bool) (Model, tea.Cmd) {
+// startSave saves the open request's working copy, as change number gen,
+// and reads the tree again. Every save of a request goes through here, so
+// this is where a row just added whose name is still being typed, and is
+// empty, is dropped: it is never in the file. When nothing else was
+// changed there is nothing to save, and then is done at once.
+func (m Model) startSave(then afterSave, quit bool) (Model, tea.Cmd) {
+	e, _ := m.ed()
+	if e.edit.fresh && e.widgetValue() == "" {
+		m.setEd(e.endEdit())
+	}
+	if !m.modified() {
+		return then(m)
+	}
 	m.busy = true
 	m.gen++
 	b, ref, gen := m.backend, m.open.ref, m.gen
-	r = cloneRequest(r)
+	e, _ = m.ed()
+	r := cloneRequest(e.work)
 	return m, func() tea.Msg {
 		if err := b.SaveRequest(ref, r); err != nil {
 			return savedMsg{ref: ref, err: err, quit: quit}

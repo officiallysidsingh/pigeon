@@ -91,7 +91,7 @@ func TestUnresolvedVariablesInEveryField(t *testing.T) {
 	// while a field is being edited its text is not marked
 	m = press(t, m, "down", "down", "down", "enter")
 	assert.NotContains(t, view(m), m.st.missing("{{token}}"))
-	m = press(t, m, "ctrl+u", "esc")
+	m = press(t, m, "ctrl+u", "enter")
 	assert.Contains(t, requestTop(m), "3 unresolved variables")
 }
 

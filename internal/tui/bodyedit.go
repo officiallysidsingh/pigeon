@@ -25,18 +25,21 @@ var AreaKeys = []FieldKey{
 const indent = "  "
 
 // areaKeyMap binds the keys of FieldKeys and AreaKeys, but tab, which the
-// area handles itself, and nothing else. Paste in particular stays unbound,
-// so that Update never reads the system clipboard.
+// area handles itself, and ctrl+e, which picks the environment while the
+// body is edited, and nothing else. Paste in particular stays unbound, so
+// that Update never reads the system clipboard.
 func areaKeyMap() textarea.KeyMap {
 	bind := func(keys ...string) key.Binding { return key.NewBinding(key.WithKeys(keys...)) }
 	return textarea.KeyMap{
 		CharacterForward:        bind("right"),
 		CharacterBackward:       bind("left"),
-		LineStart:               bind("home"),
+		WordForward:             bind("alt+right", "ctrl+right", "alt+f"),
+		WordBackward:            bind("alt+left", "ctrl+left", "alt+b"),
+		LineStart:               bind("home", "ctrl+a"),
 		LineEnd:                 bind("end"),
 		DeleteCharacterBackward: bind("backspace"),
 		DeleteCharacterForward:  bind("delete"),
-		DeleteWordBackward:      bind("ctrl+w"),
+		DeleteWordBackward:      bind("ctrl+w", "alt+backspace"),
 		DeleteBeforeCursor:      bind("ctrl+u"),
 		DeleteAfterCursor:       bind("ctrl+k"),
 		LinePrevious:            bind("up"),

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
+	"github.com/officiallysidsingh/pigeon/internal/engine"
 	"github.com/officiallysidsingh/pigeon/internal/store"
 )
 
@@ -57,7 +59,7 @@ func TestEditURLMarksModified(t *testing.T) {
 	assert.Contains(t, sidebarText(m), "GET  List orders")
 
 	// so does deleting a row added
-	m = press(t, m, "]", "down", "a", "x")
+	m = press(t, m, "]", "down", "a", "n", "enter", "x")
 	assert.False(t, m.modified())
 
 	// the marker is peach
@@ -277,4 +279,65 @@ func TestProblems(t *testing.T) {
 	assert.Equal(t, "a", problems(&core.ValidationError{Problems: []string{"a"}}))
 	assert.Equal(t, "a (+2 more)", problems(&core.ValidationError{Problems: []string{"a", "b", "c"}}))
 	assert.Equal(t, `x\x1b`, problems(&core.ValidationError{Problems: []string{"x\x1b"}}))
+}
+
+// TestNewRowWithNoNameIsNeverSaved sends, and quits, while the name of a
+// row just added is still being typed and is empty, over a workspace on
+// disk: the row is not in the file, in a headers table or in metadata.
+func TestNewRowWithNoNameIsNeverSaved(t *testing.T) {
+	rows := func(r core.Request) []core.Pair {
+		if r.Kind == core.KindGRPC {
+			return r.GRPC.Metadata
+		}
+		return r.REST.Headers
+	}
+	rest := func(t *testing.T) (Model, *store.Store, store.Ref) {
+		st, err := store.Open(filepath.Join(t.TempDir(), "ws"))
+		require.NoError(t, err)
+		_, err = st.CreateCollection("c")
+		require.NoError(t, err)
+		_, err = st.CreateRequest("c", restReq("Get", "GET", "https://example.test/x"))
+		require.NoError(t, err)
+		m := plain(t, NewBackend(&engine.Engine{Store: st, REST: &urlSender{}}))
+		return press(t, selectRef(t, m, "c/get"), "enter", "tab", "]", "]", "down", "down"), st, "c/get"
+	}
+	grpc := func(t *testing.T) (Model, *store.Store, store.Ref) {
+		b, st := realBackend(t, "Echo", `{}`)
+		m := press(t, plain(t, b), "down")
+		next, cmd := m.Update(keyMsg("enter"))
+		m, _ = until(t, next.(Model), cmd, func(m Model) bool { return m.open != nil })
+		return press(t, m, "tab", "]", "down", "down"), st, "api/rpc"
+	}
+	for name, open := range map[string]func(*testing.T) (Model, *store.Store, store.Ref){"headers": rest, "metadata": grpc} {
+		t.Run(name+", sent while the name is typed", func(t *testing.T) {
+			m, st, ref := open(t)
+			// a named row first, so that there is something to save
+			m = press(t, typeText(t, press(t, m, "a"), "x-a"), "enter", "a")
+			require.Len(t, rows(work(m)), 2)
+			m = press(t, m, "ctrl+s")
+			saved, err := st.LoadRequest(ref)
+			require.NoError(t, err)
+			assert.Equal(t, []core.Pair{{Name: "x-a", Enabled: true}}, rows(saved))
+			assert.Equal(t, []core.Pair{{Name: "x-a", Enabled: true}}, rows(work(m)), "nor is it in the editor")
+			assert.False(t, m.editing())
+			assert.False(t, m.modified())
+		})
+		t.Run(name+", quit while the name is typed", func(t *testing.T) {
+			m, st, ref := open(t)
+			m = press(t, typeText(t, press(t, m, "a"), "x-a"), "enter", "a")
+			res := send(t, m, keyMsg("ctrl+c"))
+			require.True(t, res.quit)
+			saved, err := st.LoadRequest(ref)
+			require.NoError(t, err)
+			assert.Equal(t, []core.Pair{{Name: "x-a", Enabled: true}}, rows(saved))
+		})
+		t.Run(name+", quit with nothing else changed", func(t *testing.T) {
+			m, st, ref := open(t)
+			res := send(t, press(t, m, "a"), keyMsg("ctrl+c"))
+			require.True(t, res.quit, "there is nothing to save, and nothing to ask about")
+			saved, err := st.LoadRequest(ref)
+			require.NoError(t, err)
+			assert.Empty(t, rows(saved))
+		})
+	}
 }

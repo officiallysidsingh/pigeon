@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/assert"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
@@ -206,7 +207,7 @@ func TestLargeStreamMessageIsCut(t *testing.T) {
 	m, read = pump(t, m, read, 1)
 	m = press(t, m, "G")
 	rows := responsePane(m)
-	assert.Equal(t, "   … message truncated for display (128.0 kB)", rows[len(rows)-1])
+	assert.Equal(t, "   … message truncated for display (128.0 KiB)", rows[len(rows)-1])
 	assert.LessOrEqual(t, len(m.resp.stream.view.lines[2]), maxDisplayMessage+2)
 	s.Cancel()
 	_ = settle(t, m, read)
@@ -255,8 +256,8 @@ func TestCancelStream(t *testing.T) {
 	assert.Nil(t, none, "once is enough")
 	m = settle(t, next.(Model), read).m
 	assert.True(t, s.drained())
-	assert.Contains(t, responseTop(m), " ended · 1 messages ┐")
-	assert.Equal(t, []string{"", " Failed:", " cancelled"}, responsePane(m)[5:])
+	assert.Contains(t, responseTop(m), " cancelled · 1 messages ┐")
+	assert.Equal(t, []string{"", " Cancelled after 0.0s."}, responsePane(m)[5:])
 
 	// a new send starts afresh
 	s2 := newFakeStream()
@@ -282,7 +283,7 @@ func TestCancelWhileOpening(t *testing.T) {
 	assert.Equal(t, []string{"Opening… 0.0s"}, trimAll(responsePane(m)))
 	m = press(t, m, "ctrl+x")
 	m = settle(t, m, cmd).m
-	assert.Equal(t, []string{"Not sent:", "context canceled"}, trimAll(responsePane(m)))
+	assert.Equal(t, []string{"Cancelled after 0.0s."}, trimAll(responsePane(m)))
 }
 
 func TestOpenStreamFails(t *testing.T) {
@@ -358,4 +359,24 @@ func TestFailedOpenTooLateIsDropped(t *testing.T) {
 	m, drain := drive(t, m, cmd)
 	assert.Nil(t, drain)
 	assert.Equal(t, []string{"No response yet."}, trimAll(responsePane(m)))
+}
+
+func TestStreamFailureIsWrappedToThePaneAsItIsNow(t *testing.T) {
+	const said = "Timed out: No complete response after 30s. The timeout is in the Settings tab."
+	// the label has a line of its own, so the words follow it
+	s := newFakeStream()
+	m, read := openStream(t, streamFake("Count", s))
+	s.emit(numbered(1))
+	m, read = pump(t, m, read, 1)
+	s.end(core.Result{Kind: core.KindGRPC, Reason: core.ReasonTimeout, Err: "timed out"})
+	m = settle(t, m, read).m
+	whole := func(m Model) string {
+		return strings.Join(strings.Fields(strings.Join(responsePane(m), " ")), " ")
+	}
+	assert.Contains(t, strings.Join(responsePane(m), "\n"), " No complete response after 30s. The timeout is in the Settings tab.")
+	m = send(t, m, tea.WindowSizeMsg{Width: 80, Height: 30}).m
+	assert.Contains(t, whole(m), said, "the whole sentence, on wrapped lines")
+	for _, row := range responsePane(m) {
+		assert.LessOrEqual(t, displayWidth(row), m.layout.Response.W-2)
+	}
 }

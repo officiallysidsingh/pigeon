@@ -148,7 +148,9 @@ and `enter` opens a request, or opens or closes a folder.
 - **New request** (`n`): choose REST or gRPC with `left`/`right` or `r`/`g`,
   press `enter`, then type the name and press `enter`. It is created in the
   selected collection or folder, or in the one holding the selected request,
-  and opened.
+  and opened with its URL (for gRPC, its target) ready to type: the request
+  pane has the focus and the line is being edited, so the next keys go into
+  it, whatever they are.
 - **New folder** (`N`): type the name and press `enter`. It is created in the
   same place as a new request. With nothing selected, `N` creates a
   collection. A folder name that starts with `/`, for
@@ -159,10 +161,16 @@ and `enter` opens a request, or opens or closes a folder.
 - **Move** (`m`): `up`/`down` (or `k`/`j`) choose the destination collection
   or folder, `enter` moves, `esc` cancels. Choosing the one the item is in
   already changes nothing. Collections cannot be moved.
-- **Delete** (`d`): the question names the item, shortening a very long name
-  with `…`, and the last line reads `y delete   n cancel`. `y` deletes; any
-  other key cancels. Deleting a collection or folder deletes everything in
-  it.
+- **Delete** (`d`): the question says what the item is and names it, as
+  `Delete request "Get order"? This cannot be undone.`, shortening a very
+  long name with `…`; the last line reads `y delete   n cancel`. `y` deletes;
+  any other key cancels. Deleting a collection or folder deletes everything
+  in it, so the question counts the folders and requests inside, at any
+  depth: `Delete collection "api" with its 2 folders and 18 requests? This
+  cannot be undone.` It then takes a capital `Y`, and the last line reads
+  `Y delete everything   n cancel`: `y` deletes nothing and makes the
+  question say `Press Y (shift+y) to delete everything.`, and any other key
+  cancels. An empty collection or folder is asked about as a request is.
 - **Settings** (`e`): opens the settings of the selected collection or folder;
   see [collection and folder settings](#collection-and-folder-settings).
 
@@ -224,27 +232,54 @@ tabs, where `Params` and `Headers` show how many rows are enabled. `[` and
 
 `up`/`down` (or `k`/`j`) move between the method, the URL and the rows of
 the tab; the row with focus starts with `>`. `enter` or `i` edits the text
-there, with the terminal's cursor in it, and `esc` stops editing, keeping the
-text (in a one-line field `enter` stops too). While editing, letters are
-typed, and `tab` does nothing in a field and indents in the text area.
+there, with the terminal's cursor in it. In a one-line field (the URL, a
+table cell, a field of a tab) `enter` stops editing and keeps the text, and
+`esc` stops and puts back what the field held when you started, so the
+request is no more changed than it was; the bottom line shows
+`enter done  esc cancel`. In the body's text area, where `enter` starts a new
+line, `esc` stops editing and keeps the text (`esc done`). While editing,
+letters are typed, and `tab` does nothing in a field and indents in the text
+area.
 While editing, these keys act as commands: `ctrl+s`, `ctrl+x`, `ctrl+o`,
 `ctrl+p`, `ctrl+g`, `ctrl+d`, `ctrl+e`, `esc` and `ctrl+c`. Every other key
-types.
+types. One of them changes with the place: in a one-line field `ctrl+e`
+goes to the end of the line, as `ctrl+a` goes to its start, and only in the
+body's text area does it pick the environment. The cursor also moves a word
+at a time; see the keys of [text fields](#text-fields). In a one-line field
+a word ends at a space and at each of `/ ? & = . : # @ - _`, so that the
+word keys stop at every part of a URL: from the end of
+`http://127.0.0.1:8080/one/two?a=b`, back a word goes to before `b`, `a`,
+`two`, `one`, `8080`, `1`, `0`, `0`, `127` and `http`; forward a word goes to
+the end of each; and deleting a word takes `b`, then `a=`, then `two?`. In a
+field that hides its value they go to its ends and delete all of it.
 
 The same holds in the prompts and the filter: letters go into them, so `q`
 types a `q`, and the terminal's cursor shows where. Text longer than the
 field scrolls inside it. Pasted text goes into the name prompts and the
 filter at the cursor, on one line: line breaks and tabs become spaces and
-other control characters are dropped. A paste into the body's text area keeps
-its lines: `\r\n` and `\r` become line breaks, tabs become two spaces (as the
-`tab` key types) and other control characters are dropped. A paste with
-nothing being edited is ignored.
+other control characters are dropped, and so are the line breaks around the
+text, which a copied line often ends with. The spaces around it go too when
+the field is empty, as for a URL copied with a space before it; in a field
+that holds text they are kept, since there they may be meant. A paste into the body's
+text area keeps its lines: `\r\n` and `\r` become line breaks, tabs become
+two spaces (as the `tab` key types) and other control characters are dropped.
+A paste onto a one-line text of the request that is not being edited (the
+URL, a table cell, a field of a tab) starts editing it, with the pasted text
+after what is there. Anywhere else a paste with nothing being edited is
+ignored: pasted text never runs a command.
 
 On the method, `left`/`right` cycle through GET, POST, PUT, PATCH, DELETE,
 HEAD and OPTIONS, and `enter` lets you type any other method. On a type or a
 yes/no setting, `enter` or `space` changes it (`left`/`right` too, for a
-type). In a table `a` adds a row below, `x` deletes the row, `space` enables
-or disables it and `left`/`right` move between its cells.
+type). In a table `a` adds a row below and starts editing its name; ending
+the edit with the name still empty (`esc`, or `enter` with nothing typed)
+takes the new row away again, and so does sending or quitting while the
+name is still empty: a new row with no name is never saved. `space`
+enables or disables the row and `left`/`right` move between its cells. `x`
+deletes the row, and the bottom line says `Row "X-Trace" removed · u undo`:
+`u` puts the row back where it was. Only the last row deleted can be put
+back, and only until you change tab or change the body's or the auth's type
+(or any other choice); the bottom line shows `u undo` for as long as it can.
 
 A request with edits not saved is marked `●` before its name, in the sidebar
 and in the pane's title; editing a value back to what it was clears the
@@ -327,11 +362,11 @@ the method opens the picker. The tabs are:
 `ctrl+p` saves the request (a request that cannot be saved says why in the
 bottom line instead) and opens **Pick a method**, which shows `Discovering…`
 while it asks the server by reflection, or reads the proto files; `esc`
-cancels it. The saved request is checked whole before anything is
-discovered, whichever the source: with no target yet the dialog says
-`invalid request: grpc: target is required` (for `proto` too, though the
-files could be read without a server), and with the source `proto` and no
-proto file listed it says
+cancels it. With no target yet nothing is discovered, whichever the source
+(for `proto` too, though the files could be read without a server): the
+dialog says `Enter the server address (host:port) first.`, and `esc` closes
+it and starts editing the target, so that the address can be typed at once. The saved request is checked whole before anything is discovered: with
+the source `proto` and no proto file listed the dialog says
 `invalid request: grpc: proto discovery needs at least one proto file`. Then it lists every method as `service/method`, with its kind
 beside it (`unary`, `server stream`, `client stream` or `bidi`), in the order
 the server gives them:
@@ -351,8 +386,10 @@ the server gives them:
 
 Typing filters the list to the names that hold the text, ignoring case. What
 discovery learned is kept for the session; `ctrl+r` forgets it and asks
-again. A failure, such as a server that is down, is shown in the picker, with
-`ctrl+r retry`.
+again. A failure is shown in the picker in the words the response pane uses
+for it, such as
+`Could not connect to 127.0.0.1:50051: connection refused. Is the server running?`
+for a server that is down, with `ctrl+r retry`.
 
 Picking a method sets the request's service and method. When the message is
 empty (or only spaces) it is filled with a template of the method's input:
@@ -388,8 +425,8 @@ error is never hidden behind the headers:
 - The body is formatted for its type (JSON is indented) and coloured when it
   is JSON, XML, HTML or another type the interface knows, unless it is larger
   than 1 MiB. A body that is not text reads
-  `binary body, <content type>, <size>`, and one cut at 10 MB starts with
-  `showing the first 10 MB of <size>`.
+  `binary body, <content type>, <size>`, and one cut at 10 MiB starts with
+  `showing the first 10 MiB of <size>`.
 - The headers are one `Name: value` line each.
 
 Control characters and escape sequences in the response are shown as text
@@ -402,23 +439,52 @@ and restores it; `tab` restores it and moves on.
 with the terminal's OSC 52 escape and the system clipboard; the bottom line
 says `copied`, or why it failed.
 
-When nothing was sent (a request with no URL or target yet, a missing
-variable, a body that is not valid JSON, an environment that does not exist)
-the pane says `Not sent:` and why, for example
-`invalid request: rest: url is required`; the request is saved all the same.
-When the request did not complete the pane says `Failed:` and the error. A
-REST request that fails after its response began (the timeout passes, or the
-connection drops, while the body is still arriving) shows the status, the
-headers and the part of the body that arrived, under the lines
-`Failed: <error>` and `Received before the failure:`. A request that reaches its `timeout` fails
-with `timed out after <timeout>`.
+When a send brings no response, the pane says which kind of failure it was
+on one line, then what happened and, where there is something to do, what to
+do next:
+
+| The pane says | When |
+|---|---|
+| `Not sent:` `The request has no URL. Select the URL line and press enter.` | a REST request has no URL yet |
+| `Not sent:` `The request has no server address. Select the target line and press enter.` | a gRPC request has no target yet |
+| `Not sent:` `No value for {{base_url}}, {{trace}}. Pick an environment (ctrl+e) or add them to one.` | variables of the request have no value |
+| `Not sent:` `The JSON body is not valid at line 1, column 1: <detail>. (Body tab)` | the body's type is `json` and its text is not JSON |
+| `Not sent:` `The URL must start with http:// or https://.` | the URL is for something else, such as `ftp://x` or `mailto:a@b.c` |
+| `Not sent:` and the problem | anything else that stops the send, such as an environment that does not exist |
+| `Timed out:` `No complete response after 2s. The timeout is in the Settings tab.` | the request's timeout passed |
+| `Cancelled after 1.0s.` | `ctrl+x` cancelled it; this is a note, not in the error colour |
+| `Failed:` `Could not connect to 127.0.0.1:1: connection refused. Is the server running?` | nothing listens at the address |
+| `Failed:` `Could not connect to <host>: no such host.` | the name has no address |
+| `Failed:` `Could not connect to <host>: <error>` | the connection failed another way, a TLS certificate that is not trusted included |
+| `Failed:` and the error | any other failure |
+
+These lines are wrapped to the pane as wide as it is, and wrapped again when
+the window changes size. The host is the one the request names, with its variables resolved and its
+secrets replaced by `***`. For a gRPC request the name of a server that does
+not exist is reported as `no such host` too, and `<error>` is the cause
+alone, without what the gRPC library wraps it in. When nothing was sent the request is saved all the
+same.
+
+A REST request that fails after its response began (the timeout passes, or
+the connection drops, while the body is still arriving) shows the headers and
+the part of the body that arrived, under the failure on one or more lines, as
+`Timed out: No complete response after 2s. …`, and the line
+`Received before the failure:`. Its title says `failed after 200 OK` in the
+error colour in place of the status, or `cancelled after 200 OK`, as a note,
+when `ctrl+x` cancelled it.
+
+A URL that names no scheme is sent with `http://` in front:
+`localhost:8080/health` goes to `http://localhost:8080/health`, and
+`//host/x` to `http://host/x`. The saved request keeps what you typed, and
+the history shows the URL that was used. See
+[a URL without a scheme](#a-url-without-a-scheme) for what is refused.
 
 #### Unary gRPC calls
 
 `ctrl+s` saves the request and finds out what kind of method it calls,
 showing `Discovering…` (`ctrl+x` cancels); a unary method is then sent as a
 REST request is, and recorded in the history. A request with no method says
-`Not sent: pick a method first (ctrl+p)`.
+`Not sent:` `Pick a method first (ctrl+p).`
 
 The response's title shows the status and the time taken, as `OK · 12ms` (OK
 in green, any other code in red). Its tabs are **Message**, **Headers** and
@@ -469,8 +535,9 @@ While the stream is open only the **Messages** tab exists. When it ends the
 title shows the status, how many messages there were and how long it took
 (`OK · 4 messages · 1500ms`), and **Headers** and **Trailers** appear; an
 error status's message and details follow the messages. A stream that failed
-without a status shows `Failed:` and why, and the title
-`ended · <n> messages`. The stream is then recorded in the history, with the
+without a status shows why after the messages, worded as for any other send,
+and the title `ended · <n> messages`; one that was cancelled shows the note
+`Cancelled after <time>.` and the title `cancelled · <n> messages`. The stream is then recorded in the history, with the
 messages kept; a failure to record is shown in the bottom line.
 
 `ctrl+x` cancels the stream (the title says `closing…` until its last events
@@ -559,8 +626,8 @@ of variables with their name, value and whether they are secret:
 
 - `up`/`down` (or `k`/`j`) move between the name and the rows, and
   `left`/`right` between a row's name and value.
-- `enter` (or `i`) edits the name or the cell; `enter` or `esc` stops
-  editing, keeping the text.
+- `enter` (or `i`) edits the name or the cell; `enter` stops editing,
+  keeping the text, and `esc` stops without it.
 - `a` adds a row below and edits its name; `x` deletes the row.
 - `space` or `s` marks the row secret, or not. See
   [secrets and masking](#secrets-and-masking).
@@ -650,7 +717,8 @@ window and shows:
   and text the text area could not hold exactly is edited only that way;
 - the **auth**, as on a request's Auth tab: `left`/`right`, `space` or
   `enter` change the type and `enter` edits a field, masked as there (`v`
-  shows it). For a folder `inherit` says where the auth comes from; for a
+  shows it); `enter` then keeps the text and `esc` puts back what the field
+  held. For a folder `inherit` says where the auth comes from; for a
   collection `inherit` means no auth;
 - for a collection, its **variables**, in the same table as the environment
   editor (`a`, `x`, `s`, `v`).
@@ -826,8 +894,9 @@ Keys of the request pane.
 | `space` | request | toggle the row or setting |
 | `left` | request | previous method or choice; the cell to the left |
 | `right` | request | next method or choice; the cell to the right |
-| `a` | request | add a row below |
+| `a` | request | add a row below and edit its name |
 | `x` | request | delete the row |
+| `u` | request | put back the row just deleted |
 | `ctrl+o` | request | edit the body in $EDITOR |
 | `ctrl+p` | request | pick a gRPC method |
 | `ctrl+g` | request | replace the gRPC message with a template |
@@ -855,15 +924,22 @@ Keys of the response pane.
 #### Text fields
 
 Editing keys of the name prompts and the filter, and of every one-line field.
-Any other key types its text.
+Any other key types its text. A word ends at a space. Terminals send the
+word keys in different forms, so each is bound in all of them: `alt` or
+`ctrl` with an arrow, and `alt+b` and `alt+f`, which is what option with an
+arrow sends in the macOS Terminal.
 
 | Keys | Where | Action |
 | --- | --- | --- |
 | `left` / `right` | text field | move the cursor one character |
-| `home` | text field | go to the start |
+| `alt+left` / `alt+b` | text field | move the cursor back a word |
+| `alt+right` / `alt+f` | text field | move the cursor forward a word |
+| `ctrl+left` / `ctrl+right` | text field | move the cursor back or forward a word |
+| `home` / `ctrl+a` | text field | go to the start |
 | `end` | text field | go to the end |
+| `ctrl+e` | text field | go to the end of a one-line field; in the body's text it picks the environment |
 | `backspace` / `delete` | text field | delete the character before or under the cursor |
-| `ctrl+w` | text field | delete the word before the cursor |
+| `ctrl+w` / `alt+backspace` | text field | delete the word before the cursor |
 | `ctrl+u` | text field | delete everything before the cursor |
 | `ctrl+k` | text field | delete everything after the cursor |
 
@@ -900,10 +976,12 @@ not used by that dialog.
 | `esc` | move | cancel |
 | `y` | delete | delete the item |
 | `n` | delete | cancel (any other key does too) |
+| `Y` | delete-all | delete the item and everything in it |
+| `n` | delete-all | cancel (any key other than `Y` or `y` cancels) |
 | `up` / `down` | help | scroll (`pgup`, `pgdown`, `home` and `end` work too) |
 | `esc` / `q` / `?` | help | close help |
-| `esc` | edit | stop editing, keeping the text |
-| `enter` | edit | stop editing, in a one-line field |
+| `enter` | edit | stop editing, keeping the text |
+| `esc` | edit | stop editing and put back what the field held |
 | `ctrl+s` | edit | send the request |
 | `esc` | text | stop editing, keeping the text |
 | `ctrl+s` | text | send the request |
@@ -918,6 +996,7 @@ not used by that dialog.
 | `esc` | picker-busy | cancel the discovery and close the picker |
 | `ctrl+r` | picker-failed | try again |
 | `esc` | picker-failed | close the picker |
+| `esc` | picker-no-target | close the picker |
 | `y` | template | replace the message with the template |
 | `n` | template | keep the message (any other key does too) |
 | `y` | leave | cancel the stream and go on |
@@ -939,7 +1018,7 @@ not used by that dialog.
 | `ctrl+s` | env-editor | save the environment |
 | `esc` | env-editor | close the editor, asking first when there are changes |
 | `enter` | env-edit | stop editing, keeping the text |
-| `esc` | env-edit | stop editing, keeping the text |
+| `esc` | env-edit | stop editing and put back what the field held |
 | `ctrl+s` | env-edit | save the environment |
 | `up` / `down` | settings | move between the description, the auth and the variables |
 | `enter` | settings | edit the description or the field |
@@ -959,7 +1038,7 @@ not used by that dialog.
 | `ctrl+s` | folder-settings | save the settings |
 | `esc` | folder-settings | close the settings, asking first when there are changes |
 | `enter` | settings-edit | stop editing, keeping the text |
-| `esc` | settings-edit | stop editing, keeping the text |
+| `esc` | settings-edit | stop editing and put back what the field held |
 | `ctrl+s` | settings-edit | save the settings |
 | `esc` | settings-text | stop editing and show the description rendered |
 | `ctrl+o` | settings-text | edit the description in your editor |
@@ -970,7 +1049,10 @@ not used by that dialog.
 - `name`: A name prompt (`n`, `N`, `r`).
 - `kind`: The REST or gRPC choice (`n`).
 - `move`: The move dialog (`m`).
-- `delete`: The delete question (`d`).
+- `delete`: The delete question (`d`), for a request or an empty collection
+  or folder.
+- `delete-all`: The delete question, for a collection or folder with
+  something in it.
 - `help`: Help (`?`).
 - `edit`: While a field of the request is edited.
 - `text`: While the body's text, or a gRPC message, is edited.
@@ -979,6 +1061,7 @@ not used by that dialog.
 - `picker`: Pick a method (`ctrl+p`), with the methods listed.
 - `picker-busy`: Pick a method, while it discovers.
 - `picker-failed`: Pick a method, after a failure.
+- `picker-no-target`: Pick a method, for a request with no target yet.
 - `template`: The template question (`ctrl+g`).
 - `leave`: The question about an open stream.
 - `env-picker`: The environment picker (`ctrl+e`).
@@ -1048,8 +1131,8 @@ Content-Type: application/json
 5ms  18 B
 ```
 
-Sizes below 1024 bytes are shown as `<n> B`, larger ones as `<x.y> kB` or
-`<x.y> MB` (base 1024).
+Sizes below 1024 bytes are shown as `<n> B`, larger ones as `<x.y> KiB` or
+`<x.y> MiB` (units of 1024).
 
 At most 10 MiB (10485760 bytes) of a response body are kept; for a gzip
 response that is 10 MiB of the decoded body. When a body is longer, `body`
@@ -1278,7 +1361,7 @@ Run `pigeon completion <shell> --help` for how to install it permanently.
 | --- | --- |
 | 0 | Success: the call completed with a status below 400 (REST) or `OK` (gRPC), or `list` and `version` succeeded. |
 | 1 | The call completed with an error status: 400 or more (REST) or any gRPC code other than `OK`. The response is still printed (for `body` of a gRPC error status, only the one line on standard error). |
-| 2 | Bad usage: an unknown command or flag, a bad `--var` or `--output`, a request or environment that does not exist, a request that cannot be sent as it is saved (`invalid request: rest: url is required`), a missing variable, an invalid file, or a workspace that cannot be opened. Also a stream that ended with `OK` after a line of standard input was rejected. |
+| 2 | Bad usage: an unknown command or flag, a bad `--var` or `--output`, a request or environment that does not exist, a request that cannot be sent as it is saved (`invalid request: rest: url is required`), a variable with no value, an invalid file, or a workspace that cannot be opened. Also a stream that ended with `OK` after a line of standard input was rejected. |
 | 3 | The call could not be completed (connection refused, timeout, cancelled, and so on). |
 
 ### Standard input and output
@@ -1322,7 +1405,7 @@ a credential. A credential typed literally into a request (a bearer token, a
 password, an API key value) is replaced by `***` in history, so a request
 re-opened from history needs it typed again.
 
-A response body, or the messages of a stream together, longer than 1 MB
+A response body, or the messages of a stream together, longer than 1 MiB
 (1048576 bytes) are cut at that size and marked truncated.
 
 ### What redaction cannot catch
@@ -1354,3 +1437,61 @@ older day files first; a problem doing
 so never makes the command fail. If an entry cannot be written, `pigeon run`
 still finishes as before: for a stream it prints `pigeon: history: <error>`
 on standard error.
+
+## Common problems
+
+### No value for a variable
+
+The response pane says
+`No value for {{base_url}}. Pick an environment (ctrl+e) or add it to one.`,
+and `pigeon run` prints `missing variables: base_url` and exits with 2. The
+request uses `{{base_url}}` and nothing gives it a value. In the interface
+the request pane underlines such a variable and its title counts them.
+
+- If an environment defines it, make that environment active: `ctrl+e` in
+  the interface, `--env <name>` on the command line.
+- If none does, add it: `ctrl+e`, then `ctrl+t` on an environment (or
+  `ctrl+n` for a new one), or add it to the collection's variables with `e`
+  on the collection. On the command line `--var base_url=<value>` gives it a
+  value for one run.
+
+See [environments and variables](#environments-and-variables).
+
+### A URL without a scheme
+
+A URL such as `localhost:8080/health` or `{{host}}/health` names no scheme,
+so it is sent with `http://` in front, in the interface and by `pigeon run`.
+The file keeps the URL as it was typed. For HTTPS, write `https://` yourself.
+
+A URL has a scheme when it starts with a name and `://`, as `https://x` and
+`ftp://x` do. Without that, what stands before a colon is taken for a host
+and what follows for its port, so `localhost:8080`, `example.com:443/x` and
+`[::1]:8080/x` all get `http://`. The decision is made after the variables
+are filled in: `{{base_url}}/x` gets `http://` when `base_url` is
+`api.test`, and nothing when it is `https://api.test`.
+
+A URL for anything but HTTP is not sent. The interface says
+`Not sent: The URL must start with http:// or https://.` and `pigeon run`
+prints `pigeon: the URL must start with http:// or https://`. That covers a
+scheme with `://` other than `http` and `https` (`ftp://`, `ws://`,
+`file:///`), and a URL that starts with `mailto:`, `tel:`, `data:`,
+`javascript:`, `file:`, `about:`, `blob:`, `urn:` or `sms:`: those are not
+taken for a host and a port, unless a port is what follows. `data:8080` and
+`file:8080/x` are hosts called `data` and `file` and get `http://`: digits
+after the colon, and then the end, `/`, `?` or `#`.
+
+A URL that is not one at all, such as `host:port/x` or `http://`, is not
+sent either. The interface says `Not sent: Invalid url "host:port/x"` and
+`pigeon run` prints `pigeon: invalid url "host:port/x"`: the URL is quoted
+as it was typed, not with the `http://` that was tried in front.
+
+### Copying over SSH
+
+`y` copies in two ways at once: it sends the terminal the OSC 52 escape, and
+it writes the system clipboard of the machine pigeon runs on. Over SSH that
+machine is the remote one, which usually has no clipboard you can reach, so
+the text arrives only if your terminal accepts OSC 52. The bottom line says
+`copied` either way, because a terminal does not answer the escape.
+
+- Use a terminal that supports OSC 52 and has it turned on.
+- Inside tmux, let programs set the clipboard: `set -g set-clipboard on`.

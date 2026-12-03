@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/officiallysidsingh/pigeon/internal/core"
 	"github.com/officiallysidsingh/pigeon/internal/rpc"
 )
 
@@ -143,6 +144,50 @@ func TestMethodPickerDiscoveryError(t *testing.T) {
 	c := start(t, Options{Backend: f}, 100, 30)
 	c = press(t, selectRef(t, c, notifyRef), "enter", "tab", "ctrl+p")
 	assert.Contains(t, view(c), rgb(Mocha.Red)+"mconnect to", "in the error style")
+}
+
+func TestMethodPickerNeedsATarget(t *testing.T) {
+	f := grpcFake()
+	f.reqs[notifyRef].GRPC.Target = ""
+	m := openREST(t, f, notifyRef)
+	f.calls = nil
+	m = press(t, m, "ctrl+p")
+	assert.Equal(t, []string{"", " Enter the server address (host:port) first.", "", " esc close"}, pickerBody(t, m),
+		"there is nothing to filter, so no filter is drawn")
+	assert.Nil(t, m.dlg.caret())
+	// the filter is not drawn, so nothing may reach it
+	filter := func(m Model) string { return m.dlg.(methodPicker).filter.Value() }
+	assert.Empty(t, filter(typeText(t, m, "x")), "typing does nothing")
+	assert.Empty(t, filter(paste(t, m, "x")), "nor does a paste")
+	assert.Equal(t, " esc close", trimRight(footer(m)))
+	assert.Empty(t, f.calls, "nothing is discovered")
+	next, cmd := m.Update(keyMsg("ctrl+r"))
+	assert.Nil(t, cmd, "and there is nothing to try again")
+	assert.Equal(t, view(m), view(next.(Model)))
+	m = press(t, m, "esc")
+	assert.Nil(t, m.dlg)
+	require.True(t, m.editing(), "the target is ready to type")
+	assert.Equal(t, wTarget, m.open.ed.edit.at.what)
+	assert.Equal(t, PaneRequest, m.focus)
+	m = press(t, typeText(t, m, "localhost:1"), "enter")
+	assert.Equal(t, "localhost:1", work(m).GRPC.Target)
+}
+
+func TestMethodPickerSaysWhichVariablesHaveNoValue(t *testing.T) {
+	f := grpcFake()
+	f.catalogErr = &core.MissingVariablesError{Names: []string{"host", "port"}}
+	m := press(t, openREST(t, f, notifyRef), "ctrl+p")
+	assert.Equal(t, []string{" No value for {{host}}, {{port}}. Pick an environment (ctrl+e) or add them",
+		" to one."}, pickerBody(t, m)[3:5])
+}
+
+func TestMethodPickerExplainsAServerThatIsDown(t *testing.T) {
+	f := grpcFake()
+	f.catalogErr = core.WithReason(core.ReasonRefused, errors.New(`connect to localhost:50051: rpc error: code = `+
+		`Unavailable desc = connection error: desc = "transport: Error while dialing: dial tcp [::1]:50051: connect: connection refused"`))
+	m := press(t, openREST(t, f, notifyRef), "ctrl+p")
+	assert.Equal(t, []string{"", " /", "", " Could not connect to localhost:50051: connection refused. Is the server",
+		" running?", "", " ctrl+r retry · esc close"}, pickerBody(t, m), "as the response pane words it")
 }
 
 func TestMethodPickerRefresh(t *testing.T) {
@@ -278,11 +323,11 @@ func TestPickerSavesFirst(t *testing.T) {
 	_, open := m.dlg.(methodPicker)
 	assert.True(t, open)
 
-	// a request with no target is saved too; discovery then says why not
+	// a request with no target is saved too; there is nothing to discover
 	m = press(t, m, "esc", "enter", "ctrl+u", "enter")
 	f.calls = nil
 	m = press(t, m, "ctrl+p")
-	assert.Equal(t, []string{"SaveRequest go-notify/notify", "Tree", "Catalog go-notify/notify "}, f.calls)
+	assert.Equal(t, []string{"SaveRequest go-notify/notify", "Tree"}, f.calls)
 	assert.Empty(t, f.reqs[notifyRef].GRPC.Target)
 	require.IsType(t, methodPicker{}, m.dlg)
 

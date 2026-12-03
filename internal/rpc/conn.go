@@ -58,16 +58,17 @@ func (c *Client) dial(spec core.GRPCSpec) (*grpc.ClientConn, error) {
 	conn, err := dial(spec.Target, grpc.WithTransportCredentials(creds), grpc.WithDisableServiceConfig(),
 		grpc.WithUserAgent(c.UserAgent))
 	if err != nil {
-		return nil, fmt.Errorf("connect to %s: %w", spec.Target, err)
+		return nil, unreachable(fmt.Errorf("connect to %s: %w", spec.Target, err))
 	}
 	return conn, nil
 }
 
-// outgoingMetadata holds the enabled pairs, with names lower-cased.
+// outgoingMetadata holds the enabled pairs that have a name, with names
+// lower-cased. grpc-go refuses a call whose metadata has an empty key.
 func outgoingMetadata(pairs []core.Pair) metadata.MD {
 	md := metadata.MD{}
 	for _, p := range pairs {
-		if p.Enabled {
+		if p.Enabled && p.Name != "" {
 			md.Append(p.Name, p.Value)
 		}
 	}

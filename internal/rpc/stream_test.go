@@ -146,6 +146,7 @@ func TestServerStreamEmptyMessageIsEmptyObject(t *testing.T) {
 	cancel()
 	_, done := drain(t, s)
 	require.Equal(t, "cancelled", done.Err)
+	require.Equal(t, core.ReasonCanceled, done.Reason)
 	require.Nil(t, done.GRPC)
 }
 
@@ -227,6 +228,7 @@ func TestStreamTimeout(t *testing.T) {
 	s := openStream(t, c, spec)
 	_, done := drain(t, s)
 	require.Equal(t, "timed out after 50ms", done.Err)
+	require.Equal(t, core.ReasonTimeout, done.Reason)
 	require.Nil(t, done.GRPC)
 	require.Equal(t, core.OutcomeTransport, done.Outcome())
 }
@@ -429,6 +431,7 @@ func TestStreamConnectFailure(t *testing.T) {
 	msgs, done := drain(t, s)
 	require.Empty(t, msgs)
 	require.Regexp(t, `^connect to passthrough:///nowhere: .*refused`, done.Err)
+	require.Equal(t, core.ReasonConnect, done.Reason)
 	require.Nil(t, done.GRPC)
 	require.ErrorIs(t, s.Send(`{}`), rpc.ErrStreamClosed)
 	require.NoError(t, s.CloseSend())

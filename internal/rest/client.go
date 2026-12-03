@@ -7,20 +7,24 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 	"unicode/utf8"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
 )
 
+// DefaultTimeout bounds a request whose spec sets no timeout.
+const DefaultTimeout = 30 * time.Second
+
 const (
 	defaultMaxBody   = 10 << 20
-	defaultTimeout   = 30 * time.Second
 	maxRedirects     = 10
 	redirectLimitMsg = "stopped after 10 redirects"
 )
@@ -46,7 +50,10 @@ type Client struct {
 
 // Send sends a resolved REST request and reports the outcome. It never
 // returns an error: every failure is in Result.Err, which is "timed out
-// after <timeout>" when the request's timeout passed. A failure after the
+// after <timeout>" when the request's timeout passed, and Result.Reason
+// says which kind of failure it was when it is one of core's reasons: the
+// timeout, a cancelled context, a connection that could not be made, or a
+// request that could not be built. A failure after the
 // response began keeps the status, the headers and the body read so far in
 // Result.REST. Response headers are returned exactly as received.
 //
@@ -66,35 +73,48 @@ func (c *Client) Send(ctx context.Context, r core.Request) core.Result {
 	if r.Kind != core.KindREST || r.REST == nil {
 		res.Err = "not a REST request"
 	} else {
-		res.REST, res.Err = c.exchange(ctx, *r.REST)
+		var f failed
+		res.REST, f = c.exchange(ctx, *r.REST)
+		res.Err, res.Reason = f.text, f.reason
 	}
 	res.Started = start
 	res.Duration = now().Sub(start)
 	return res
 }
 
+// failed is why a call did not complete: the text, and which of core's
+// reasons it is, if any. The zero value is a call that completed.
+type failed struct {
+	text   string
+	reason core.Reason
+}
+
 // exchange performs the HTTP call and reads the response. On failure the
 // text is non-empty; the result is then nil unless the response had begun,
 // in which case it holds what arrived before the failure.
-func (c *Client) exchange(parent context.Context, spec core.RESTSpec) (*core.RESTResult, string) {
+func (c *Client) exchange(parent context.Context, spec core.RESTSpec) (*core.RESTResult, failed) {
 	timeout := spec.Timeout
 	if timeout == 0 {
-		timeout = defaultTimeout
+		timeout = DefaultTimeout
 	}
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
-	// explain is the text of a failure of the call: that it timed out when
-	// its own deadline has passed, and otherwise the error.
-	explain := func(err error) string {
-		if ctx.Err() != nil && parent.Err() == nil {
-			return fmt.Sprintf("timed out after %s", timeout)
+	// explain is the failure of the call: that it timed out when its own
+	// deadline has passed, that it was cancelled when the caller's
+	// context was, and otherwise the error.
+	explain := func(err error) failed {
+		switch {
+		case ctx.Err() != nil && parent.Err() == nil:
+			return failed{text: fmt.Sprintf("timed out after %s", timeout), reason: core.ReasonTimeout}
+		case errors.Is(parent.Err(), context.Canceled):
+			return failed{text: transportError(err), reason: core.ReasonCanceled}
 		}
-		return transportError(err)
+		return failed{text: transportError(err), reason: connectReason(err)}
 	}
 
 	req, err := Build(ctx, spec)
 	if err != nil {
-		return nil, err.Error()
+		return nil, failed{text: err.Error(), reason: buildReason(err)}
 	}
 	setUserAgent(req, c.UserAgent)
 	rt, done := c.transport(spec.VerifyTLS)
@@ -103,12 +123,47 @@ func (c *Client) exchange(parent context.Context, spec core.RESTSpec) (*core.RES
 	resp, err := hc.Do(req)
 	if err != nil {
 		if errors.Is(err, errTooManyRedirects) {
-			return nil, redirectLimitMsg
+			return nil, failed{text: redirectLimitMsg}
 		}
 		return nil, explain(err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	return c.collect(resp, explain)
+}
+
+// buildReason is the reason of a request that could not be built: its JSON
+// body is not valid, or anything else.
+func buildReason(err error) core.Reason {
+	var body *core.InvalidBodyError
+	switch {
+	case errors.As(err, &body):
+		return core.ReasonInvalidBody
+	case errors.Is(err, core.ErrURLScheme):
+		return core.ReasonScheme
+	}
+	return core.ReasonInvalid
+}
+
+// connectReason is the reason of a call that failed because no connection
+// could be made: the address refused it, the name has no address, dialling
+// failed, or the server's certificate could not be verified. Any other
+// failure has none; net/http's own errors, such as the one for a server
+// that does not speak TLS, say what happened as they are.
+func connectReason(err error) core.Reason {
+	var (
+		dns  *net.DNSError
+		op   *net.OpError
+		cert *tls.CertificateVerificationError
+	)
+	switch {
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return core.ReasonRefused
+	case errors.As(err, &dns) && dns.IsNotFound:
+		return core.ReasonNoHost
+	case errors.As(err, &op) && op.Op == "dial", errors.As(err, &cert):
+		return core.ReasonConnect
+	}
+	return ""
 }
 
 // transportError is the text of a failed call without the URL that
@@ -123,9 +178,9 @@ func transportError(err error) string {
 }
 
 // collect turns a response into a result. When the body cannot be read to
-// its end the result keeps what arrived before the failure, and the text
+// its end the result keeps what arrived before the failure, and the failure
 // says why: explain's account of a wire failure, or the gzip decoding error.
-func (c *Client) collect(resp *http.Response, explain func(error) string) (*core.RESTResult, string) {
+func (c *Client) collect(resp *http.Response, explain func(error) failed) (*core.RESTResult, failed) {
 	out := &core.RESTResult{
 		Status:     resp.StatusCode,
 		StatusText: strings.TrimPrefix(resp.Status, strconv.Itoa(resp.StatusCode)+" "),
@@ -141,9 +196,9 @@ func (c *Client) collect(resp *http.Response, explain func(error) string) (*core
 		return out, explain(wire)
 	}
 	if decode != nil {
-		return out, decode.Error()
+		return out, failed{text: decode.Error()}
 	}
-	return out, ""
+	return out, failed{}
 }
 
 func redirectPolicy(follow bool) func(*http.Request, []*http.Request) error {

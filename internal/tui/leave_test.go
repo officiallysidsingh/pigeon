@@ -107,7 +107,7 @@ func TestSidebarChangesToTheStreamingRequestAsk(t *testing.T) {
 		{"delete", []string{"d", "y"}, func(t *testing.T, m Model, f *fakeBackend) {
 			assert.Nil(t, m.open)
 		}},
-		{"delete the collection", []string{"up", "d", "y"}, func(t *testing.T, m Model, f *fakeBackend) {
+		{"delete the collection", []string{"up", "d", "Y"}, func(t *testing.T, m Model, f *fakeBackend) {
 			assert.Nil(t, m.open)
 		}},
 		{"move", []string{"m", "down", "enter"}, func(t *testing.T, m Model, f *fakeBackend) {
@@ -234,10 +234,8 @@ func draftIn(t *testing.T) (Model, *store.Store) {
 	m = press(t, typeText(t, m, "Draft"), "enter")
 	require.NotNil(t, m.open)
 	require.Equal(t, store.Ref("c/draft"), m.open.ref)
-	for m.focus != PaneRequest {
-		m = press(t, m, "tab")
-	}
-	m = press(t, m, "down", "down", "right", "down", "enter")
+	require.Equal(t, PaneRequest, m.focus)
+	m = press(t, m, "enter", "down", "right", "down", "enter")
 	m = press(t, typeText(t, m, "{}"), "esc")
 	require.Equal(t, "{}", work(m).REST.Body.Content)
 	require.Empty(t, work(m).REST.URL)
@@ -282,7 +280,7 @@ func TestSendingADraftSavesItAndSendsNothing(t *testing.T) {
 	saved, err := st.LoadRequest("c/draft")
 	require.NoError(t, err)
 	assert.Equal(t, "{}", saved.REST.Body.Content)
-	assert.Equal(t, []string{"Not sent:", "invalid request: rest: url is required"}, trimAll(responsePane(m)))
+	assert.Equal(t, []string{"Not sent:", "The request has no URL. Select the URL line and press enter."}, trimAll(responsePane(m)))
 	entries, err := st.History(0)
 	require.NoError(t, err)
 	assert.Empty(t, entries, "nothing was sent, so nothing is in the history")
@@ -301,9 +299,8 @@ func TestLeavingAGRPCDraftSavesIt(t *testing.T) {
 	m = press(t, typeText(t, m, "Call"), "enter")
 	require.Equal(t, store.Ref("c/call"), m.open.ref)
 	require.Equal(t, core.KindGRPC, work(m).Kind)
-	for m.focus != PaneRequest {
-		m = press(t, m, "tab")
-	}
+	require.Equal(t, PaneRequest, m.focus)
+	m = press(t, m, "enter")
 	e := m.open.ed
 	e.work.GRPC.Message = `{"n": 1}`
 	m.setEd(e)
@@ -312,13 +309,13 @@ func TestLeavingAGRPCDraftSavesIt(t *testing.T) {
 
 	// sending says a method is missing, and the draft is saved
 	sent := press(t, m, "ctrl+s")
-	assert.Equal(t, []string{"Not sent:", "pick a method first (ctrl+p)"}, trimAll(responsePane(sent)))
+	assert.Equal(t, []string{"Not sent:", "Pick a method first (ctrl+p)."}, trimAll(responsePane(sent)))
 	assert.False(t, sent.modified())
 
 	// the picker opens and says why nothing can be discovered
 	picking := press(t, m, "ctrl+p")
 	require.IsType(t, methodPicker{}, picking.dlg)
-	assert.Contains(t, view(picking), "invalid request: grpc: target is required")
+	assert.Contains(t, view(picking), "Enter the server address (host:port) first.")
 
 	m = press(t, selectRef(t, press(t, m, "shift+tab"), "c/other"), "enter")
 	assert.Equal(t, store.Ref("c/other"), m.open.ref)

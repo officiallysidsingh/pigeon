@@ -353,3 +353,42 @@ func jsonString(t *testing.T, s string) string {
 	require.NoError(t, err)
 	return string(b)
 }
+
+func TestEngineRecordsTheURLItUsed(t *testing.T) {
+	s := newStore(t)
+	ref := create(t, s, seed(t, s, core.Collection{}), restReq("get", "localhost:8080/health"))
+	fake := &fakeSender{res: core.Result{Kind: core.KindREST, Err: "refused", Reason: core.ReasonRefused}}
+
+	p, res, err := newRecorder(s, fake, nil).Send(context.Background(), engine.SendOptions{Ref: ref})
+	require.NoError(t, err)
+	require.Equal(t, "http://localhost:8080/health", p.Resolved.Request.REST.URL)
+	require.Equal(t, core.ReasonRefused, res.Reason)
+	got, err := s.History(0)
+	require.NoError(t, err)
+	require.Equal(t, "localhost:8080/health", got[0].Saved.REST.URL)
+	require.Equal(t, "http://localhost:8080/health", got[0].Sent.REST.URL)
+	require.Equal(t, core.ReasonRefused, got[0].Result.Reason)
+}
+
+type unreachableDiscovery struct{ fakeCaller }
+
+func (unreachableDiscovery) Discover(context.Context, core.GRPCSpec) (*rpc.Catalog, error) {
+	return nil, core.WithReason(core.ReasonRefused, errors.New("connect to s3cr3t: connection refused"))
+}
+
+func TestEngineKeepsTheReasonOfADiscoveryFailure(t *testing.T) {
+	s := newStore(t)
+	col := seed(t, s, core.Collection{Variables: []core.Variable{{Name: "k", Value: "s3cr3t", Secret: true}}})
+	g := core.NewGRPC("rpc")
+	g.GRPC.Target = "{{k}}"
+	ref := create(t, s, col, g)
+	e := &engine.Engine{Store: s, RPC: &unreachableDiscovery{}, Now: func() time.Time { return recordedAt }}
+
+	p, res, err := e.Send(context.Background(), engine.SendOptions{Ref: ref})
+	require.NoError(t, err)
+	require.Equal(t, "connect to ***: connection refused", res.Err)
+	require.Equal(t, core.ReasonRefused, res.Reason)
+	_, err = e.Catalog(context.Background(), p)
+	require.EqualError(t, err, "connect to ***: connection refused")
+	require.Equal(t, core.ReasonRefused, core.ReasonOf(err))
+}

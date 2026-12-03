@@ -31,6 +31,11 @@ type Backend interface {
 	// environment env, which may be empty, and records it in the history.
 	// An error means nothing was sent.
 	Send(ctx context.Context, ref store.Ref, env string) (core.Result, error)
+	// Sent is the saved request at ref as a send with env sends it: its
+	// variables resolved and every secret replaced by ***; or as it is
+	// saved when it cannot be resolved, and empty when it cannot be read.
+	// It is what a failure is explained with.
+	Sent(ref store.Ref, env string) core.Request
 	// Catalog discovers the services of the server the saved gRPC request
 	// at ref calls, with the variables of env, from the cache when it can.
 	Catalog(ctx context.Context, ref store.Ref, env string) (*rpc.Catalog, error)
@@ -101,6 +106,15 @@ func (b storeBackend) Resolver(ref store.Ref, env string) (engine.Resolver, erro
 func (b storeBackend) Send(ctx context.Context, ref store.Ref, env string) (core.Result, error) {
 	_, res, err := b.engine.Send(ctx, engine.SendOptions{Ref: ref, Env: env})
 	return res, err
+}
+
+// Sent prepares the request at ref and replaces its secrets.
+func (b storeBackend) Sent(ref store.Ref, env string) core.Request {
+	p, err := b.engine.Prepare(engine.SendOptions{Ref: ref, Env: env})
+	if err != nil {
+		return p.Saved
+	}
+	return core.NewRedactor(p.Resolved.Secrets).Request(p.Resolved.Request)
 }
 
 // Catalog prepares the request at ref and discovers its server's services.

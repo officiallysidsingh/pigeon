@@ -49,8 +49,13 @@ func loadConfig(b Backend) tea.Cmd {
 
 // friendly is the text the footer shows for err.
 func friendly(err error) string {
-	var taken *store.TakenError
+	var (
+		taken   *store.TakenError
+		missing *core.MissingVariablesError
+	)
 	switch {
+	case errors.As(err, &missing):
+		return sentence(noValueFor(missing.Names))
 	case errors.As(err, &taken):
 		return `"` + clean(taken.Name) + `" already exists here`
 	case errors.Is(err, store.ErrExists):
@@ -67,8 +72,9 @@ func friendly(err error) string {
 // it, and when open is also set the request is opened. gen orders trees:
 // an older one than the last shown is dropped. change marks the tree read
 // after a change to the workspace; from is what sel was called before a
-// rename or move.
+// rename or move; fresh marks sel as a request just created.
 type treeMsg struct {
+	fresh  bool
 	nodes  []store.Node
 	err    error
 	sel    store.Ref

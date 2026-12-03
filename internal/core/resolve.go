@@ -14,7 +14,9 @@ type Resolved struct {
 // Resolve expands every variable in r and in effective, then applies the
 // auth. It does not change r or effective. When any variable has no value it
 // returns a *MissingVariablesError naming all of them. The returned request's
-// Auth is the expanded effective auth; "inherit" counts as "none".
+// Auth is the expanded effective auth; "inherit" counts as "none". A REST URL
+// that names no scheme gets http:// (see AssumeHTTP), so the request returned
+// holds the URL that is used.
 func Resolve(r Request, effective Auth, s Scope) (Resolved, error) {
 	var c collector
 	expand := func(in string) string {
@@ -28,6 +30,11 @@ func Resolve(r Request, effective Auth, s Scope) (Resolved, error) {
 	if len(c.missing) > 0 {
 		sort.Strings(c.missing)
 		return Resolved{}, &MissingVariablesError{Names: c.missing}
+	}
+	if out.REST != nil {
+		if _, err := ParseURL(out.REST.URL); err == nil {
+			out.REST.URL = AssumeHTTP(out.REST.URL)
+		}
 	}
 	c.secrets = appendAll(c.secrets, applyAuth(&out, out.Auth))
 	return Resolved{Request: out, Secrets: c.secrets}, nil

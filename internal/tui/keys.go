@@ -67,8 +67,9 @@ const (
 	actSpace       = "toggle the row or setting"
 	actLeft        = "previous method or choice; the cell to the left"
 	actRight       = "next method or choice; the cell to the right"
-	actAddRow      = "add a row below"
+	actAddRow      = "add a row below and edit its name"
 	actDelRow      = "delete the row"
+	actUndoRow     = "put back the row just deleted"
 	actSend        = "send the request, saving it first; on a stream, the message"
 	actCancel      = "cancel the request being sent, or the stream"
 	actScrollUp    = "scroll up"
@@ -147,6 +148,7 @@ var Keys = []KeyBinding{
 	{Keys: []string{"right"}, Pane: paneRequest, Action: actRight},
 	{Keys: []string{"a"}, Pane: paneRequest, Action: actAddRow, Hint: "add", Rank: 30, When: onTable},
 	{Keys: []string{"x"}, Pane: paneRequest, Action: actDelRow, Hint: "remove", Rank: 31, When: onTableRow},
+	{Keys: []string{"u"}, Pane: paneRequest, Action: actUndoRow, Hint: "undo", Rank: 33, When: canUndoRow},
 	{Keys: []string{"ctrl+o"}, Pane: paneRequest, Action: actExternal, Hint: "editor", Rank: 70, When: onText},
 	{Keys: []string{"ctrl+p"}, Pane: paneRequest, Action: actPick, Hint: "method", Rank: 40, When: canPick},
 	{Keys: []string{"ctrl+g"}, Pane: paneRequest, Action: actTemplate, Hint: "template", Rank: 41, When: canTemplate},
@@ -195,8 +197,9 @@ var actions = map[string]handler{
 	actSpace:       func(m Model) (Model, tea.Cmd) { return m.withEditor(editor.space) },
 	actLeft:        func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.side(-1) }) },
 	actRight:       func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.side(1) }) },
-	actAddRow:      func(m Model) (Model, tea.Cmd) { return m.withEditor(editor.addRow) },
-	actDelRow:      func(m Model) (Model, tea.Cmd) { return m.withEditor(editor.deleteRow) },
+	actAddRow:      Model.addRow,
+	actDelRow:      Model.removeRow,
+	actUndoRow:     func(m Model) (Model, tea.Cmd) { return m.withEditor(editor.undoRow) },
 	actSend:        Model.send,
 	actCancel:      Model.cancelSend,
 	actScrollUp:    scrolling("up"),
@@ -289,13 +292,15 @@ var DialogHints = []HintSet{
 	{Context: "kind", Hints: []string{"←/→ or r/g choose", "enter confirm", "esc cancel"}},
 	{Context: "move", Hints: []string{"↑/↓ choose", "enter move", "esc cancel"}},
 	{Context: "delete", Hints: []string{"y delete", "n cancel"}},
+	{Context: "delete-all", Hints: []string{"Y delete everything", "n cancel"}},
 	{Context: "help", Hints: []string{"↑/↓ scroll", "esc, q or ? close"}},
-	{Context: "edit", Hints: []string{"esc done", "enter done", "ctrl+s send"}},
+	{Context: "edit", Hints: []string{"enter done", "esc cancel", "ctrl+s send"}},
 	{Context: "text", Hints: []string{"esc done", "ctrl+s send", "ctrl+o editor"}},
 	{Context: "discard", Hints: []string{"y discard", "n cancel"}},
 	{Context: "picker", Hints: []string{"type to filter", "↑/↓ choose", "enter pick", "ctrl+r rediscover", "esc close"}},
 	{Context: "picker-busy", Hints: []string{"esc close"}},
 	{Context: "picker-failed", Hints: []string{"ctrl+r retry", "esc close"}},
+	{Context: "picker-no-target", Hints: []string{"esc close"}},
 	{Context: "template", Hints: []string{"y replace", "n keep"}},
 	{Context: "leave", Hints: []string{"y cancel", "n stay"}},
 	{Context: "env-picker", Hints: []string{"type to filter", "↑/↓ choose", "enter select", "ctrl+n new", "ctrl+t edit",
@@ -303,12 +308,12 @@ var DialogHints = []HintSet{
 	{Context: "env-picker-busy", Hints: []string{"esc close"}},
 	{Context: "env-editor", Hints: []string{"↑/↓ move", "enter edit", "a add", "x remove", "s secret", "v reveal",
 		"ctrl+s save", "esc close"}},
-	{Context: "env-edit", Hints: []string{"enter done", "esc done", "ctrl+s save"}},
+	{Context: "env-edit", Hints: []string{"enter done", "esc cancel", "ctrl+s save"}},
 	{Context: "settings", Hints: []string{"↑/↓ move", "enter edit", "←/→ choose", "a add", "x remove", "s secret",
 		"v reveal", "ctrl+o editor", "ctrl+s save", "esc close"}},
 	{Context: "folder-settings", Hints: []string{"↑/↓ move", "enter edit", "←/→ choose", "v reveal", "ctrl+o editor",
 		"ctrl+s save", "esc close"}},
-	{Context: "settings-edit", Hints: []string{"enter done", "esc done", "ctrl+s save"}},
+	{Context: "settings-edit", Hints: []string{"enter done", "esc cancel", "ctrl+s save"}},
 	{Context: "settings-text", Hints: []string{"esc done", "ctrl+o editor", "ctrl+s save"}},
 	{Context: "settings-busy", Hints: []string{"esc close"}},
 }

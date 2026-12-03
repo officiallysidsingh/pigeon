@@ -36,8 +36,9 @@ type payload struct {
 }
 
 // Build turns a resolved REST spec into an HTTP request bound to ctx. It
-// makes no connection. A file body is opened here and closed by the transport
-// when the request finishes.
+// makes no connection. A URL that names no scheme, such as
+// localhost:8080/health, is sent over http. A file body is opened here and
+// closed by the transport when the request finishes.
 func Build(ctx context.Context, spec core.RESTSpec) (*http.Request, error) {
 	if !methods[spec.Method] {
 		return nil, fmt.Errorf("unsupported method %q", spec.Method)
@@ -85,13 +86,13 @@ func setUserAgent(req *http.Request, ua string) {
 }
 
 func buildURL(spec core.RESTSpec) (*url.URL, error) {
-	u, err := url.Parse(spec.URL)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return nil, fmt.Errorf("invalid url %q", spec.URL)
+	u, err := core.ParseURL(spec.URL)
+	if err != nil {
+		return nil, err
 	}
 	var extra []string
 	for _, p := range spec.Params {
-		if p.Enabled {
+		if named(p) {
 			extra = append(extra, url.QueryEscape(p.Name)+"="+url.QueryEscape(p.Value))
 		}
 	}
@@ -105,9 +106,15 @@ func buildURL(spec core.RESTSpec) (*url.URL, error) {
 	return u, nil
 }
 
+// named reports whether p is sent: it is enabled and has a name. A row
+// with no name, which a file edited by hand can hold, is skipped: as a
+// header it would fail the whole request, and in a query or a form it
+// would add a stray "=".
+func named(p core.Pair) bool { return p.Enabled && p.Name != "" }
+
 func applyHeaders(req *http.Request, headers []core.Pair) {
 	for _, h := range headers {
-		if !h.Enabled {
+		if !named(h) {
 			continue
 		}
 		if http.CanonicalHeaderKey(h.Name) == "Host" {
@@ -157,7 +164,7 @@ func bytesPayload(data []byte, contentType string) payload {
 func formValues(pairs []core.Pair) url.Values {
 	v := url.Values{}
 	for _, p := range pairs {
-		if p.Enabled {
+		if named(p) {
 			v.Add(p.Name, p.Value)
 		}
 	}
@@ -192,7 +199,7 @@ func multipartPayload(parts []core.Part) (payload, error) {
 	var buf bytes.Buffer
 	w := multipart.NewWriter(&buf)
 	for _, p := range parts {
-		if !p.Enabled {
+		if !p.Enabled || p.Name == "" {
 			continue
 		}
 		if err := writePart(w, p); err != nil {

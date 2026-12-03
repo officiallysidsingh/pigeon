@@ -154,7 +154,7 @@ func expectedKeyRows() []keyRow {
 	}
 	for _, set := range tui.DialogHints {
 		for _, h := range set.Hints {
-			keys, _ := splitHint(h)
+			keys, _ := tui.SplitHint(h)
 			rows = append(rows, keyRow{hintCell(keys), set.Context, ""})
 		}
 	}
@@ -165,7 +165,7 @@ func expectedKeyRows() []keyRow {
 // footer spelling is not how the guide spells keys; any other hint is the
 // keys in backticks.
 var hintCells = map[string]string{
-	"type to":     "any text",
+	"":            "any text", // type to filter
 	"↑/↓":         "`up` / `down`",
 	"←/→":         "`left` / `right`",
 	"←/→ or r/g":  "`left` / `right` / `r` / `g`",
@@ -178,13 +178,6 @@ func hintCell(keys string) string {
 		return cell
 	}
 	return "`" + keys + "`"
-}
-
-// splitHint splits a footer hint such as "ctrl+r rediscover" into its keys
-// and the one word that says what they do.
-func splitHint(h string) (keys, label string) {
-	i := strings.LastIndex(h, " ")
-	return h[:i], h[i+1:]
 }
 
 // TestUsageDocumentsEveryKey requires the key reference to hold exactly one

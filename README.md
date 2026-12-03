@@ -135,9 +135,8 @@ This part uses the server from above and a new workspace.
 
 2. Press `N`, type `demo` and press `enter`. This creates a collection.
 3. Press `n`, press `enter` to choose REST, type `hello` and press `enter`.
-   The new request opens.
-4. Press `tab` to move to the request pane, `down` to the URL, `enter` to edit
-   it, type `http://127.0.0.1:8000/` and press `enter`.
+   The new request opens with its URL ready to type.
+4. Type `http://127.0.0.1:8000/` and press `enter`.
 5. Press `ctrl+s`. The request is saved and sent, and the response appears
    below it.
 6. Press `?` for the keys that work where you are, and `q` to quit.

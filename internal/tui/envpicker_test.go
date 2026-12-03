@@ -169,14 +169,13 @@ func TestPickerChoiceWaitsForTheOneInFlight(t *testing.T) {
 
 func TestPickerOpensWhileEditingButNotOverADialog(t *testing.T) {
 	f := withEnvs(sampleFake(), "local")
-	m := openREST(t, f, "orders-api/list-orders")
-	m = press(t, m, "down", "enter")
+	m := press(t, jsonBody(t, f), "enter")
 	require.True(t, m.editing())
 	m = press(t, m, "ctrl+e")
 	require.IsType(t, envPicker{}, m.dlg)
 	m = press(t, m, "down", "enter")
 	assert.Equal(t, "local", m.env)
-	assert.True(t, m.editing(), "the field is still being edited")
+	assert.True(t, m.editing(), "the body is still being edited")
 
 	m = press(t, m, "esc", "tab", "tab", "m")
 	require.IsType(t, moveDialog{}, m.dlg)

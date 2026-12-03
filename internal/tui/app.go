@@ -66,8 +66,10 @@ type Model struct {
 	quitting    bool         // a quit waits for a dialog's save
 	dlg         dialog
 
-	message string // shown in the footer until the next key
-	failed  bool   // message is an error
+	message string    // shown in the footer until the next key
+	failed  bool      // message is an error
+	passing string    // what the last key did, shown in the footer until the next key
+	fresh   store.Ref // the request just created, edited as soon as it opens
 
 	resp     response
 	expanded bool                                                 // the response fills the window
@@ -268,7 +270,7 @@ func (m *Model) fail(err error) {
 // key handles a key press: the message goes, then whatever is open gets
 // the key.
 func (m Model) key(msg tea.KeyPressMsg) (Model, tea.Cmd) {
-	m.message, m.failed = "", false
+	m.message, m.failed, m.passing = "", false, ""
 	k := msg.String()
 	switch {
 	case k == "ctrl+c":
@@ -443,10 +445,12 @@ func (m Model) frame() string {
 	return strings.Join(rows, "\n")
 }
 
-// note is what the footer says when it has no message: that a change is
-// working, or the method is being looked up.
+// note is what the footer says when it has no message: what the last key
+// did, that a change is working, or the method is being looked up.
 func (m Model) note() string {
 	switch {
+	case m.passing != "":
+		return m.passing
 	case m.quitting:
 		return savingText
 	case m.busy:

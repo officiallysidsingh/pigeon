@@ -15,6 +15,8 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
 	reflectionv1 "google.golang.org/grpc/reflection/grpc_reflection_v1"
+	grpcresolver "google.golang.org/grpc/resolver"
+	"google.golang.org/grpc/resolver/manual"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
@@ -227,6 +229,7 @@ func TestDiscoverUnreachableTarget(t *testing.T) {
 	_, err = refused.Discover(t.Context(), reflectionSpec("passthrough:///down"))
 	require.ErrorContains(t, err, "connect to passthrough:///down: ")
 	require.Equal(t, codes.Unavailable, status.Code(err))
+	require.Equal(t, core.ReasonRefused, core.ReasonOf(err))
 }
 
 func TestDiscoverDefaultDial(t *testing.T) {
@@ -335,4 +338,46 @@ func TestDiscoverRejectsUnknownTLSMode(t *testing.T) {
 		require.EqualError(t, err, `unknown tls mode "`+string(mode)+`"`)
 	}
 	require.False(t, dialled)
+}
+
+// TestDiscoverHostWithNoAddress drives grpc-go with a resolver that finds no
+// address for the name, which is what its dns resolver reports for a name
+// that does not exist; no name is looked up.
+func TestDiscoverHostWithNoAddress(t *testing.T) {
+	r := manual.NewBuilderWithScheme("noaddress")
+	r.InitialState(grpcresolver.State{})
+	c := rpc.Client{Dial: func(target string, opts ...grpc.DialOption) (*grpc.ClientConn, error) {
+		return grpc.NewClient(target, append(opts, grpc.WithResolvers(r))...)
+	}}
+	spec := reflectionSpec("noaddress:///nope.invalid:443")
+	_, err := c.Discover(t.Context(), spec)
+	require.ErrorContains(t, err, "connect to noaddress:///nope.invalid:443: ")
+	require.ErrorContains(t, err, "produced zero addresses", "the text grpc-go gives")
+	require.Equal(t, core.ReasonNoHost, core.ReasonOf(err))
+
+	res := c.Unary(t.Context(), spec)
+	require.Contains(t, res.Err, "produced zero addresses")
+	require.Equal(t, core.ReasonNoHost, res.Reason)
+}
+
+func TestConnectCause(t *testing.T) {
+	// what grpc-go wraps a failure to connect in comes off, down to the cause
+	var c rpc.Client
+	spec := reflectionSpec("127.0.0.1:1")
+	res := c.Unary(t.Context(), spec)
+	require.Equal(t, "dial tcp 127.0.0.1:1: connect: connection refused", rpc.ConnectCause(res.Err, spec.Target))
+	_, err := c.Discover(t.Context(), spec)
+	require.Equal(t, "dial tcp 127.0.0.1:1: connect: connection refused", rpc.ConnectCause(err.Error(), spec.Target))
+
+	for text, want := range map[string]string{
+		"connect to h:1: no route": "no route",
+		`connect to h:1: connection error: desc = "transport: authentication handshake failed: tls: bad \"cert\""`: `tls: bad "cert"`,
+		"connect to h:1: rpc error: code = Unavailable desc = name resolver error: produced zero addresses":        "produced zero addresses",
+		// text that is not wrapped as expected is left as it is
+		"connect to other:1: no route":                      "connect to other:1: no route",
+		`connect to h:1: connection error: desc = "cut off`: `connection error: desc = "cut off`,
+		"something else":                                    "something else",
+	} {
+		require.Equal(t, want, rpc.ConnectCause(text, "h:1"), text)
+	}
 }

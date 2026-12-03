@@ -152,7 +152,9 @@ auth:
 | `auth` | See [auth](#auth). | `type: inherit` |
 
 A **pair** is `{name, value, enabled}`; `enabled` defaults to `true`, and a
-pair with `enabled: false` is kept in the file but not sent.
+pair with `enabled: false` is kept in the file but not sent. A query
+parameter, header, form field, multipart part or gRPC metadata entry whose
+`name` is empty is not sent either.
 
 `body.type` is one of:
 
@@ -333,8 +335,10 @@ variables:
   collection's variables. A value given with `--var` is secret when the
   environment or the collection marks a variable of that name as secret, and
   not otherwise.
-- A reference with no value stops the send, and the error names every missing
-  variable, for example `missing variables: base_url, token`.
+- A reference with no value stops the send, and the error names every
+  variable that has none: the interface says
+  `No value for {{base_url}}, {{token}}.` and `pigeon run` prints
+  `missing variables: base_url, token`.
 - Values of variables marked `secret`, and the credentials that auth adds,
   are collected as secrets for the request, and a redactor replaces each of
   them with `***` in the history. Longer secrets are replaced first.
@@ -377,8 +381,15 @@ the version `"v": 1` first. This is the shape of a line, shortened:
  "size":18,"truncated":false},"grpc":null,"err":""}}
 ```
 
+- `result.reason` is written only for a call that did not complete for one of
+  these reasons, which the interface words itself: `timeout`, `canceled`,
+  `refused`, `no_host`, `connect`, `invalid`, `invalid_body`, `scheme`. A
+  line without it, as every line written before it existed, is read as having
+  none; `err` holds the error text either way.
+
 - `saved` is the request as saved, with `{{variables}}` unresolved; `sent` is
-  the resolved request. A credential typed literally into the request is `***`
+  the resolved request, with `http://` in front of a URL that named no
+  scheme. A credential typed literally into the request is `***`
   in both, so a request re-opened from history needs it typed again; using a
   variable avoids this.
 - Durations are integers: nanoseconds (`duration_ns`, `timeout_ns`). Times are
@@ -386,7 +397,7 @@ the version `"v": 1` first. This is the shape of a line, shortened:
 - A REST body is a string with `"body_encoding":"utf8"` when it is valid
   UTF-8, and base64 with `"body_encoding":"base64"` otherwise.
 - Secret values are written as `***` (also inside binary bodies and `-bin`
-  metadata), and a body or a stream's messages are cut at 1 MB; see
+  metadata), and a body or a stream's messages are cut at 1 MiB; see
   [history and redaction](usage.md#history-and-redaction) for what that does
   and does not cover.
 - New entries are appended to the end of the file with a single write, so two

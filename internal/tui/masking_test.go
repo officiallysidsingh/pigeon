@@ -97,7 +97,7 @@ func TestSecretTypedOverAReferenceIsHidden(t *testing.T) {
 	m = press(t, m, "enter", "ctrl+u")
 	m = typeText(t, m, "L1teral")
 	assert.NotContains(t, view(m), "L1teral")
-	m = press(t, m, "esc", "v", "enter", "end")
+	m = press(t, m, "enter", "v", "enter", "end")
 	m = typeText(t, m, "2")
 	assert.Contains(t, view(m), "L1teral2", "revealed first, it is typed in clear")
 
@@ -112,7 +112,7 @@ func TestSecretTypedOverAReferenceIsHidden(t *testing.T) {
 	s = press(t, s, "enter", "down", "right", "enter", "ctrl+u")
 	s = typeText(t, s, "V4lue")
 	assert.NotContains(t, view(s), "V4lue", "a secret variable")
-	s = press(t, s, "esc", "v", "enter", "end")
+	s = press(t, s, "enter", "v", "enter", "end")
 	s = typeText(t, s, "!")
 	assert.Contains(t, view(s), "V4lue!")
 }

@@ -190,7 +190,8 @@ func (e *Engine) dispatch(ctx context.Context, p Prepared) (core.Result, error) 
 	started := e.now()
 	streaming, err := e.IsStreaming(ctx, p)
 	if err != nil {
-		return core.Result{Kind: core.KindGRPC, Started: started, Duration: e.now().Sub(started), Err: err.Error()}, nil
+		return core.Result{Kind: core.KindGRPC, Started: started, Duration: e.now().Sub(started),
+			Err: err.Error(), Reason: core.ReasonOf(err)}, nil
 	}
 	if streaming {
 		return core.Result{}, fmt.Errorf("%s/%s is a streaming method; open a stream", r.GRPC.Service, r.GRPC.Method)

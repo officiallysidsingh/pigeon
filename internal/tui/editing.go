@@ -19,6 +19,9 @@ type editing struct {
 	area    area   // the text area, when multi
 	initial string // the widget's text when it opened
 	orig    string // the value before editing
+	// fresh marks the name of a table row that was just added: the row is
+	// removed again if editing ends with the name still empty.
+	fresh bool
 }
 
 // ed is the editor of the open request, when one is open.
@@ -143,24 +146,64 @@ var editCommands = []string{"ctrl+s", "ctrl+x", "ctrl+o", "ctrl+p", "ctrl+g", "c
 
 // EditCommands returns the keys that keep their meaning while a field or the
 // text area is being edited, besides esc, which stops editing, and ctrl+c,
-// which quits. Changing the result changes nothing.
+// which quits. One of them, ctrl+e, is a command only in the text area: in
+// a one-line field it goes to the end of the line. Changing the result
+// changes nothing.
 func EditCommands() []string { return slices.Clone(editCommands) }
 
-// editKey handles a key while a field or the text area is being edited:
-// esc, and enter in a field, stop editing and keep the text; tab does
-// nothing in a field; the commands still work; every other key edits.
+// editKey handles a key while a field or the text area is being edited. In
+// a field enter stops editing and keeps the text, esc stops and puts back
+// what the field held when editing began, and tab does nothing. In the
+// text area esc stops and keeps the text. The commands still work, but
+// ctrl+e in a field, where it edits as every other key does.
 func (m Model) editKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	e, _ := m.ed()
 	k := msg.String()
+	if e.edit.multi {
+		return m.areaKey(msg, k)
+	}
 	switch {
-	case k == "esc" || (k == "enter" && !e.edit.multi):
+	case k == "esc":
+		return m.cancelEdit(), nil
+	case k == "enter":
 		return m.stopEdit(), nil
-	case k == "tab" && !e.edit.multi:
+	case k == "tab":
 		return m, nil
+	case k != lineEndKey && slices.Contains(editCommands, k):
+		return m.bound(k)
+	}
+	return m.typeInto(msg)
+}
+
+// areaKey handles a key while the text area is being edited.
+func (m Model) areaKey(msg tea.KeyPressMsg, k string) (Model, tea.Cmd) {
+	switch {
+	case k == "esc":
+		return m.stopEdit(), nil
 	case slices.Contains(editCommands, k):
 		return m.bound(k)
 	}
 	return m.typeInto(msg)
+}
+
+// cancelEdit stops editing a field and puts back the value it had when
+// editing began, so that the request is as changed as it was then.
+func (m Model) cancelEdit() Model {
+	e, _ := m.ed()
+	e, _ = e.write(e.edit.initial)
+	m.setEd(e.endEdit())
+	return m
+}
+
+// endEdit stops editing. A row that was just added and still has no name
+// is removed, with nothing to undo: it was never a row of the request.
+func (e editor) endEdit() editor {
+	s, fresh := e.edit.at, e.edit.fresh
+	e.edit = editing{}
+	if !fresh || gridOf(&e.work, s.what).cell(s.i, 0) != "" {
+		return e
+	}
+	return e.change(func(r *core.Request) { gridOf(r, s.what).remove(s.i) }).fix()
 }
 
 // widgetValue is the text in the widget being edited.
@@ -196,8 +239,7 @@ func (m Model) stopEdit() Model {
 		e, _ = e.write(e.edit.initial)
 	}
 	m.fail(err)
-	e.edit = editing{}
-	m.setEd(e)
+	m.setEd(e.endEdit())
 	return m
 }
 

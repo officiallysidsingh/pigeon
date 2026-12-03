@@ -119,9 +119,14 @@ func (e *Engine) grpcReady(p Prepared) error {
 	return nil
 }
 
-// redact is err with every secret value in its text replaced by ***.
+// redact is err with every secret value in its text replaced by ***, and
+// the reason it was marked with.
 func redact(red core.Redactor, err error) error {
-	return errors.New(red.String(err.Error()))
+	out := errors.New(red.String(err.Error()))
+	if r := core.ReasonOf(err); r != "" {
+		return core.WithReason(r, out)
+	}
+	return out
 }
 
 // session passes a stream's events on, redacting the Done event's Err, and

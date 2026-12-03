@@ -27,6 +27,7 @@ type methodMsg struct {
 	ctx  context.Context
 	kind rpc.MethodKind
 	err  error
+	spec core.Request // the request as it would be sent, when err is set
 }
 
 // startCall finds out, in a command, what kind of method the saved gRPC
@@ -43,8 +44,12 @@ func (m Model) startCall() (Model, tea.Cmd) {
 	}
 	b, ref, env := m.backend, m.open.ref, m.env
 	call := func() tea.Msg {
+		msg := methodMsg{gen: gen, ctx: ctx}
 		mt, err := b.MethodOf(ctx, ref, env)
-		return methodMsg{gen: gen, ctx: ctx, kind: mt.Kind, err: err}
+		if msg.kind, msg.err = mt.Kind, err; err != nil {
+			msg.spec = b.Sent(ref, env)
+		}
+		return msg
 	}
 	return m, tea.Batch(call, m.tick(gen))
 }
@@ -57,7 +62,7 @@ func (m Model) gotMethod(msg methodMsg) (Model, tea.Cmd) {
 		return m, nil
 	}
 	if msg.err != nil {
-		return m.gotSent(sentMsg{gen: msg.gen, err: msg.err}), nil
+		return m.gotSent(sentMsg{gen: msg.gen, err: msg.err, spec: msg.spec}), nil
 	}
 	if msg.kind != rpc.Unary {
 		m.resp.doing = openingText

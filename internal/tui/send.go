@@ -25,6 +25,7 @@ type sentMsg struct {
 	gen  int
 	res  core.Result
 	err  error
+	spec core.Request // the request as it was sent, when it failed
 	view respView
 }
 
@@ -95,8 +96,11 @@ const sendingText = "Sending…"
 func (m Model) sendCmd(ctx context.Context, gen int) tea.Cmd {
 	b, ref, env, st := m.backend, m.open.ref, m.env, m.st
 	return func() tea.Msg {
-		res, err := b.Send(ctx, ref, env)
-		return sentMsg{gen: gen, res: res, err: err, view: present(st, res, err)}
+		f := failure{}
+		if f.res, f.err = b.Send(ctx, ref, env); f.failed() {
+			f.spec = b.Sent(ref, env)
+		}
+		return sentMsg{gen: gen, res: f.res, err: f.err, spec: f.spec, view: present(st, f)}
 	}
 }
 
@@ -106,8 +110,10 @@ func (m Model) cancelSend() (Model, tea.Cmd) {
 	m = m.cancelLookup()
 	switch {
 	case m.resp.sending:
+		m.resp.cancelled = true
 		m.resp.cancel()
 	case m.resp.stream.phase == streamOpen:
+		m.resp.cancelled = true
 		return m.cancelStream()
 	}
 	return m, nil
@@ -129,7 +135,7 @@ func (m Model) gotSent(msg sentMsg) Model {
 	}
 	m.resp.cancel()
 	m.resp.sending, m.resp.shown = false, true
-	m.resp.res, m.resp.err, m.resp.view = msg.res, msg.err, msg.view
+	m.resp.res, m.resp.err, m.resp.spec, m.resp.view = msg.res, msg.err, msg.spec, msg.view
 	return m
 }
 

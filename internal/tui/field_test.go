@@ -5,11 +5,14 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/officiallysidsingh/pigeon/internal/core"
 )
 
 // typeInto types each key into f.
@@ -43,6 +46,7 @@ func fieldKeyNames() []string {
 
 func TestFieldEditingKeys(t *testing.T) {
 	plainSt := newStyles(true)
+	var checked []string
 	// Each case starts from "one two three" with the cursor after "two".
 	for _, tt := range []struct {
 		key   string
@@ -58,7 +62,17 @@ func TestFieldEditingKeys(t *testing.T) {
 		{"ctrl+w", "one  three", 4},
 		{"ctrl+u", " three", 0},
 		{"ctrl+k", "one two", 7},
+		{"ctrl+a", "one two three", 0},
+		{"ctrl+e", "one two three", 13},
+		{"alt+b", "one two three", 4},
+		{"alt+left", "one two three", 4},
+		{"ctrl+left", "one two three", 4},
+		{"alt+f", "one two three", 13},
+		{"alt+right", "one two three", 13},
+		{"ctrl+right", "one two three", 13},
+		{"alt+backspace", "one  three", 4},
 	} {
+		checked = append(checked, tt.key)
 		f := newField(plainSt, "", "one two three", 40)
 		f = typeInto(t, f, "home", "right", "right", "right", "right", "right", "right", "right")
 		require.Equal(t, 7, caret(t, f))
@@ -67,10 +81,7 @@ func TestFieldEditingKeys(t *testing.T) {
 		assert.Equal(t, tt.caret, caret(t, f), tt.key)
 	}
 	// every key the table lists is one of those checked above
-	for _, k := range fieldKeyNames() {
-		assert.Contains(t, []string{"left", "right", "home", "end", "backspace", "delete",
-			"ctrl+w", "ctrl+u", "ctrl+k"}, k)
-	}
+	assert.ElementsMatch(t, checked, fieldKeyNames())
 }
 
 func TestFieldKeysAreTheComponentsOnly(t *testing.T) {
@@ -88,15 +99,16 @@ func TestFieldKeysAreTheComponentsOnly(t *testing.T) {
 			}
 		}
 	}
+	// the word keys are the field's own, since the component's stop at spaces only
+	bound = append(bound, "alt+left", "alt+b", "alt+right", "alt+f", "ctrl+left", "ctrl+right", "ctrl+w", "alt+backspace")
 	for _, k := range fieldKeyNames() {
 		assert.Contains(t, bound, k)
 	}
 	assert.False(t, f.in.ShowSuggestions)
 
 	// keys the component binds by default do nothing here
-	for _, k := range []string{"ctrl+a", "ctrl+e", "ctrl+b", "ctrl+f", "ctrl+d", "ctrl+h", "ctrl+v", "ctrl+n", "ctrl+p",
-		"alt+left", "alt+right", "ctrl+left", "alt+b", "alt+f", "alt+d", "alt+backspace", "ctrl+delete",
-		"tab", "up", "down", "ctrl+c", "esc", "enter"} {
+	for _, k := range []string{"ctrl+b", "ctrl+f", "ctrl+d", "ctrl+h", "ctrl+v", "ctrl+n", "ctrl+p",
+		"alt+d", "ctrl+delete", "tab", "up", "down", "ctrl+c", "esc", "enter"} {
 		f := newField(newStyles(true), "", "one two", 20)
 		f = typeInto(t, f, "left", "left")
 		got := typeInto(t, f, k)
@@ -301,4 +313,193 @@ func TestFieldKeysWorkInPromptsAndTheFilter(t *testing.T) {
 	assert.Contains(t, sidebar(m), "> ▾ orders-api")
 	m = press(t, m, "ctrl+k")
 	assert.Equal(t, "", m.filter)
+}
+
+// TestFieldCursorKeys checks the line and word keys where fields are used;
+// TestFieldEditingKeys checks each of them on a field alone.
+func TestFieldCursorKeys(t *testing.T) {
+	// in the URL: ctrl+e goes to the end and the environment picker stays
+	// closed, and what is typed next goes where the cursor is
+	m := openREST(t, withEnvs(sampleFake(), "local"), "orders-api/create-order")
+	m = press(t, m, "down", "enter", "ctrl+a")
+	m = typeText(t, m, "<")
+	m = press(t, m, "ctrl+e")
+	assert.Nil(t, m.dlg, "the picker does not open while a field is edited")
+	m = typeText(t, m, ">")
+	assert.Equal(t, "<https://example.test/orders>", work(m).REST.URL)
+	m = typeText(t, press(t, m, "ctrl+u"), "one two three")
+	m = press(t, m, "alt+b", "alt+left", "ctrl+left", "alt+f")
+	m = typeText(t, m, "|")
+	m = press(t, m, "ctrl+right", "alt+right", "alt+backspace")
+	assert.Equal(t, "one| two ", work(m).REST.URL)
+
+	// outside a field ctrl+e picks the environment, and in the body's text too
+	m = press(t, m, "enter", "ctrl+e")
+	assert.IsType(t, envPicker{}, m.dlg)
+	body := press(t, jsonBody(t, withEnvs(sampleFake(), "local")), "enter", "ctrl+e")
+	assert.IsType(t, envPicker{}, body.dlg)
+
+	// a name prompt and the filter take the keys too
+	p := typeText(t, press(t, plain(t, sampleFake()), "N"), "one two")
+	p = typeText(t, press(t, p, "ctrl+a"), "0 ")
+	p = typeText(t, press(t, p, "ctrl+e"), " 3")
+	assert.Equal(t, "0 one two 3", p.dlg.(promptDialog).field.Value())
+	fl := typeText(t, press(t, plain(t, sampleFake()), "/"), "rders")
+	assert.Equal(t, "orders", typeText(t, press(t, fl, "ctrl+a"), "o").filter)
+}
+
+// cursorStops presses key until the cursor stops moving and lists where it
+// was after each press, as the text before the cursor.
+func cursorStops(f field, key string) []string {
+	var out []string
+	for {
+		before := f.in.Position()
+		f, _ = f.Update(keyMsg(key))
+		if f.in.Position() == before {
+			return out
+		}
+		out = append(out, string([]rune(f.Value())[:f.in.Position()]))
+	}
+}
+
+func TestWordKeysStopInsideAURL(t *testing.T) {
+	const u = "http://127.0.0.1:18473/one/two?a=b"
+	st := newStyles(true)
+	f := newField(st, "", u, 60)
+
+	// back a word: to the start of each run of letters and digits
+	back := []string{"http://127.0.0.1:18473/one/two?a=", "http://127.0.0.1:18473/one/two?", "http://127.0.0.1:18473/one/",
+		"http://127.0.0.1:18473/", "http://127.0.0.1:", "http://127.0.0.", "http://127.0.", "http://127.", "http://", ""}
+	for _, key := range []string{"alt+b", "alt+left", "ctrl+left"} {
+		assert.Equal(t, back, cursorStops(f, key), key)
+	}
+	// forward a word: to the end of each
+	home, _ := f.Update(keyMsg("home"))
+	forward := []string{"http", "http://127", "http://127.0", "http://127.0.0", "http://127.0.0.1", "http://127.0.0.1:18473",
+		"http://127.0.0.1:18473/one", "http://127.0.0.1:18473/one/two", "http://127.0.0.1:18473/one/two?a", u}
+	for _, key := range []string{"alt+f", "alt+right", "ctrl+right"} {
+		assert.Equal(t, forward, cursorStops(home, key), key)
+	}
+	// deleting a word takes what back a word would pass over
+	for _, key := range []string{"alt+backspace", "ctrl+w"} {
+		d := f
+		var got []string
+		for range 4 {
+			d, _ = d.Update(keyMsg(key))
+			got = append(got, d.Value())
+		}
+		assert.Equal(t, []string{"http://127.0.0.1:18473/one/two?a=", "http://127.0.0.1:18473/one/two?",
+			"http://127.0.0.1:18473/one/", "http://127.0.0.1:18473/"}, got, key)
+	}
+	// in the middle the rest of the text stays
+	mid, _ := home.Update(keyMsg("alt+f"))
+	mid, _ = mid.Update(keyMsg("alt+f"))
+	mid, _ = mid.Update(keyMsg("alt+backspace"))
+	assert.Equal(t, "http://.0.0.1:18473/one/two?a=b", mid.Value())
+	assert.Equal(t, 7, mid.in.Position())
+
+	// every boundary: / ? & = . : # @ - _ and the space
+	all := newField(st, "", "a/b?c&d=e.f:g#h@i-j_k l", 60)
+	assert.Len(t, cursorStops(all, "alt+b"), 12)
+	// a hidden value gives nothing away: the keys go to its ends
+	secret := newField(st, "", "one two", 60).masked()
+	assert.Equal(t, []string{""}, cursorStops(secret, "alt+b"))
+	gone, _ := secret.Update(keyMsg("alt+backspace"))
+	assert.Empty(t, gone.Value())
+	start, _ := secret.Update(keyMsg("home"))
+	assert.Equal(t, []string{"one two"}, cursorStops(start, "alt+f"))
+}
+
+func TestEscRestoresTheField(t *testing.T) {
+	m := openREST(t, sampleFake(), "orders-api/create-order")
+	m = press(t, m, "down", "enter")
+	assert.Equal(t, " enter done  esc cancel  ctrl+s send", trimRight(footer(m)))
+	m = typeText(t, m, "/more")
+	assert.True(t, m.modified())
+	m = press(t, m, "esc")
+	assert.False(t, m.editing())
+	assert.Equal(t, "https://example.test/orders", work(m).REST.URL)
+	assert.False(t, m.modified(), "the request is as it was")
+	assert.Empty(t, m.message)
+
+	// enter keeps
+	m = typeText(t, press(t, m, "enter"), "/more")
+	m = press(t, m, "enter")
+	assert.Equal(t, "https://example.test/orders/more", work(m).REST.URL)
+	assert.True(t, m.modified())
+
+	// esc on a second edit goes back to the first one's text, and the
+	// request stays marked changed
+	m = typeText(t, press(t, m, "enter"), "/again")
+	m = press(t, m, "esc")
+	assert.Equal(t, "https://example.test/orders/more", work(m).REST.URL)
+	assert.True(t, m.modified())
+
+	// a cell of a table
+	m = press(t, m, "]", "down", "a")
+	m = press(t, typeText(t, m, "page"), "enter", "enter")
+	m = press(t, typeText(t, m, "s"), "esc")
+	assert.Equal(t, "page", work(m).REST.Params[0].Name)
+
+	// a field whose text does not fit yet: nothing is said of it
+	m = press(t, m, "]", "]", "]", "down", "enter")
+	m = press(t, typeText(t, m, "zz"), "esc")
+	assert.Equal(t, 30*time.Second, work(m).REST.Timeout)
+	assert.Empty(t, m.message)
+
+	// the body's text keeps esc as done
+	b := press(t, jsonBody(t, sampleFake()), "enter")
+	assert.Equal(t, " esc done  ctrl+s send  ctrl+o editor", trimRight(footer(b)))
+	b = press(t, typeText(t, b, "{}"), "esc")
+	assert.Equal(t, "{}", work(b).REST.Body.Content)
+}
+
+func TestEscRestoresTheFieldInDialogs(t *testing.T) {
+	// the environment editor: its name and a cell
+	m := editEnv(t, plain(t, stagingFake()), 1)
+	m = press(t, m, "enter")
+	assert.Equal(t, " enter done  esc cancel  ctrl+s save", trimRight(footer(m)))
+	m = press(t, typeText(t, m, "-2"), "esc")
+	d := m.dlg.(envEditor)
+	assert.False(t, d.edit.on)
+	assert.Equal(t, "staging", d.name)
+	assert.False(t, d.modified())
+	m = press(t, m, "down", "enter")
+	m = press(t, typeText(t, m, "x"), "esc")
+	assert.Equal(t, "base_url", m.dlg.(envEditor).table.vars[0].Name)
+	m = press(t, m, "enter", "enter")
+	assert.False(t, m.dlg.(envEditor).modified(), "enter on a text not changed changes nothing")
+	m = press(t, m, "enter")
+	m = press(t, typeText(t, m, "x"), "enter")
+	assert.Equal(t, "base_urlx", m.dlg.(envEditor).table.vars[0].Name, "enter keeps")
+
+	// the settings of a collection: an auth field and a variable
+	f := sampleFake()
+	f.collections["orders-api"] = core.Collection{Name: "orders-api", Auth: core.Auth{Type: core.AuthBearer, Token: "t0"},
+		Variables: []core.Variable{{Name: "id", Value: "1"}}}
+	s := press(t, openSettings(t, plain(t, f), "orders-api"), "down", "down", "enter")
+	assert.Equal(t, " enter done  esc cancel  ctrl+s save", trimRight(footer(s)))
+	s = press(t, typeText(t, s, "x"), "esc")
+	assert.Equal(t, "t0", s.dlg.(settingsDialog).auth.Token)
+	s = press(t, s, "down", "enter")
+	s = press(t, typeText(t, s, "x"), "esc")
+	assert.Equal(t, "id", s.dlg.(settingsDialog).table.vars[0].Name)
+	assert.False(t, s.dlg.(settingsDialog).modified())
+	s = press(t, s, "enter")
+	s = press(t, typeText(t, s, "x"), "enter")
+	assert.Equal(t, "idx", s.dlg.(settingsDialog).table.vars[0].Name, "enter keeps")
+}
+
+// TestEditHintsAct presses every key the footer hints while a one-line
+// field is being edited: each does something that shows or starts a command.
+func TestEditHintsAct(t *testing.T) {
+	m := press(t, openREST(t, sampleFake(), "orders-api/create-order"), "down", "enter")
+	m = typeText(t, m, "x")
+	for _, hint := range m.footerHints() {
+		k, _ := SplitHint(hint)
+		next, cmd := m.Update(keyMsg(k))
+		after := next.(Model)
+		assert.Empty(t, after.message, hint)
+		assert.True(t, cmd != nil || view(after) != view(m), "%q does nothing", hint)
+	}
 }

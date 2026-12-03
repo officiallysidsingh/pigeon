@@ -207,6 +207,13 @@ func onTableRow(m Model) bool {
 	return ok && editable(m) && s.kind == stopRow
 }
 
+// canUndoRow reports whether a row deleted from a table of the tab shown
+// can be put back.
+func canUndoRow(m Model) bool {
+	e, _ := m.ed()
+	return editable(m) && e.undo != nil
+}
+
 // onMarkedRow reports whether the focus is on a row that can be switched
 // on and off: the proto files and import paths cannot.
 func onMarkedRow(m Model) bool {

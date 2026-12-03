@@ -135,3 +135,19 @@ func TestGoldenHelp(t *testing.T) {
 
 // windowSize is the message of a window w by h cells.
 func windowSize(w, h int) tea.WindowSizeMsg { return tea.WindowSizeMsg{Width: w, Height: h} }
+
+func TestHelpListsFieldKeys(t *testing.T) {
+	text := press(t, plain(t, sampleFake()), "?").helpText()
+	fields := text[slices.Index(text, "In text fields"):slices.Index(text, "In the body editor, also")]
+	for _, row := range []shownRow{
+		keyRow("home / ctrl+a", "go to the start"),
+		keyRow("end", "go to the end"),
+		keyRow("ctrl+e", "go to the end of a one-line field; in the body's text it picks the environment"),
+		keyRow("alt+left / alt+b", "move the cursor back a word"),
+		keyRow("alt+right / alt+f", "move the cursor forward a word"),
+		keyRow("ctrl+left / ctrl+right", "move the cursor back or forward a word"),
+		keyRow("ctrl+w / alt+backspace", "delete the word before the cursor"),
+	} {
+		assert.True(t, row.in(fields), "%v in %v", row, fields)
+	}
+}

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"reflect"
 	"strings"
 	"unicode"
@@ -234,6 +235,9 @@ type changeSpec struct {
 	// copies marks a copy of target, which leaves target and its stream
 	// alone.
 	copies bool
+	// fresh marks a request made new, whose URL or target is edited as
+	// soon as it opens.
+	fresh bool
 }
 
 // change runs c, then reads the tree again, as tree number gen. A failure
@@ -245,7 +249,7 @@ func change(b Backend, c changeSpec, gen int) tea.Cmd {
 			return errMsg{err: err, change: true}
 		}
 		t := reload(b, ref, c.open, gen)
-		t.change, t.from = true, c.from
+		t.change, t.from, t.fresh = true, c.from, c.fresh
 		return t
 	}
 }
@@ -320,7 +324,8 @@ func (m Model) newRequestPrompt(parent store.Ref, grpc bool) promptDialog {
 		kind, newReq = "gRPC", core.NewGRPC
 	}
 	return m.newPrompt("New "+kind+" request", "", "", func(name string) changeSpec {
-		return changeSpec{run: func() (store.Ref, error) { return b.CreateRequest(parent, newReq(name)) }, open: true}
+		return changeSpec{run: func() (store.Ref, error) { return b.CreateRequest(parent, newReq(name)) }, open: true,
+			fresh: true}
 	})
 }
 
@@ -386,36 +391,114 @@ func (d promptDialog) caret() *tea.Cursor {
 	return c
 }
 
-// confirmDialog asks before deleting.
+// confirmDialog asks before deleting, saying what goes with it: the
+// folders and requests inside a collection or folder, counted in the tree
+// the sidebar shows.
 type confirmDialog struct {
-	ref       store.Ref
-	name      string // cleaned
-	container bool
+	ref      store.Ref
+	name     string // cleaned
+	typ      store.NodeType
+	folders  int
+	requests int
+	// nudged is set once y was pressed where only Y deletes.
+	nudged bool
 }
 
+// full reports whether deleting removes more than the item itself.
+func (d confirmDialog) full() bool { return d.folders+d.requests > 0 }
+
+// key deletes on y, or on Y alone when there is something inside; y then
+// only makes the dialog say so, and any other key cancels.
 func (d confirmDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
-	m = m.closeDialog()
-	if msg.String() != "y" {
-		return m, nil
+	yes := "y"
+	if d.full() {
+		yes = "Y"
 	}
+	switch msg.String() {
+	case yes:
+	case "y":
+		d.nudged = true
+		return m.keepDialog(d), nil
+	default:
+		return m.closeDialog(), nil
+	}
+	m = m.closeDialog()
 	b, ref := m.backend, d.ref
 	return m.startChange(changeSpec{run: func() (store.Ref, error) { return "", b.Delete(ref) }, removes: ref})
 }
 
-// view asks the question on one line, cutting the name to make it fit,
-// and gives the choice on a line of its own.
-func (d confirmDialog) view(st styles, w int) (string, []string) {
-	before, after := ` Delete "`, `"? y/n`
-	if d.container {
-		after = `" and everything in it? y/n`
+// sentences are the question in parts: what is deleted, with name for its
+// name; what goes with it, if anything; and that it cannot be undone.
+func (d confirmDialog) sentences(name string) []string {
+	what := "Delete " + [...]string{"collection", "folder", "request"}[d.typ] + ` "` + name + `"`
+	var inside []string
+	if d.folders > 0 {
+		inside = append(inside, plural(d.folders, "folder"))
 	}
-	name := truncate(d.name, w-displayWidth(before)-displayWidth(after))
-	return "Delete", []string{"", before + name + after, "", hintLine(st, "delete", "   ")}
+	if d.requests > 0 {
+		inside = append(inside, plural(d.requests, "request"))
+	}
+	if len(inside) == 0 {
+		return []string{what + "?", cannotUndo}
+	}
+	return []string{what, "with its " + strings.Join(inside, " and ") + "?", cannotUndo}
+}
+
+// cannotUndo ends the delete question.
+const cannotUndo = "This cannot be undone."
+
+// plural is n things, as "1 folder" or "2 folders".
+func plural(n int, thing string) string {
+	if n == 1 {
+		return "1 " + thing
+	}
+	return fmt.Sprintf("%d %ss", n, thing)
+}
+
+// view asks the question on one line when the box has room, and otherwise
+// on as many as it takes, breaking between its parts and cutting the name
+// so that the first fits; the choice is on a line of its own.
+func (d confirmDialog) view(st styles, w int) (string, []string) {
+	spare := w - 2 - displayWidth(d.sentences("")[0])
+	parts := d.sentences(truncate(d.name, spare))
+	body, line := []string{""}, ""
+	for _, p := range parts {
+		switch {
+		case line == "":
+			line = p
+		case displayWidth(line+" "+p) <= w-2:
+			line += " " + p
+		default:
+			body, line = append(body, " "+line), p
+		}
+	}
+	body = append(body, " "+line, "")
+	if d.nudged {
+		body = append(body, " "+st.busy.Render(needCapital), "")
+	}
+	return "Delete", append(body, hintLine(st, d.context(), "   "))
+}
+
+// needCapital is what the delete question says after y, where only Y
+// deletes.
+const needCapital = "Press Y (shift+y) to delete everything."
+
+// boxWidth is as wide as the whole question, so that it is on one line
+// when the window has room.
+func (d confirmDialog) boxWidth() int {
+	return max(dialogWidth, displayWidth(strings.Join(d.sentences(d.name), " "))+4)
 }
 
 func (confirmDialog) typing() bool { return false }
 
-func (confirmDialog) context() string { return "delete" }
+// context is the dialog's entry in DialogHints: the plain question, or the
+// one for a collection or folder with something in it.
+func (d confirmDialog) context() string {
+	if d.full() {
+		return "delete-all"
+	}
+	return "delete"
+}
 
 func (confirmDialog) caret() *tea.Cursor { return nil }
 
@@ -566,18 +649,54 @@ func (m Model) move() (Model, tea.Cmd) {
 // remove asks before deleting the selected item.
 func (m Model) remove() (Model, tea.Cmd) {
 	if r, ok := m.selected(); ok {
-		m, _ = m.openDialog(confirmDialog{ref: r.ref, name: r.name, container: r.container()})
+		d := confirmDialog{ref: r.ref, name: r.name, typ: r.typ}
+		if n := findNode(m.nodes, r.ref); n != nil {
+			d.folders, d.requests = contents(n.Children)
+		}
+		m, _ = m.openDialog(d)
 	}
 	return m, nil
 }
 
+// findNode is the node at ref in nodes or below them, or nil.
+func findNode(nodes []store.Node, ref store.Ref) *store.Node {
+	for i := range nodes {
+		if nodes[i].Ref == ref {
+			return &nodes[i]
+		}
+		if n := findNode(nodes[i].Children, ref); n != nil {
+			return n
+		}
+	}
+	return nil
+}
+
+// contents counts the folders and the requests in nodes and below them.
+func contents(nodes []store.Node) (folders, requests int) {
+	for _, n := range nodes {
+		if n.Type == store.NodeRequest {
+			requests++
+			continue
+		}
+		f, r := contents(n.Children)
+		folders, requests = folders+1+f, requests+r
+	}
+	return folders, requests
+}
+
 // paste puts pasted text into the text field being edited, if any, at its
-// cursor.
+// cursor. On a one-line text of the request that is not being edited it
+// starts editing, with the text after what is there. Nothing else takes a
+// paste, so that pasted text never runs a command.
 func (m Model) paste(msg tea.PasteMsg) Model {
 	if d, ok := m.dlg.(paster); ok {
 		return d.paste(m, msg)
 	}
 	switch {
+	case m.pasteStartsEdit():
+		e, _ := m.ed()
+		m.setEd(m.openField(e))
+		m, _ = m.typeInto(msg)
 	case m.filtering:
 		m.filterField, _ = m.filterField.Update(msg)
 		m = m.setFilter(m.filterField.Value())
@@ -588,6 +707,16 @@ func (m Model) paste(msg tea.PasteMsg) Model {
 		m, _ = m.typeInto(msg)
 	}
 	return m
+}
+
+// pasteStartsEdit reports whether the keys go to the request pane, with
+// the focus on a one-line text that can be changed and is not being edited.
+func (m Model) pasteStartsEdit() bool {
+	if m.dlg != nil || m.help || m.layout.TooSmall || m.typing() || m.keyPane() != PaneRequest {
+		return false
+	}
+	s, ok := focusedStop(m)
+	return ok && editable(m) && (s.kind == stopField || s.kind == stopRow)
 }
 
 // paste puts pasted text in the prompt's field.

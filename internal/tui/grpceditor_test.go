@@ -142,7 +142,7 @@ func TestGRPCMetadataTab(t *testing.T) {
 	m := openREST(t, f, notifyRef)
 	m = press(t, m, "]", "down", "down")
 	assert.Equal(t, ">No rows. Press a to add one.", paneLines(m)[2])
-	m = press(t, m, "a", "enter")
+	m = press(t, m, "a")
 	m = typeText(t, m, "x-api-key")
 	m = press(t, m, "enter", "right", "enter")
 	m = typeText(t, m, "{{key}}")
@@ -198,12 +198,12 @@ func TestGRPCSettingsTab(t *testing.T) {
 		" Timeout          none for streams, 30s for unary",
 	}, paneLines(m)[2:])
 
-	m = press(t, m, "down", "a", "enter")
+	m = press(t, m, "down", "a")
 	m = typeText(t, m, "{{protos}}/notify.proto")
 	assertCursorAfter(t, m, "{{protos}}/notify.proto", "{{protos}}/notify.proto")
-	m = press(t, m, "enter", "a", "enter")
+	m = press(t, m, "enter", "a")
 	m = typeText(t, m, "b.proto")
-	m = press(t, m, "enter", "space", "right", "down", "a", "enter")
+	m = press(t, m, "enter", "space", "right", "down", "a")
 	m = typeText(t, m, "api")
 	m = press(t, m, "enter")
 	g := work(m).GRPC.Discovery

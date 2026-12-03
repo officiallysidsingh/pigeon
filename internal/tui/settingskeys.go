@@ -193,10 +193,14 @@ func (d settingsDialog) activate(m Model) (Model, tea.Cmd) {
 	return m.keepDialog(d), nil
 }
 
-// editKey handles a key while an auth field or a cell is being edited.
+// editKey handles a key while an auth field or a cell is being edited:
+// enter keeps the text, esc does not, and ctrl+s keeps it and saves.
 func (d settingsDialog) editKey(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	switch msg.String() {
-	case "esc", "enter":
+	case "esc":
+		d.edit = lineEdit{}
+		return m.keepDialog(d), nil
+	case "enter":
 		return m.keepDialog(d.stopEdit()), nil
 	case "ctrl+s":
 		return d.stopEdit().save(m)

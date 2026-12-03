@@ -528,7 +528,7 @@ func TestHintsSplitIntoKeysAndAction(t *testing.T) {
 	}
 	require.Contains(t, all, keyless)
 	for _, h := range all {
-		keys, action := splitHint(h)
+		keys, action := SplitHint(h)
 		if h == keyless {
 			assert.Empty(t, keys, h)
 			assert.Equal(t, h, action)
@@ -541,7 +541,7 @@ func TestHintsSplitIntoKeysAndAction(t *testing.T) {
 			assert.True(t, keyWord(w), "%q: %q is not a key", h, w)
 		}
 		if words := strings.Fields(action); len(words) > 1 {
-			assert.False(t, keyWord(words[0]), "%q: an action of several words starts with a key", h)
+			assert.False(t, keyAfter(strings.Fields(keys), words[0]), "%q: an action of several words starts with a key", h)
 		}
 	}
 	for hint, want := range map[string][2]string{
@@ -553,8 +553,12 @@ func TestHintsSplitIntoKeysAndAction(t *testing.T) {
 		"←/→ or r/g choose":   {"←/→ or r/g", "choose"},
 		"esc, q or ? close":   {"esc, q or ?", "close"},
 		"N new collection":    {"N", "new collection"},
+		"Y delete everything": {"Y", "delete everything"},
+		"backspace, delete x": {"backspace, delete", "x"},
+		"home or end jump":    {"home or end", "jump"},
+		"y delete":            {"y", "delete"},
 	} {
-		keys, action := splitHint(hint)
+		keys, action := SplitHint(hint)
 		assert.Equal(t, want, [2]string{keys, action}, hint)
 	}
 }
