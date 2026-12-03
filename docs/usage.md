@@ -121,7 +121,7 @@ One change to the workspace runs at a time. Saving a request counts as one,
 and so do choosing, saving and deleting an environment, saving the settings
 of a collection or folder, and re-opening a history entry. While one runs the
 bottom line says `working…` and the keys that would start another change
-(`n`, `N`, `r`, `c`, `m`, `d`, `ctrl+s`, `o` in the history, and `enter`,
+(`n`, `N`, `r`, `c`, `m`, `d`, `ctrl+s`, `o` on a history entry, and `enter`,
 `ctrl+s` or `y` in the environment and settings dialogs) do nothing. Moving
 around, filtering and help still work.
 
@@ -761,37 +761,68 @@ quotes, code indented) with no colour at all.
 of the collections, read afresh each time, newest first, up to 200 entries:
 
 ```
-┌─ ▶ History ───────────┐
-│── 2026-12-01 ──       │
-│  20:12  Health/Check  │
-│> 20:10  GET /         │
+┌─ ▶ History ──────────────────────────┐
+│── 2026-12-01 ──                      │
+│  21:05 500 GET /boom  Break it       │
+│> 21:04 ERR GET /health  Health       │
+│  20:12 NOT_FOUND Echo/Fail  Fail     │
+│  20:10 OK Health/Check  Health check │
 ```
 
-Each entry shows the local time it was sent, then the method and the path and
-query of the address sent, or the gRPC service and method (the service's last
-name only when the pane is narrow). A line with the date comes before the
-first entry of each day. An entry whose call failed (it could not be
-completed, a status of 400 or more, or a gRPC status other than `OK`) is
-drawn in red. `up`/`down` (or `k`/`j`) select an entry, `/` filters by the
-text shown (`enter` keeps the filter, `esc` clears it), and `H` or `esc` goes
-back to the collections. An empty history says
-`No history yet. Send a request to see it here.`
+Each entry reads, from the left: the local time it was sent; how the call
+ended; the method and the path and query of the address sent, or the gRPC
+service and method (the service's last name, without its package); and,
+dimmed, the name of the request it was sent from. A line with the date comes
+before the first entry of each day.
+
+How the call ended is the status of the response (`200`, `404`, `500`), the
+gRPC status code (`OK`, `NOT_FOUND`), or `ERR` for a call that did not
+complete: nothing answered, the connection broke, or it was cut short before
+a response or a gRPC status came. It is always there as text, and with colour it has the colour of
+its class as well: green for 2xx and `OK`, sky for 3xx, peach for 4xx, red
+for 5xx, for any other gRPC status and for `ERR`. A stream reads as any other
+call does.
+
+A narrow sidebar cuts the row. The address is cut with `…` to leave room for
+the name; a name that would be left with fewer than six cells is not shown
+(one that fits whole always is), and at 80 columns there is room for none.
+When two rows of the list would read the same though they went to different
+places, the same method and path on two hosts or the same gRPC method on two
+servers, those rows say where they went: `GET a.example.com/orders`,
+`OK localhost:50051 Echo/Say`.
+
+`up`/`down` (or `k`/`j`) select an entry and `/` filters (`enter` keeps the
+filter, `esc` clears it). The filter matches everything a row can show,
+whether or not the pane has room for it: the time, how the call ended, the
+method, the address with its host or target, the gRPC service with its
+package, and the request's name. `H` or `esc` goes back to the collections.
+An empty history says `No history yet. Send a request to see it here.`
 
 `enter` shows the entry: the request pane shows the request as it was sent,
 its title `History · <name> · <date time>`, and the response pane what came
 back, as after a send (a stream with the messages recorded). Values are shown
 as stored, secrets already replaced by `***`. Nothing can be edited or sent
-there: the bottom line says
-`a history entry cannot be edited; o in the history re-opens it`. Showing an
-entry follows the same rules as opening a request: edits to the open request
-are saved first, and an open stream asks first.
+there: the first line has no `ctrl+s send`, the bottom line hints no key that
+sends, and asking for either says
+`A history entry cannot be edited; o re-opens it`. With the focus in the
+request or the response pane the bottom line starts `o reopen  H back`: `o`
+re-opens the entry shown, as it does in the list, and `H` goes back to the
+list, showing it again if the sidebar had gone back to the collections.
+Showing an entry follows the same rules as opening a request: edits to the
+open request are saved first, and an open stream asks first.
 
-`o` re-opens the entry as a new request, `<name> (from history)`, made from
-the request as it was saved, so its variables, such as `{{token}}`, are kept.
+`o` re-opens the entry. When the request it was sent from is still there and
+still saved exactly as it was when it was sent, that request itself is
+opened, and the bottom line says
+`Opened "<name>": it has not changed since this call`. Edits to it that are
+not saved yet count: they are saved first. Otherwise (it was edited, renamed,
+moved or deleted since, or a credential was typed into it, which the history
+keeps only as `***`) a new request is made, `<name> (from history)`, from the
+request as it was saved, so its variables, such as `{{token}}`, are kept.
 It goes in the collection or folder it came from, or, when that has gone, in
 a collection named `Scratch` (created when needed). When the name is taken it
-tries `(from history 2)`, then 3, up to 20. The sidebar goes back to the
-collections with the new request selected and open.
+tries `(from history 2)`, then 3, up to 20. Either way the sidebar goes back
+to the collections with the request selected and open.
 
 ### Help
 
@@ -895,8 +926,8 @@ Keys of the sidebar while it shows the history.
 | `up` / `k` | history | select the newer entry |
 | `down` / `j` | history | select the older entry |
 | `enter` | history | view the entry: the request sent and what came back |
-| `o` | history | re-open the entry as a new request |
-| `/` | history | filter by the text shown; esc clears |
+| `o` | history | re-open the entry: the request it was sent from when that is unchanged, or else a copy |
+| `/` | history | filter by time, status, address or request name; esc clears |
 | `H` | history | go back to the collections |
 
 #### Request
@@ -920,6 +951,8 @@ Keys of the request pane.
 | `ctrl+p` | request | pick a gRPC method |
 | `ctrl+g` | request | replace the gRPC message with a template |
 | `v` | request | reveal or hide the focused secret |
+| `o` | request | re-open the history entry shown, as o does in the history |
+| `H` | request | go back to the history from the entry shown |
 
 #### Response
 
@@ -939,6 +972,8 @@ Keys of the response pane.
 | `]` | response | next response tab |
 | `z` | response | expand the response to the whole window, or restore it |
 | `y` | response | copy the body, or the gRPC message |
+| `o` | response | re-open the history entry whose response is shown, as o does in the history |
+| `H` | response | go back to the history from the response of an entry |
 
 #### Text fields
 
@@ -1512,7 +1547,9 @@ stream messages, including a binary body and the decoded value of a gRPC
 The saved request keeps its `{{variables}}` as written, so use a variable for
 a credential. A credential typed literally into a request (a bearer token, a
 password, an API key value) is replaced by `***` in history, so a request
-re-opened from history needs it typed again.
+re-opened from history as a copy needs it typed again; and since the copy
+kept is then not the request as saved, `o` always makes a copy of such a
+request.
 
 A response body, or the messages of a stream together, longer than 1 MiB
 (1048576 bytes) are cut at that size and marked truncated.

@@ -72,9 +72,11 @@ func friendly(err error) string {
 // it, and when open is also set the request is opened. gen orders trees:
 // an older one than the last shown is dropped. change marks the tree read
 // after a change to the workspace; from is what sel was called before a
-// rename or move; fresh marks sel as a request just created.
+// rename or move; fresh marks sel as a request just created; note is what
+// the footer says of the change, until the next key.
 type treeMsg struct {
 	fresh  bool
+	note   string
 	nodes  []store.Node
 	err    error
 	sel    store.Ref

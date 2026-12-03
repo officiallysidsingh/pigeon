@@ -95,10 +95,14 @@ const (
 	actHistory     = "show the history"
 	actHistUp      = "select the newer entry"
 	actHistDown    = "select the older entry"
-	actHistFilter  = "filter by the text shown; esc clears"
+	actHistFilter  = "filter by time, status, address or request name; esc clears"
 	actHistBack    = "go back to the collections"
 	actHistView    = "view the entry: the request sent and what came back"
-	actHistReopen  = "re-open the entry as a new request"
+	actHistReopen  = "re-open the entry: the request it was sent from when that is unchanged, or else a copy"
+	actEntryReopen = "re-open the history entry shown, as o does in the history"
+	actEntryBack   = "go back to the history from the entry shown"
+	actRespReopen  = "re-open the history entry whose response is shown, as o does in the history"
+	actRespBack    = "go back to the history from the response of an entry"
 )
 
 // Keys is every key the interface responds to outside a prompt. The footer
@@ -153,6 +157,8 @@ var Keys = []KeyBinding{
 	{Keys: []string{"ctrl+p"}, Pane: paneRequest, Action: actPick, Hint: "method", Rank: 40, When: canPick},
 	{Keys: []string{"ctrl+g"}, Pane: paneRequest, Action: actTemplate, Hint: "template", Rank: 41, When: canTemplate},
 	{Keys: []string{"v"}, Pane: paneRequest, Action: actReveal},
+	{Keys: []string{"o"}, Pane: paneRequest, Action: actEntryReopen, Hint: "reopen", Rank: 21, When: Model.viewingHistory},
+	{Keys: []string{"H"}, Pane: paneRequest, Action: actEntryBack, Hint: "back", Rank: 24, When: Model.viewingHistory},
 	{Keys: []string{"up", "k"}, Pane: paneResponse, Action: actScrollUp},
 	{Keys: []string{"down", "j"}, Pane: paneResponse, Action: actScrollDn, Hint: "scroll", HintKeys: "↑/↓", Rank: 51, When: canScroll},
 	{Keys: []string{"pgup"}, Pane: paneResponse, Action: actPageUp},
@@ -165,6 +171,8 @@ var Keys = []KeyBinding{
 	{Keys: []string{"]"}, Pane: paneResponse, Action: actRespNext, Hint: "tabs", HintKeys: "[ ]", Rank: 50, When: hasTabs},
 	{Keys: []string{"z"}, Pane: paneResponse, Action: actZoom, Hint: "expand", Rank: 53, When: canZoom, HintIn: zoomHint},
 	{Keys: []string{"y"}, Pane: paneResponse, Action: actYank, Hint: "copy", Rank: 54, When: canCopy},
+	{Keys: []string{"o"}, Pane: paneResponse, Action: actRespReopen, Hint: "reopen", Rank: 21, When: Model.viewingHistory},
+	{Keys: []string{"H"}, Pane: paneResponse, Action: actRespBack, Hint: "back", Rank: 24, When: Model.viewingHistory},
 }
 
 // handler carries out an action.
@@ -229,6 +237,10 @@ var actions = map[string]handler{
 	actHistBack:    Model.hideHistory,
 	actHistView:    Model.viewEntry,
 	actHistReopen:  Model.reopen,
+	actEntryReopen: Model.reopenShown,
+	actEntryBack:   Model.backToHistory,
+	actRespReopen:  Model.reopenShown,
+	actRespBack:    Model.backToHistory,
 }
 
 // scrolling is the handler that scrolls the response as how says.
@@ -264,7 +276,7 @@ func bindingsFor(p Pane) []KeyBinding {
 // changes are the actions that change the workspace, or open a dialog
 // that does. Only one change runs at a time.
 var changes = map[string]bool{actNew: true, actFolder: true, actRename: true, actCopy: true, actMove: true, actDelete: true,
-	actSend: true, actHistReopen: true}
+	actSend: true, actHistReopen: true, actEntryReopen: true, actRespReopen: true}
 
 // lookup finds the action key k does while p has focus: the pane's own
 // row for it, or else the row that works anywhere.

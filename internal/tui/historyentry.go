@@ -13,7 +13,7 @@ import (
 
 // historyReadOnlyText is what the footer says when a history entry shown
 // is asked to change or to be sent.
-const historyReadOnlyText = "a history entry cannot be edited; o in the history re-opens it"
+var historyReadOnlyText = "A history entry cannot be edited; " + keyFor(actHistReopen) + " re-opens it"
 
 // scratchName is the collection an entry is re-opened in when its own has
 // gone.
@@ -121,32 +121,88 @@ func (m Model) historyTitle(e *core.HistoryEntry) string {
 	return "History · " + clean(e.Saved.Name) + " · " + e.At.In(m.zone).Format("2006-01-02 15:04:05")
 }
 
-// reopen creates a request from the selected entry as it was saved, its
-// variables unresolved, and opens it; the sidebar shows the collections
+// reopen re-opens the selected entry; the sidebar shows the collections
 // again.
 func (m Model) reopen() (Model, tea.Cmd) {
 	e, ok := m.selectedEntry()
 	if !ok {
 		return m, nil
 	}
-	m, _ = m.hideHistory()
-	b := m.backend
-	return m.startChange(changeSpec{run: func() (store.Ref, error) { return reopenEntry(b, e) }, open: true})
+	return m.reopenAs(e)
 }
 
-// reopenEntry creates e's saved request, named "<name> (from history)", or
-// "(from history 2)" and so on when the name is taken, in the container it
-// was in, or in the collection Scratch, made when needed, when that has
-// gone.
-func reopenEntry(b Backend, e core.HistoryEntry) (store.Ref, error) {
+// reopenShown re-opens the entry shown in the request and response panes.
+// With a request shown there instead it does nothing.
+func (m Model) reopenShown() (Model, tea.Cmd) {
+	if !m.viewingHistory() {
+		return m, nil
+	}
+	return m.reopenAs(*m.open.hist)
+}
+
+// backToHistory gives the focus back to the history from the entry shown
+// in the request and response panes, showing the list again when it was
+// put away. With a request shown there instead it does nothing.
+func (m Model) backToHistory() (Model, tea.Cmd) {
+	if !m.viewingHistory() {
+		return m, nil
+	}
+	if m.expanded {
+		m = m.toggleExpanded()
+	}
+	m.focus = PaneSidebar
+	if m.hist.on {
+		return m, nil
+	}
+	return m.showHistory()
+}
+
+// reopenAs opens the request e was sent from, when it is still what it
+// was then, or else a request made from e as it was saved, its variables
+// unresolved; the sidebar shows the collections again. The open request
+// is saved first when it is the one e was sent from, so that edits to it
+// count; it and its stream are otherwise left alone.
+func (m Model) reopenAs(e core.HistoryEntry) (Model, tea.Cmd) {
+	m, _ = m.hideHistory()
+	b, original := m.backend, false
+	return m.startChange(changeSpec{open: true, target: store.Ref(e.Ref), copies: true,
+		run: func() (ref store.Ref, err error) {
+			ref, original, err = reopenEntry(b, e)
+			return ref, err
+		},
+		note: func() string {
+			if !original {
+				return ""
+			}
+			return `Opened "` + clean(e.Saved.Name) + `": it has not changed since this call`
+		}})
+}
+
+// unchanged reports whether the request at ref is still saved as saved, a
+// history entry's copy of it. A secret typed into the request is *** in
+// the copy, so such a request never is.
+func unchanged(b Backend, ref store.Ref, saved core.Request) bool {
+	r, err := b.LoadRequest(ref)
+	return err == nil && sameRequest(r, saved)
+}
+
+// reopenEntry finds the request to open for e: the one it was sent from,
+// when that is unchanged, which original then reports; or else a new one,
+// e's saved request named "<name> (from history)", or "(from history 2)"
+// and so on when the name is taken, in the container it was in, or in the
+// collection Scratch, made when needed, when that has gone.
+func reopenEntry(b Backend, e core.HistoryEntry) (_ store.Ref, original bool, _ error) {
+	if ref := store.Ref(e.Ref); unchanged(b, ref, e.Saved) {
+		return ref, true, nil
+	}
 	nodes, err := b.Tree()
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	parent := store.Ref(path.Dir(e.Ref))
 	if !isContainer(nodes, parent) {
 		if parent, err = scratch(b, nodes); err != nil {
-			return "", err
+			return "", false, err
 		}
 	}
 	r := cloneRequest(e.Saved)
@@ -157,7 +213,7 @@ func reopenEntry(b Backend, e core.HistoryEntry) (store.Ref, error) {
 		}
 		ref, err := b.CreateRequest(parent, r)
 		if !errors.Is(err, store.ErrExists) || i == maxReopenTries {
-			return ref, err
+			return ref, false, err
 		}
 	}
 }

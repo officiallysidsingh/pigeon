@@ -238,6 +238,9 @@ type changeSpec struct {
 	// fresh marks a request made new, whose URL or target is edited as
 	// soon as it opens.
 	fresh bool
+	// note, when set, is what the footer says once run has been done; it
+	// is asked after run, in the same command.
+	note func() string
 }
 
 // change runs c, then reads the tree again, as tree number gen. A failure
@@ -250,6 +253,9 @@ func change(b Backend, c changeSpec, gen int) tea.Cmd {
 		}
 		t := reload(b, ref, c.open, gen)
 		t.change, t.from, t.fresh = true, c.from, c.fresh
+		if c.note != nil {
+			t.note = c.note()
+		}
 		return t
 	}
 }
