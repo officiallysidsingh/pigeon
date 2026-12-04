@@ -233,10 +233,14 @@ func outcomeName(o core.Outcome) string {
 }
 
 // Record appends the send p and its result to the history, with every
-// secret replaced by ***, dated now when the result has no start time. For a stream, messages are the ones to keep and
-// replace those of the result; nil keeps the result's own. The result is not
-// changed.
+// secret replaced by ***, dated now when the result has no start time. For a
+// stream, messages are the ones to keep and replace those of the result; nil
+// keeps the result's own. The result is not changed. A request that was
+// refused before it was sent (see core.Reason.NotSent) is not recorded.
 func (e *Engine) Record(p Prepared, result core.Result, messages []core.StreamMessage) error {
+	if result.Reason.NotSent() {
+		return nil
+	}
 	if messages != nil {
 		result = withMessages(result, messages)
 	}

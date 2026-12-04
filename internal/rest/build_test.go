@@ -3,12 +3,14 @@ package rest_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"mime/multipart"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -70,9 +72,21 @@ func TestBuildAllMethods(t *testing.T) {
 	}
 }
 
-func TestBuildUnsupportedMethod(t *testing.T) {
-	_, err := rest.Build(context.Background(), spec("TRACE", "http://example.com"))
-	require.EqualError(t, err, `unsupported method "TRACE"`)
+// TestBuildAcceptsAnyMethodToken: any token of RFC 9110 is a method, and is
+// sent in upper case.
+func TestBuildAcceptsAnyMethodToken(t *testing.T) {
+	for in, want := range map[string]string{"get": "GET", "TRACE": "TRACE", "hello": "HELLO", "m-search": "M-SEARCH", " post ": "POST"} {
+		req, err := rest.Build(context.Background(), spec(in, "http://example.com"))
+		require.NoError(t, err, in)
+		require.Equal(t, want, req.Method, in)
+	}
+}
+
+func TestBuildRefusesWhatIsNotAMethodToken(t *testing.T) {
+	for _, m := range []string{"", "  ", "GE T", "GE\nT", "G(T", "ÄÖ", "a/b"} {
+		_, err := rest.Build(context.Background(), spec(m, "http://example.com"))
+		require.EqualError(t, err, fmt.Sprintf("unsupported method %q", strings.TrimSpace(m)))
+	}
 }
 
 func TestBuildInvalidURL(t *testing.T) {

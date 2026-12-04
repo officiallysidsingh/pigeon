@@ -189,6 +189,15 @@ func exitFor(o core.Outcome) int {
 	return ExitTransport
 }
 
+// exitForResult is the exit code of a result: a request that was refused
+// before it was sent is a usage failure, any other as exitFor says.
+func exitForResult(res core.Result) int {
+	if res.Reason.NotSent() {
+		return ExitUsage
+	}
+	return exitFor(res.Outcome())
+}
+
 // DefaultTUI returns the function that runs the terminal interface on d's
 // standard input and output, in the Catppuccin Mocha theme, or without
 // colour when NO_COLOR is set. It edits bodies with $VISUAL or $EDITOR and

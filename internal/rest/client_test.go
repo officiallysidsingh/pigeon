@@ -137,9 +137,9 @@ func TestSendBuildErrors(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	r := newReq(srv.URL)
-	r.REST.Method = "TRACE"
+	r.REST.Method = "GE T"
 	res := (&rest.Client{}).Send(context.Background(), r)
-	require.Equal(t, `unsupported method "TRACE"`, res.Err)
+	require.Equal(t, `unsupported method "GE T"`, res.Err)
 	require.Nil(t, res.REST)
 
 	r = newReq(srv.URL)
@@ -737,7 +737,7 @@ func TestSendReasons(t *testing.T) {
 
 	// a request that cannot be built
 	bad := newReq("http://example.invalid/")
-	bad.REST.Method = "TRACE"
+	bad.REST.Method = "GE T"
 	require.Equal(t, core.ReasonInvalid, send(&rest.Client{}, bad).Reason)
 	res = send(&rest.Client{}, newReq("mailto:a@b.c"))
 	require.Equal(t, core.ReasonScheme, res.Reason)

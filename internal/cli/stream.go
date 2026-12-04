@@ -87,7 +87,7 @@ func (a *app) show(output string, m core.StreamMessage, w *engine.Window, keep b
 // endStream prints how the stream ended and returns the exit status. An
 // input line that was rejected turns a success into a usage failure.
 func (a *app) endStream(output string, res core.Result, w *engine.Window, n tally, rejected int) error {
-	code := exitFor(res.Outcome())
+	code := exitForResult(res)
 	if code == ExitOK && rejected > 0 {
 		code = ExitUsage
 	}

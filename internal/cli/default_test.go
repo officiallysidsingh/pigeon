@@ -242,7 +242,7 @@ func TestRunKeepsAURLPasswordOut(t *testing.T) {
 	}
 	entries, err := st.History(0)
 	require.NoError(t, err)
-	require.Len(t, entries, 9)
+	require.Len(t, entries, 6, "the sends up and down in three modes; bad was never sent")
 }
 
 // TestRunMasksTheBasicHeaderOfAURLPassword: net/http makes an Authorization

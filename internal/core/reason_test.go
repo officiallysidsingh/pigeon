@@ -27,6 +27,13 @@ func TestReasonUnreachable(t *testing.T) {
 	}
 }
 
+func TestReasonNotSent(t *testing.T) {
+	for r, want := range map[Reason]bool{ReasonInvalid: true, ReasonInvalidBody: true, ReasonScheme: true,
+		ReasonRefused: false, ReasonNoHost: false, ReasonConnect: false, ReasonTimeout: false, ReasonCanceled: false, "": false} {
+		assert.Equal(t, want, r.NotSent(), r)
+	}
+}
+
 func TestValidationErrorPlain(t *testing.T) {
 	e := &ValidationError{Problems: []string{"name is required", "rest: url is required", "grpc: target is required",
 		`auth: unknown type "x"`}}

@@ -141,7 +141,7 @@ auth:
 | --- | --- | --- |
 | `name` | The display name. Required to send. | none |
 | `kind` | `rest`. Required. | none |
-| `rest.method` | The HTTP method, any text. | `GET` |
+| `rest.method` | The HTTP method: a word of letters, digits and the punctuation that HTTP allows in one (RFC 9110, a token), sent in upper case: `get` is sent as `GET`, `purge` as `PURGE`. A method with a space or another character is not sent. | `GET` |
 | `rest.url` | The address, with `{{variables}}`. It must be an `http` or `https` URL with a host once variables are filled in. Required to send. | none |
 | `rest.params` | Query parameters added to the URL, a list of pairs. | none |
 | `rest.headers` | Request headers, a list of pairs. `User-Agent: pigeon/<version>` and `Accept-Encoding: gzip` are sent unless an enabled header of the same name is listed. | none |

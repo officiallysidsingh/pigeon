@@ -18,9 +18,22 @@ import (
 	"github.com/officiallysidsingh/pigeon/internal/core"
 )
 
-var methods = map[string]bool{
-	"GET": true, "POST": true, "PUT": true, "PATCH": true,
-	"DELETE": true, "HEAD": true, "OPTIONS": true,
+// isToken reports whether s is a token of RFC 9110, section 5.6.2: one or
+// more of the characters below, the form of every HTTP method.
+func isToken(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c >= '0' && c <= '9', c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z':
+		case strings.IndexByte("!#$%&'*+-.^_`|~", c) >= 0:
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // payload is an encoded request body.
@@ -36,13 +49,16 @@ type payload struct {
 }
 
 // Build turns a resolved REST spec into an HTTP request bound to ctx. It
-// makes no connection. A URL that names no scheme, such as
+// makes no connection. Any method that is an HTTP token is sent, in upper
+// case; anything else is refused. A URL that names no scheme, such as
 // localhost:8080/health, is sent over http. A file body is opened here and
 // closed by the transport when the request finishes.
 func Build(ctx context.Context, spec core.RESTSpec) (*http.Request, error) {
-	if !methods[spec.Method] {
-		return nil, fmt.Errorf("unsupported method %q", spec.Method)
+	method := strings.TrimSpace(spec.Method)
+	if !isToken(method) {
+		return nil, fmt.Errorf("unsupported method %q", method)
 	}
+	spec.Method = strings.ToUpper(method)
 	u, err := buildURL(spec)
 	if err != nil {
 		return nil, err

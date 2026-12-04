@@ -40,6 +40,12 @@ func (r Reason) Unreachable() bool {
 	return r == ReasonRefused || r == ReasonNoHost || r == ReasonConnect
 }
 
+// NotSent reports whether r is one of the reasons a request was refused
+// before it was sent: it is no call, and no history keeps it.
+func (r Reason) NotSent() bool {
+	return r == ReasonInvalid || r == ReasonInvalidBody || r == ReasonScheme
+}
+
 // reasonError is an error with the reason it stands for.
 type reasonError struct {
 	reason Reason

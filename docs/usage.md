@@ -300,7 +300,10 @@ after what is there. Anywhere else a paste with nothing being edited is
 ignored: pasted text never runs a command.
 
 On the method, `left`/`right` cycle through GET, POST, PUT, PATCH, DELETE,
-HEAD and OPTIONS, and `enter` lets you type any other method. While it has
+HEAD and OPTIONS, and `enter` lets you type any other method: any word made
+of letters, digits and the characters ``! # $ % & ' * + - . ^ _ ` | ~`` is
+sent, in upper case (`purge` is sent as `PURGE`). Spaces and other
+characters are refused with `Not sent: Unsupported method`. While it has
 the focus it reads `‹ GET ›`, as every setting picked from a list does
 (`‹DELETE›` and `‹OPTIONS›`, without the spaces, where there is no room for
 them). On a type or a
@@ -1663,7 +1666,9 @@ creates it, and a workspace that cannot be read completes nothing.
 - **2** covers every case in which nothing is sent: an unknown command or
   flag, a bad `--var` or `--output`, a request or environment that does not
   exist, a request that cannot be sent as it is saved
-  (`api/draft has no URL; …`), a variable with no value, an
+  (`api/draft has no URL; …`), a variable with no value, a request that is
+  refused before it is sent (a URL for another scheme or that is not one, a
+  method that is not a token, a body that is not valid JSON), an
   invalid file, or a workspace that cannot be opened; see
   [when nothing is sent](#when-nothing-is-sent). It is also the exit code of
   a stream that ended with `OK` after a line of standard input was rejected.
@@ -1687,8 +1692,9 @@ Every request that `pigeon run` or the interface sends is recorded in the
 workspace's `history/` directory; the interface [lists and re-opens](#history)
 past requests. A request that could not be completed (a refused connection, a
 timeout, a gRPC method that cannot be discovered) is recorded too, with its
-error and, when a REST response had begun, with what arrived of it; a request that was never sent, because a variable is missing or the
-reference is wrong, is not. A stream is recorded once, when it ends. Pass
+error and, when a REST response had begun, with what arrived of it; a request
+that was never sent, because a variable is missing, the reference is wrong or
+the request is refused before it is sent (`Not sent:` in the interface), is not. A stream is recorded once, when it ends. Pass
 `--no-history` to record nothing for one run.
 
 An entry holds the request as saved (variables unresolved), the request as

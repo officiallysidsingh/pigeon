@@ -225,6 +225,7 @@ func TestRunExitCodes(t *testing.T) {
 		{"redirect is ok", ok(302, "Found", ""), []string{"run", "demo/get", "--var", "path=x"}, cli.ExitOK},
 		{"error status", ok(404, "Not Found", "no"), []string{"run", "demo/get", "--var", "path=x"}, cli.ExitFailed},
 		{"transport", core.Result{Kind: core.KindREST, Err: "refused"}, []string{"run", "demo/get", "--var", "path=x"}, cli.ExitTransport},
+		{"not sent", core.Result{Kind: core.KindREST, Err: `unsupported method "GE T"`, Reason: core.ReasonInvalid}, []string{"run", "demo/get", "--var", "path=x"}, cli.ExitUsage},
 		{"missing request", ok(200, "OK", ""), []string{"run", "demo/nope"}, cli.ExitUsage},
 		{"missing variable", ok(200, "OK", ""), []string{"run", "demo/get"}, cli.ExitUsage},
 		{"unknown environment", ok(200, "OK", ""), []string{"run", "demo/get", "--env", "nope", "--var", "path=x"}, cli.ExitUsage},
@@ -246,6 +247,15 @@ func TestRunExitCodes(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRunNotSentIsNotRecorded(t *testing.T) {
+	h := newHarness(t)
+	h.sender.res = core.Result{Kind: core.KindREST, Err: `unsupported method "GE T"`, Reason: core.ReasonInvalid}
+	require.Equal(t, cli.ExitUsage, h.run("run", "demo/get", "--var", "path=x", "-o", "json"))
+	entries, err := h.st.History(0)
+	require.NoError(t, err)
+	require.Empty(t, entries)
 }
 
 func TestRunUsageMessages(t *testing.T) {
