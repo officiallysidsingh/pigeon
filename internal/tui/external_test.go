@@ -200,3 +200,21 @@ func TestTempFilesRemovedWhenTheWriteFails(t *testing.T) {
 	assert.Equal(t, dir, filepath.Dir(path))
 	require.NoError(t, os.RemoveAll(dir))
 }
+
+func TestVisualIsPreferred(t *testing.T) {
+	env := func(vars map[string]string) func(string) string {
+		return func(k string) string { return vars[k] }
+	}
+	for _, tt := range []struct {
+		vars map[string]string
+		want []string
+	}{
+		{map[string]string{"VISUAL": "code --wait", "EDITOR": "nano"}, []string{"code", "--wait", "f"}},
+		{map[string]string{"VISUAL": "hx"}, []string{"hx", "f"}},
+		{map[string]string{"VISUAL": "  ", "EDITOR": "nano"}, []string{"nano", "f"}},
+		{map[string]string{"EDITOR": "nano"}, []string{"nano", "f"}},
+		{nil, []string{"vi", "f"}},
+	} {
+		assert.Equal(t, tt.want, editorOf(Options{Getenv: env(tt.vars)})("f").Args, "%v", tt.vars)
+	}
+}

@@ -86,7 +86,7 @@ const (
 	actRespNext    = "next response tab"
 	actZoom        = "expand the response to the whole window, or restore it"
 	actYank        = "copy what the tab shows"
-	actExternal    = "edit the body in $EDITOR"
+	actExternal    = "edit the body in your editor"
 	actPick        = "pick a gRPC method"
 	actTemplate    = "replace the gRPC message with a template"
 	actCloseSend   = "close the sending side of the stream"

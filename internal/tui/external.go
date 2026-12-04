@@ -40,14 +40,17 @@ type editedMsg struct {
 }
 
 // editorOf is the command that edits a file: o.Editor, or else the
-// command in $EDITOR, split on spaces, or else vi.
+// command in $VISUAL, or in $EDITOR when that is not set, split on
+// spaces, or else vi.
 func editorOf(o Options) func(path string) *exec.Cmd {
 	if o.Editor != nil {
 		return o.Editor
 	}
 	var words []string
-	if o.Getenv != nil {
-		words = strings.Fields(o.Getenv("EDITOR"))
+	for _, name := range []string{"VISUAL", "EDITOR"} {
+		if o.Getenv != nil && len(words) == 0 {
+			words = strings.Fields(o.Getenv(name))
+		}
 	}
 	if len(words) == 0 {
 		words = []string{"vi"}

@@ -3,8 +3,6 @@ package tui
 import (
 	"strings"
 
-	"github.com/charmbracelet/x/ansi"
-
 	"github.com/officiallysidsingh/pigeon/internal/core"
 )
 
@@ -98,11 +96,11 @@ func (m Model) grpcHeadCells(e editor, w int) (string, string) {
 }
 
 // truncateLeft cuts s to width cells from the left, starting it with …
-// when anything was cut.
+// when anything was cut, and never splitting a character.
 func truncateLeft(s string, width int) string {
 	n := displayWidth(s)
 	if n <= width {
 		return s
 	}
-	return "…" + ansi.TruncateLeft(s, n-width+1, "")
+	return "…" + fromCell(s, n-width+1)
 }

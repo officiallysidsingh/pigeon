@@ -233,8 +233,26 @@ func (st styles) hints(hints []string, sep string) string {
 	return strings.Join(out, st.dim.Render(sep))
 }
 
-// displayWidth is how many cells s takes on screen.
+// displayWidth is how many cells s takes on screen, measured by grapheme
+// cluster: an emoji joined of several, a flag or a letter with a combining
+// accent is one character, as wide as the terminal draws it.
 func displayWidth(s string) int { return lipgloss.Width(s) }
+
+// firstCells is the first n cells of s, which is at least that wide. A
+// wide character that the cut would split is left out, and a space stands
+// in its half, so that what follows starts in the right cell.
+func firstCells(s string, n int) string { return pad(ansi.Truncate(s, n, ""), n) }
+
+// fromCell is s without its first n cells. A wide character that the cut
+// would split is left out, and a space stands in its half, so that the
+// rest is as wide as it was.
+func fromCell(s string, n int) string {
+	rest := ansi.TruncateLeft(s, n, "")
+	if displayWidth(rest) > displayWidth(s)-n {
+		return " " + ansi.TruncateLeft(s, n+1, "")
+	}
+	return rest
+}
 
 // pad fills s with spaces to width cells.
 func pad(s string, width int) string {
@@ -242,6 +260,7 @@ func pad(s string, width int) string {
 }
 
 // truncate cuts s to width cells, ending it with … when anything was cut.
+// It never splits a grapheme cluster: one that does not fit is left out.
 func truncate(s string, width int) string { return ansi.Truncate(s, width, "…") }
 
 // fit makes s exactly width cells wide.

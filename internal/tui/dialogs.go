@@ -9,7 +9,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
 	"github.com/officiallysidsingh/pigeon/internal/store"
@@ -86,7 +85,7 @@ func overlay(st styles, frame string, width int, box []string) string {
 	x, y := origin(width, len(rows), bw, len(box))
 	for i, b := range box {
 		r := rows[y+i]
-		rows[y+i] = st.paint(st.window, ansi.Truncate(r, x, "")+b+ansi.TruncateLeft(r, x+bw, ""))
+		rows[y+i] = st.paint(st.window, firstCells(r, x)+b+fromCell(r, x+bw))
 	}
 	return strings.Join(rows, "\n")
 }

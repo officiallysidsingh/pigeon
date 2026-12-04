@@ -32,7 +32,8 @@ Three environment variables are read:
 | --- | --- |
 | `PIGEON_HOME` | The workspace directory, when `--home` is not given. Without either, the workspace is `pigeon` in your home directory. |
 | `NO_COLOR` | When set to any non-empty value, the interface uses no colour. |
-| `EDITOR` | The editor `ctrl+o` opens; see [editing a REST request](#editing-a-rest-request). |
+| `VISUAL` | The editor `ctrl+o` opens; see [editing a REST request](#editing-a-rest-request). |
+| `EDITOR` | The editor `ctrl+o` opens when `VISUAL` is not set. |
 
 ## The interface
 
@@ -70,6 +71,7 @@ directory that does not exist is created.
 │                       ││                                                                         │
 │                       ││                                                                         │
 └───────────────────────┘└─────────────────────────────────────────────────────────────────────────┘
+ enter open  n new  N new folder  / filter  H history  tab pane  ? help  q quit  r rename
 ```
 
 - The top line shows the active environment and the key that changes it,
@@ -116,6 +118,10 @@ The title of the pane with focus starts with `▶`, and in colour its border is
 mauve as well. Each pane
 has its own keys, listed in the [key reference](#key-reference); a few keys
 work in every pane.
+
+The interface is driven with the keyboard only. There is no mouse support:
+clicking and the scroll wheel do nothing in it, and selecting text with the
+mouse is left to your terminal.
 
 One change to the workspace runs at a time. Saving a request counts as one,
 and so do choosing, saving and deleting an environment, saving the settings
@@ -347,7 +353,8 @@ always quits, after saving or asking as `q` does.
 
 `ctrl+o` on any other row says `Only text can be opened in the editor`.
 `ctrl+o` on the body's text, or while editing it, opens the text in your
-editor: the command in `$EDITOR` (for example `code --wait`), or `vi`. The
+editor: the command in `$VISUAL`, or in `$EDITOR` when that is not set
+(for example `code --wait`), or `vi`. The
 text is written to a file only you can read, in a new private temporary
 directory, and the terminal is handed to the editor; when it exits the file
 is read back and the directory deleted. If the editor fails, the text stays
@@ -1029,7 +1036,7 @@ Keys of the request pane.
 | `a` | request | add a row below and edit its name |
 | `x` | request | delete the row |
 | `u` | request | put back the row just deleted |
-| `ctrl+o` | request | edit the body in $EDITOR |
+| `ctrl+o` | request | edit the body in your editor |
 | `ctrl+p` | request | pick a gRPC method |
 | `ctrl+g` | request | replace the gRPC message with a template |
 | `v` | request | reveal or hide the focused secret |
@@ -1102,148 +1109,149 @@ Editing keys of the body's text area, besides those of text fields.
 #### Dialogs
 
 The filter, the prompts, the questions and the dialogs take their own keys,
-which they and the bottom line show. In these rows, where is the name of the
-dialog in the list that follows the table; a key that is not listed there is
-not used by that dialog.
+which they and the bottom line show. In these rows, where is the title the
+dialog shows, with what tells it from another of the same title in brackets;
+the list that follows the table says when each one appears. A key that is
+not listed for a dialog is not used by it.
 
 
 | Keys | Where | Action |
 | --- | --- | --- |
-| any text | filter | filter the tree, or the history, by the text |
-| `enter` | filter | keep the filter and give the keys back to the list |
-| `esc` | filter | clear the filter |
-| `enter` | name | confirm the name |
-| `esc` | name | cancel |
-| `enter` | new-name | create it with that name |
-| `esc` | new-name | cancel |
-| `left` / `right` / `r` / `g` | kind | choose REST or gRPC |
-| `enter` | kind | go on to the name |
-| `esc` | kind | cancel |
-| `up` / `down` | move | choose the destination (`k` and `j` work too) |
-| `enter` | move | move the item |
-| `esc` | move | cancel |
-| `y` | delete | delete the item |
-| `n` | delete | cancel (any other key does too) |
-| `Y` | delete-all | delete the item and everything in it |
-| `n` | delete-all | cancel (any key other than `Y` or `y` cancels) |
-| `up` / `down` | help | scroll (`pgup`, `pgdown`, `home` and `end` work too) |
-| `esc` / `q` / `?` | help | close help |
-| `enter` | edit | stop editing, keeping the text |
-| `esc` | edit | stop editing and put back what the field held |
-| `ctrl+s` | edit | send the request |
-| `enter` | cell | stop editing, keeping the text |
-| `tab` | cell | keep the text and edit the next cell (`shift+tab` the one before) |
-| `esc` | cell | stop editing and put back what the cell held |
-| `ctrl+s` | cell | send the request |
-| `esc` | text | stop editing, keeping the text |
-| `ctrl+s` | text | send the request |
-| `ctrl+o` | text | edit the text in your editor |
-| `y` | discard | discard the changes and go on |
-| `n` | discard | keep the changes (any other key does too) |
-| `s` | unsaved | save the changes, then close |
-| `d` | unsaved | drop the changes and close |
-| `esc` | unsaved | go back to the dialog, the changes kept |
-| any text | picker | filter the methods |
-| `up` / `down` | picker | choose a method |
-| `enter` | picker | pick the method |
-| `ctrl+r` | picker | discover the methods again |
-| `esc` | picker | close the picker |
-| `esc` | picker-busy | cancel the discovery and close the picker |
-| `ctrl+r` | picker-failed | try again |
-| `esc` | picker-failed | close the picker |
-| `esc` | picker-no-target | close the picker |
-| `y` | template | replace the message with the template |
-| `n` | template | keep the message (any other key does too) |
-| `y` | leave | cancel the stream and go on |
-| `n` | leave | stay (any other key does too) |
-| any text | env-picker | filter the environments |
-| `up` / `down` | env-picker | choose an environment |
-| `enter` | env-picker | make the chosen environment active |
-| `ctrl+n` | env-picker | create an environment |
-| `ctrl+t` | env-picker | edit the chosen environment |
-| `ctrl+d` | env-picker | delete the chosen environment, after a question |
-| `esc` | env-picker | close the picker |
-| `esc` | env-picker-busy | close the picker while it loads |
-| `up` / `down` | env-editor | move between the name and the rows (`k` and `j` work too) |
-| `enter` | env-editor | edit the name or the cell (`i` works too) |
-| `a` | env-editor | add a row below and edit its name |
-| `x` | env-editor | delete the row |
-| `s` | env-editor | mark the row secret, or not (`space` works too) |
-| `v` | env-editor | show or hide a secret value |
-| `ctrl+s` | env-editor | save the environment |
-| `esc` | env-editor | close the editor, asking first when there are changes |
-| `enter` | env-edit | stop editing, keeping the text |
-| `esc` | env-edit | stop editing and put back what the field held |
-| `ctrl+s` | env-edit | save the environment |
-| `enter` | env-cell | stop editing, keeping the text |
-| `tab` | env-cell | keep the text and edit the next cell (`shift+tab` the one before) |
-| `esc` | env-cell | stop editing and put back what the cell held |
-| `ctrl+s` | env-cell | save the environment |
-| `up` / `down` | settings | move between the description, the auth and the variables |
-| `enter` | settings | edit the description or the field |
-| `left` / `right` | settings | choose the auth type, or move between a variable's name and value |
-| `a` | settings | add a variable below |
-| `x` | settings | delete the variable |
-| `s` | settings | mark the variable secret, or not |
-| `v` | settings | show or hide a secret value |
-| `ctrl+o` | settings | edit the description in your editor |
-| `ctrl+s` | settings | save the settings |
-| `esc` | settings | close the settings, asking first when there are changes |
-| `up` / `down` | folder-settings | move between the description and the auth |
-| `enter` | folder-settings | edit the description or the field |
-| `left` / `right` | folder-settings | choose the auth type |
-| `v` | folder-settings | show or hide a secret value |
-| `ctrl+o` | folder-settings | edit the description in your editor |
-| `ctrl+s` | folder-settings | save the settings |
-| `esc` | folder-settings | close the settings, asking first when there are changes |
-| `enter` | settings-edit | stop editing, keeping the text |
-| `esc` | settings-edit | stop editing and put back what the field held |
-| `ctrl+s` | settings-edit | save the settings |
-| `enter` | settings-cell | stop editing, keeping the text |
-| `tab` | settings-cell | keep the text and edit the next cell (`shift+tab` the one before) |
-| `esc` | settings-cell | stop editing and put back what the cell held |
-| `ctrl+s` | settings-cell | save the settings |
-| `esc` | settings-text | stop editing and show the description rendered |
-| `ctrl+o` | settings-text | edit the description in your editor |
-| `ctrl+s` | settings-text | save the settings |
-| `esc` | settings-busy | close the settings while they load, or after an error |
+| any text | Filter | filter the tree, or the history, by the text |
+| `enter` | Filter | keep the filter and give the keys back to the list |
+| `esc` | Filter | clear the filter |
+| `enter` | Rename / New environment | confirm the name |
+| `esc` | Rename / New environment | cancel |
+| `enter` | New request / New folder / New collection | create it with that name |
+| `esc` | New request / New folder / New collection | cancel |
+| `left` / `right` / `r` / `g` | New request (REST or gRPC) | choose REST or gRPC |
+| `enter` | New request (REST or gRPC) | go on to the name |
+| `esc` | New request (REST or gRPC) | cancel |
+| `up` / `down` | Move | choose the destination (`k` and `j` work too) |
+| `enter` | Move | move the item |
+| `esc` | Move | cancel |
+| `y` | Delete | delete the item |
+| `n` | Delete | cancel (any other key does too) |
+| `Y` | Delete (not empty) | delete the item and everything in it |
+| `n` | Delete (not empty) | cancel (any key other than `Y` or `y` cancels) |
+| `up` / `down` | Help | scroll (`pgup`, `pgdown`, `home` and `end` work too) |
+| `esc` / `q` / `?` | Help | close help |
+| `enter` | a request field | stop editing, keeping the text |
+| `esc` | a request field | stop editing and put back what the field held |
+| `ctrl+s` | a request field | send the request |
+| `enter` | a request table cell | stop editing, keeping the text |
+| `tab` | a request table cell | keep the text and edit the next cell (`shift+tab` the one before) |
+| `esc` | a request table cell | stop editing and put back what the cell held |
+| `ctrl+s` | a request table cell | send the request |
+| `esc` | the body or message | stop editing, keeping the text |
+| `ctrl+s` | the body or message | send the request |
+| `ctrl+o` | the body or message | edit the text in your editor |
+| `y` | Unsaved changes (request) | discard the changes and go on |
+| `n` | Unsaved changes (request) | keep the changes (any other key does too) |
+| `s` | Unsaved changes (environment, settings) | save the changes, then close |
+| `d` | Unsaved changes (environment, settings) | drop the changes and close |
+| `esc` | Unsaved changes (environment, settings) | go back to the dialog, the changes kept |
+| any text | Pick a method | filter the methods |
+| `up` / `down` | Pick a method | choose a method |
+| `enter` | Pick a method | pick the method |
+| `ctrl+r` | Pick a method | discover the methods again |
+| `esc` | Pick a method | close the picker |
+| `esc` | Pick a method (discovering) | cancel the discovery and close the picker |
+| `ctrl+r` | Pick a method (failed) | try again |
+| `esc` | Pick a method (failed) | close the picker |
+| `esc` | Pick a method (no server) | close the picker |
+| `y` | Template | replace the message with the template |
+| `n` | Template | keep the message (any other key does too) |
+| `y` | Open stream | cancel the stream and go on |
+| `n` | Open stream | stay (any other key does too) |
+| any text | Environment (list) | filter the environments |
+| `up` / `down` | Environment (list) | choose an environment |
+| `enter` | Environment (list) | make the chosen environment active |
+| `ctrl+n` | Environment (list) | create an environment |
+| `ctrl+t` | Environment (list) | edit the chosen environment |
+| `ctrl+d` | Environment (list) | delete the chosen environment, after a question |
+| `esc` | Environment (list) | close the picker |
+| `esc` | Environment (list, loading) | close the picker while it loads |
+| `up` / `down` | Environment (editor) | move between the name and the rows (`k` and `j` work too) |
+| `enter` | Environment (editor) | edit the name or the cell (`i` works too) |
+| `a` | Environment (editor) | add a row below and edit its name |
+| `x` | Environment (editor) | delete the row |
+| `s` | Environment (editor) | mark the row secret, or not (`space` works too) |
+| `v` | Environment (editor) | show or hide a secret value |
+| `ctrl+s` | Environment (editor) | save the environment |
+| `esc` | Environment (editor) | close the editor, asking first when there are changes |
+| `enter` | Environment (editor, name) | stop editing, keeping the text |
+| `esc` | Environment (editor, name) | stop editing and put back what the field held |
+| `ctrl+s` | Environment (editor, name) | save the environment |
+| `enter` | Environment (editor, cell) | stop editing, keeping the text |
+| `tab` | Environment (editor, cell) | keep the text and edit the next cell (`shift+tab` the one before) |
+| `esc` | Environment (editor, cell) | stop editing and put back what the cell held |
+| `ctrl+s` | Environment (editor, cell) | save the environment |
+| `up` / `down` | Settings (collection) | move between the description, the auth and the variables |
+| `enter` | Settings (collection) | edit the description or the field |
+| `left` / `right` | Settings (collection) | choose the auth type, or move between a variable's name and value |
+| `a` | Settings (collection) | add a variable below |
+| `x` | Settings (collection) | delete the variable |
+| `s` | Settings (collection) | mark the variable secret, or not |
+| `v` | Settings (collection) | show or hide a secret value |
+| `ctrl+o` | Settings (collection) | edit the description in your editor |
+| `ctrl+s` | Settings (collection) | save the settings |
+| `esc` | Settings (collection) | close the settings, asking first when there are changes |
+| `up` / `down` | Settings (folder) | move between the description and the auth |
+| `enter` | Settings (folder) | edit the description or the field |
+| `left` / `right` | Settings (folder) | choose the auth type |
+| `v` | Settings (folder) | show or hide a secret value |
+| `ctrl+o` | Settings (folder) | edit the description in your editor |
+| `ctrl+s` | Settings (folder) | save the settings |
+| `esc` | Settings (folder) | close the settings, asking first when there are changes |
+| `enter` | Settings (field) | stop editing, keeping the text |
+| `esc` | Settings (field) | stop editing and put back what the field held |
+| `ctrl+s` | Settings (field) | save the settings |
+| `enter` | Settings (cell) | stop editing, keeping the text |
+| `tab` | Settings (cell) | keep the text and edit the next cell (`shift+tab` the one before) |
+| `esc` | Settings (cell) | stop editing and put back what the cell held |
+| `ctrl+s` | Settings (cell) | save the settings |
+| `esc` | Settings (description) | stop editing and show the description rendered |
+| `ctrl+o` | Settings (description) | edit the description in your editor |
+| `ctrl+s` | Settings (description) | save the settings |
+| `esc` | Settings (loading) | close the settings while they load, or after an error |
 
-- `filter`: The filter (`/`).
-- `name`: The name prompt of a rename (`r`) and of a new environment.
-- `new-name`: The name prompt of a new request (`n`), folder or collection
+- **Filter**: The filter (`/`).
+- **Rename / New environment**: The name prompt of a rename (`r`) and of a new environment.
+- **New request / New folder / New collection**: The name prompt of a new request (`n`), folder or collection
   (`N`).
-- `kind`: The REST or gRPC choice (`n`).
-- `move`: The move dialog (`m`).
-- `delete`: The delete question (`d`), for a request or an empty collection
+- **New request (REST or gRPC)**: The REST or gRPC choice (`n`).
+- **Move**: The move dialog (`m`).
+- **Delete**: The delete question (`d`), for a request or an empty collection
   or folder.
-- `delete-all`: The delete question, for a collection or folder with
+- **Delete (not empty)**: The delete question, for a collection or folder with
   something in it.
-- `help`: Help (`?`).
-- `edit`: While a field of the request is edited.
-- `cell`: While a cell of one of the request's tables is edited.
-- `text`: While the body's text, or a gRPC message, is edited.
-- `discard`: The question about a request whose changes could not be saved,
+- **Help**: Help (`?`).
+- **a request field**: While a field of the request is edited.
+- **a request table cell**: While a cell of one of the request's tables is edited.
+- **the body or message**: While the body's text, or a gRPC message, is edited.
+- **Unsaved changes (request)**: The question about a request whose changes could not be saved,
   asked before quitting.
-- `unsaved`: The question about unsaved changes to an environment or to
+- **Unsaved changes (environment, settings)**: The question about unsaved changes to an environment or to
   settings.
-- `picker`: Pick a method (`ctrl+p`), with the methods listed.
-- `picker-busy`: Pick a method, while it discovers.
-- `picker-failed`: Pick a method, after a failure.
-- `picker-no-target`: Pick a method, for a request with no target yet.
-- `template`: The template question (`ctrl+g`).
-- `leave`: The question about an open stream.
-- `env-picker`: The environment picker (`ctrl+e`).
-- `env-picker-busy`: The environment picker, while it loads.
-- `env-editor`: The environment editor.
-- `env-edit`: The environment editor, while its name is edited.
-- `env-cell`: The environment editor, while a cell of its variables is
+- **Pick a method**: Pick a method (`ctrl+p`), with the methods listed.
+- **Pick a method (discovering)**: Pick a method, while it discovers.
+- **Pick a method (failed)**: Pick a method, after a failure.
+- **Pick a method (no server)**: Pick a method, for a request with no target yet.
+- **Template**: The template question (`ctrl+g`).
+- **Open stream**: The question about an open stream.
+- **Environment (list)**: The environment picker (`ctrl+e`).
+- **Environment (list, loading)**: The environment picker, while it loads.
+- **Environment (editor)**: The environment editor.
+- **Environment (editor, name)**: The environment editor, while its name is edited.
+- **Environment (editor, cell)**: The environment editor, while a cell of its variables is
   edited.
-- `settings`: The settings of a collection (`e`).
-- `folder-settings`: The settings of a folder (`e`).
-- `settings-edit`: The settings, while an auth field is edited.
-- `settings-cell`: The settings, while a cell of the variables is edited.
-- `settings-text`: The settings, while the description is edited.
-- `settings-busy`: The settings, while they load or after an error.
+- **Settings (collection)**: The settings of a collection (`e`).
+- **Settings (folder)**: The settings of a folder (`e`).
+- **Settings (field)**: The settings, while an auth field is edited.
+- **Settings (cell)**: The settings, while a cell of the variables is edited.
+- **Settings (description)**: The settings, while the description is edited.
+- **Settings (loading)**: The settings, while they load or after an error.
 
 ## The command line
 
@@ -1265,7 +1273,9 @@ The flags of `pigeon completion <shell>` are `-h, --help` and
 `<request>` is the request's reference: its path below `collections/`,
 without `.yaml`, as printed by `pigeon list` (for example
 `orders-api/create-order`). Variables are filled in from `--var`, then from
-the environment named by `--env`, then from the collection. Secret values
+the environment named by `--env`, then from the collection. `pigeon run`
+does not use the environment chosen in the interface with `ctrl+e`: without
+`--env` it uses no environment, whatever `config.yaml` names. Secret values
 never appear in error messages: they are shown as `***`. A call that could
 not connect names the server the request names, never the whole URL (for
 example `could not connect to 127.0.0.1:1: connection refused`). The
@@ -1715,7 +1725,9 @@ The request uses `{{base_url}}` and nothing gives it a value. In the interface
 the request pane underlines such a variable and its title counts them.
 
 - If an environment defines it, make that environment active: `ctrl+e` in
-  the interface, `--env <name>` on the command line.
+  the interface, `--env <name>` on the command line. The two are separate:
+  the environment chosen in the interface is not used by `pigeon run`, which
+  needs `--env` every time.
 - If none does, add it: `ctrl+e`, then `ctrl+t` on an environment (or
   `ctrl+n` for a new one), or add it to the collection's variables with `e`
   on the collection. On the command line `--var base_url=<value>` gives it a
@@ -1785,6 +1797,17 @@ A URL that is not one at all, such as `host:port/x` or `http://`, is not
 sent either. The interface says `Not sent: Invalid url "host:port/x"` and
 `pigeon run` prints `pigeon: invalid url "host:port/x"`: the URL is quoted
 as it was typed, not with the `http://` that was tried in front.
+
+### Emoji or wide characters push a border out of line
+
+pigeon gives every character the width Unicode gives it: two cells for a
+Chinese, Japanese or Korean character and for an emoji, and two for an emoji
+made of several joined together (a family, a flag, a skin tone), which it
+never splits when a name is cut to fit. A terminal, or a tmux older than the
+terminal inside it, that draws a joined emoji as its parts side by side
+shows that row wider than pigeon counted, and the border after it moves. The
+file is not affected. Use a terminal that draws such emoji as one character,
+or leave them out of names.
 
 ### Copying over SSH
 

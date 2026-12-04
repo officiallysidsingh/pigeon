@@ -22,7 +22,7 @@ type Options struct {
 	// OSC 52 escape and the system clipboard.
 	Clipboard func(text string) error
 	// Editor is the command that edits the file at path; nil uses the
-	// command in $EDITOR, or vi.
+	// command in $VISUAL or $EDITOR, or vi.
 	Editor func(path string) *exec.Cmd
 	// Getenv reads the environment; nil means an empty one.
 	Getenv func(string) string
