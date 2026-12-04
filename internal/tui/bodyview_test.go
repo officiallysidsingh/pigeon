@@ -7,6 +7,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
 )
@@ -116,23 +117,64 @@ func TestCutMarkersAreDim(t *testing.T) {
 	assert.Contains(t, row, m.st.dim.Render("…"))
 }
 
+// cutAt is the row a view w cells wide shows of line when it is scrolled
+// left cells.
+func cutAt(st styles, line string, left, w int) string {
+	b := newBody([]string{line}).reflow(st, w, false).resize(w, 1)
+	b.left = left
+	return b.View(st)[0]
+}
+
 func TestCutRowAHugeLine(t *testing.T) {
 	st := newStyles(true)
 	huge := "a" + strings.Repeat("é", 10<<20/2) // the cut falls inside a character
-	row := cutRow(st, huge, 40, 30, nil)
+	row := cutAt(st, huge, 40, 30)
 	assert.Equal(t, 30, displayWidth(row))
 	assert.True(t, strings.HasPrefix(row, "…") && strings.HasSuffix(row, "…"), row)
+	assert.Equal(t, "…"+strings.Repeat("é", 28)+"…", row)
 }
 
 func TestCutRowKeepsColours(t *testing.T) {
 	st := newStyles(false)
 	line := st.synString.Render(strings.Repeat("a", 50)) + st.synNumber.Render(strings.Repeat("b", 50))
-	row := cutRow(st, line, 45, 20, nil)
+	row := cutRow(st, line, 0, displayWidth(line), 45, 20, nil)
 	assert.Equal(t, 20, displayWidth(row))
 	assert.Equal(t, "…aaaa"+strings.Repeat("b", 14)+"…", ansi.Strip(row))
 	assert.Contains(t, row, "\x1b[", "the colours stay")
-	assert.Equal(t, 20, displayWidth(cutRow(st, line, 90, 20, nil)), "the end of the line has no marker at the right")
-	assert.NotContains(t, ansi.Strip(cutRow(st, line, 90, 20, nil)), "…"+strings.Repeat("b", 9)+"…")
+	end := cutRow(st, line, 0, displayWidth(line), 90, 20, nil)
+	assert.Equal(t, 20, displayWidth(end), "the end of the line has no marker at the right")
+	assert.NotContains(t, ansi.Strip(end), "…"+strings.Repeat("b", 9)+"…")
+}
+
+// TestCutMarkerOnTheLastHiddenCell: a line one cell wider than the view, or
+// two, has its marker, and one that just fits has none.
+func TestCutMarkerOnTheLastHiddenCell(t *testing.T) {
+	st := newStyles(true)
+	const w = 30
+	for _, tt := range []struct {
+		width  int
+		marked bool
+	}{{w - 1, false}, {w, false}, {w + 1, true}, {w + 2, true}} {
+		row := cutAt(st, strings.Repeat("x", tt.width), 0, w)
+		assert.Equal(t, w, displayWidth(row), "width %d", tt.width)
+		assert.Equal(t, tt.marked, strings.HasSuffix(row, "…"), "a line %d cells wide in a view of %d: %q", tt.width, w, row)
+	}
+}
+
+// TestCutRowOfWideGraphemes: a line of clusters that take many bytes for
+// each cell is cut at cluster boundaries wherever it is scrolled to.
+func TestCutRowOfWideGraphemes(t *testing.T) {
+	st := newStyles(true)
+	family := "\U0001F468\u200D\U0001F469\u200D\U0001F467" // two cells, eighteen bytes
+	line := strings.Repeat(family, 200)
+	row := cutAt(st, line, 0, 40)
+	assert.Equal(t, "", strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(row, family, ""), "…", "")), "whole clusters only: %q", row)
+	assert.Equal(t, 19, strings.Count(row, family), row)
+	far := cutAt(st, line, 100, 40)
+	assert.Equal(t, 40, displayWidth(far))
+	assert.True(t, strings.HasPrefix(far, "…") && strings.HasSuffix(far, "…"), far)
+	assert.Equal(t, 18, strings.Count(far, family), far)
+	assert.Equal(t, strings.Repeat(" ", 0), strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(far, family, ""), "…", "")), far)
 }
 
 func TestBodyViewScrolls(t *testing.T) {
@@ -160,4 +202,48 @@ func TestStreamViewTallNeedsMessages(t *testing.T) {
 	v := newStreamView().ending(failure{res: core.Result{Kind: core.KindGRPC, Err: strings.Repeat("it failed ", 60)}}, false).fit(st, 30, 3, true)
 	assert.Greater(t, v.size(), 3, "the ending alone is longer than the view")
 	assert.False(t, v.tall(), "with no messages there is none to count")
+}
+
+func TestCellIndex(t *testing.T) {
+	family := "\U0001F468\u200D\U0001F469\u200D\U0001F467"
+	line := strings.Repeat("ab日本"+family+"é", 3000)
+	ix := buildIndex(line)
+	assert.False(t, ix.esc)
+	assert.Equal(t, displayWidth(line), ix.total)
+	for k := range ix.cells {
+		assert.Equal(t, ix.cells[k], displayWidth(line[:ix.bytes[k]]), "mark %d", k)
+	}
+	for _, from := range []int{0, 1, 4095, 4096, 4097, 20000, ix.total - 5} {
+		text, off, cell := ix.slice(line, from, from+81)
+		assert.LessOrEqual(t, cell, from)
+		assert.Equal(t, line[off:off+len(text)], text)
+		assert.GreaterOrEqual(t, cell+displayWidth(text), min(from+81, ix.total), "from %d", from)
+		assert.Equal(t, cell, displayWidth(line[:off]))
+	}
+	for _, off := range []int{0, 5, 9000, len(line) - 1} {
+		assert.Equal(t, displayWidth(line[:off]), ix.cellAt(line, off), "byte %d", off)
+	}
+}
+
+func TestCellIndexOfAColouredLineHasOnlyItsWidth(t *testing.T) {
+	st := newStyles(false)
+	line := st.synString.Render(strings.Repeat("a", indexMin))
+	b := newBody([]string{line, "short"}).reflow(st, 20, false).resize(20, 2)
+	require.Contains(t, b.ix, 0)
+	assert.True(t, b.ix[0].esc)
+	assert.Equal(t, indexMin, b.maxW)
+	rows := b.View(st)
+	assert.Equal(t, "short", strings.TrimSpace(ansi.Strip(rows[1])))
+	assert.True(t, strings.HasSuffix(ansi.Strip(rows[0]), "…"))
+	at, width := b.withMatches([]match{{0, 7, 9}}, 0).matchCells(match{0, 7, 9})
+	assert.Equal(t, []int{7, 2}, []int{at, width})
+}
+
+func TestMatchCellsOfALongLine(t *testing.T) {
+	st := newStyles(true)
+	line := strings.Repeat("é", indexMin) // two bytes, one cell
+	b := newBody([]string{line}).reflow(st, 20, false).resize(20, 1)
+	require.Contains(t, b.ix, 0)
+	at, width := b.matchCells(match{0, 2 * 5000, 2 * 5003})
+	assert.Equal(t, []int{5000, 3}, []int{at, width})
 }

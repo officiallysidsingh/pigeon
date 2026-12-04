@@ -514,9 +514,9 @@ func TestBodyViewReveal(t *testing.T) {
 	assert.Zero(t, wrapped.left)
 	assert.Equal(t, wrapped.top, wrapped.reveal(mt).top)
 
-	assert.Equal(t, 7, leftFor("0123456789NEEDLE", match{start: 10, end: 16}, 7, 20), "in view")
-	assert.Equal(t, 8, leftFor("0123456789NEEDLE", match{start: 10, end: 16}, 20, 10), "scrolled too far")
-	assert.Equal(t, 0, leftFor("NEEDLE", match{start: 0, end: 6}, 3, 10), "back to the start")
+	assert.Equal(t, 7, leftFor(10, 6, 7, 20), "in view")
+	assert.Equal(t, 8, leftFor(10, 6, 20, 10), "scrolled too far")
+	assert.Equal(t, 0, leftFor(0, 6, 3, 10), "back to the start")
 }
 
 func TestHitsInWrappedRows(t *testing.T) {
@@ -565,4 +565,106 @@ func TestEscInTheResponseWithoutASearchDoesWhatEscDoesElsewhere(t *testing.T) {
 	assert.False(t, m.resp.search.kept)
 	m = press(t, m, "esc")
 	assert.False(t, m.resp.search.kept)
+}
+
+func TestHitsInWrappedRowsOfWideGraphemes(t *testing.T) {
+	st := newStyles(true)
+	family := "\U0001F468\u200D\U0001F469\u200D\U0001F467"
+	line := strings.Repeat(family, 200)
+	b := newBody([]string{line}).reflow(st, 41, true).resize(41, 20)
+	b = b.withMatches(findMatches([]string{line}, family), 0)
+	marked := 0
+	for _, r := range b.View(st) {
+		marked += strings.Count(r, "\x1b[7;4m"+family) + strings.Count(r, "\x1b[7m"+family)
+	}
+	assert.Equal(t, 200, marked, "every cluster is marked, whole")
+}
+
+func TestSearchKeysThatLeaveTheQueryAloneDoNotSearchAgain(t *testing.T) {
+	m := typed(t, press(t, searched(t, 30), "/"), "or")
+	gen := m.resp.search.gen
+	for _, key := range []string{"left", "right", "home", "end", "ctrl+a", "ctrl+e"} {
+		next, cmd := m.Update(keyMsg(key))
+		m = next.(Model)
+		assert.Equal(t, gen, m.resp.search.gen, key)
+		assert.Equal(t, "or", m.resp.search.query, key)
+		_ = cmd
+	}
+	m = typed(t, m, "d")
+	assert.Equal(t, gen+1, m.resp.search.gen, "a key that changes it does")
+	m = send(t, m, tea.PasteMsg{Content: ""}).m
+	assert.Equal(t, gen+1, m.resp.search.gen, "and an empty paste does not")
+}
+
+func TestStepBeforeTheMatchesComeSaysItIsStillSearching(t *testing.T) {
+	m := searched(t, asyncSearchLines+10)
+	m = press(t, m, "/")
+	next, _ := m.Update(keyMsg("o"))
+	m = press(t, next.(Model), "enter")
+	require.True(t, m.resp.search.busy)
+	for _, key := range []string{"n", "N"} {
+		m = press(t, m, key)
+		assert.Equal(t, searchingNote, m.passing, key)
+	}
+}
+
+func TestSearchOfOneLongLineRunsInACommand(t *testing.T) {
+	assert.False(t, long([]string{"short", "lines"}))
+	assert.True(t, long([]string{strings.Repeat("a", asyncSearchBytes+1)}))
+	assert.True(t, long(make([]string, asyncSearchLines+1)))
+
+	f := sampleFake()
+	f.result = restBody(strings.Repeat("a", 2<<20))
+	m := press(t, sendPlain(t, f), "/")
+	next, cmd := m.Update(keyMsg("a"))
+	require.NotNil(t, cmd, "two MiB on one line is searched in a command")
+	assert.True(t, next.(Model).resp.search.busy)
+}
+
+// longStream is a stream, followed, that has more lines than a search looks
+// through in Update.
+func longStream(t *testing.T, s *fakeStream) (Model, tea.Cmd) {
+	t.Helper()
+	m, read := openStream(t, streamFake("Count", s))
+	s.emit(received(1, `{"text":"needle early"}`))
+	m, read = pump(t, m, read, 1)
+	entry := make([]string, asyncSearchLines)
+	for i := range entry {
+		entry[i] = "  filler"
+	}
+	m.resp.stream.view = m.resp.stream.view.push(m.st, entry, 0, 0)
+	return m, read
+}
+
+func TestSearchInAStreamOfManyLinesRunsInACommand(t *testing.T) {
+	s := newFakeStream()
+	m, read := longStream(t, s)
+	m = press(t, m, "/")
+	next, cmd := m.Update(keyMsg("n"))
+	m = next.(Model)
+	require.NotNil(t, cmd, "so many lines are searched in a command, a stream's too")
+	require.True(t, m.resp.search.busy)
+	answer := cmd().(searchedMsg)
+	assert.Equal(t, m.resp.search.gen, answer.gen)
+
+	// a message comes while the command runs; one of the lines it searched
+	// is forgotten
+	s.emit(received(2, `{"text":"needle late"}`))
+	m, read = pump(t, m, read, 1)
+	ms, _ := m.found()
+	require.Len(t, ms, 1, "the lines that came were searched as they came")
+	v := m.resp.stream.view
+	v.lineBase += 4 // the message with the early match
+	v.lines = v.lines[4:]
+	v.counts[0] -= 4
+	m.resp.stream.view = v
+	m = m.gotSearched(answer)
+	ms, _ = m.found()
+	assert.False(t, m.resp.search.busy)
+	assert.Len(t, ms, 1, "what the command found, less the forgotten lines, and what came since")
+	for _, mt := range ms {
+		assert.GreaterOrEqual(t, mt.line, m.resp.stream.view.lineBase)
+	}
+	s.Cancel()
+	_ = settle(t, m, read)
 }

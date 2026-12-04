@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
 )
@@ -154,4 +155,42 @@ func TestHistoryDateStaysAboveTheSelection(t *testing.T) {
 			assert.False(t, strings.HasPrefix(rows[1], "> 23:00"), "the cue must not hide the date: %q", rows[:3])
 		}
 	}
+}
+
+// TestHistoryDateNeverPutsTheSelectionOnACue: with a list three rows tall the
+// date above the selection cannot be had without the selection under the cue
+// at the bottom, so the date gives way.
+func TestHistoryDateNeverPutsTheSelectionOnACue(t *testing.T) {
+	f := sampleFake()
+	f.history = manyEntries(30)
+	m := press(t, wide(t, f), "H")
+	for _, rows := range []int{3, 4, 5} {
+		m.layout.Sidebar.H = rows + 2
+		require.Equal(t, rows, m.historyHeight())
+		lines := m.historyLines()
+		for at, l := range lines {
+			if l.entry < 0 {
+				continue
+			}
+			m.hist.cursor = l.entry
+			m.syncHistory()
+			row := at - m.hist.offset
+			assert.GreaterOrEqual(t, row, 0, "h=%d line %d: in view", rows, at)
+			assert.Less(t, row, rows, "h=%d line %d: in view", rows, at)
+			if len(lines) > rows && rows >= minCued {
+				below := min(len(lines)-m.hist.offset-rows, 1)
+				assert.LessOrEqual(t, row, rows-1-below, "h=%d line %d: not on the cue below", rows, at)
+				above := min(m.hist.offset, 1)
+				assert.GreaterOrEqual(t, row, above, "h=%d line %d: not on the cue above", rows, at)
+			}
+		}
+	}
+}
+
+func TestRevealDate(t *testing.T) {
+	assert.Equal(t, 8, revealDate(3, 10, 30, 5), "room for the date, the selection and a cue")
+	assert.Equal(t, 3, revealDate(3, 10, 30, 3), "no room for all three: unchanged")
+	assert.Equal(t, 3, revealDate(3, 10, 30, 2), "too short for cues")
+	assert.Equal(t, 8, revealDate(3, 10, 12, 5), "the end of the list has no cue below")
+	assert.Equal(t, 0, revealDate(3, 1, 30, 3), "the very top")
 }

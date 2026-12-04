@@ -4,7 +4,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
 )
@@ -32,15 +31,28 @@ type bodyView struct {
 	// the one in hand: an index of matches.
 	matches []match
 	cur     int
-	// measure is how wide a row is; a test counts what is measured.
+	// ix has the cell index of each line too long to be measured whole at
+	// every frame, by its number.
+	ix map[int]*cellIndex
+	// measure is how wide a row is, and probe is told how many bytes of a
+	// line are looked at to draw one row of it: a test counts both.
 	measure func(string) int
+	probe   func(int)
 }
 
 // newBody is the view of lines, scrolled to the top left, not wrapped yet.
 func newBody(lines []string) bodyView {
 	b := bodyView{lines: lines, rows: lines, measure: displayWidth}
-	for _, l := range lines {
-		b.maxW = max(b.maxW, displayWidth(l))
+	for i, l := range lines {
+		if len(l) <= indexMin {
+			b.maxW = max(b.maxW, displayWidth(l))
+			continue
+		}
+		if b.ix == nil {
+			b.ix = map[int]*cellIndex{}
+		}
+		b.ix[i] = buildIndex(l)
+		b.maxW = max(b.maxW, b.ix[i].total)
 	}
 	return b
 }
@@ -134,16 +146,32 @@ func (b bodyView) reveal(mt match) bodyView {
 		b.top = row - b.h/2
 	}
 	if !b.wrapped {
-		b.left = leftFor(ansi.Strip(b.lines[mt.line]), mt, b.left, b.w)
+		at, width := b.matchCells(mt)
+		b.left = leftFor(at, width, b.left, b.w)
 	}
 	return b.clamp()
 }
 
+// matchCells is the cell where mt starts in its line, and how many cells it
+// covers. A line with an index is not measured from its start.
+func (b bodyView) matchCells(mt match) (at, width int) {
+	line := b.lines[mt.line]
+	if ix := b.ix[mt.line]; ix != nil && !ix.esc {
+		return ix.cellAt(line, mt.start), displayWidth(line[mt.start:mt.end])
+	}
+	return textCells(ansi.Strip(line), mt)
+}
+
+// textCells is the cell where mt starts in text, and how many it covers.
+func textCells(text string, mt match) (at, width int) {
+	return displayWidth(text[:mt.start]), displayWidth(text[mt.start:mt.end])
+}
+
 // leftFor is how many cells of text to scroll away, from the left now, to
-// show mt in a view w cells wide: the same, when it is in view.
-func leftFor(text string, mt match, left, w int) int {
-	at := displayWidth(text[:mt.start])
-	if at >= left && at+displayWidth(text[mt.start:mt.end]) <= left+w {
+// show a match that starts at cell at and covers width cells in a view w
+// cells wide: the same, when it is in view.
+func leftFor(at, width, left, w int) int {
+	if at >= left && at+width <= left+w {
 		return left
 	}
 	return max(at-w/4, 0)
@@ -193,14 +221,46 @@ func (b bodyView) View(st styles) []string {
 	end := min(b.top+b.h, len(b.rows))
 	out := make([]string, 0, max(end-b.top, 0))
 	for i := b.top; i < end; i++ {
-		hits := b.hits(i)
+		text, cell, total, base := b.window(i)
+		hits := b.hitsIn(i, text, cell, base)
 		if b.wrapped {
-			out = append(out, b.fitRow(markCells(st, b.rows[i], hits)))
+			out = append(out, b.fitRow(markCells(st, text, hits)))
 		} else {
-			out = append(out, cutRow(st, b.rows[i], b.left, b.w, hits))
+			out = append(out, cutRow(st, text, cell, total, b.left, b.w, hits))
 		}
 	}
 	return out
+}
+
+// saw tells the probe, which a test sets, that n more units of work were
+// done for a frame: bytes of a line looked at, or matches looked at.
+func (b bodyView) saw(n int) {
+	if b.probe != nil {
+		b.probe(n)
+	}
+}
+
+// window is the part of row i that a frame needs: all of a row that is
+// wrapped, or of a line that is short; else, of a long line with an index,
+// the stretch that holds the cells in view, as plain text. It says at which
+// cell of the row that part starts, how wide the whole row is (not for a
+// wrapped row) and at which byte of its line the part starts.
+func (b bodyView) window(i int) (text string, cell, total, base int) {
+	row := b.rows[i]
+	defer func() { b.saw(len(text)) }()
+	from := b.spanOf(i).from // not 0 for a row of a wrapped line a stream gave
+	if b.wrapped {
+		return row, 0, 0, from
+	}
+	ix := b.ix[i]
+	switch {
+	case ix == nil:
+		return row, 0, displayWidth(row), from
+	case ix.esc:
+		return row, 0, ix.total, from
+	}
+	text, base, cell = ix.slice(row, b.left, b.left+b.w+1)
+	return text, cell, ix.total, base
 }
 
 // spanOf is where in its line the text of row i is.
@@ -220,19 +280,28 @@ type cellRange struct {
 
 // hits are the cells of row i that the matches cover, counted from the
 // start of the row as it is, a lead of a row that continues a line
-// included. A match too far along a long line to be in view is not
-// looked for.
+// included.
 func (b bodyView) hits(i int) []cellRange {
+	text, cell, _, base := b.window(i)
+	return b.hitsIn(i, text, cell, base)
+}
+
+// hitsIn is hits for the part of row i that window gave: text, which starts
+// at the given cell of the row and at the given byte of the line. Matches
+// before it are skipped by a search, not walked past, and those past the
+// cells in view are not looked for.
+func (b bodyView) hitsIn(i int, text string, cell, base int) []cellRange {
 	sp := b.spanOf(i)
-	k := firstFrom(b.matches, sp.line)
+	k := b.firstHit(sp.line, base)
 	if k >= len(b.matches) || b.matches[k].line != sp.line {
 		return nil
 	}
+	text, cell = plainRow(text, sp, cell)
 	reach := b.left + b.w
-	text, cell := rowText(b.rows[i], sp, reach)
 	var out []cellRange
 	for pos := 0; k < len(b.matches) && b.matches[k].line == sp.line && cell < reach; k++ {
-		from, to, ok := clipMatch(b.matches[k], sp, len(text))
+		b.saw(1)
+		from, to, ok := clipMatch(b.matches[k], base, sp.to, len(text))
 		if !ok {
 			break
 		}
@@ -249,28 +318,39 @@ func (b bodyView) hits(i int) []cellRange {
 	return out
 }
 
-// rowText is the text of a row, without its colours and without the lead
-// of a row that continues a line, as far as reach cells need, and the cell
-// where that text starts.
-func rowText(row string, sp span, reach int) (string, int) {
-	text := ansi.Strip(head(row, reach+1))
+// plainRow is text without its colours, and without the lead of a row that
+// continues a line, with the cell it starts at.
+func plainRow(text string, sp span, cell int) (string, int) {
+	text = ansi.Strip(text)
 	if sp.from > 0 {
 		return strings.TrimPrefix(text, wrapLead), wrapLeadW
 	}
-	return text, 0
+	return text, cell
 }
 
-// clipMatch is the part of mt that is in the text of a row spanning sp, as
-// byte offsets into that text of n bytes; ok is false when the match starts
-// beyond the row, and so every later one does.
-func clipMatch(mt match, sp span, n int) (from, to int, ok bool) {
-	from = mt.start - sp.from
-	if from >= n || (sp.to >= 0 && mt.start >= sp.to) {
+// firstHit is the index of the first of the matches that is on line, or
+// after it, and ends after byte from of it; matches are in order and do not
+// overlap, so that this is a search and not a walk.
+func (b bodyView) firstHit(line, from int) int {
+	return sort.Search(len(b.matches), func(i int) bool {
+		b.saw(1)
+		mt := b.matches[i]
+		return mt.line > line || (mt.line == line && mt.end > from)
+	})
+}
+
+// clipMatch is the part of mt that is in text of n bytes, which starts at
+// byte base of its line and ends before byte limit of it (no end when limit
+// is below 0), as byte offsets into text; ok is false when the match
+// starts beyond it, and so every later one does.
+func clipMatch(mt match, base, limit, n int) (from, to int, ok bool) {
+	from = mt.start - base
+	if from >= n || (limit >= 0 && mt.start >= limit) {
 		return 0, 0, false
 	}
-	to = min(mt.end-sp.from, n)
-	if sp.to >= 0 {
-		to = min(to, sp.to-sp.from)
+	to = min(mt.end-base, n)
+	if limit >= 0 {
+		to = min(to, limit-base)
 	}
 	return from, to, true
 }
@@ -311,33 +391,85 @@ func (b bodyView) fitRow(row string) string {
 	return row + strings.Repeat(" ", max(b.w-b.measure(row), 0))
 }
 
-// cutRow is the w cells of line from the left-th on, exactly w wide, with
+// cutRow is the w cells of a line from the left-th on, exactly w wide, with
 // the cells hits cover marked as matches. Where the line goes on past either
-// end a dim … stands in the cell at that end.
-func cutRow(st styles, line string, left, w int, hits []cellRange) string {
-	seen := ansi.Truncate(head(line, left+w+1), left+w+1, "") // a cell past the view, to see that there is more
-	row := markCells(st, firstCells(fromCell(seen, left), w), shifted(hits, left, w))
-	if len(seen) < len(line) {
+// end a dim … stands in the cell at that end. The line is given as text,
+// which starts at cell cell0 of it, no further on than left, and reaches at
+// least a cell past the view; total is how wide the whole line is.
+func cutRow(st styles, text string, cell0, total, left, w int, hits []cellRange) string {
+	row := markCells(st, firstCells(fromCell(text, left-cell0), w), shifted(hits, left, w))
+	if total > left+w {
 		row = firstCells(row, w-1) + st.dim.Render("…")
 	}
-	if left > 0 && displayWidth(seen) > left {
+	if left > 0 && total > left {
 		row = st.dim.Render("…") + fromCell(row, 1)
 	}
 	return row
 }
 
-// head is the start of line that holds at least need cells, so that a line
-// of any length is never measured whole: a line with no escapes in it is
-// cut short, at a character, to what no more than need cells can take.
-func head(line string, need int) string {
-	limit := need*4 + 64
-	if len(line) <= limit || strings.IndexByte(line, 0x1b) >= 0 {
-		return line
+// indexMin is how long, in bytes, a line is when it is given a cell index;
+// a message of a stream, and a coloured body, are shorter lines than this
+// or have escapes in them, as the wider ones do.
+const (
+	indexMin  = 256 << 10
+	indexStep = 4096
+)
+
+// cellIndex says where in a long line its cells are, so that any stretch of
+// it can be drawn from the nearest mark instead of from its start: every
+// indexStep cells, at the first character boundary there, the byte and the
+// cell. A line with escapes in it has no marks, only its width: it is
+// shorter than a coloured body is allowed to be.
+type cellIndex struct {
+	total        int
+	esc          bool
+	bytes, cells []int
+}
+
+// buildIndex indexes line, which is walked once.
+func buildIndex(line string) *cellIndex {
+	if strings.IndexByte(line, ansi.ESC) >= 0 {
+		return &cellIndex{esc: true, total: displayWidth(line)}
 	}
-	for !utf8.RuneStart(line[limit]) {
-		limit--
+	ix := &cellIndex{}
+	parser, state := ansi.NewParser(), byte(0)
+	pos, cell, next := 0, 0, 0
+	for pos < len(line) {
+		if cell >= next {
+			ix.bytes, ix.cells, next = append(ix.bytes, pos), append(ix.cells, cell), cell+indexStep
+		}
+		end := min(len(line), pos+next-cell)
+		run := pos
+		for run < end && line[run] >= 0x20 && line[run] < 0x7f {
+			run++
+		}
+		if run > pos {
+			cell, pos, state = cell+run-pos, run, 0
+			continue
+		}
+		_, width, n, nx := ansi.DecodeSequence(line[pos:], state, parser)
+		pos, cell, state = pos+n, cell+width, nx
 	}
-	return line[:limit]
+	ix.total = cell
+	return ix
+}
+
+// slice is the part of line from the last mark at or before cell from to
+// the first one at or after cell to, with the byte and the cell it starts
+// at.
+func (ix *cellIndex) slice(line string, from, to int) (text string, off, cell int) {
+	k := max(sort.Search(len(ix.cells), func(i int) bool { return ix.cells[i] > from })-1, 0)
+	end := len(line)
+	if j := sort.Search(len(ix.cells), func(i int) bool { return ix.cells[i] >= to }); j < len(ix.cells) {
+		end = ix.bytes[j]
+	}
+	return line[ix.bytes[k]:end], ix.bytes[k], ix.cells[k]
+}
+
+// cellAt is the cell of line where byte off is.
+func (ix *cellIndex) cellAt(line string, off int) int {
+	k := max(sort.Search(len(ix.bytes), func(i int) bool { return ix.bytes[i] > off })-1, 0)
+	return ix.cells[k] + displayWidth(line[ix.bytes[k]:off])
 }
 
 // thousands writes n with a comma between each three digits.

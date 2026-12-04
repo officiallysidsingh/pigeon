@@ -522,7 +522,7 @@ is nowhere in the tab says `No match for "xyz"`. Matches are found in the
 text as it is shown, not in the escape codes of its colours, and a match
 split across two rows of a wrapped line is marked on both. In a stream the
 search follows the messages as they arrive. Switching tabs with `[` and `]`
-or `tab` keeps the query and searches the tab now shown.
+keeps the query and searches the tab now shown.
 
 A Headers or Trailers tab with nothing in it says `No headers.` or
 `No trailers.`

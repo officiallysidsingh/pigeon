@@ -149,7 +149,8 @@ func (v streamView) reveal(mt match) streamView {
 	v.top = max(min(v.top, bottom), 0)
 	v.follow = v.top == bottom
 	if !v.wrapped {
-		v.pager.left = leftFor(ansi.Strip(v.lines[mt.line-v.lineBase]), match{start: mt.start, end: mt.end}, v.pager.left, v.pager.w)
+		at, width := textCells(ansi.Strip(v.lines[mt.line-v.lineBase]), mt)
+		v.pager.left = leftFor(at, width, v.pager.left, v.pager.w)
 	}
 	return v
 }

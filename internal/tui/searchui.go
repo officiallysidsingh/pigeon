@@ -24,12 +24,16 @@ type searchState struct {
 // asyncSearchLines is how many lines a search looks through in Update; with
 // more it runs in a command, which the next search or the end of this one
 // cancels by its number, as a send is.
-const asyncSearchLines = 50000
+const (
+	asyncSearchLines = 50000
+	asyncSearchBytes = 1 << 20
+)
 
 // The notes a search leaves in the footer.
 const (
 	wrappedTop    = "Search wrapped to the top"
 	wrappedBottom = "Search wrapped to the bottom"
+	searchingNote = "Still searching"
 )
 
 // searchedMsg carries the matches of a search of the tab shown when it was
@@ -128,8 +132,18 @@ func (m Model) searchKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	case "esc":
 		return m.clearSearch(), nil
 	}
+	return m.typeSearch(msg)
+}
+
+// typeSearch gives msg to the prompt, and looks again when what it holds is
+// not what it held.
+func (m Model) typeSearch(msg tea.Msg) (Model, tea.Cmd) {
+	before := m.resp.search.f.Value()
 	var cmd tea.Cmd
 	m.resp.search.f, cmd = m.resp.search.f.Update(msg)
+	if m.resp.search.f.Value() == before {
+		return m, cmd
+	}
 	m, find := m.runSearch(m.resp.search.f.Value())
 	return m, tea.Batch(cmd, find)
 }
@@ -140,30 +154,42 @@ func (m Model) onPaste(msg tea.PasteMsg) (Model, tea.Cmd) {
 	if !m.resp.search.prompt {
 		return m.paste(msg), nil
 	}
-	var cmd tea.Cmd
-	m.resp.search.f, cmd = m.resp.search.f.Update(msg)
-	m, find := m.runSearch(m.resp.search.f.Value())
-	return m, tea.Batch(cmd, find)
+	return m.typeSearch(msg)
 }
 
-// runSearch looks for query in the tab shown: here when it has few lines,
-// else in a command. The matches are marked as they come.
+// runSearch looks for query in the tab shown: here when it is short, else
+// in a command. The matches are marked as they come.
 func (m Model) runSearch(query string) (Model, tea.Cmd) {
 	m.resp.search.gen++
 	m.resp.search.query, m.resp.search.busy = query, false
-	lines := m.searchLines()
-	if m.onStream() { // its lines move as messages arrive, so the matches are found at once
-		return m.gotMatches(offsetMatches(findMatches(plainLines(lines), query), m.resp.stream.view.lineBase)), nil
+	lines, base := m.searchLines(), 0
+	if m.onStream() { // the line numbers of its matches count from the first line ever kept
+		base = m.resp.stream.view.lineBase
 	}
-	if len(lines) <= asyncSearchLines {
-		return m.gotMatches(findMatches(plainLines(lines), query)), nil
+	if !long(lines) {
+		return m.gotMatches(offsetMatches(findMatches(plainLines(lines), query), base)), nil
 	}
 	m.resp.search.busy = true
 	m = m.markFound(query, nil, 0, false)
 	send, gen, tab := m.resp.gen, m.resp.search.gen, m.resp.tab
 	return m, func() tea.Msg {
-		return searchedMsg{send: send, gen: gen, tab: tab, matches: findMatches(plainLines(lines), query)}
+		return searchedMsg{send: send, gen: gen, tab: tab, matches: offsetMatches(findMatches(plainLines(lines), query), base)}
 	}
+}
+
+// long reports whether lines are too many, or too long, to look through in
+// Update.
+func long(lines []string) bool {
+	if len(lines) > asyncSearchLines {
+		return true
+	}
+	size := 0
+	for _, l := range lines {
+		if size += len(l); size > asyncSearchBytes {
+			return true
+		}
+	}
+	return false
 }
 
 // gotSearched marks the matches a command found, unless the search has
@@ -174,6 +200,13 @@ func (m Model) gotSearched(msg searchedMsg) Model {
 		return m
 	}
 	m.resp.search.busy = false
+	if m.onStream() {
+		// messages came while the command ran: those it found of lines since
+		// forgotten are dropped, and those of the lines that came are already
+		// found, as they came
+		v := m.resp.stream.view
+		msg.matches = append(slices.Clone(msg.matches[firstFrom(msg.matches, v.lineBase):]), v.matches...)
+	}
 	return m.gotMatches(msg.matches)
 }
 
@@ -229,6 +262,9 @@ func (m Model) stepSearch(dir int) (Model, tea.Cmd) {
 	ms, cur := m.found()
 	switch {
 	case !m.resp.search.kept:
+		return m, nil
+	case m.resp.search.busy:
+		m.passing = searchingNote
 		return m, nil
 	case len(ms) == 0:
 		m.passing = noMatch(m.resp.search.query)

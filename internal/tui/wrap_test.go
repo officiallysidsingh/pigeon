@@ -251,3 +251,55 @@ func TestStreamWrapsEverythingThatIsKept(t *testing.T) {
 	m = press(t, m, "down", "w")
 	assert.Contains(t, responsePane(m)[2], "#4 ", "the line at the top stays")
 }
+
+// frameWork is how much work drawing one frame of b does, in units of bytes
+// of the line looked at and matches looked at, and the rows it draws.
+func frameWork(t *testing.T, st styles, b bodyView) (int, []string) {
+	t.Helper()
+	work := 0
+	b.probe = func(n int) { work += n }
+	rows := b.View(st)
+	require.NotEmpty(t, rows)
+	require.Positive(t, work, "the work is counted")
+	return work, rows
+}
+
+// TestHugeLineFramesDoNotGrowWithThePlace: drawing a frame of a line of
+// 10 MiB looks at no more than the view and a mark's reach of it, at the
+// start, far along, and with a search that has a million matches; nothing is
+// timed, the work is counted.
+func TestHugeLineFramesDoNotGrowWithThePlace(t *testing.T) {
+	st := newStyles(true)
+	const w, h = 80, 10
+	huge := strings.Repeat("0123456789", 1<<20) // 10 MiB
+	matches := findMatches([]string{huge}, "789")
+	require.Len(t, matches, 1<<20)
+	last := matches[len(matches)-1]
+	// a frame looks at a few marks' worth of the line for each row it
+	// draws, and at the matches it takes to find those in view
+	bound := 4*(w+2*indexStep) + 64
+
+	cut := newBody([]string{huge}).reflow(st, w, false).resize(w, h)
+	require.False(t, cut.wrapped)
+	for name, left := range map[string]int{"start": 0, "far": 9_000_000, "end": cut.maxW} {
+		cut.left = left
+		cut = cut.clamp()
+		work, rows := frameWork(t, st, cut.withMatches(matches, 0))
+		assert.LessOrEqual(t, work, bound, "cut, scrolled to the %s", name)
+		assert.Equal(t, w, displayWidth(rows[0]), name)
+	}
+
+	revealed := cut.withMatches(matches, len(matches)-1).reveal(last)
+	assert.Greater(t, revealed.left, 9_000_000, "a match far along is scrolled to")
+	work, rows := frameWork(t, st, revealed)
+	assert.LessOrEqual(t, work, bound, "cut, a match revealed")
+	assert.Contains(t, rows[0], "\x1b[7;4m789", "and the one in hand is marked there")
+
+	wrapped := newBody([]string{huge}).reflow(st, w, true).resize(w, h).withMatches(matches, len(matches)-1).reveal(last)
+	require.True(t, wrapped.wrapped)
+	work, rows = frameWork(t, st, wrapped)
+	assert.LessOrEqual(t, work, bound, "wrapped, a match revealed")
+	assert.Contains(t, strings.Join(rows, "\n"), "\x1b[7;4m789")
+	work, _ = frameWork(t, st, wrapped.scroll("top"))
+	assert.LessOrEqual(t, work, bound, "wrapped, at the top")
+}
