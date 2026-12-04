@@ -26,7 +26,7 @@ A request is named by its reference: the path of its file below
 `collections/`, without the extension, such as `orders-api/create-order`.
 `pigeon list` prints the references of every request.
 
-Three environment variables are read:
+Four environment variables are read:
 
 | Variable | Used for |
 | --- | --- |
@@ -990,12 +990,13 @@ under the message (cut to the window's width): `y` quits without the edits,
 The question of the environment editor and of the settings is shown the
 same way, with its own keys, `s`, `d` and `esc`.
 
-With `NO_COLOR` set to a non-empty value no colour and no text attribute is
-used. Nothing is shown by colour alone, so the screen reads the same: the
+With `NO_COLOR` set to a non-empty value no colour is used, and the only
+text attributes are those of a search match: reverse video, and underlined too
+for the match in hand. Nothing is shown by colour alone, so the screen reads
+the same: the
 focused pane's title starts with `▶`, the active tab is in brackets, the
 selected row starts with `>`, and the title of the request pane counts the
-variables that have no value (their underline is an attribute, so it goes
-with the colour).
+variables that have no value (their underline goes with the colour).
 
 ### The theme
 
@@ -1135,7 +1136,9 @@ Keys of the response pane.
 #### Text fields
 
 Editing keys of the name prompts and the filter, and of every one-line field.
-Any other key types its text. A word ends at a space. Terminals send the
+Any other key types its text. A word ends at a space and at each of
+`/ ? & = . : # @ - _`, as it does when a request's fields are edited
+(a hidden value is one word). Terminals send the
 word keys in different forms, so each is bound in all of them: `alt` or
 `ctrl` with an arrow, and `alt+b` and `alt+f`, which is what option with an
 arrow sends in the macOS Terminal.
