@@ -75,10 +75,10 @@ func TestBuildAllMethods(t *testing.T) {
 // TestBuildAcceptsAnyMethodToken: any token of RFC 9110 is a method, and is
 // sent in upper case.
 func TestBuildAcceptsAnyMethodToken(t *testing.T) {
-	for in, want := range map[string]string{"get": "GET", "TRACE": "TRACE", "hello": "HELLO", "m-search": "M-SEARCH", " post ": "POST"} {
-		req, err := rest.Build(context.Background(), spec(in, "http://example.com"))
-		require.NoError(t, err, in)
-		require.Equal(t, want, req.Method, in)
+	for _, c := range [][2]string{{"get", "GET"}, {"TRACE", "TRACE"}, {"hello", "HELLO"}, {"m-search", "M-SEARCH"}, {" post ", "POST"}} {
+		req, err := rest.Build(context.Background(), spec(c[0], "http://example.com"))
+		require.NoError(t, err, c[0])
+		require.Equal(t, c[1], req.Method, c[0])
 	}
 }
 

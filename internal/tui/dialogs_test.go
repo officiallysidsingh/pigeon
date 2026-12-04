@@ -325,7 +325,7 @@ func TestNamesAreTrimmed(t *testing.T) {
 
 	m = press(t, selectRef(t, m, "orders-api/list-orders"), "r", "ctrl+u")
 	m = typeText(t, m, "  Fetch  ")
-	m = press(t, m, "enter")
+	_ = press(t, m, "enter")
 	assert.Contains(t, f.calls, "Rename orders-api/list-orders Fetch")
 
 	m = press(t, plain(t, withEnvs(sampleFake(), "local")), "ctrl+e", "ctrl+n")

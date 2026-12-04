@@ -17,7 +17,7 @@ import (
 // Options configures the interface.
 type Options struct {
 	Backend Backend
-	// NoColor draws without any colour or text attribute.
+	// NoColor draws without any colour; only search matches keep an attribute.
 	NoColor bool
 	// Clipboard copies text to the clipboard; nil uses the terminal's
 	// OSC 52 escape and the system clipboard.
@@ -129,15 +129,22 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 	case configMsg:
 		m.gotConfig(msg)
 	case errMsg:
-		m.busy = m.busy && !msg.change
-		m.fail(msg.err)
-		if msg.retry != nil && errors.Is(msg.err, store.ErrExists) {
-			m, _ = m.openDialog(msg.retry)
-		}
+		return m.gotErr(msg), nil
 	default:
 		return m.more(msg)
 	}
 	return m, nil
+}
+
+// gotErr shows why a backend call failed. A name that is taken opens the
+// prompt it was typed in again, with what was typed.
+func (m Model) gotErr(msg errMsg) Model {
+	m.busy = m.busy && !msg.change
+	m.fail(msg.err)
+	if msg.retry != nil && errors.Is(msg.err, store.ErrExists) {
+		m, _ = m.openDialog(msg.retry)
+	}
+	return m
 }
 
 // more handles the messages of the request editor and the response.
