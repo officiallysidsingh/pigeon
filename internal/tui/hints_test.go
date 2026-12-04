@@ -46,8 +46,8 @@ func hintContexts() []hintContext {
 	const (
 		tail     = "tab pane  ? help  q quit"
 		reqTail  = "[ ] tabs  tab pane  ctrl+e env  ? help  q quit"
-		sideHead = "enter open  n new  N folder  / filter  H history  "
-		boxHead  = "enter open/close  n new  N folder  / filter  H history  "
+		sideHead = "enter open  n new  N new folder  / filter  H history  "
+		boxHead  = "enter open/close  n new  N new folder  / filter  H history  "
 		stream   = "ctrl+s send message  ctrl+d done sending  ctrl+x cancel  "
 	)
 	return []hintContext{
@@ -121,7 +121,7 @@ func hintContexts() []hintContext {
 			"esc clear filter  " + sideHead + tail + "  r rename  c duplicate  m move  d delete"},
 		{"sidebar, a filter kept, on a folder", func(t *testing.T) Model {
 			return press(t, plain(t, sampleFake()), "/", "v", "1", "enter")
-		}, "esc clear filter  n new  N folder  / filter  H history  e settings  " + tail + "  r rename  m move  d delete"},
+		}, "esc clear filter  n new  N new folder  / filter  H history  e settings  " + tail + "  r rename  m move  d delete"},
 		{"sidebar, a filter kept with no matches", func(t *testing.T) Model {
 			return press(t, plain(t, sampleFake()), "/", "z", "z", "enter")
 		}, "esc clear filter  N new collection  / filter  H history  " + tail},
@@ -184,7 +184,7 @@ func hintContexts() []hintContext {
 			s.emit(numbered(1))
 			s.end(core.Result{Kind: core.KindGRPC, GRPC: grpcOK().GRPC})
 			return settle(t, m, read).m
-		}, "[ ] tabs  z expand  " + tail},
+		}, "[ ] tabs  z expand  y copy  " + tail},
 	}
 }
 
@@ -310,7 +310,7 @@ func TestTheGuardRejectsAKeyThatOnlyRefuses(t *testing.T) {
 		"copy a binary body":      {sendPlain(t, binary), "y", true},
 		"edit during a stream":    {chat, "enter", true},
 		"template during stream":  {chat, "ctrl+g", true},
-		"copy an empty body":      {sendPlain(t, empty), "y", false},
+		"copy an empty body":      {sendPlain(t, empty), "y", true},
 		"duplicate a request":     {selectRef(t, plain(t, sampleFake()), "orders-api/list-orders"), "c", false},
 		"enter on an empty table": {press(t, openREST(t, sampleFake(), "orders-api/create-order"), "]", "down", "down"), "enter", false},
 	} {
@@ -325,7 +325,7 @@ func TestTheGuardRejectsAKeyThatOnlyRefuses(t *testing.T) {
 			assert.Nil(t, cmd, name)
 			assert.False(t, hinted, "%s: a key that only refuses is hinted", name)
 		}
-		if name == "copy an empty body" || name == "enter on an empty table" {
+		if name == "enter on an empty table" {
 			assert.False(t, hinted, "%s: a key that does nothing is hinted", name)
 		}
 	}

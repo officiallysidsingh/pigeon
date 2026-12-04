@@ -55,16 +55,16 @@ type envEditor struct {
 // newEnvEditor edits e, called old in the store, or a new environment when
 // old is empty, in a window m.
 func (m Model) newEnvEditor(gen int, old string, e core.Environment) envEditor {
-	return envEditor{gen: gen, old: old, saved: e, name: e.Name, table: newVarTable(e.Variables), height: m.height - 4,
-		cw: m.width - 6}
+	w, h := m.fullContent()
+	return envEditor{gen: gen, old: old, saved: e, name: e.Name, table: newVarTable(e.Variables), height: h, cw: w}
 }
 
 // boxWidth asks for the whole window.
-func (envEditor) boxWidth() int { return 1 << 16 }
+func (envEditor) boxWidth() int { return fullWidth }
 
 // resized fits the editor to the window, and the field being edited.
 func (d envEditor) resized(m Model) dialog {
-	d.height, d.cw = m.height-4, m.width-6
+	d.cw, d.height = m.fullContent()
 	if d.edit.on {
 		_, _, w := d.place(d.cw)
 		d.edit.f = d.edit.f.resize(w)
@@ -276,13 +276,23 @@ func (d envEditor) check() (envEditor, bool) {
 	return d, true
 }
 
-// save writes the environment in a command, once it is valid, and makes a
+// committed is the editor with the text of a field still being edited
+// kept, as enter would keep it.
+func (d envEditor) committed() envEditor {
+	if d.edit.on {
+		return d.stopEdit()
+	}
+	return d
+}
+
+// save writes the environment in a command, with the text of a field
+// still being edited, once it is valid, and makes a
 // new one the active environment in the same command.
 func (d envEditor) save(m Model) (Model, tea.Cmd) {
 	if m.busy {
 		return m.keepDialog(d), nil
 	}
-	d, ok := d.check()
+	d, ok := d.committed().check()
 	if !ok {
 		return m.keepDialog(d), nil
 	}
@@ -402,19 +412,20 @@ func (envEditor) leadsTo(next dialog) bool {
 	return ok
 }
 
-// unsaved reports whether the environment has changes not saved.
-func (d envEditor) unsaved() bool { return d.modified() }
+// unsaved reports whether the environment has changes not saved; text
+// typed in a field that is still open counts.
+func (d envEditor) unsaved() bool { return d.committed().modified() }
 
 // busySaving reports whether the environment is being saved.
 func (d envEditor) busySaving() bool { return d.saving }
 
-// discardQuestion is asked before dropping the changes.
-func (d envEditor) discardQuestion() string {
+// saveQuestion is asked before closing with the changes.
+func (d envEditor) saveQuestion() string {
 	name := d.old
 	if name == "" {
 		name = d.name
 	}
-	return `Discard changes to environment "` + clean(name) + `"? y/n`
+	return `Save changes to "` + clean(name) + `"?`
 }
 
 // envNamePrompt asks for the name of a new environment, as editor number
@@ -430,6 +441,7 @@ func (d envNamePrompt) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		return m.closeDialog(), nil
 	case "enter":
 		if strings.TrimSpace(d.field.Value()) == "" {
+			m.message = typeAName
 			return m, nil
 		}
 		return m.keepDialog(m.newEnvEditor(d.gen, "", core.Environment{Name: d.field.Value()})), nil

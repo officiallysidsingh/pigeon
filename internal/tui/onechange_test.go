@@ -26,7 +26,7 @@ func TestEnvironmentWritesAreOneAtATime(t *testing.T) {
 	m = press(t, m, "enter", "ctrl+s")
 	assert.NotContains(t, f.calls, "SaveEnvironment local local", "so does a save")
 	assert.False(t, m.dlg.(envEditor).saving)
-	m = press(t, m, "esc", "y")
+	m = press(t, m, "esc", "d")
 
 	m = settle(t, m, choose).m
 	assert.False(t, m.busy)

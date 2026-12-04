@@ -85,12 +85,12 @@ const (
 	actRespPrev    = "previous response tab"
 	actRespNext    = "next response tab"
 	actZoom        = "expand the response to the whole window, or restore it"
-	actYank        = "copy the body, or the gRPC message"
-	actExternal    = "edit the body in $EDITOR"
+	actYank        = "copy what the tab shows"
+	actExternal    = "edit the body in your editor"
 	actPick        = "pick a gRPC method"
 	actTemplate    = "replace the gRPC message with a template"
 	actCloseSend   = "close the sending side of the stream"
-	actStopLookup  = "stop looking up the method; in the history, go back to the collections"
+	actStopLookup  = "stop looking up the method"
 	actEnvPicker   = "pick the environment"
 	actReveal      = "reveal or hide the focused secret"
 	actSettings    = "edit the settings of the collection or folder"
@@ -99,6 +99,15 @@ const (
 	actHistDown    = "select the older entry"
 	actHistFilter  = "filter by time, status, address or request name; esc clears"
 	actHistBack    = "go back to the collections"
+	actHistEsc     = "back to the collections"
+	actFirst       = "select the first row"
+	actLast        = "select the last row"
+	actRowPageUp   = "move the selection up a page"
+	actRowPageDown = "move the selection down a page"
+	actHistFirst   = "select the first entry, the newest"
+	actHistLast    = "select the last entry, the oldest"
+	actHistPageUp  = "select the entry a page up"
+	actHistPageDn  = "select the entry a page down"
 	actHistView    = "view the entry: the request sent and what came back"
 	actHistReopen  = "re-open the entry: the request it was sent from when that is unchanged, or else a copy"
 	actEntryReopen = "re-open the history entry shown, as o does in the history"
@@ -125,13 +134,17 @@ var Keys = []KeyBinding{
 	{Keys: []string{"ctrl+e"}, Pane: paneAnywhere, Action: actEnvPicker, Hint: "env", Rank: 61, When: inRequestPane},
 	{Keys: []string{"up", "k"}, Pane: paneSidebar, Action: actUp},
 	{Keys: []string{"down", "j"}, Pane: paneSidebar, Action: actDown},
+	{Keys: []string{"g", "home"}, Pane: paneSidebar, Action: actFirst},
+	{Keys: []string{"G", "end"}, Pane: paneSidebar, Action: actLast},
+	{Keys: []string{"pgup"}, Pane: paneSidebar, Action: actRowPageUp},
+	{Keys: []string{"pgdown"}, Pane: paneSidebar, Action: actRowPageDown},
 	{Keys: []string{"left", "h"}, Pane: paneSidebar, Action: actCollapse},
 	{Keys: []string{"right", "l"}, Pane: paneSidebar, Action: actExpand},
 	{Keys: []string{"enter"}, Pane: paneSidebar, Action: actEnter, Hint: "open", Rank: 20, When: canOpen, HintIn: openHint},
 	{Keys: []string{"/"}, Pane: paneSidebar, Action: actFilter, Hint: "filter", Rank: 23, When: treeShown},
 	{Keys: []string{"esc"}, Pane: paneSidebar, Action: actClearFilter, Hint: "clear filter", Rank: 15, When: filterKept},
 	{Keys: []string{"n"}, Pane: paneSidebar, Action: actNew, Hint: "new", Rank: 21, When: onItem},
-	{Keys: []string{"N"}, Pane: paneSidebar, Action: actFolder, Hint: "folder", Rank: 22, HintIn: folderHint},
+	{Keys: []string{"N"}, Pane: paneSidebar, Action: actFolder, Hint: "new folder", Rank: 22, HintIn: newFolderHint},
 	{Keys: []string{"r"}, Pane: paneSidebar, Action: actRename, Hint: "rename", Rank: 70, When: onItem},
 	{Keys: []string{"c"}, Pane: paneSidebar, Action: actCopy, Hint: "duplicate", Rank: 71, When: onRequest},
 	{Keys: []string{"m"}, Pane: paneSidebar, Action: actMove, Hint: "move", Rank: 72, When: onMovable},
@@ -140,10 +153,15 @@ var Keys = []KeyBinding{
 	{Keys: []string{"H"}, Pane: paneSidebar, Action: actHistory, Hint: "history", Rank: 24, When: treeShown},
 	{Keys: []string{"up", "k"}, Pane: paneHistory, Action: actHistUp},
 	{Keys: []string{"down", "j"}, Pane: paneHistory, Action: actHistDown},
+	{Keys: []string{"g", "home"}, Pane: paneHistory, Action: actHistFirst},
+	{Keys: []string{"G", "end"}, Pane: paneHistory, Action: actHistLast},
+	{Keys: []string{"pgup"}, Pane: paneHistory, Action: actHistPageUp},
+	{Keys: []string{"pgdown"}, Pane: paneHistory, Action: actHistPageDn},
 	{Keys: []string{"enter"}, Pane: paneHistory, Action: actHistView, Hint: "view", Rank: 20, When: onEntry},
 	{Keys: []string{"o"}, Pane: paneHistory, Action: actHistReopen, Hint: "reopen", Rank: 21, When: onEntry},
 	{Keys: []string{"/"}, Pane: paneHistory, Action: actHistFilter, Hint: "filter", Rank: 23},
 	{Keys: []string{"H"}, Pane: paneHistory, Action: actHistBack, Hint: "back", Rank: 24},
+	{Keys: []string{"esc"}, Pane: paneHistory, Action: actHistEsc},
 	{Keys: []string{"up", "k"}, Pane: paneRequest, Action: actRowUp},
 	{Keys: []string{"down", "j"}, Pane: paneRequest, Action: actRowDown},
 	{Keys: []string{"["}, Pane: paneRequest, Action: actTabPrev},
@@ -227,7 +245,7 @@ var actions = map[string]handler{
 	actRespPrev:    func(m Model) (Model, tea.Cmd) { return m.turnResponse(-1), nil },
 	actRespNext:    func(m Model) (Model, tea.Cmd) { return m.turnResponse(1), nil },
 	actZoom:        func(m Model) (Model, tea.Cmd) { return m.toggleExpanded(), nil },
-	actYank:        Model.copyBody,
+	actYank:        Model.copyTab,
 	actExternal:    Model.openEditor,
 	actPick:        Model.pick,
 	actTemplate:    Model.template,
@@ -241,6 +259,15 @@ var actions = map[string]handler{
 	actHistDown:    func(m Model) (Model, tea.Cmd) { return m.histMove(1) },
 	actHistFilter:  Model.startHistFilter,
 	actHistBack:    Model.hideHistory,
+	actHistEsc:     Model.leaveHistory,
+	actFirst:       func(m Model) (Model, tea.Cmd) { return m.moveTo(0), nil },
+	actLast:        func(m Model) (Model, tea.Cmd) { return m.moveTo(len(m.rows) - 1), nil },
+	actRowPageUp:   func(m Model) (Model, tea.Cmd) { return m.moveTo(m.cursor - m.listHeight()), nil },
+	actRowPageDown: func(m Model) (Model, tea.Cmd) { return m.moveTo(m.cursor + m.listHeight()), nil },
+	actHistFirst:   func(m Model) (Model, tea.Cmd) { return m.histMove(-len(m.hist.entries)) },
+	actHistLast:    func(m Model) (Model, tea.Cmd) { return m.histMove(len(m.hist.entries)) },
+	actHistPageUp:  func(m Model) (Model, tea.Cmd) { return m.histMove(-m.historyHeight()) },
+	actHistPageDn:  func(m Model) (Model, tea.Cmd) { return m.histMove(m.historyHeight()) },
 	actHistView:    Model.viewEntry,
 	actHistReopen:  Model.reopen,
 	actEntryReopen: Model.reopenShown,
@@ -307,6 +334,7 @@ type HintSet struct {
 var DialogHints = []HintSet{
 	{Context: "filter", Hints: []string{"type to filter", "enter keep", "esc clear"}},
 	{Context: "name", Hints: []string{"enter confirm", "esc cancel"}},
+	{Context: "new-name", Hints: []string{"enter create", "esc cancel"}},
 	{Context: "kind", Hints: []string{"←/→ or r/g choose", "enter confirm", "esc cancel"}},
 	{Context: "move", Hints: []string{"↑/↓ choose", "enter move", "esc cancel"}},
 	{Context: "delete", Hints: []string{"y delete", "n cancel"}},
@@ -316,6 +344,7 @@ var DialogHints = []HintSet{
 	{Context: "cell", Hints: []string{"enter done", "tab next", "esc cancel", "ctrl+s send"}},
 	{Context: "text", Hints: []string{"esc done", "ctrl+s send", "ctrl+o editor"}},
 	{Context: "discard", Hints: []string{"y discard", "n cancel"}},
+	{Context: "unsaved", Hints: []string{"s save", "d discard", "esc cancel"}},
 	{Context: "picker", Hints: []string{"type to filter", "↑/↓ choose", "enter pick", "ctrl+r rediscover", "esc close"}},
 	{Context: "picker-busy", Hints: []string{"esc close"}},
 	{Context: "picker-failed", Hints: []string{"ctrl+r retry", "esc close"}},

@@ -41,7 +41,7 @@ type response struct {
 type respView struct {
 	pages  []pager
 	labels []string
-	raw    string // the body as y copies it
+	raw    string // the body, or the gRPC message, as y copies it
 	text   bool   // the body is text
 }
 
@@ -89,7 +89,7 @@ func present(st styles, f failure) respView {
 	default:
 		lines = append(lines, highlight(st, ct, bodyText(text))...)
 	}
-	return respView{pages: []pager{newPager(lines), newPager(headerLines(r.Headers))},
+	return respView{pages: []pager{newPager(lines), pairsPage(st, "headers", r.Headers)},
 		labels: []string{"Body", counted("Headers", len(r.Headers))}, raw: text, text: ok}
 }
 
@@ -151,6 +151,15 @@ func headerLines(headers []core.Pair) []string {
 		out[i] = clean(h.Name) + ": " + clean(h.Value)
 	}
 	return out
+}
+
+// pairsPage is the page of a Headers or Trailers tab: a line for each of
+// pairs, or that there are none of what noun names.
+func pairsPage(st styles, noun string, pairs []core.Pair) pager {
+	if len(pairs) == 0 {
+		return newPager([]string{st.dim.Render("No " + noun + ".")})
+	}
+	return newPager(headerLines(pairs))
 }
 
 // sideStep is how many columns left and right scroll a long line.
@@ -284,7 +293,7 @@ func (m Model) responseBody(w int) []string {
 // sendingLine says what is running and for how long, with a spinner when
 // there is colour.
 func (m Model) sendingLine() string {
-	text := fmt.Sprintf("%s %.1fs", m.resp.doing, m.resp.elapsed.Seconds())
+	text := m.resp.doing + " " + core.FormatDuration(m.resp.elapsed)
 	if m.st.plain {
 		return text
 	}

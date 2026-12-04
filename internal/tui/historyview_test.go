@@ -3,6 +3,7 @@ package tui
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -334,11 +335,11 @@ func TestHistoryFilterMatchesWhatARowCanShow(t *testing.T) {
 
 func TestHistoryHelpAndKeys(t *testing.T) {
 	m := press(t, plain(t, historyFake()), "H", "?")
-	assert.Contains(t, helpRows(m)[0], "Anywhere")
+	assert.Equal(t, "History", helpRows(m)[0])
 	text := m.helpText()
-	assert.Contains(t, text, "History")
-	assert.True(t, keyRow("/", actHistFilter).in(text))
-	assert.False(t, keyRow("n", actNew).in(text), "the tree's keys are not the history's")
+	own := text[:slices.Index(text, "Collections")]
+	assert.True(t, keyRow("/", actHistFilter).in(own))
+	assert.False(t, keyRow("n", actNew).in(own), "the tree's keys are not the history's")
 	assert.Contains(t, m.helpBox()[0], "Help · History")
 }
 

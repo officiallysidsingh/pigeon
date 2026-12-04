@@ -12,46 +12,68 @@ type guarded interface {
 	unsaved() bool
 	// busySaving reports whether a save the dialog started is running.
 	busySaving() bool
-	// discardQuestion is what to ask before dropping the changes.
-	discardQuestion() string
+	// saveQuestion is what to ask before closing with the changes.
+	saveQuestion() string
+	// save saves the changes in a command, or shows in the dialog why it
+	// cannot.
+	save(m Model) (Model, tea.Cmd)
 }
 
-// editsQuestion asks before dropping the changes of the dialog back: on y
-// they are dropped and, when the question was asked for quitting, the quit
-// goes on; any other key returns to the dialog, its changes kept. It is the
-// one question for esc and for quitting.
+// editsQuestion asks what to do with the changes of the dialog back before
+// it closes: s saves them and d drops them, and then the dialog closes
+// and, when the question was asked for quitting, the quit goes on; esc
+// returns to the dialog, its changes kept. Any other key does nothing. It
+// is the one question for esc and for quitting.
 type editsQuestion struct {
 	back guarded
 	quit bool
 }
 
-// askDiscard asks before dropping d's changes, for quitting when quit is
+// askDiscard asks what to do with d's changes, for quitting when quit is
 // set.
 func (m Model) askDiscard(d guarded, quit bool) Model {
 	return m.keepDialog(editsQuestion{back: d, quit: quit})
 }
 
 func (q editsQuestion) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
-	if msg.String() != "y" {
-		return m.keepDialog(q.back), nil
-	}
-	m = m.closeDialog()
-	if q.quit {
-		return m.quit()
+	switch msg.String() {
+	case "s":
+		return q.save(m)
+	case "d":
+		m = m.closeDialog()
+		if q.quit {
+			return m.quit()
+		}
+	case "esc":
+		m = m.keepDialog(q.back)
 	}
 	return m, nil
 }
 
+// save goes back to the dialog and saves it, which closes it once the
+// changes are written; a quit the question was asked for then goes on. A
+// save that is refused leaves the dialog open, showing why, and the quit
+// is given up.
+func (q editsQuestion) save(m Model) (Model, tea.Cmd) {
+	m, cmd := q.back.save(m.keepDialog(q.back))
+	d, open := m.dlg.(guarded)
+	m.quitting = q.quit && open && d.busySaving()
+	return m, cmd
+}
+
 // question is what the dialog asks.
-func (q editsQuestion) question() string { return q.back.discardQuestion() }
+func (q editsQuestion) question() string { return q.back.saveQuestion() }
+
+// answers are the keys that answer the question.
+func (editsQuestion) answers() []string { return []string{"s", "d", "esc"} }
 
 func (q editsQuestion) view(st styles, w int) (string, []string) {
-	return "Unsaved changes", []string{"", " " + truncate(q.question(), w-1), "", hintLine(st, "discard", "   ")}
+	return "Unsaved changes", []string{"", " " + truncate(q.question(), w-1), "", hintLine(st, "unsaved", "   ")}
 }
 
 func (editsQuestion) typing() bool { return false }
 
-func (editsQuestion) context() string { return "discard" }
+func (editsQuestion) context() string { return "unsaved" }
 
 func (editsQuestion) caret() *tea.Cursor { return nil }
 

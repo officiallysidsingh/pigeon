@@ -52,7 +52,7 @@ func TestUnaryResultTabs(t *testing.T) {
 	m = press(t, m, "]")
 	assert.Equal(t, []string{" Message  [Headers (1)]  Trailers", " content-type: application/grpc"}, responsePane(m))
 	m = press(t, m, "]")
-	assert.Equal(t, []string{" Message   Headers (1)  [Trailers]"}, responsePane(m))
+	assert.Equal(t, []string{" Message   Headers (1)  [Trailers]", " No trailers."}, responsePane(m))
 	m = press(t, m, "]")
 	assert.Equal(t, "[Message]  Headers (1)   Trailers", responsePane(m)[0])
 	m = press(t, m, "[")
@@ -104,7 +104,7 @@ func TestCopyUnaryResult(t *testing.T) {
 	m = press(t, m, "shift+tab", "ctrl+s", "tab", "y")
 	assert.Equal(t, []string{`{"text":"hi"}`, "order \x1b[2J1 missing\n{\n  \"@type\": " +
 		"\"type.googleapis.com/google.rpc.ErrorInfo\",\n  \"reason\": \"GONE\"\n}\nnot \x07json"}, clip.got)
-	assert.Equal(t, " copied", trimRight(footer(m)))
+	assert.Equal(t, " Copied the message", trimRight(footer(m)))
 }
 
 func TestUnaryWithoutAMessage(t *testing.T) {
@@ -133,14 +133,14 @@ func TestUnaryShowsDiscovering(t *testing.T) {
 	m := openREST(t, f, notifyRef)
 	next, cmd := m.Update(keyMsg("ctrl+s"))
 	m = next.(Model)
-	assert.Equal(t, []string{"Discovering… 0.0s"}, trimAll(responsePane(m)))
+	assert.Equal(t, []string{"Discovering… 0ms"}, trimAll(responsePane(m)))
 	m = send(t, m, tickMsg{gen: m.resp.gen}).m
-	assert.Equal(t, []string{"Discovering… 0.1s"}, trimAll(responsePane(m)))
+	assert.Equal(t, []string{"Discovering… 100ms"}, trimAll(responsePane(m)))
 	next, again := m.Update(keyMsg("ctrl+s"))
 	assert.Nil(t, again, "a second ctrl+s does nothing")
 	m = press(t, next.(Model), "ctrl+x")
 	m = settle(t, m, cmd).m
-	assert.Equal(t, []string{"Cancelled after 0.1s."}, trimAll(responsePane(m)))
+	assert.Equal(t, []string{"Cancelled after 100ms."}, trimAll(responsePane(m)))
 	assert.Zero(t, count(f.calls, "Send"))
 }
 

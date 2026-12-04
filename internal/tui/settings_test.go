@@ -32,11 +32,11 @@ func TestCollectionSettingsSaveAuthAndVariables(t *testing.T) {
 	assert.Contains(t, box, "Settings")
 	assert.Contains(t, box, "orders-api")
 	assert.Contains(t, box, "Orders.")
-	assert.Contains(t, box, "a collection that inherits has no auth")
+	assert.Contains(t, box, " Auth             none")
 	assert.Contains(t, box, "id")
 
 	// the auth: bearer, with a token typed masked
-	m = press(t, m, "down", "right", "right")
+	m = press(t, m, "down", "right")
 	assert.Contains(t, dialogText(m), "bearer")
 	m = press(t, m, "down", "enter")
 	m = typeText(t, m, "s3cret")
@@ -116,7 +116,7 @@ func TestSettingsLoadAndSaveFailures(t *testing.T) {
 	assert.Contains(t, dialogText(m), "disk full")
 
 	f.fail["AuthSource"] = errors.New("folder.yaml: bad")
-	m = press(t, m, "esc", "y")
+	m = press(t, m, "esc", "d")
 	m = openSettings(t, m, "orders-api/v1")
 	assert.Contains(t, dialogText(m), "folder.yaml: bad")
 }
@@ -134,10 +134,10 @@ func TestSettingsVariablesChecked(t *testing.T) {
 	assert.NotContains(t, f.calls, "SaveCollection orders-api")
 	m = press(t, m, "x", "x", "x", "a", "esc", "esc")
 	require.IsType(t, editsQuestion{}, m.dlg)
-	assert.Contains(t, dialogText(m), `Discard changes to the settings of "orders-api"? y/n`)
-	m = press(t, m, "n")
+	assert.Contains(t, dialogText(m), `Save changes to the settings of "orders-api"?`)
+	m = press(t, m, "esc")
 	assert.IsType(t, settingsDialog{}, m.dlg)
-	m = press(t, m, "esc", "y")
+	m = press(t, m, "esc", "d")
 	assert.Nil(t, m.dlg)
 	assert.Len(t, f.collections["orders-api"].Variables, 1)
 }
@@ -230,7 +230,7 @@ func TestSettingsLayout(t *testing.T) {
 	m = typeText(t, m, "x")
 
 	small := send(t, press(t, m, "esc", "esc"), tea.WindowSizeMsg{Width: 60, Height: 20}).m
-	assert.Contains(t, view(small), `Discard changes to the settings of "orders-api"? y/n`)
+	assert.Contains(t, view(small), `Save changes to the settings of "orders-api"?`)
 }
 
 func TestSettingsWithoutColour(t *testing.T) {
@@ -258,7 +258,8 @@ func TestSettingsDetails(t *testing.T) {
 	// space changes the auth type, and marks a row secret
 	m = openSettings(t, m, "orders-api")
 	m = press(t, m, "up", "down", "space")
-	assert.Equal(t, core.AuthNone, m.dlg.(settingsDialog).auth.Type)
+	assert.Equal(t, core.AuthBearer, m.dlg.(settingsDialog).auth.Type)
+	m = press(t, m, "left")
 	m = press(t, m, "down", "space", "down", "down")
 	assert.True(t, m.dlg.(settingsDialog).table.vars[0].Secret)
 
@@ -298,7 +299,7 @@ func TestSettingsDetails(t *testing.T) {
 	assert.Contains(t, dialogText(m), "firstd second")
 
 	// a folder has no variables to add
-	m = press(t, m, "esc", "y")
+	m = press(t, m, "esc", "d")
 	m = openSettings(t, m, "orders-api/v1")
 	m = press(t, m, "down", "down", "down", "a")
 	assert.Equal(t, 1, m.dlg.(settingsDialog).focus, "the last stop")
@@ -341,4 +342,51 @@ func TestSettingsKeys(t *testing.T) {
 	m = send(t, m, tea.PasteMsg{Content: "pasted"}).m
 	m = press(t, m, "enter")
 	assert.Equal(t, "pasted", m.dlg.(settingsDialog).auth.Token)
+}
+
+// TestCollectionAuthOffersNone: nothing is above a collection, so its auth
+// type offers none where a folder's offers inherit. A collection whose
+// file says inherit is shown as none, and is not changed by that.
+func TestCollectionAuthOffersNone(t *testing.T) {
+	f := sampleFake()
+	f.collections["orders-api"] = core.Collection{Name: "orders-api", Auth: core.Auth{Type: core.AuthInherit}}
+	m := press(t, openSettings(t, plain(t, f), "orders-api"), "down")
+	assert.Contains(t, dialogText(m), ">Auth             ‹ none ›")
+	assert.NotContains(t, dialogText(m), "inherit")
+	assert.NotContains(t, dialogText(m), "a collection that inherits has no auth")
+	var seen []string
+	for i := range 5 {
+		seen = append(seen, string(m.dlg.(settingsDialog).authType()))
+		if i < 4 {
+			m = press(t, m, "right")
+		}
+	}
+	assert.Equal(t, []string{"none", "bearer", "basic", "api_key", "none"}, seen)
+	assert.Equal(t, "api_key", string(press(t, m, "left").dlg.(settingsDialog).authType()), "left goes round too")
+	assert.Equal(t, "bearer", string(press(t, m, "space").dlg.(settingsDialog).authType()))
+	assert.Equal(t, "bearer", string(press(t, m, "enter").dlg.(settingsDialog).authType()))
+
+	// round to none again nothing has changed: esc closes without asking,
+	// and a save of something else leaves the file's inherit as it is
+	assert.False(t, m.dlg.(settingsDialog).modified())
+	assert.Nil(t, press(t, m, "esc").dlg)
+	m = press(t, m, "up", "enter")
+	m = typeText(t, m, "Orders.")
+	m = press(t, m, "esc", "ctrl+s")
+	require.Nil(t, m.dlg)
+	assert.Equal(t, core.Collection{Name: "orders-api", Description: "Orders.", Auth: core.Auth{Type: core.AuthInherit}},
+		f.collections["orders-api"])
+
+	// a collection saved with none says none, and one set to none is saved so
+	f.collections["orders-api"] = core.Collection{Name: "orders-api", Auth: core.Auth{Type: core.AuthBearer, Token: "t"}}
+	m = press(t, openSettings(t, plain(t, f), "orders-api"), "down", "left")
+	assert.Contains(t, dialogText(m), ">Auth             ‹ none ›")
+	m = press(t, m, "ctrl+s")
+	assert.Equal(t, core.AuthNone, f.collections["orders-api"].Auth.Type)
+	assert.Contains(t, dialogText(press(t, openSettings(t, plain(t, f), "orders-api"), "down")), ">Auth             ‹ none ›")
+
+	// a folder still offers inherit
+	folder := press(t, openSettings(t, plain(t, f), "orders-api/v1"), "down")
+	assert.Contains(t, dialogText(folder), ">Auth             ‹ inherit ›")
+	assert.Equal(t, core.AuthInherit, press(t, folder, "right", "left").dlg.(settingsDialog).auth.Type)
 }

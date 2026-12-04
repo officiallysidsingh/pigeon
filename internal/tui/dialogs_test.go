@@ -3,6 +3,7 @@ package tui
 import (
 	"errors"
 	"fmt"
+	"github.com/charmbracelet/x/ansi"
 	"strings"
 	"testing"
 
@@ -85,8 +86,8 @@ func TestNewFolderAndCollection(t *testing.T) {
 	assert.Equal(t, store.Ref("my-api"), m.sel)
 
 	m = press(t, m, "N")
-	assert.Contains(t, view(m), "New folder")
-	assert.Contains(t, view(m), "start with / for a collection")
+	assert.Contains(t, view(m), `New folder in "My API"`)
+	assert.Contains(t, view(m), "start the name with / to make a collection instead")
 	m = typeText(t, m, "v2")
 	m = press(t, m, "enter")
 	assert.Contains(t, f.calls, "CreateFolder my-api v2")
@@ -160,9 +161,10 @@ func TestMoveFlow(t *testing.T) {
 	require.IsType(t, moveDialog{}, m.dlg)
 	v := view(m)
 	assert.Contains(t, v, `Move "List orders" to`)
-	assert.Contains(t, v, "> go-notify")
+	assert.Contains(t, v, "> orders-api (current)")
+	assert.Contains(t, v, "  go-notify")
 	assert.Contains(t, v, "  orders-api / v1")
-	m = press(t, m, "down", "j", "j", "up", "k", "k")
+	m = press(t, m, "down", "j", "j", "up", "k", "k", "down")
 	assert.Contains(t, view(m), "> go-notify")
 	m = press(t, m, "enter")
 	assert.Contains(t, f.calls, "Move orders-api/list-orders go-notify")
@@ -171,10 +173,10 @@ func TestMoveFlow(t *testing.T) {
 
 	// a folder cannot go inside itself
 	m = press(t, selectRef(t, m, "orders-api/v1"), "m")
-	assert.Equal(t, []dest{{ref: "go-notify", label: "go-notify"}, {ref: "orders-api", label: "orders-api"}},
+	assert.Equal(t, []dest{{ref: "orders-api", label: "orders-api", current: true}, {ref: "go-notify", label: "go-notify"}},
 		m.dlg.(moveDialog).dests)
 	m = press(t, m, "down", "enter")
-	assert.Contains(t, f.calls, "Move orders-api/v1 orders-api")
+	assert.Contains(t, f.calls, "Move orders-api/v1 go-notify")
 
 	f.calls = nil
 	m = press(t, m, "m", "esc")
@@ -256,7 +258,7 @@ func TestFailedChangeLeavesStateUnchanged(t *testing.T) {
 		{"CreateCollection", []string{"N", "/", "x", "enter"}, store.ErrInvalidRef, "that name cannot be used"},
 		{"Rename", []string{"r", "x", "enter"}, errors.New("disk \x1b[5mfull"), `disk \x1b[5mfull`},
 		{"Duplicate", []string{"c"}, errors.New("nope"), "nope"},
-		{"Move", []string{"m", "enter"}, store.ErrExists, "something with that name already exists here"},
+		{"Move", []string{"m", "down", "enter"}, store.ErrExists, "something with that name already exists here"},
 		{"Delete", []string{"d", "y"}, errors.New("busy"), "busy"},
 	} {
 		f := sampleFake()
@@ -507,4 +509,95 @@ func TestNonEmptyContainerNeedsCapitalY(t *testing.T) {
 		press(t, m, "y")
 		assert.Contains(t, f.calls, "Delete "+string(ref))
 	}
+}
+
+// TestMoveMarksTheCurrentFolder: the move dialog lists where the item is
+// now first, says so, and starts on it; choosing it closes the dialog and
+// changes nothing.
+func TestMoveMarksTheCurrentFolder(t *testing.T) {
+	f := sampleFake()
+	m := selectRef(t, plain(t, f), "orders-api/v1/get-order")
+	before := sidebar(m)
+	m = press(t, m, "m")
+	d := m.dlg.(moveDialog)
+	assert.Equal(t, []dest{{ref: "orders-api/v1", label: "orders-api / v1", current: true}, {ref: "go-notify", label: "go-notify"},
+		{ref: "orders-api", label: "orders-api"}}, d.dests)
+	assert.Zero(t, d.cursor)
+	box := trimAll(m.dialogBox())
+	assert.Equal(t, "│ > orders-api / v1 (current)", strings.TrimRight(strings.TrimSuffix(box[2], "│"), " "))
+	assert.Equal(t, "│   go-notify", strings.TrimRight(strings.TrimSuffix(box[3], "│"), " "))
+	assert.Equal(t, 1, strings.Count(dialogText(m), "(current)"))
+
+	f.calls = nil
+	m = press(t, m, "enter")
+	assert.Nil(t, m.dlg)
+	assert.Empty(t, f.calls, "nothing is moved, and nothing read again")
+	assert.Equal(t, before, sidebar(m))
+	assert.Empty(t, m.message)
+	assert.False(t, m.busy)
+
+	// the mark is there with colour too, dimmed, and a long path keeps it
+	colour := press(t, selectRef(t, start(t, Options{Backend: f}, 100, 30), "orders-api/v1/get-order"), "m")
+	assert.Contains(t, ansi.Strip(dialogText(colour)), "> orders-api / v1 (current)")
+	assert.NotContains(t, dialogText(colour), "v1 (current)", "the mark is in another colour than the name")
+	long := newFake()
+	must(long.CreateCollection(strings.Repeat("collection ", 8)))
+	must(long.CreateRequest(store.Ref(fakeSlug(strings.Repeat("collection ", 8))), restReq("R", "GET", "")))
+	wide := press(t, press(t, plain(t, long), "down"), "m")
+	require.IsType(t, moveDialog{}, wide.dlg)
+	row := wide.dialogBox()[2]
+	assert.True(t, strings.HasSuffix(strings.TrimRight(strings.TrimSuffix(row, "│"), " "), "… (current)"), row)
+	assert.Equal(t, displayWidth(wide.dialogBox()[0]), displayWidth(row))
+
+	// something whose container is not listed has no current destination
+	assert.Equal(t, []dest{{ref: "a"}}, currentFirst([]dest{{ref: "a"}}, "gone"))
+}
+
+// TestFolderPromptExplainsCollections: the prompt for a new folder names
+// the collection or folder it goes in and says how to make a collection
+// instead; with nothing selected it is the prompt for a collection.
+func TestFolderPromptExplainsCollections(t *testing.T) {
+	m := press(t, selectRef(t, plain(t, sampleFake()), "orders-api/v1/get-order"), "N")
+	box := trimAll(m.dialogBox())
+	assert.True(t, strings.HasPrefix(box[0], `┌─ New folder in "v1" ─`), box[0])
+	assert.Equal(t, []string{"│ start the name with / to make a collection instead   │", "│ enter create · esc cancel                            │"},
+		box[len(box)-3:len(box)-1])
+	assert.Equal(t, " enter create  esc cancel", trimRight(footer(m)))
+	assert.True(t, strings.HasPrefix(press(t, selectRef(t, plain(t, sampleFake()), "orders-api"), "N").dialogBox()[0],
+		`┌─ New folder in "orders-api" ─`))
+
+	empty := press(t, plain(t, newFake()), "N")
+	box = trimAll(empty.dialogBox())
+	assert.True(t, strings.HasPrefix(box[0], "┌─ New collection ─"), box[0])
+	assert.NotContains(t, dialogText(empty), "start the name with")
+	assert.Equal(t, " enter create  esc cancel", trimRight(footer(empty)))
+
+	// the footer's hint for N says what it makes
+	assert.Contains(t, plain(t, sampleFake()).hints(), "N new folder")
+	assert.Contains(t, plain(t, newFake()).hints(), "N new collection")
+
+	// a new request is created too; a rename is confirmed
+	assert.Equal(t, " enter create  esc cancel", trimRight(footer(press(t, plain(t, sampleFake()), "n", "enter"))))
+	assert.Equal(t, " enter confirm  esc cancel", trimRight(footer(press(t, plain(t, sampleFake()), "r"))))
+
+	// what follows the slash is the collection's name: with none, nothing
+	// is created
+	for typed, call := range map[string]string{"/": "", "/   ": "", " / ": "", "//x": "CreateCollection /x", " /x": "CreateCollection x",
+		"/ y": "CreateCollection  y"} {
+		for _, fake := range []*fakeBackend{sampleFake(), newFake()} {
+			m = press(t, typeText(t, press(t, plain(t, fake), "N"), typed), "enter")
+			if call == "" {
+				assert.Equal(t, " Type a name first", trimRight(footer(m))[:18], "%q", typed)
+				assert.NotNil(t, m.dlg, "%q: the prompt stays", typed)
+				assert.NotContains(t, strings.Join(fake.calls, "\n"), "Create", "%q: nothing is created", typed)
+				continue
+			}
+			assert.Contains(t, fake.calls, call, "%q", typed)
+		}
+	}
+
+	// a name that could carry a sequence to the terminal is made safe
+	f := newFake()
+	must(f.CreateCollection("a\x1b[2Jb"))
+	assert.NotContains(t, view(press(t, plain(t, f), "N")), "\x1b[2J")
 }

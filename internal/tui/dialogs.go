@@ -3,12 +3,12 @@ package tui
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
 	"github.com/officiallysidsingh/pigeon/internal/store"
@@ -85,7 +85,7 @@ func overlay(st styles, frame string, width int, box []string) string {
 	x, y := origin(width, len(rows), bw, len(box))
 	for i, b := range box {
 		r := rows[y+i]
-		rows[y+i] = st.paint(st.window, ansi.Truncate(r, x, "")+b+ansi.TruncateLeft(r, x+bw, ""))
+		rows[y+i] = st.paint(st.window, firstCells(r, x)+b+fromCell(r, x+bw))
 	}
 	return strings.Join(rows, "\n")
 }
@@ -194,20 +194,34 @@ func (m Model) closeDialog() Model {
 	return m
 }
 
-// dialogWidth is the width of a dialog box.
-const dialogWidth = 56
+// dialogWidth is the width of a dialog box, and fullWidth what a dialog
+// asks for to have the whole window.
+const (
+	dialogWidth = 56
+	fullWidth   = 1 << 16
+)
 
 // wideDialog is a dialog that asks for a box wider than dialogWidth.
 type wideDialog interface{ boxWidth() int }
 
-// dialogBoxWidth is how wide the dialog box is in the window.
+// dialogBoxWidth is how wide the dialog box is in the window: what it asks
+// for, with two cells of the window left on each side, or every cell of
+// the window's width for a dialog that asks for the whole window.
 func (m Model) dialogBoxWidth() int {
 	w := dialogWidth
 	if d, ok := m.dlg.(wideDialog); ok {
 		w = d.boxWidth()
 	}
+	if w >= fullWidth {
+		return m.width
+	}
 	return min(w, m.width-4)
 }
+
+// fullContent is how wide and high the content of a dialog that has the
+// whole window is: everything between the header and the footer, inside
+// its border.
+func (m Model) fullContent() (w, h int) { return m.width - 2, m.height - 4 }
 
 // promptWidth is how wide a prompt's field is: the dialog's inside, less a
 // space on each side.
@@ -339,16 +353,19 @@ func (m Model) newRequestPrompt(parent store.Ref, grpc bool) promptDialog {
 	return m.newPrompt("New "+kind+" request", "", "", func(name string) changeSpec {
 		return changeSpec{run: func() (store.Ref, error) { return b.CreateRequest(parent, newReq(name)) }, open: true,
 			fresh: true}
-	})
+	}).creating()
 }
 
 // promptDialog asks for a name. Confirming the text it started with, as
-// drawn in the field, changes nothing.
+// drawn in the field, changes nothing. creates marks a prompt that makes
+// something new, whose keys say so.
 type promptDialog struct {
 	title, hint string
 	field       field
 	initial     string
 	submit      func(text string) changeSpec
+	creates     bool
+	named       func(text string) string // the name in the text typed, when that is not all of it
 }
 
 // newPrompt is a prompt titled title, with hint under its field when set,
@@ -358,13 +375,34 @@ func (m Model) newPrompt(title, hint, value string, submit func(string) changeSp
 	return promptDialog{title: title, hint: hint, field: f, initial: f.Value(), submit: submit}
 }
 
+// name is the name typed in text.
+func (d promptDialog) name(text string) string {
+	if d.named != nil {
+		return d.named(text)
+	}
+	return text
+}
+
+// collectionName is the name of the collection that text, typed for a new
+// folder, asks for instead: what follows the slash it starts with.
+func collectionName(text string) (string, bool) {
+	return strings.CutPrefix(strings.TrimLeft(text, " "), "/")
+}
+
+// creating is p as a prompt that makes something new.
+func (d promptDialog) creating() promptDialog {
+	d.creates = true
+	return d
+}
+
 func (d promptDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
 		m = m.closeDialog()
 	case "enter":
 		v := d.field.Value()
-		if strings.TrimSpace(v) == "" {
+		if strings.TrimSpace(d.name(v)) == "" {
+			m.message = typeAName
 			return m, nil
 		}
 		m = m.closeDialog()
@@ -389,12 +427,19 @@ func (d promptDialog) view(st styles, _ int) (string, []string) {
 	if d.hint != "" {
 		body = append(body, st.dim.Render(" "+d.hint))
 	}
-	return d.title, append(body, hintLine(st, "name", " · "))
+	return d.title, append(body, hintLine(st, d.context(), " · "))
 }
 
 func (promptDialog) typing() bool { return true }
 
-func (promptDialog) context() string { return "name" }
+// context is the prompt's entry in DialogHints: for a new name, or for
+// the name of something there is.
+func (d promptDialog) context() string {
+	if d.creates {
+		return "new-name"
+	}
+	return "name"
+}
 
 // caret is on the field, after the space before it.
 func (d promptDialog) caret() *tea.Cursor {
@@ -515,11 +560,16 @@ func (d confirmDialog) context() string {
 
 func (confirmDialog) caret() *tea.Cursor { return nil }
 
-// dest is a collection or folder something can be moved into.
+// dest is a collection or folder something can be moved into; current
+// marks the one it is in already.
 type dest struct {
-	ref   store.Ref
-	label string
+	ref     store.Ref
+	label   string
+	current bool
 }
+
+// currentMark follows the label of the destination the item is in.
+const currentMark = " (current)"
 
 // destinations lists every collection and folder in nodes, leaving out skip
 // and everything inside it. Each is labelled with its path.
@@ -534,6 +584,18 @@ func destinations(nodes []store.Node, skip store.Ref, prefix string) []dest {
 		out = append(out, destinations(n.Children, skip, label+" / ")...)
 	}
 	return out
+}
+
+// currentFirst is dests with the one at ref, where the item is now, first
+// and marked, the others in their order.
+func currentFirst(dests []dest, ref store.Ref) []dest {
+	i := slices.IndexFunc(dests, func(d dest) bool { return d.ref == ref })
+	if i < 0 {
+		return dests
+	}
+	here := dests[i]
+	here.current = true
+	return append([]dest{here}, slices.Delete(slices.Clone(dests), i, i+1)...)
 }
 
 // moveDialogRows is how many destinations the move dialog shows at once.
@@ -561,6 +623,9 @@ func (d moveDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		m = m.closeDialog()
 	case "enter":
 		m = m.closeDialog()
+		if d.dests[d.cursor].current {
+			return m, nil
+		}
 		b, ref, to := m.backend, d.ref, d.dests[d.cursor].ref
 		return m.startChange(changeSpec{run: func() (store.Ref, error) { return b.Move(ref, to) }, open: d.reopen, from: ref,
 			target: ref})
@@ -568,14 +633,21 @@ func (d moveDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	return m, nil
 }
 
-func (d moveDialog) view(st styles, _ int) (string, []string) {
+// view lists the destinations, the one chosen marked, and the one the
+// item is in said to be so; a label too long for the box is cut.
+func (d moveDialog) view(st styles, w int) (string, []string) {
 	body := []string{""}
 	start := scroll(0, d.cursor, len(d.dests), moveDialogRows)
 	for i := start; i < min(start+moveDialogRows, len(d.dests)); i++ {
+		mark, label := "", d.dests[i].label
+		if d.dests[i].current {
+			mark = currentMark
+		}
+		label = truncate(label, w-3-len(mark)) + st.dim.Render(mark)
 		if i == d.cursor {
-			body = append(body, st.paint(st.choice, " > "+d.dests[i].label))
+			body = append(body, st.paint(st.choice, " > "+label))
 		} else {
-			body = append(body, "   "+d.dests[i].label)
+			body = append(body, "   "+label)
 		}
 	}
 	return `Move "` + d.name + `" to`, append(body, "", hintLine(st, "move", " · "))
@@ -599,36 +671,65 @@ func (m Model) newRequest() (Model, tea.Cmd) {
 	return m, nil
 }
 
+// folderHint is what the prompt for a new folder says under its field.
+const folderHint = "start the name with / to make a collection instead"
+
 // newFolder asks for the name of a folder to create in the selected
-// container, or of a collection when the name starts with / or nothing is
-// selected.
+// container, which its title names, or of a collection when the name
+// starts with / or nothing is selected.
 func (m Model) newFolder() (Model, tea.Cmd) {
 	b := m.backend
 	r, ok := m.selected()
 	parent := containerOf(r)
 	title, hint := "New collection", ""
-	if ok {
-		title, hint = "New folder", "start with / for a collection"
+	if n := findNode(m.nodes, parent); ok && n != nil {
+		title, hint = `New folder in "`+clean(n.Name)+`"`, folderHint
 	}
-	m, _ = m.openDialog(m.newPrompt(title, hint, "", func(name string) changeSpec {
-		if col, slash := strings.CutPrefix(name, "/"); slash || !ok {
+	p := m.newPrompt(title, hint, "", func(name string) changeSpec {
+		col, slash := collectionName(name)
+		switch {
+		case slash:
 			return changeSpec{run: func() (store.Ref, error) { return b.CreateCollection(col) }}
+		case !ok:
+			return changeSpec{run: func() (store.Ref, error) { return b.CreateCollection(name) }}
 		}
 		return changeSpec{run: func() (store.Ref, error) { return b.CreateFolder(parent, name) }}
-	}))
+	}).creating()
+	p.named = func(text string) string {
+		if col, slash := collectionName(text); slash {
+			return col
+		}
+		return text
+	}
+	m, _ = m.openDialog(p)
 	return m, nil
 }
 
 // rename asks for a new name for the selected item.
 func (m Model) rename() (Model, tea.Cmd) {
-	if r, ok := m.selected(); ok {
-		b, reopen := m.backend, m.isOpen(r.ref)
-		m, _ = m.openDialog(m.newPrompt("Rename", "", r.raw, func(name string) changeSpec {
-			return changeSpec{run: func() (store.Ref, error) { return b.Rename(r.ref, name) }, open: reopen, from: r.ref,
-				target: r.ref}
-		}))
+	r, ok := m.selected()
+	if !ok {
+		return m.nothingSelected(), nil
 	}
+	b, reopen := m.backend, m.isOpen(r.ref)
+	m, _ = m.openDialog(m.newPrompt("Rename", "", r.raw, func(name string) changeSpec {
+		return changeSpec{run: func() (store.Ref, error) { return b.Rename(r.ref, name) }, open: reopen, from: r.ref,
+			target: r.ref}
+	}))
 	return m, nil
+}
+
+// typeAName is what enter says in a prompt whose name is blank.
+const typeAName = "Type a name first"
+
+// nothingSelected says why a key of the tree did nothing: there is no row
+// to act on, and with no collections at all, how to make one.
+func (m Model) nothingSelected() Model {
+	m.message = "Nothing is selected."
+	if len(m.nodes) == 0 {
+		m.message += " Press N to create a collection."
+	}
+	return m
 }
 
 // copiedStaleText is what the footer says of a copy made of a request
@@ -641,7 +742,7 @@ func (m Model) duplicate() (Model, tea.Cmd) {
 	r, ok := m.selected()
 	switch {
 	case !ok:
-		return m, nil
+		return m.nothingSelected(), nil
 	case r.container():
 		m.message = "only requests can be duplicated"
 		return m, nil
@@ -659,23 +760,27 @@ func (m Model) move() (Model, tea.Cmd) {
 	r, ok := m.selected()
 	switch {
 	case !ok:
+		m = m.nothingSelected()
 	case r.typ == store.NodeCollection:
 		m.message = "collections cannot be moved"
 	default:
-		m, _ = m.openDialog(moveDialog{ref: r.ref, name: r.name, dests: destinations(m.nodes, r.ref, ""), reopen: m.isOpen(r.ref)})
+		dests := currentFirst(destinations(m.nodes, r.ref, ""), r.parent)
+		m, _ = m.openDialog(moveDialog{ref: r.ref, name: r.name, dests: dests, reopen: m.isOpen(r.ref)})
 	}
 	return m, nil
 }
 
 // remove asks before deleting the selected item.
 func (m Model) remove() (Model, tea.Cmd) {
-	if r, ok := m.selected(); ok {
-		d := confirmDialog{ref: r.ref, name: r.name, typ: r.typ}
-		if n := findNode(m.nodes, r.ref); n != nil {
-			d.folders, d.requests = contents(n.Children)
-		}
-		m, _ = m.openDialog(d)
+	r, ok := m.selected()
+	if !ok {
+		return m.nothingSelected(), nil
 	}
+	d := confirmDialog{ref: r.ref, name: r.name, typ: r.typ}
+	if n := findNode(m.nodes, r.ref); n != nil {
+		d.folders, d.requests = contents(n.Children)
+	}
+	m, _ = m.openDialog(d)
 	return m, nil
 }
 

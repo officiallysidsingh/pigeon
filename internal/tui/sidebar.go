@@ -189,10 +189,19 @@ func (m Model) listHeight() int {
 
 func (m Model) showFilter() bool { return m.filtering || m.filter != "" }
 
-// moveBy moves the selection n rows.
+// moveBy moves the selection n rows; past either end it stays.
 func (m Model) moveBy(n int) Model {
 	if i := m.cursor + n; i >= 0 && i < len(m.rows) {
-		m.sel = m.rows[i].ref
+		return m.moveTo(i)
+	}
+	return m
+}
+
+// moveTo selects row i, or the first or last row when there is no such
+// row.
+func (m Model) moveTo(i int) Model {
+	if len(m.rows) > 0 {
+		m.sel = m.rows[max(min(i, len(m.rows)-1), 0)].ref
 	}
 	return m
 }
@@ -226,7 +235,7 @@ func (m Model) enter() (Model, tea.Cmd) {
 	r, ok := m.selected()
 	switch {
 	case !ok:
-		return m, nil
+		return m.nothingSelected(), nil
 	case !r.container():
 		return m.load(r.ref)
 	case r.forced:
@@ -524,6 +533,9 @@ func (m Model) sidebarBody(w int) []string {
 // rowLine draws row i, marking it when selected.
 func (m Model) rowLine(i, w int) string {
 	r := m.rows[i]
+	if e, ok := m.ed(); ok && m.isOpen(r.ref) && !e.grpc() {
+		r.label = clean(e.work.REST.Method) // as it is now, saved or not
+	}
 	text := r.text(m.st, m.isOpen(r.ref) && m.modified())
 	if i != m.cursor {
 		return fit("  "+text, w)

@@ -83,9 +83,9 @@ func TestExplainCancelled(t *testing.T) {
 
 	// a discovery that was cancelled has no result to time it
 	got = explain(failure{err: errors.New("anything"), cancelled: true, elapsed: 300 * time.Millisecond})
-	assert.Equal(t, explanation{label: "Cancelled", text: "Cancelled after 0.3s.", note: true}, got)
+	assert.Equal(t, explanation{label: "Cancelled", text: "Cancelled after 300ms.", note: true}, got)
 	got = explain(failure{err: core.WithReason(core.ReasonCanceled, errors.New("cancelled"))})
-	assert.Equal(t, "Cancelled after 0.0s.", got.text)
+	assert.Equal(t, "Cancelled after 0ms.", got.text)
 }
 
 func TestExplainCouldNotConnect(t *testing.T) {

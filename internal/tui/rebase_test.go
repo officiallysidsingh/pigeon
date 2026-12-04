@@ -24,7 +24,7 @@ func TestRenameFolderKeepsOpenRequest(t *testing.T) {
 func TestMoveFolderKeepsOpenRequest(t *testing.T) {
 	f := sampleFake()
 	m := press(t, selectRef(t, plain(t, f), "orders-api/v1/get-order"), "enter")
-	m = press(t, selectRef(t, m, "orders-api/v1"), "m", "enter")
+	m = press(t, selectRef(t, m, "orders-api/v1"), "m", "down", "enter")
 	assert.Contains(t, f.calls, "Move orders-api/v1 go-notify")
 	require.NotNil(t, m.open)
 	assert.Equal(t, store.Ref("go-notify/v1/get-order"), m.open.ref)

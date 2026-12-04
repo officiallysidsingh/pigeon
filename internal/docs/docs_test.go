@@ -158,10 +158,60 @@ func expectedKeyRows() []keyRow {
 	for _, set := range tui.DialogHints {
 		for _, h := range set.Hints {
 			keys, _ := tui.SplitHint(h)
-			rows = append(rows, keyRow{hintCell(keys), set.Context, ""})
+			rows = append(rows, keyRow{hintCell(keys), dialogTitles[set.Context], ""})
 		}
 	}
 	return rows
+}
+
+// dialogTitles says how the key reference names each context of
+// tui.DialogHints: by the title its dialog shows, with what tells it from
+// another dialog of that title in brackets, instead of the name the code
+// uses. TestEveryDialogHasATitle keeps it complete.
+var dialogTitles = map[string]string{
+	"filter":           "Filter",
+	"name":             "Rename / New environment",
+	"new-name":         "New request / New folder / New collection",
+	"kind":             "New request (REST or gRPC)",
+	"move":             "Move",
+	"delete":           "Delete",
+	"delete-all":       "Delete (not empty)",
+	"help":             "Help",
+	"edit":             "a request field",
+	"cell":             "a request table cell",
+	"text":             "the body or message",
+	"discard":          "Unsaved changes (request)",
+	"unsaved":          "Unsaved changes (environment, settings)",
+	"picker":           "Pick a method",
+	"picker-busy":      "Pick a method (discovering)",
+	"picker-failed":    "Pick a method (failed)",
+	"picker-no-target": "Pick a method (no server)",
+	"template":         "Template",
+	"leave":            "Open stream",
+	"env-picker":       "Environment (list)",
+	"env-picker-busy":  "Environment (list, loading)",
+	"env-editor":       "Environment (editor)",
+	"env-edit":         "Environment (editor, name)",
+	"env-cell":         "Environment (editor, cell)",
+	"settings":         "Settings (collection)",
+	"folder-settings":  "Settings (folder)",
+	"settings-edit":    "Settings (field)",
+	"settings-cell":    "Settings (cell)",
+	"settings-text":    "Settings (description)",
+	"settings-busy":    "Settings (loading)",
+}
+
+// TestEveryDialogHasATitle requires a title, different from every other,
+// for each context of tui.DialogHints, and none for a context that is gone.
+func TestEveryDialogHasATitle(t *testing.T) {
+	seen := map[string]string{}
+	for _, set := range tui.DialogHints {
+		title, ok := dialogTitles[set.Context]
+		require.True(t, ok, "dialogTitles has no title for %q", set.Context)
+		assert.Empty(t, seen[title], "%q and %q share the title %q", set.Context, seen[title], title)
+		seen[title] = set.Context
+	}
+	assert.Len(t, dialogTitles, len(tui.DialogHints), "dialogTitles names a context that is gone")
 }
 
 // hintCells says how the key reference writes the keys of a hint whose

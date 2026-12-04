@@ -2,6 +2,7 @@ package tui
 
 import (
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -293,7 +294,8 @@ func (m Model) historyAt(lines []histLine) int {
 	return first
 }
 
-// histMove moves the selection n entries, skipping the date lines.
+// histMove moves the selection n entries, skipping the date lines, and
+// stops at the first and the last entry shown.
 func (m Model) histMove(n int) (Model, tea.Cmd) {
 	var shown []int
 	for _, l := range m.historyLines() {
@@ -301,11 +303,8 @@ func (m Model) histMove(n int) (Model, tea.Cmd) {
 			shown = append(shown, l.entry)
 		}
 	}
-	for i, e := range shown {
-		if e == m.hist.cursor && i+n >= 0 && i+n < len(shown) {
-			m.hist.cursor = shown[i+n]
-			break
-		}
+	if i := slices.Index(shown, m.hist.cursor); i >= 0 {
+		m.hist.cursor = shown[max(min(i+n, len(shown)-1), 0)]
 	}
 	return m, nil
 }

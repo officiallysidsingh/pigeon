@@ -22,7 +22,7 @@ type Options struct {
 	// OSC 52 escape and the system clipboard.
 	Clipboard func(text string) error
 	// Editor is the command that edits the file at path; nil uses the
-	// command in $EDITOR, or vi.
+	// command in $VISUAL or $EDITOR, or vi.
 	Editor func(path string) *exec.Cmd
 	// Getenv reads the environment; nil means an empty one.
 	Getenv func(string) string
@@ -73,7 +73,7 @@ type Model struct {
 
 	resp     response
 	expanded bool                                                 // the response fills the window
-	copy     func(string) tea.Cmd                                 // copies to the clipboard
+	copy     func(copyable) tea.Cmd                               // copies to the clipboard
 	every    func(time.Duration, func(time.Time) tea.Msg) tea.Cmd // the clock: tea.Tick
 	editor   func(string) *exec.Cmd                               // edits a file
 	exec     func(*exec.Cmd, tea.ExecCallback) tea.Cmd            // runs the editor: tea.ExecProcess
@@ -305,18 +305,23 @@ func (m Model) bound(k string) (Model, tea.Cmd) {
 // working is what the footer says while a change is in flight.
 const working = "working…"
 
-// asker is a dialog that asks a yes or no question, which a window too
-// small for dialogs still shows.
+// asker is a dialog that asks a question with a few keys for answers,
+// which a window too small for dialogs still shows.
 type asker interface {
 	dialog
 	question() string
+	// answers are the keys that answer the question.
+	answers() []string
 }
 
-// tooSmallKey ignores every key but quit, and y and n while a question is
-// asked.
+// yesNo are the keys that answer a yes or no question.
+var yesNo = []string{"y", "n"}
+
+// tooSmallKey ignores every key but quit, and the keys that answer the
+// question while one is asked.
 func (m Model) tooSmallKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	if d, ok := m.dlg.(asker); ok {
-		if k := msg.String(); k == "y" || k == "n" {
+		if slices.Contains(d.answers(), msg.String()) {
 			return d.key(m, msg)
 		}
 		return m, nil

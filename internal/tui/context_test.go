@@ -14,10 +14,10 @@ func TestFooterShowsKeysForTheContext(t *testing.T) {
 		want string
 	}{
 		{[]string{"/"}, " type to filter  enter keep  esc clear"},
-		{[]string{"N"}, " enter confirm  esc cancel"},
+		{[]string{"N"}, " enter create  esc cancel"},
 		{[]string{"r"}, " enter confirm  esc cancel"},
 		{[]string{"n"}, " ←/→ or r/g choose  enter confirm  esc cancel"},
-		{[]string{"n", "enter"}, " enter confirm  esc cancel"},
+		{[]string{"n", "enter"}, " enter create  esc cancel"},
 		{[]string{"m"}, " ↑/↓ choose  enter move  esc cancel"},
 		{[]string{"d"}, " y delete  n cancel"},
 		{[]string{"?"}, " ↑/↓ scroll  esc, q or ? close"},

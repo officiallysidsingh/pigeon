@@ -362,6 +362,10 @@ variables:
 - A request with `auth.type: inherit`, or no `auth`, uses the auth of its
   enclosing folder, and so on outwards to the collection. If every level
   inherits, there is no auth.
+- Nothing is above a collection, so `inherit` there means no auth, as
+  `none` does. The interface's settings show such a collection's type as
+  `none`, offer `none` where a folder's offer `inherit`, and leave the
+  file's `inherit` alone unless the type is changed.
 - An `auth` block must have a `type`. A request whose block lacks one cannot
   be sent.
 - Auth is applied after variables are expanded. For gRPC the same go into

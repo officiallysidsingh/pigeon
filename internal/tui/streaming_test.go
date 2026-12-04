@@ -62,7 +62,7 @@ func TestServerStreamAppendsAndFollows(t *testing.T) {
 	m = settle(t, m, read).m
 	assert.False(t, m.streaming())
 	assert.True(t, s.drained())
-	assert.Contains(t, responseTop(m), " OK · 20 messages · 1500ms ┐")
+	assert.Contains(t, responseTop(m), " OK · 20 messages · 1.5s ┐")
 	assert.Equal(t, "[Messages]  Headers (1)   Trailers (1)", responsePane(m)[0])
 	assert.Equal(t, []string{" Messages  [Headers (1)]  Trailers (1)", " h: 1"}, responsePane(press(t, m, "]")))
 	assert.Equal(t, []string{" Messages   Headers (1)  [Trailers (1)]", " t: 2"}, responsePane(press(t, m, "[")))
@@ -233,7 +233,7 @@ func TestStreamEndedLocally(t *testing.T) {
 	assert.Contains(t, responseTop(m), " ended · 0 messages ┐")
 	assert.Equal(t, []string{"[Messages]", " Failed:", ` connect to localhost:50051: \x1b[31mrefused`}, responsePane(m))
 	assert.Equal(t, view(m), view(press(t, m, "]")), "no other tabs")
-	assert.Equal(t, view(m), view(press(t, m, "y")), "nothing to copy")
+	assert.Equal(t, " Nothing to copy", trimRight(footer(press(t, m, "y"))))
 
 	s = newFakeStream()
 	m, read = openStream(t, streamFake("Count", s))
@@ -257,7 +257,7 @@ func TestCancelStream(t *testing.T) {
 	m = settle(t, next.(Model), read).m
 	assert.True(t, s.drained())
 	assert.Contains(t, responseTop(m), " cancelled · 1 messages ┐")
-	assert.Equal(t, []string{"", " Cancelled after 0.0s."}, responsePane(m)[5:])
+	assert.Equal(t, []string{"", " Cancelled after 0ms."}, responsePane(m)[5:])
 
 	// a new send starts afresh
 	s2 := newFakeStream()
@@ -280,10 +280,10 @@ func TestCancelWhileOpening(t *testing.T) {
 	next, cmd := m.Update(keyMsg("ctrl+s"))
 	m, cmd = drive(t, next.(Model), cmd)
 	assert.Contains(t, responseTop(m), " opening… ┐")
-	assert.Equal(t, []string{"Opening… 0.0s"}, trimAll(responsePane(m)))
+	assert.Equal(t, []string{"Opening… 0ms"}, trimAll(responsePane(m)))
 	m = press(t, m, "ctrl+x")
 	m = settle(t, m, cmd).m
-	assert.Equal(t, []string{"Cancelled after 0.0s."}, trimAll(responsePane(m)))
+	assert.Equal(t, []string{"Cancelled after 0ms."}, trimAll(responsePane(m)))
 }
 
 func TestOpenStreamFails(t *testing.T) {

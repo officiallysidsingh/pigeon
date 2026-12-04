@@ -6,10 +6,10 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// The help overlay lists, one key on each line, the keys that work
-// anywhere, then those of the focused pane, then the editing keys of text
-// fields, of table cells and of the body's text area. It scrolls when the
-// window is too short for all of it.
+// The help overlay lists, one key on each line, the keys of the focused
+// pane, then those of every other pane, then the keys that work while a
+// field, a table cell or the body's text is being edited, then those that
+// work anywhere. It scrolls when the window is too short for all of it.
 
 // helpKeys is the keys column of a row of help.
 func helpKeys(keys []string) string { return strings.Join(keys, " / ") }
@@ -17,26 +17,67 @@ func helpKeys(keys []string) string { return strings.Join(keys, " / ") }
 // helpRow is one key of help: its keys and what they do.
 type helpRow struct{ keys, action string }
 
-// helpSection is a heading of help and the keys under it.
+// helpSection is a heading of help, a note under it when it has one, and
+// the keys under that.
 type helpSection struct {
 	heading string
+	note    string
 	rows    []helpRow
 }
 
-// helpSections are the sections of help for the focused pane: the keys
-// that work anywhere, the pane's own, but those InHelp leaves out, and
-// those of text fields, table cells and the body's text area.
-func (m Model) helpSections() []helpSection {
-	panes := []helpSection{{heading: "Anywhere"}, {heading: paneTitle(m.keyPane())}}
-	for _, b := range Keys {
-		for i, pane := range []string{paneAnywhere, paneName(m.keyPane())} {
-			if b.Pane == pane && (b.InHelp == nil || b.InHelp(m)) {
-				panes[i].rows = append(panes[i].rows, helpRow{helpKeys(b.Keys), b.Action})
-			}
+// The headings of help that are not a pane's title.
+const (
+	helpEditing  = "While editing"
+	helpCells    = "In a table cell, also"
+	helpArea     = "In the body editor, also"
+	helpAnywhere = "Anywhere"
+)
+
+// helpPanes are the panes help lists, the focused one first and then the
+// others in the order of the window.
+func (m Model) helpPanes() []Pane {
+	focused := m.keyPane()
+	panes := []Pane{focused}
+	for _, p := range []Pane{PaneSidebar, PaneHistory, PaneRequest, PaneResponse} {
+		if p != focused {
+			panes = append(panes, p)
 		}
 	}
-	return append(panes, fieldSection("In text fields", FieldKeys), fieldSection("In a table cell, also", CellKeys),
-		fieldSection("In the body editor, also", AreaKeys))
+	return panes
+}
+
+// helpSections are the sections of help: the keys of the focused pane,
+// those of each other pane, but those InHelp leaves out, those of text
+// fields, table cells and the body's text area, and those that work
+// anywhere.
+func (m Model) helpSections() []helpSection {
+	var out []helpSection
+	for _, p := range m.helpPanes() {
+		out = append(out, m.keySection(paneTitle(p), paneName(p)))
+	}
+	editing := fieldSection(helpEditing, FieldKeys)
+	editing.note = editCommandsNote()
+	return append(out, editing, fieldSection(helpCells, CellKeys), fieldSection(helpArea, AreaKeys),
+		m.keySection(helpAnywhere, paneAnywhere))
+}
+
+// keySection is the section of help on the rows of Keys for pane, under
+// heading.
+func (m Model) keySection(heading, pane string) helpSection {
+	s := helpSection{heading: heading}
+	for _, b := range Keys {
+		if b.Pane == pane && (b.InHelp == nil || b.InHelp(m)) {
+			s.rows = append(s.rows, helpRow{helpKeys(b.Keys), b.Action})
+		}
+	}
+	return s
+}
+
+// editCommandsNote says which keys are still commands while editing: those
+// of EditCommands.
+func editCommandsNote() string {
+	return "These still act as commands: " + strings.Join(EditCommands(), ", ") + " (" + lineEndKey +
+		" only in the body editor), esc and ctrl+c."
 }
 
 // fieldSection is the section of help on keys, under heading.
@@ -49,8 +90,8 @@ func fieldSection(heading string, keys []FieldKey) helpSection {
 }
 
 // helpText is the help overlay's content for the focused pane: each
-// section's heading, then a line for each key, its action wrapped to the
-// window, with a blank line between sections.
+// section's heading, its note, then a line for each key, its action
+// wrapped to the window, with a blank line between sections.
 func (m Model) helpText() []string {
 	sections := m.helpSections()
 	w := 0
@@ -65,7 +106,12 @@ func (m Model) helpText() []string {
 		if i > 0 {
 			out = append(out, "")
 		}
-		out = append(out, m.st.title.Render(s.heading))
+		out = append(out, m.st.heading.Render(s.heading))
+		if s.note != "" {
+			for _, l := range wrapWords(s.note, room+w+2) {
+				out = append(out, "  "+l)
+			}
+		}
 		for _, r := range s.rows {
 			out = append(out, m.helpLines(r, w, room)...)
 		}

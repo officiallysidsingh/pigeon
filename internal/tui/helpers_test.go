@@ -110,9 +110,13 @@ func press(t *testing.T, m Model, keys ...string) Model {
 func noTick(time.Duration, func(time.Time) tea.Msg) tea.Cmd { return nil }
 
 // start makes a model for o, runs its Init and gives it a window. Its
-// clock does not tick.
+// clock does not tick, and with no Clipboard in o it copies nowhere: a
+// test never writes the real clipboard.
 func start(t *testing.T, o Options, w, h int) Model {
 	t.Helper()
+	if o.Clipboard == nil {
+		o.Clipboard = func(string) error { return nil }
+	}
 	m := New(o)
 	m.every = noTick
 	m.zone = time.UTC

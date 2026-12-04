@@ -94,8 +94,9 @@ func (m Model) openSettings() (Model, tea.Cmd) {
 		return m, nil
 	}
 	m.settingsGen++
+	w, h := m.fullContent()
 	d := settingsDialog{gen: m.settingsGen, ref: r.ref, folder: r.typ == store.NodeFolder, loading: true, name: r.name,
-		height: m.height - 4, cw: m.width - 6, descV: newPager(nil)}
+		height: h, cw: w, descV: newPager(nil)}
 	m, _ = m.openDialog(d) // a key of the sidebar: no dialog is open
 	return m, loadSettings(m.backend, m.st, d)
 }
@@ -147,13 +148,27 @@ func (d settingsDialog) modified() bool {
 	return !d.loading && d.err == nil && !reflect.DeepEqual(d.values(), saved)
 }
 
-// save writes the settings in a command, once the variables are valid, as
+// committed is the dialog with the text still being edited kept, as enter
+// would keep that of a field or a cell and esc that of the description.
+func (d settingsDialog) committed() settingsDialog {
+	switch {
+	case d.edit.on:
+		return d.stopEdit()
+	case d.text.on:
+		return d.stopText()
+	}
+	return d
+}
+
+// save writes the settings in a command, with the text still being
+// edited, once the variables are valid, as
 // a change: while another change runs it does nothing, and the tree is
 // read again in the same command, as change number gen.
 func (d settingsDialog) save(m Model) (Model, tea.Cmd) {
 	if m.busy {
 		return m, nil
 	}
+	d = d.committed()
 	if row, problem := checkVariables(d.table.vars); row >= 0 {
 		d.problem, d.table = problem, d.table.setRow(row)
 		d.focus = d.rowStop(row)
@@ -224,7 +239,7 @@ func (m Model) gotDescRendered(msg descRenderedMsg) Model {
 
 // resized fits the dialog to the window, and what is being edited.
 func (d settingsDialog) resized(m Model) dialog {
-	d.height, d.cw = m.height-4, m.width-6
+	d.cw, d.height = m.fullContent()
 	d.descV = d.descV.resize(d.cw-1, d.descHeight())
 	_, _, w, h := d.place()
 	switch {
@@ -237,7 +252,7 @@ func (d settingsDialog) resized(m Model) dialog {
 }
 
 // boxWidth asks for the whole window.
-func (settingsDialog) boxWidth() int { return 1 << 16 }
+func (settingsDialog) boxWidth() int { return fullWidth }
 
 // leadsTo is the dialog's next step: the question before discarding its
 // changes.
@@ -247,12 +262,12 @@ func (settingsDialog) leadsTo(next dialog) bool {
 }
 
 // unsaved reports whether the settings have changes not saved.
-func (d settingsDialog) unsaved() bool { return d.modified() }
+func (d settingsDialog) unsaved() bool { return d.committed().modified() }
 
 // busySaving reports whether the settings are being saved.
 func (d settingsDialog) busySaving() bool { return d.saving }
 
-// discardQuestion is asked before dropping the changes.
-func (d settingsDialog) discardQuestion() string {
-	return `Discard changes to the settings of "` + clean(d.name) + `"? y/n`
+// saveQuestion is asked before closing with the changes.
+func (d settingsDialog) saveQuestion() string {
+	return `Save changes to the settings of "` + clean(d.name) + `"?`
 }

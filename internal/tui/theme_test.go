@@ -416,7 +416,9 @@ func TestEveryCellHasABackground(t *testing.T) {
 }
 
 // assertPainted checks that every cell of m's view, w by h, has a
-// background, and that the header and footer are on the bar's.
+// background, that the header and footer are on the bar's, and that the
+// last cell above the footer is on the window's, or on the dialog's under
+// a dialog that has the whole window.
 func assertPainted(t *testing.T, name string, m Model, w, h int) {
 	t.Helper()
 	rows := backgrounds(t, view(m))
@@ -432,7 +434,11 @@ func assertPainted(t *testing.T, name string, m Model, w, h int) {
 		assert.Equal(t, bar, rows[0][x], "%s header cell %d", name, x)
 		assert.Equal(t, bar, rows[h-1][x], "%s footer cell %d", name, x)
 	}
-	assert.Equal(t, hex(Mocha.Base), rows[h-2][w-1], name)
+	corner := hex(Mocha.Base)
+	if d, ok := m.dlg.(wideDialog); ok && d.boxWidth() >= fullWidth {
+		corner = hex(Mocha.Surface0)
+	}
+	assert.Equal(t, corner, rows[h-2][w-1], name)
 }
 
 func TestDialogsHaveTheirOwnBackground(t *testing.T) {
@@ -634,7 +640,7 @@ func TestTextStylesMeetContrast(t *testing.T) {
 		"stamp": st.stamp, "ok": st.ok, "redirect": st.redirect, "clientErr": st.clientErr, "serverErr": st.serverErr,
 		"codeOK": st.codeOK, "codeErr": st.codeErr, "synString": st.synString, "synNumber": st.synNumber,
 		"synConst": st.synConst, "synName": st.synName, "synKeyword": st.synKeyword, "synPunct": st.synPunct,
-		"synComment": st.synComment, "title": st.title, "focusTitle": st.focusTitle, "dialogTitle": st.dialogTitle,
+		"synComment": st.synComment, "title": st.title, "heading": st.heading, "focusTitle": st.focusTitle, "dialogTitle": st.dialogTitle,
 	}
 	lines := []string{"border", "focusBorder", "dialogBorder"}
 	style := reflect.TypeOf(lipgloss.Style{})

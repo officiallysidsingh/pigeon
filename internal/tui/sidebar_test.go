@@ -413,7 +413,7 @@ func TestEscClearsAKeptFilter(t *testing.T) {
 	m = press(t, m, "enter")
 	require.False(t, m.filtering)
 	require.Equal(t, store.Ref("orders-api/v1/get-order"), selectedRef(m))
-	assert.Equal(t, " esc clear filter  enter open  n new  N folder  / filter  H history  tab pane  ? help  q quit",
+	assert.Equal(t, " esc clear filter  enter open  n new  N new folder  / filter  H history  tab pane  ? help  q quit",
 		trimRight(footer(m)))
 
 	m = press(t, m, "esc")
@@ -604,4 +604,74 @@ func TestNewRequestThatCannotBeReadIsNotEdited(t *testing.T) {
 	m = press(t, m, "enter")
 	assert.False(t, m.editing())
 	assert.Equal(t, PaneSidebar, m.focus)
+}
+
+// TestSidebarJumpKeys: g and home select the first row, G and end the
+// last, and the page keys move a page of the list, in the tree and in the
+// history; none of them is hinted in the footer.
+func TestSidebarJumpKeys(t *testing.T) {
+	f := newFake()
+	must(f.CreateCollection("big"))
+	for i := range 60 {
+		must(f.CreateRequest("big", restReq(fmt.Sprintf("req %02d", i), "GET", "")))
+	}
+	m := plain(t, f)
+	page := m.listHeight()
+	require.Equal(t, 26, page)
+	at := func(m Model) int { return m.cursor }
+	for _, k := range []string{"G", "end"} {
+		assert.Equal(t, 60, at(press(t, m, k)), k)
+	}
+	last := press(t, m, "G")
+	rows := sidebar(last)
+	assert.Equal(t, ">   GET  req 59", rows[len(rows)-1], "the last row is in view")
+	for _, k := range []string{"g", "home"} {
+		assert.Equal(t, 0, at(press(t, last, k)), k)
+	}
+	assert.Equal(t, "> ▾ big", sidebar(press(t, last, "g"))[0])
+	assert.Equal(t, page, at(press(t, m, "pgdown")))
+	assert.Equal(t, 2*page, at(press(t, m, "pgdown", "pgdown")))
+	assert.Equal(t, 60, at(press(t, m, "pgdown", "pgdown", "pgdown")), "a page past the end stops at the last row")
+	assert.Equal(t, 60-page, at(press(t, last, "pgup")))
+	assert.Equal(t, 0, at(press(t, m, "pgdown", "pgup", "pgup")), "and at the first")
+
+	empty := plain(t, newFake())
+	for _, k := range []string{"g", "G", "home", "end", "pgup", "pgdown"} {
+		assert.Equal(t, view(empty), view(press(t, empty, k)), "%s with no rows", k)
+		for _, h := range m.hints() {
+			assert.NotContains(t, hintKeys(t, h), k, "not hinted")
+		}
+	}
+}
+
+// TestHistoryJumpKeys: the same keys move in the history, over its entries.
+func TestHistoryJumpKeys(t *testing.T) {
+	f := sampleFake()
+	for i := range 70 {
+		at := time.Date(2026, 11, 30-i/40, 12, 59-i%40, 0, 0, time.UTC)
+		f.history = append(f.history, restEntry(fmt.Sprint(i), "", "GET", fmt.Sprintf("https://example.test/%02d", i), at, 200))
+	}
+	m := press(t, plain(t, f), "H")
+	page := m.historyHeight()
+	for _, k := range []string{"G", "end"} {
+		assert.Equal(t, 69, press(t, m, k).hist.cursor, k)
+	}
+	last := press(t, m, "G")
+	assert.Contains(t, sidebar(last)[len(sidebar(last))-1], "/69")
+	for _, k := range []string{"g", "home"} {
+		assert.Equal(t, 0, press(t, last, k).hist.cursor, k)
+	}
+	assert.Contains(t, sidebar(press(t, last, "g"))[0], "2026-11-30", "the first entry's date is in view")
+	assert.Equal(t, page, press(t, m, "pgdown").hist.cursor)
+	assert.Equal(t, 69, press(t, m, "pgdown", "pgdown", "pgdown").hist.cursor)
+	assert.Equal(t, 69-page, press(t, last, "pgup").hist.cursor)
+	assert.Equal(t, 0, press(t, m, "pgdown", "pgup", "pgup").hist.cursor)
+
+	// under a filter the keys keep to the entries shown
+	few := press(t, typeText(t, press(t, m, "/"), "/0"), "enter")
+	assert.Equal(t, 9, press(t, few, "G").hist.cursor, "/00 to /09")
+	assert.Equal(t, 0, press(t, few, "G", "g").hist.cursor)
+
+	// esc goes back to the collections
+	assert.False(t, press(t, m, "esc").hist.on)
 }

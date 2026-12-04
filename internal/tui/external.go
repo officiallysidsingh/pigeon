@@ -40,14 +40,17 @@ type editedMsg struct {
 }
 
 // editorOf is the command that edits a file: o.Editor, or else the
-// command in $EDITOR, split on spaces, or else vi.
+// command in $VISUAL, or in $EDITOR when that is not set, split on
+// spaces, or else vi.
 func editorOf(o Options) func(path string) *exec.Cmd {
 	if o.Editor != nil {
 		return o.Editor
 	}
 	var words []string
-	if o.Getenv != nil {
-		words = strings.Fields(o.Getenv("EDITOR"))
+	for _, name := range []string{"VISUAL", "EDITOR"} {
+		if o.Getenv != nil && len(words) == 0 {
+			words = strings.Fields(o.Getenv(name))
+		}
 	}
 	if len(words) == 0 {
 		words = []string{"vi"}
@@ -65,12 +68,20 @@ func (e editor) textStop() what {
 	return wBodyText
 }
 
+// notForTheEditor is what ctrl+o says on a row that is not the body or
+// the message.
+const notForTheEditor = "Only text can be opened in the editor"
+
 // openEditor writes the body to a file only the user can read, in a
 // private temporary directory, for the external editor. While the text
 // area is open it closes first, keeping its text.
 func (m Model) openEditor() (Model, tea.Cmd) {
 	e, ok := m.ed()
-	if !ok || e.at().kind != stopText || (m.viewingHistory() && m.readOnly()) {
+	switch {
+	case !ok || (m.viewingHistory() && m.readOnly()):
+		return m, nil
+	case e.at().kind != stopText:
+		m.message = notForTheEditor
 		return m, nil
 	}
 	if e.edit.on {

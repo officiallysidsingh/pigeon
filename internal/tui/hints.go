@@ -127,11 +127,11 @@ func onMovable(m Model) bool {
 // that hides it: an empty workspace has neither.
 func treeShown(m Model) bool { return len(m.rows) > 0 || m.filter != "" }
 
-// folderHint is what N is hinted as: it makes a folder beside or inside
+// newFolderHint is what N is hinted as: it makes a folder beside or inside
 // the selected row, and a collection when there is none.
-func folderHint(m Model) string {
+func newFolderHint(m Model) string {
 	if onItem(m) {
-		return "folder"
+		return "new folder"
 	}
 	return "new collection"
 }
@@ -295,10 +295,11 @@ func canScroll(m Model) bool {
 	return false
 }
 
-// canCopy reports whether y has something to copy: a response is shown
-// whose body is text, and not empty.
+// canCopy reports whether y has something to copy: the tab shown has text.
+// It builds none of it.
 func canCopy(m Model) bool {
-	return m.resp.stream.phase == streamNone && m.resp.answered() && m.resp.view.text && m.resp.view.raw != ""
+	c := m.resp.onTab()
+	return c.any && c.refused == ""
 }
 
 // canZoom reports whether z is hinted: there is a response, a failure or a

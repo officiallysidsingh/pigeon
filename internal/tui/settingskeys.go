@@ -2,8 +2,6 @@ package tui
 
 import (
 	tea "charm.land/bubbletea/v2"
-
-	"github.com/officiallysidsingh/pigeon/internal/core"
 )
 
 // setKind is what kind of thing a stop of the settings dialog is.
@@ -137,7 +135,7 @@ func (d settingsDialog) fix() settingsDialog {
 func (d settingsDialog) side(n int) settingsDialog {
 	switch d.at().kind {
 	case setType:
-		d.auth.Type = core.AuthType(next(choices[wAuthType].values, string(d.auth.Type), n))
+		d.auth.Type = d.turnAuth(n)
 	case setRow:
 		d.table = d.table.side(n)
 	}

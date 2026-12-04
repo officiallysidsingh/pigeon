@@ -71,11 +71,11 @@ func (d settingsDialog) view(st styles, w int) (string, []string) {
 		}
 		return title, d.ending(st, w, append([]string{""}, out...))
 	}
-	body := []string{" " + pad("Name", labelW) + " " + st.dim.Render(clean(d.name)), "", " " + st.title.Render("Description")}
+	body := []string{" " + pad("Name", labelW) + " " + st.dim.Render(clean(d.name)), "", " " + st.heading.Render("Description")}
 	body = append(body, d.descLines(st)...)
 	body = append(append(body, ""), d.authView(st, w)...)
 	if !d.folder {
-		body = append(body, "", " "+st.title.Render("Variables"))
+		body = append(body, "", " "+st.heading.Render("Variables"))
 		body = append(body, d.tableLines(st, w)...)
 	}
 	note := ""

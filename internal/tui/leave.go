@@ -56,6 +56,9 @@ func (d leaveDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 // question is what the dialog asks.
 func (leaveDialog) question() string { return leaveQuestion }
 
+// answers are the keys that answer the question.
+func (leaveDialog) answers() []string { return yesNo }
+
 func (leaveDialog) view(st styles, _ int) (string, []string) {
 	return "Open stream", []string{"", " " + leaveQuestion, "", hintLine(st, "leave", "   ")}
 }

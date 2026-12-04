@@ -203,7 +203,7 @@ func (m Model) streamEnded() (Model, tea.Cmd) {
 	st.view = st.view.ending(m.resp.failure(), st.win.Total() > 0)
 	m.resp.stream = st
 	if g := res.GRPC; g != nil {
-		m.resp.view = respView{pages: []pager{newPager(nil), newPager(headerLines(g.Headers)), newPager(headerLines(g.Trailers))},
+		m.resp.view = respView{pages: []pager{newPager(nil), pairsPage(m.st, "headers", g.Headers), pairsPage(m.st, "trailers", g.Trailers)},
 			labels: []string{"Messages", counted("Headers", len(g.Headers)), counted("Trailers", len(g.Trailers))}}
 	}
 	m.resp.stream.recording = true

@@ -32,7 +32,8 @@ Three environment variables are read:
 | --- | --- |
 | `PIGEON_HOME` | The workspace directory, when `--home` is not given. Without either, the workspace is `pigeon` in your home directory. |
 | `NO_COLOR` | When set to any non-empty value, the interface uses no colour. |
-| `EDITOR` | The editor `ctrl+o` opens; see [editing a REST request](#editing-a-rest-request). |
+| `VISUAL` | The editor `ctrl+o` opens; see [editing a REST request](#editing-a-rest-request). |
+| `EDITOR` | The editor `ctrl+o` opens when `VISUAL` is not set. |
 
 ## The interface
 
@@ -70,6 +71,7 @@ directory that does not exist is created.
 │                       ││                                                                         │
 │                       ││                                                                         │
 └───────────────────────┘└─────────────────────────────────────────────────────────────────────────┘
+ enter open  n new  N new folder  / filter  H history  tab pane  ? help  q quit  r rename
 ```
 
 - The top line shows the active environment and the key that changes it,
@@ -117,6 +119,10 @@ mauve as well. Each pane
 has its own keys, listed in the [key reference](#key-reference); a few keys
 work in every pane.
 
+The interface is driven with the keyboard only. There is no mouse support:
+clicking and the scroll wheel do nothing in it, and selecting text with the
+mouse is left to your terminal.
+
 One change to the workspace runs at a time. Saving a request counts as one,
 and so do choosing, saving and deleting an environment, saving the settings
 of a collection or folder, and re-opening a history entry. While one runs the
@@ -130,6 +136,9 @@ around, filtering and help still work.
 `up`/`down` (or `k`/`j`) select a row, `right` or `l` opens a collection or
 folder, `left` or `h` closes it or goes to the one holding the selected row,
 and `enter` opens a request, or opens or closes a folder.
+`g` or `home` selects the first row and `G` or `end` the last, and `pgup`
+and `pgdown` move a page of the list; the history takes the same keys. They
+are in help, not in the bottom line.
 
 - **Filter** (`/`): typing filters the tree to the items whose name, or the
   name of something inside them, contains the text, ignoring case, and
@@ -152,15 +161,19 @@ and `enter` opens a request, or opens or closes a folder.
   pane has the focus and the line is being edited, so the next keys go into
   it, whatever they are.
 - **New folder** (`N`): type the name and press `enter`. It is created in the
-  same place as a new request. With nothing selected, `N` creates a
-  collection. A folder name that starts with `/`, for
-  example `/My API`, creates a collection instead.
+  same place as a new request, which the prompt's title names:
+  `New folder in "orders-api"`. A name that starts with `/`, for example
+  `/My API`, creates a collection instead, as the prompt says under its
+  field: what follows the first `/` is the collection's name, so `/` alone
+  creates nothing and says `Type a name first`. With nothing selected the prompt is `New collection`, and `N`
+  creates one; the bottom line then hints it as `N new collection`.
 - **Rename** (`r`): starts with the current name; confirming it unchanged
   changes nothing.
 - **Duplicate** (`c`): copies the selected request as `<name> copy`.
 - **Move** (`m`): `up`/`down` (or `k`/`j`) choose the destination collection
-  or folder, `enter` moves, `esc` cancels. Choosing the one the item is in
-  already changes nothing. Collections cannot be moved.
+  or folder, `enter` moves, `esc` cancels. The one the item is in now comes
+  first, marked `(current)`, and is the one chosen to start with: `enter`
+  on it closes the dialog and changes nothing. Collections cannot be moved.
 - **Delete** (`d`): the question says what the item is and names it, as
   `Delete request "Get order"? This cannot be undone.`, shortening a very
   long name with `…`; the last line reads `y delete   n cancel`. `y` deletes;
@@ -173,6 +186,16 @@ and `enter` opens a request, or opens or closes a folder.
   cancels. An empty collection or folder is asked about as a request is.
 - **Settings** (`e`): opens the settings of the selected collection or folder;
   see [collection and folder settings](#collection-and-folder-settings).
+
+A key that has nothing to act on says so on the bottom line. With no row
+selected, `enter`, `r`, `c`, `m` and `d` say `Nothing is selected.`, and
+`Nothing is selected. Press N to create a collection.` when there are no
+collections yet. `enter` on a prompt whose name is empty or only spaces says
+`Type a name first` and leaves the prompt open.
+
+The method drawn beside the open request is the one in the request pane,
+saved or not: after changing `GET` to `POST` the row reads
+`POST ● List orders` until the request is saved.
 
 A name can be in any script. Two items in the same place cannot have the
 same name, compared without regard to case: the bottom line then says
@@ -223,12 +246,17 @@ tabs, where `Params` and `Headers` show how many rows are enabled. `[` and
   and `Accept-Encoding: gzip`. An enabled header of the same name replaces
   either; a `User-Agent` header with an empty value sends none.
 - **Auth**: the type (inherit, none, bearer, basic or api key) and its
-  fields. With `inherit` the line below says where the auth comes from, for
+  fields. A setting picked from a list, as the type is, reads `‹ inherit ›`
+  while it has the focus: `left` and `right` change it. With `inherit` the line below says where the auth comes from, for
   example `inherits bearer auth from collection "orders-api"`, or
   `none set above`. The token, the password and the API key value are masked;
   see [secrets and masking](#secrets-and-masking).
 - **Settings**: the timeout (a duration such as `30s`), whether to follow
-  redirects, and whether to verify TLS certificates.
+  redirects, and whether to verify TLS certificates. A timeout that is not
+  a duration is not thrown away: `enter` leaves the field open with what
+  you typed and the bottom line says
+  `Not a duration. Examples: 30s, 2m, 500ms`. Put it right, or press `esc`
+  for the timeout it had; until then the request keeps that one.
 
 `up`/`down` (or `k`/`j`) move between the method, the URL and the rows of
 the tab; the row with focus starts with `>`. `enter` or `i` edits the text
@@ -269,7 +297,10 @@ after what is there. Anywhere else a paste with nothing being edited is
 ignored: pasted text never runs a command.
 
 On the method, `left`/`right` cycle through GET, POST, PUT, PATCH, DELETE,
-HEAD and OPTIONS, and `enter` lets you type any other method. On a type or a
+HEAD and OPTIONS, and `enter` lets you type any other method. While it has
+the focus it reads `‹ GET ›`, as every setting picked from a list does
+(`‹DELETE›` and `‹OPTIONS›`, without the spaces, where there is no room for
+them). On a type or a
 yes/no setting, `enter` or `space` changes it (`left`/`right` too, for a
 type). A table has a dimmed line of headings over its columns, `Name` and
 `Value` (and `File` for the parts of a multipart body); the focus never
@@ -316,15 +347,18 @@ moving the request, or a folder above it, keeps the edits.
 Quitting with `q` or `ctrl+c`, from any pane and from help, saves the open
 request first, finished or not. When it cannot be saved (its method was
 emptied, or the file cannot be written), quitting asks
-`Discard unsaved changes to "<name>"? y/n`: `y` quits without the edits, and
+`"<name>" could not be saved: <reason>. Discard it?`, with the reason the
+bottom line gave: `y` quits without the edits, and
 `n` or any other key keeps them and stays. The environment editor and the
-settings dialogs ask the same of their own changes; see
+settings dialogs can still save theirs, and ask about that instead; see
 [environments and variables](#environments-and-variables) and
 [collection and folder settings](#collection-and-folder-settings). `ctrl+c`
 always quits, after saving or asking as `q` does.
 
+`ctrl+o` on any other row says `Only text can be opened in the editor`.
 `ctrl+o` on the body's text, or while editing it, opens the text in your
-editor: the command in `$EDITOR` (for example `code --wait`), or `vi`. The
+editor: the command in `$VISUAL`, or in `$EDITOR` when that is not set
+(for example `code --wait`), or `vi`. The
 text is written to a file only you can read, in a new private temporary
 directory, and the terminal is handed to the editor; when it exits the file
 is read back and the directory deleted. If the editor fails, the text stays
@@ -385,7 +419,7 @@ cancels it. With no target yet nothing is discovered, whichever the source
 dialog says `Enter the server address (host:port) first.`, and `esc` closes
 it and starts editing the target, so that the address can be typed at once. The saved request is checked whole before anything is discovered: with
 the source `proto` and no proto file listed the dialog says
-`invalid request: grpc: proto discovery needs at least one proto file`. Then it lists every method as `service/method`, with its kind
+`Proto discovery needs at least one proto file`. Then it lists every method as `service/method`, with its kind
 beside it (`unary`, `server stream`, `client stream` or `bidi`), in the order
 the server gives them:
 
@@ -411,8 +445,10 @@ for a server that is down, with `ctrl+r retry`.
 
 Picking a method sets the request's service and method. When the message is
 empty (or only spaces) it is filled with a template of the method's input:
-every field at its zero value. Otherwise it is kept, and the bottom line
-says `ctrl+g replaces the message with a template`.
+every field at its zero value. A message that is still the template of the
+method chosen before, exactly as it was filled in, is replaced with the new
+method's template too. Anything else is kept, and the bottom line says
+`Message kept. ctrl+g replaces it with the new method's template`.
 
 `ctrl+g` puts that template in the message: it saves the request and looks
 the method up, and while it does the bottom line says
@@ -429,13 +465,16 @@ open it says `ctrl+g works once the stream has ended`.
 
 `ctrl+s` saves the open request and sends it with the environment shown at
 the top, then records it in the [history](#history) as `pigeon run` does.
-While it runs the response pane shows `Sending…` and the time taken;
+While it runs the response pane shows `Sending…` and the time taken, in
+the units the title will give it (`Sending… 300ms`, `Sending… 1.2s`);
 `ctrl+x` cancels it, and a second `ctrl+s` does nothing. Opening another
 request cancels a send that is running.
 
 The response pane's title shows the status, coloured by its class (2xx
 green, 3xx sky, 4xx peach, 5xx red), the time taken and the size, as in
-`201 Created · 48ms · 212 B`. Its tabs are **Body** and **Headers**
+`201 Created · 48ms · 212 B`. The time is said in the unit that fits it:
+`48ms` below a second, `5.0s` from one second and `1m 05s` from a minute.
+Its tabs are **Body** and **Headers**
 (`[`/`]`); the active tab is the one in brackets. Every new response opens on
 its first tab, whichever tab the last one was left on, so that a body or an
 error is never hidden behind the headers:
@@ -453,9 +492,40 @@ Control characters and escape sequences in the response are shown as text
 `left`/`right` scroll sideways. `z` expands the response to the whole window
 and restores it; `tab` restores it and moves on.
 
-`y` copies the body as it came (indented when it is JSON) to the clipboard,
-with the terminal's OSC 52 escape and the system clipboard; the bottom line
-says `copied`, or why it failed.
+A Headers or Trailers tab with nothing in it says `No headers.` or
+`No trailers.`
+
+`y` copies what the tab shows to the clipboard, with the terminal's OSC 52
+escape and the system clipboard:
+
+- **Body**, or a gRPC call's **Message**: the text as it came (indented when
+  it is JSON), not made safe to draw. A body that is not text is not copied:
+  `The body is not text, so it cannot be copied`.
+- **Headers** and **Trailers**: one `Name: value` line each, as drawn.
+- **Messages**, of a stream that is running or has ended, or of one in the
+  history: one line of JSON for each message the tab still holds, oldest
+  first, such as
+  `{"direction":"received","at":"2026-11-30T10:00:00.002Z","message":{"number":2}}`.
+  `direction` is `sent` or `received`, `at` is in UTC, and `message` is the
+  message on one line (a string when it is not JSON).
+
+The bottom line says what was copied once the clipboard has taken it:
+`Copied the body`, `Copied the message`, `Copied 6 headers`,
+`Copied 2 trailers` or `Copied 13 messages`. A copy that is not the whole
+thing says so: `Copied the first 10 MiB of the body` for a body that was cut
+at the limit, and `Copied the last 10000 of 12345 messages` for a stream
+that no longer holds its first messages.
+
+The terminal is asked only for text of up to 100 KiB: a longer escape is
+dropped or cut by many terminals. When the system clipboard did not take
+the text the terminal has still been asked, and the line says only that:
+`Sent the body to the terminal (OSC 52); no system clipboard` on a machine
+that has none, or
+`Sent the body to the terminal (OSC 52); the system clipboard could not be written`.
+Text too long to send that way is then not copied at all:
+`Too large to send to the terminal's clipboard (2.3 MiB); no system clipboard`.
+See [copying over SSH](#copying-over-ssh). On a tab with nothing to copy, and
+before there is a response, `y` says `Nothing to copy`.
 
 When a send brings no response, the pane says which kind of failure it was
 on one line, then what happened and, where there is something to do, what to
@@ -470,7 +540,7 @@ do next:
 | `Not sent:` `The URL must start with http:// or https://.` | the URL is for something else, such as `ftp://x` or `mailto:a@b.c` |
 | `Not sent:` and the problem | anything else that stops the send, such as an environment that does not exist |
 | `Timed out:` `No complete response after 2s. The timeout is in the Settings tab.` | the request's timeout passed |
-| `Cancelled after 1.0s.` | `ctrl+x` cancelled it; this is a note, not in the error colour |
+| `Cancelled after 1.2s.` | `ctrl+x` cancelled it; this is a note, not in the error colour |
 | `Failed:` `Could not connect to 127.0.0.1:1: connection refused. Is the server running?` | nothing listens at the address |
 | `Failed:` `Could not connect to <host>: no such host.` | the name has no address |
 | `Failed:` `Could not connect to <host>: <error>` | the connection failed another way, a TLS certificate that is not trusted included |
@@ -551,7 +621,7 @@ the stream is open, in every pane.
 
 While the stream is open only the **Messages** tab exists. When it ends the
 title shows the status, how many messages there were and how long it took
-(`OK · 4 messages · 1500ms`), and **Headers** and **Trailers** appear; an
+(`OK · 4 messages · 1.5s`), and **Headers** and **Trailers** appear; an
 error status's message and details follow the messages. A stream that failed
 without a status shows why after the messages, worded as for any other send,
 and the title `ended · <n> messages`; one that was cancelled shows the note
@@ -658,11 +728,17 @@ of variables with their name, value and whether they are secret:
 - `space` or `s` marks the row secret, or not. See
   [secrets and masking](#secrets-and-masking).
 - `ctrl+s` saves the environment (it never sends the request while the editor
-  is open); `esc` closes the editor, asking
-  `Discard changes to environment "<name>"? y/n` when there are changes.
+  is open); `esc` closes the editor, asking `Save changes to "<name>"?`
+  when there are changes: `s` saves them and closes, `d` drops them and
+  closes, and `esc` returns to the editor (the last line reads
+  `s save   d discard   esc cancel`; no other key answers). A save that
+  cannot be done, because a variable has no name for example, returns to
+  the editor, which says why.
   Quitting (`ctrl+c`, or `q` in a window too small to draw the editor) asks
-  the same question first: `y` drops the changes and goes on quitting, which
-  may then ask about the open request; `n` returns to the editor. Quitting
+  the same question first, also when the only change is text still being
+  typed in the name or a cell, which `s` saves with the rest: `s` saves and `d` drops the changes, and either
+  goes on quitting, which
+  may then ask about the open request; `esc` returns to the editor. Quitting
   while the environment is being saved waits for the save (the bottom line
   says `saving…`), then quits, or, if the save failed, stays in the editor
   showing why.
@@ -744,14 +820,17 @@ window and shows:
 - the **auth**, as on a request's Auth tab: `left`/`right`, `space` or
   `enter` change the type and `enter` edits a field, masked as there (`v`
   shows it); `enter` then keeps the text and `esc` puts back what the field
-  held. For a folder `inherit` says where the auth comes from; for a
-  collection `inherit` means no auth;
+  held. For a folder `inherit` says where the auth comes from. Nothing
+  is above a collection, so its types are none, bearer, basic and api key;
+  a collection whose file says `inherit` has no auth and reads `none`;
 - for a collection, its **variables**, in the same table as the environment
   editor (`a`, `x`, `s`, `v`, and `tab` and `shift+tab` while a cell is
   edited).
 
 `ctrl+s` saves; `esc` closes, asking
-`Discard changes to the settings of "<name>"? y/n` when there are changes.
+`Save changes to the settings of "<name>"?` when there are changes, with
+`s save   d discard   esc cancel`, as the environment editor does. Text
+still being typed counts here too, and is saved with the rest.
 Quitting asks it too, and waits for a save that is running, as in the
 environment editor. Variables are checked as an environment's are. After a
 save the sidebar is read again, and so are where the open request's inherited
@@ -839,13 +918,14 @@ to the collections with the request selected and open.
 
 ### Help
 
-`?` shows help over the panes: the keys that work anywhere, then those of the
-pane with focus (the history's, while the sidebar shows it), then the keys of
-text fields, of table cells and of the text area, one key on each line. When it does not fit
+`?` shows help over the panes, one key on each line: the keys of the pane
+with focus first (the history's, while the sidebar shows it), then those of
+every other pane, then the keys that work while a text field, a table cell
+or the text area is edited, then those that work anywhere. When it does not fit
 the window it scrolls: `up`/`down`, `pgup`/`pgdown` and `home`/`end` move it,
 and its last line says `↓ more` while there is more below. `esc`, `q` or `?`
 closes it; `q` quits only once help is closed, and `ctrl+c` quits from
-anywhere. Help lists every key of the pane, whether or not the bottom line
+anywhere. Help lists every key of every pane, whether or not the bottom line
 hints it at the moment, but `o` and `H` of the request and the response,
 which it lists only while a history entry is shown there.
 The keys that act while a field is edited are listed in
@@ -857,9 +937,12 @@ The window must be at least 80 columns by 24 rows; a smaller one shows only a
 message asking for a larger window, and every key except `q` and `ctrl+c` is
 ignored until it is resized. Quitting there still saves the open request
 first. When it cannot be saved, the question
-`Discard unsaved changes to "<name>"? y/n` and `y discard   n cancel` appear
+`"<name>" could not be saved: <reason>. Discard it?` and
+`y discard   n cancel` appear
 under the message (cut to the window's width): `y` quits without the edits,
 `n` keeps them, and pressing `q` or `ctrl+c` again leaves the question asked.
+The question of the environment editor and of the settings is shown the
+same way, with its own keys, `s`, `d` and `esc`.
 
 With `NO_COLOR` set to a non-empty value no colour and no text attribute is
 used. Nothing is shown by colour alone, so the screen reads the same: the
@@ -906,7 +989,7 @@ Keys that work in every pane.
 | `ctrl+s` | anywhere | send the request, saving it first; on a stream, the message |
 | `ctrl+x` | anywhere | cancel the request being sent, or the stream |
 | `ctrl+d` | anywhere | close the sending side of the stream |
-| `esc` | anywhere | stop looking up the method; in the history, go back to the collections |
+| `esc` | anywhere | stop looking up the method |
 | `ctrl+e` | anywhere | pick the environment |
 
 #### Sidebar
@@ -917,6 +1000,10 @@ Keys of the collections tree.
 | --- | --- | --- |
 | `up` / `k` | sidebar | move the selection up |
 | `down` / `j` | sidebar | move the selection down |
+| `g` / `home` | sidebar | select the first row |
+| `G` / `end` | sidebar | select the last row |
+| `pgup` | sidebar | move the selection up a page |
+| `pgdown` | sidebar | move the selection down a page |
 | `left` / `h` | sidebar | collapse, or go to the container |
 | `right` / `l` | sidebar | expand |
 | `enter` | sidebar | open the request, or toggle a folder |
@@ -939,10 +1026,15 @@ Keys of the sidebar while it shows the history.
 | --- | --- | --- |
 | `up` / `k` | history | select the newer entry |
 | `down` / `j` | history | select the older entry |
+| `g` / `home` | history | select the first entry, the newest |
+| `G` / `end` | history | select the last entry, the oldest |
+| `pgup` | history | select the entry a page up |
+| `pgdown` | history | select the entry a page down |
 | `enter` | history | view the entry: the request sent and what came back |
 | `o` | history | re-open the entry: the request it was sent from when that is unchanged, or else a copy |
 | `/` | history | filter by time, status, address or request name; esc clears |
 | `H` | history | go back to the collections |
+| `esc` | history | back to the collections |
 
 #### Request
 
@@ -961,7 +1053,7 @@ Keys of the request pane.
 | `a` | request | add a row below and edit its name |
 | `x` | request | delete the row |
 | `u` | request | put back the row just deleted |
-| `ctrl+o` | request | edit the body in $EDITOR |
+| `ctrl+o` | request | edit the body in your editor |
 | `ctrl+p` | request | pick a gRPC method |
 | `ctrl+g` | request | replace the gRPC message with a template |
 | `v` | request | reveal or hide the focused secret |
@@ -985,7 +1077,7 @@ Keys of the response pane.
 | `[` | response | previous response tab |
 | `]` | response | next response tab |
 | `z` | response | expand the response to the whole window, or restore it |
-| `y` | response | copy the body, or the gRPC message |
+| `y` | response | copy what the tab shows |
 | `o` | response | re-open the history entry whose response is shown, as o does in the history |
 | `H` | response | go back to the history from the response of an entry |
 
@@ -1034,139 +1126,149 @@ Editing keys of the body's text area, besides those of text fields.
 #### Dialogs
 
 The filter, the prompts, the questions and the dialogs take their own keys,
-which they and the bottom line show. In these rows, where is the name of the
-dialog in the list that follows the table; a key that is not listed there is
-not used by that dialog.
+which they and the bottom line show. In these rows, where is the title the
+dialog shows, with what tells it from another of the same title in brackets;
+the list that follows the table says when each one appears. A key that is
+not listed for a dialog is not used by it.
 
 
 | Keys | Where | Action |
 | --- | --- | --- |
-| any text | filter | filter the tree, or the history, by the text |
-| `enter` | filter | keep the filter and give the keys back to the list |
-| `esc` | filter | clear the filter |
-| `enter` | name | confirm the name |
-| `esc` | name | cancel |
-| `left` / `right` / `r` / `g` | kind | choose REST or gRPC |
-| `enter` | kind | go on to the name |
-| `esc` | kind | cancel |
-| `up` / `down` | move | choose the destination (`k` and `j` work too) |
-| `enter` | move | move the item |
-| `esc` | move | cancel |
-| `y` | delete | delete the item |
-| `n` | delete | cancel (any other key does too) |
-| `Y` | delete-all | delete the item and everything in it |
-| `n` | delete-all | cancel (any key other than `Y` or `y` cancels) |
-| `up` / `down` | help | scroll (`pgup`, `pgdown`, `home` and `end` work too) |
-| `esc` / `q` / `?` | help | close help |
-| `enter` | edit | stop editing, keeping the text |
-| `esc` | edit | stop editing and put back what the field held |
-| `ctrl+s` | edit | send the request |
-| `enter` | cell | stop editing, keeping the text |
-| `tab` | cell | keep the text and edit the next cell (`shift+tab` the one before) |
-| `esc` | cell | stop editing and put back what the cell held |
-| `ctrl+s` | cell | send the request |
-| `esc` | text | stop editing, keeping the text |
-| `ctrl+s` | text | send the request |
-| `ctrl+o` | text | edit the text in your editor |
-| `y` | discard | discard the changes and go on |
-| `n` | discard | keep the changes (any other key does too) |
-| any text | picker | filter the methods |
-| `up` / `down` | picker | choose a method |
-| `enter` | picker | pick the method |
-| `ctrl+r` | picker | discover the methods again |
-| `esc` | picker | close the picker |
-| `esc` | picker-busy | cancel the discovery and close the picker |
-| `ctrl+r` | picker-failed | try again |
-| `esc` | picker-failed | close the picker |
-| `esc` | picker-no-target | close the picker |
-| `y` | template | replace the message with the template |
-| `n` | template | keep the message (any other key does too) |
-| `y` | leave | cancel the stream and go on |
-| `n` | leave | stay (any other key does too) |
-| any text | env-picker | filter the environments |
-| `up` / `down` | env-picker | choose an environment |
-| `enter` | env-picker | make the chosen environment active |
-| `ctrl+n` | env-picker | create an environment |
-| `ctrl+t` | env-picker | edit the chosen environment |
-| `ctrl+d` | env-picker | delete the chosen environment, after a question |
-| `esc` | env-picker | close the picker |
-| `esc` | env-picker-busy | close the picker while it loads |
-| `up` / `down` | env-editor | move between the name and the rows (`k` and `j` work too) |
-| `enter` | env-editor | edit the name or the cell (`i` works too) |
-| `a` | env-editor | add a row below and edit its name |
-| `x` | env-editor | delete the row |
-| `s` | env-editor | mark the row secret, or not (`space` works too) |
-| `v` | env-editor | show or hide a secret value |
-| `ctrl+s` | env-editor | save the environment |
-| `esc` | env-editor | close the editor, asking first when there are changes |
-| `enter` | env-edit | stop editing, keeping the text |
-| `esc` | env-edit | stop editing and put back what the field held |
-| `ctrl+s` | env-edit | save the environment |
-| `enter` | env-cell | stop editing, keeping the text |
-| `tab` | env-cell | keep the text and edit the next cell (`shift+tab` the one before) |
-| `esc` | env-cell | stop editing and put back what the cell held |
-| `ctrl+s` | env-cell | save the environment |
-| `up` / `down` | settings | move between the description, the auth and the variables |
-| `enter` | settings | edit the description or the field |
-| `left` / `right` | settings | choose the auth type, or move between a variable's name and value |
-| `a` | settings | add a variable below |
-| `x` | settings | delete the variable |
-| `s` | settings | mark the variable secret, or not |
-| `v` | settings | show or hide a secret value |
-| `ctrl+o` | settings | edit the description in your editor |
-| `ctrl+s` | settings | save the settings |
-| `esc` | settings | close the settings, asking first when there are changes |
-| `up` / `down` | folder-settings | move between the description and the auth |
-| `enter` | folder-settings | edit the description or the field |
-| `left` / `right` | folder-settings | choose the auth type |
-| `v` | folder-settings | show or hide a secret value |
-| `ctrl+o` | folder-settings | edit the description in your editor |
-| `ctrl+s` | folder-settings | save the settings |
-| `esc` | folder-settings | close the settings, asking first when there are changes |
-| `enter` | settings-edit | stop editing, keeping the text |
-| `esc` | settings-edit | stop editing and put back what the field held |
-| `ctrl+s` | settings-edit | save the settings |
-| `enter` | settings-cell | stop editing, keeping the text |
-| `tab` | settings-cell | keep the text and edit the next cell (`shift+tab` the one before) |
-| `esc` | settings-cell | stop editing and put back what the cell held |
-| `ctrl+s` | settings-cell | save the settings |
-| `esc` | settings-text | stop editing and show the description rendered |
-| `ctrl+o` | settings-text | edit the description in your editor |
-| `ctrl+s` | settings-text | save the settings |
-| `esc` | settings-busy | close the settings while they load, or after an error |
+| any text | Filter | filter the tree, or the history, by the text |
+| `enter` | Filter | keep the filter and give the keys back to the list |
+| `esc` | Filter | clear the filter |
+| `enter` | Rename / New environment | confirm the name |
+| `esc` | Rename / New environment | cancel |
+| `enter` | New request / New folder / New collection | create it with that name |
+| `esc` | New request / New folder / New collection | cancel |
+| `left` / `right` / `r` / `g` | New request (REST or gRPC) | choose REST or gRPC |
+| `enter` | New request (REST or gRPC) | go on to the name |
+| `esc` | New request (REST or gRPC) | cancel |
+| `up` / `down` | Move | choose the destination (`k` and `j` work too) |
+| `enter` | Move | move the item |
+| `esc` | Move | cancel |
+| `y` | Delete | delete the item |
+| `n` | Delete | cancel (any other key does too) |
+| `Y` | Delete (not empty) | delete the item and everything in it |
+| `n` | Delete (not empty) | cancel (any key other than `Y` or `y` cancels) |
+| `up` / `down` | Help | scroll (`pgup`, `pgdown`, `home` and `end` work too) |
+| `esc` / `q` / `?` | Help | close help |
+| `enter` | a request field | stop editing, keeping the text |
+| `esc` | a request field | stop editing and put back what the field held |
+| `ctrl+s` | a request field | send the request |
+| `enter` | a request table cell | stop editing, keeping the text |
+| `tab` | a request table cell | keep the text and edit the next cell (`shift+tab` the one before) |
+| `esc` | a request table cell | stop editing and put back what the cell held |
+| `ctrl+s` | a request table cell | send the request |
+| `esc` | the body or message | stop editing, keeping the text |
+| `ctrl+s` | the body or message | send the request |
+| `ctrl+o` | the body or message | edit the text in your editor |
+| `y` | Unsaved changes (request) | discard the changes and go on |
+| `n` | Unsaved changes (request) | keep the changes (any other key does too) |
+| `s` | Unsaved changes (environment, settings) | save the changes, then close |
+| `d` | Unsaved changes (environment, settings) | drop the changes and close |
+| `esc` | Unsaved changes (environment, settings) | go back to the dialog, the changes kept |
+| any text | Pick a method | filter the methods |
+| `up` / `down` | Pick a method | choose a method |
+| `enter` | Pick a method | pick the method |
+| `ctrl+r` | Pick a method | discover the methods again |
+| `esc` | Pick a method | close the picker |
+| `esc` | Pick a method (discovering) | cancel the discovery and close the picker |
+| `ctrl+r` | Pick a method (failed) | try again |
+| `esc` | Pick a method (failed) | close the picker |
+| `esc` | Pick a method (no server) | close the picker |
+| `y` | Template | replace the message with the template |
+| `n` | Template | keep the message (any other key does too) |
+| `y` | Open stream | cancel the stream and go on |
+| `n` | Open stream | stay (any other key does too) |
+| any text | Environment (list) | filter the environments |
+| `up` / `down` | Environment (list) | choose an environment |
+| `enter` | Environment (list) | make the chosen environment active |
+| `ctrl+n` | Environment (list) | create an environment |
+| `ctrl+t` | Environment (list) | edit the chosen environment |
+| `ctrl+d` | Environment (list) | delete the chosen environment, after a question |
+| `esc` | Environment (list) | close the picker |
+| `esc` | Environment (list, loading) | close the picker while it loads |
+| `up` / `down` | Environment (editor) | move between the name and the rows (`k` and `j` work too) |
+| `enter` | Environment (editor) | edit the name or the cell (`i` works too) |
+| `a` | Environment (editor) | add a row below and edit its name |
+| `x` | Environment (editor) | delete the row |
+| `s` | Environment (editor) | mark the row secret, or not (`space` works too) |
+| `v` | Environment (editor) | show or hide a secret value |
+| `ctrl+s` | Environment (editor) | save the environment |
+| `esc` | Environment (editor) | close the editor, asking first when there are changes |
+| `enter` | Environment (editor, name) | stop editing, keeping the text |
+| `esc` | Environment (editor, name) | stop editing and put back what the field held |
+| `ctrl+s` | Environment (editor, name) | save the environment |
+| `enter` | Environment (editor, cell) | stop editing, keeping the text |
+| `tab` | Environment (editor, cell) | keep the text and edit the next cell (`shift+tab` the one before) |
+| `esc` | Environment (editor, cell) | stop editing and put back what the cell held |
+| `ctrl+s` | Environment (editor, cell) | save the environment |
+| `up` / `down` | Settings (collection) | move between the description, the auth and the variables |
+| `enter` | Settings (collection) | edit the description or the field |
+| `left` / `right` | Settings (collection) | choose the auth type, or move between a variable's name and value |
+| `a` | Settings (collection) | add a variable below |
+| `x` | Settings (collection) | delete the variable |
+| `s` | Settings (collection) | mark the variable secret, or not |
+| `v` | Settings (collection) | show or hide a secret value |
+| `ctrl+o` | Settings (collection) | edit the description in your editor |
+| `ctrl+s` | Settings (collection) | save the settings |
+| `esc` | Settings (collection) | close the settings, asking first when there are changes |
+| `up` / `down` | Settings (folder) | move between the description and the auth |
+| `enter` | Settings (folder) | edit the description or the field |
+| `left` / `right` | Settings (folder) | choose the auth type |
+| `v` | Settings (folder) | show or hide a secret value |
+| `ctrl+o` | Settings (folder) | edit the description in your editor |
+| `ctrl+s` | Settings (folder) | save the settings |
+| `esc` | Settings (folder) | close the settings, asking first when there are changes |
+| `enter` | Settings (field) | stop editing, keeping the text |
+| `esc` | Settings (field) | stop editing and put back what the field held |
+| `ctrl+s` | Settings (field) | save the settings |
+| `enter` | Settings (cell) | stop editing, keeping the text |
+| `tab` | Settings (cell) | keep the text and edit the next cell (`shift+tab` the one before) |
+| `esc` | Settings (cell) | stop editing and put back what the cell held |
+| `ctrl+s` | Settings (cell) | save the settings |
+| `esc` | Settings (description) | stop editing and show the description rendered |
+| `ctrl+o` | Settings (description) | edit the description in your editor |
+| `ctrl+s` | Settings (description) | save the settings |
+| `esc` | Settings (loading) | close the settings while they load, or after an error |
 
-- `filter`: The filter (`/`).
-- `name`: A name prompt (`n`, `N`, `r`).
-- `kind`: The REST or gRPC choice (`n`).
-- `move`: The move dialog (`m`).
-- `delete`: The delete question (`d`), for a request or an empty collection
+- **Filter**: The filter (`/`).
+- **Rename / New environment**: The name prompt of a rename (`r`) and of a new environment.
+- **New request / New folder / New collection**: The name prompt of a new request (`n`), folder or collection
+  (`N`).
+- **New request (REST or gRPC)**: The REST or gRPC choice (`n`).
+- **Move**: The move dialog (`m`).
+- **Delete**: The delete question (`d`), for a request or an empty collection
   or folder.
-- `delete-all`: The delete question, for a collection or folder with
+- **Delete (not empty)**: The delete question, for a collection or folder with
   something in it.
-- `help`: Help (`?`).
-- `edit`: While a field of the request is edited.
-- `cell`: While a cell of one of the request's tables is edited.
-- `text`: While the body's text, or a gRPC message, is edited.
-- `discard`: The question about unsaved changes to a request, an environment
-  or settings.
-- `picker`: Pick a method (`ctrl+p`), with the methods listed.
-- `picker-busy`: Pick a method, while it discovers.
-- `picker-failed`: Pick a method, after a failure.
-- `picker-no-target`: Pick a method, for a request with no target yet.
-- `template`: The template question (`ctrl+g`).
-- `leave`: The question about an open stream.
-- `env-picker`: The environment picker (`ctrl+e`).
-- `env-picker-busy`: The environment picker, while it loads.
-- `env-editor`: The environment editor.
-- `env-edit`: The environment editor, while its name is edited.
-- `env-cell`: The environment editor, while a cell of its variables is
+- **Help**: Help (`?`).
+- **a request field**: While a field of the request is edited.
+- **a request table cell**: While a cell of one of the request's tables is edited.
+- **the body or message**: While the body's text, or a gRPC message, is edited.
+- **Unsaved changes (request)**: The question about a request whose changes could not be saved,
+  asked before quitting.
+- **Unsaved changes (environment, settings)**: The question about unsaved changes to an environment or to
+  settings.
+- **Pick a method**: Pick a method (`ctrl+p`), with the methods listed.
+- **Pick a method (discovering)**: Pick a method, while it discovers.
+- **Pick a method (failed)**: Pick a method, after a failure.
+- **Pick a method (no server)**: Pick a method, for a request with no target yet.
+- **Template**: The template question (`ctrl+g`).
+- **Open stream**: The question about an open stream.
+- **Environment (list)**: The environment picker (`ctrl+e`).
+- **Environment (list, loading)**: The environment picker, while it loads.
+- **Environment (editor)**: The environment editor.
+- **Environment (editor, name)**: The environment editor, while its name is edited.
+- **Environment (editor, cell)**: The environment editor, while a cell of its variables is
   edited.
-- `settings`: The settings of a collection (`e`).
-- `folder-settings`: The settings of a folder (`e`).
-- `settings-edit`: The settings, while an auth field is edited.
-- `settings-cell`: The settings, while a cell of the variables is edited.
-- `settings-text`: The settings, while the description is edited.
-- `settings-busy`: The settings, while they load or after an error.
+- **Settings (collection)**: The settings of a collection (`e`).
+- **Settings (folder)**: The settings of a folder (`e`).
+- **Settings (field)**: The settings, while an auth field is edited.
+- **Settings (cell)**: The settings, while a cell of the variables is edited.
+- **Settings (description)**: The settings, while the description is edited.
+- **Settings (loading)**: The settings, while they load or after an error.
 
 ## The command line
 
@@ -1188,7 +1290,9 @@ The flags of `pigeon completion <shell>` are `-h, --help` and
 `<request>` is the request's reference: its path below `collections/`,
 without `.yaml`, as printed by `pigeon list` (for example
 `orders-api/create-order`). Variables are filled in from `--var`, then from
-the environment named by `--env`, then from the collection. Secret values
+the environment named by `--env`, then from the collection. `pigeon run`
+does not use the environment chosen in the interface with `ctrl+e`: without
+`--env` it uses no environment, whatever `config.yaml` names. Secret values
 never appear in error messages: they are shown as `***`. A call that could
 not connect names the server the request names, never the whole URL (for
 example `could not connect to 127.0.0.1:1: connection refused`). The
@@ -1256,6 +1360,10 @@ Content-Type: application/json
 
 Sizes below 1024 bytes are shown as `<n> B`, larger ones as `<x.y> KiB` or
 `<x.y> MiB` (units of 1024).
+
+The duration is in the unit that fits it: `48ms` below a second, `5.0s` from
+one second and `1m 05s` from a minute. It is for reading; `--output json`
+gives it as a number, `duration_ms`, in whole milliseconds.
 
 At most 10 MiB (10485760 bytes) of a response body are kept; for a gzip
 response that is 10 MiB of the decoded body. When a body is longer, `body`
@@ -1634,7 +1742,9 @@ The request uses `{{base_url}}` and nothing gives it a value. In the interface
 the request pane underlines such a variable and its title counts them.
 
 - If an environment defines it, make that environment active: `ctrl+e` in
-  the interface, `--env <name>` on the command line.
+  the interface, `--env <name>` on the command line. The two are separate:
+  the environment chosen in the interface is not used by `pigeon run`, which
+  needs `--env` every time.
 - If none does, add it: `ctrl+e`, then `ctrl+t` on an environment (or
   `ctrl+n` for a new one), or add it to the collection's variables with `e`
   on the collection. On the command line `--var base_url=<value>` gives it a
@@ -1705,13 +1815,28 @@ sent either. The interface says `Not sent: Invalid url "host:port/x"` and
 `pigeon run` prints `pigeon: invalid url "host:port/x"`: the URL is quoted
 as it was typed, not with the `http://` that was tried in front.
 
+### Emoji or wide characters push a border out of line
+
+pigeon gives every character the width Unicode gives it: two cells for a
+Chinese, Japanese or Korean character and for an emoji, and two for an emoji
+made of several joined together (a family, a flag, a skin tone), which it
+never splits when a name is cut to fit. A terminal, or a tmux older than the
+terminal inside it, that draws a joined emoji as its parts side by side
+shows that row wider than pigeon counted, and the border after it moves. The
+file is not affected. Use a terminal that draws such emoji as one character,
+or leave them out of names.
+
 ### Copying over SSH
 
 `y` copies in two ways at once: it sends the terminal the OSC 52 escape, and
 it writes the system clipboard of the machine pigeon runs on. Over SSH that
 machine is the remote one, which usually has no clipboard you can reach, so
-the text arrives only if your terminal accepts OSC 52. The bottom line says
-`copied` either way, because a terminal does not answer the escape.
+the text arrives only if your terminal accepts OSC 52. A terminal does not
+answer the escape, so the bottom line cannot say whether it worked: instead
+of `Copied the body` it says
+`Sent the body to the terminal (OSC 52); no system clipboard`. Text longer
+than 100 KiB is not sent to the terminal, so over SSH it is not copied:
+`Too large to send to the terminal's clipboard (2.3 MiB); no system clipboard`.
 
 - Use a terminal that supports OSC 52 and has it turned on.
 - Inside tmux, let programs set the clipboard: `set -g set-clipboard on`.

@@ -47,7 +47,7 @@ environments and history are plain files in one directory.
 │                       ││ }                                                                       │
 │                       ││                                                                         │
 └───────────────────────┘└─────────────────────────────────────────────────────────────────────────┘
- enter open  n new  N folder  / filter  H history  tab pane  ? help  q quit  r rename  c duplicate
+ enter open  n new  N new folder  / filter  H history  tab pane  ? help  q quit  r rename
 ```
 
 ## Install

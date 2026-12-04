@@ -123,7 +123,7 @@ func TestSendSavesFirst(t *testing.T) {
 	f.calls = nil
 	m = press(t, m, "ctrl+s")
 	assert.Empty(t, f.calls)
-	assert.Contains(t, footer(m), "rest: method is required")
+	assert.Contains(t, footer(m), " Method is required")
 }
 
 func TestSendWhileEditing(t *testing.T) {
@@ -161,7 +161,7 @@ func TestSendingShowsElapsed(t *testing.T) {
 	m := openREST(t, f, "orders-api/create-order")
 	next, _ := m.Update(keyMsg("ctrl+s"))
 	m = next.(Model)
-	assert.Equal(t, []string{"Sending… 0.0s"}, trimAll(responsePane(m)))
+	assert.Equal(t, []string{"Sending… 0ms"}, trimAll(responsePane(m)))
 	for range 12 {
 		next, _ := m.Update(tickMsg{gen: m.resp.gen})
 		m = next.(Model)
@@ -208,7 +208,7 @@ func TestCancelSend(t *testing.T) {
 	next, none := m.Update(keyMsg("ctrl+x"))
 	assert.Nil(t, none)
 	m = settle(t, next.(Model), cmd).m
-	assert.Equal(t, []string{"Cancelled after 0.0s."}, trimAll(responsePane(m)))
+	assert.Equal(t, []string{"Cancelled after 0ms."}, trimAll(responsePane(m)))
 
 	// ctrl+x with nothing being sent does nothing
 	next, none = m.Update(keyMsg("ctrl+x"))
@@ -457,7 +457,7 @@ func TestReloadKeepsARunningSend(t *testing.T) {
 	m = send(t, m, reload(f, "", false, m.gen+1)).m
 	require.NotNil(t, m.open)
 	assert.True(t, m.resp.sending)
-	assert.Equal(t, []string{"Sending… 0.0s"}, trimAll(responsePane(m)))
+	assert.Equal(t, []string{"Sending… 0ms"}, trimAll(responsePane(m)))
 	m = settle(t, m, cmd).m
 	assert.False(t, cancelled, "the send was not cancelled")
 	assert.Contains(t, responseTop(m), "201 Created")
@@ -511,7 +511,7 @@ func TestPartialResponseTitleSaysFailed(t *testing.T) {
 	sent.REST.Timeout = 2 * time.Second
 	f.sent = &sent
 	m := sendPlain(t, f)
-	assert.Contains(t, responseTop(m), " failed after 200 OK · 2000ms · 9 B ┐")
+	assert.Contains(t, responseTop(m), " failed after 200 OK · 2.0s · 9 B ┐")
 	assert.Equal(t, []string{"[Body]  Headers", "Timed out: No complete response after 2s. The timeout is in the Settings",
 		"tab.", "Received before the failure:", "one"}, trimAll(responsePane(m)), "the failure is wrapped to the pane")
 
@@ -551,7 +551,7 @@ func TestCancelIsNotDrawnAsAnError(t *testing.T) {
 	assert.Contains(t, view(m), rgb(Mocha.Peach)+"mCancelled after 2.0s.")
 	assert.NotContains(t, view(m), "failed after")
 	assert.NotContains(t, view(m), rgb(Mocha.Red)+"m")
-	assert.Contains(t, responseTop(sendPlainWith(t, f, "ctrl+x")), " cancelled after 200 OK · 2000ms · 4 B ┐")
+	assert.Contains(t, responseTop(sendPlainWith(t, f, "ctrl+x")), " cancelled after 200 OK · 2.0s · 4 B ┐")
 }
 
 // sendPlainWith opens Create order in a plain interface over f, sends it

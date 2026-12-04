@@ -2,7 +2,6 @@ package tui
 
 import (
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 	"unicode"
@@ -74,7 +73,7 @@ func explain(f failure) explanation {
 	}
 	switch {
 	case f.cancelled || reason == core.ReasonCanceled:
-		return explanation{label: labelCancelled, text: fmt.Sprintf("Cancelled after %.1fs.", f.ran().Seconds()), note: true}
+		return explanation{label: labelCancelled, text: "Cancelled after " + core.FormatDuration(f.ran()) + ".", note: true}
 	case reason == core.ReasonTimeout:
 		return explanation{label: labelTimedOut,
 			text: "No complete response after " + f.timeout().String() + ". The timeout is in the Settings tab."}

@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"errors"
 	"fmt"
 	"reflect"
 
@@ -36,19 +35,15 @@ func (m Model) modified() bool {
 	return ok && !sameRequest(e.work, e.saved)
 }
 
-// problems is the text the footer shows for a save that was refused: the
-// first problem of a request that cannot be saved and how many more there
-// are, or the error.
-func problems(err error) string {
-	var v *core.ValidationError
-	if !errors.As(err, &v) {
-		return friendly(err)
-	}
-	text := v.Problems[0]
+// problems is the text the footer shows for a request that cannot be
+// saved or sent as it is: its first problem, without the section of the
+// file the engine names it by, and how many more there are.
+func problems(v *core.ValidationError) string {
+	text := v.Plain()[0]
 	if n := len(v.Problems) - 1; n > 0 {
 		text += fmt.Sprintf(" (+%d more)", n)
 	}
-	return clean(text)
+	return sentence(clean(text))
 }
 
 // save saves the open request when it has edits and then does then; with
@@ -67,7 +62,7 @@ func (m Model) save(then afterSave) (Model, tea.Cmd) {
 	}
 	e, _ := m.ed()
 	if err := e.work.ValidateDraft(); err != nil {
-		m.message, m.failed = problems(err), true
+		m.fail(err)
 		return m, nil
 	}
 	return m.startSave(then, false)
@@ -107,10 +102,10 @@ func (m Model) gotSaved(msg savedMsg) (Model, tea.Cmd) {
 	m.busy = false
 	switch {
 	case msg.err != nil && msg.quit:
-		m = m.ask(m.discard())
+		m = m.ask(m.discard(friendly(msg.err)))
 		return m, nil
 	case msg.err != nil:
-		m.message, m.failed = problems(msg.err), true
+		m.fail(msg.err)
 		return m, nil
 	}
 	m, cmd := m.gotTree(msg.tree)

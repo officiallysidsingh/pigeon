@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 
+	"charm.land/lipgloss/v2"
+
 	"github.com/officiallysidsingh/pigeon/internal/core"
 )
 
@@ -150,26 +152,43 @@ func (m Model) editorBody(e editor, w, h int) []string {
 // while it would not send: in a history entry, while a send runs or a
 // stream finishes, and on a stream that takes no more messages.
 func (m Model) headLine(e editor, w int) string {
-	first, second := m.restHeadCells(e, w)
+	cells := m.restHead(e, w)
 	if e.grpc() {
-		first, second = m.grpcHeadCells(e, w)
+		first, second := m.grpcHeadCells(e, w)
+		cells = first + " " + gutter(e.focus == 1) + second
 	}
 	label := strings.Repeat(" ", len(sendLabel))
 	if canWrite(m) || canSend(m) {
 		label = m.st.dim.Render(sendLabel)
 	}
-	return gutter(e.focus == 0) + first + " " + gutter(e.focus == 1) + second + " " + label + " "
+	return gutter(e.focus == 0) + cells + " " + label + " "
 }
 
-// restHeadCells are the method and the URL of the first line of a REST
-// request, w cells wide.
-func (m Model) restHeadCells(e editor, w int) (string, string) {
+// restHead is the method and the URL of the first line of a REST request,
+// w cells wide. The method with the focus is drawn as a choice, between
+// arrows, where it can be changed with left and right: it then takes the
+// two blank cells before the URL as well.
+func (m Model) restHead(e editor, w int) string {
 	if e.grpc() {
-		return "", ""
+		return ""
 	}
 	method := e.work.REST.Method
-	return m.cell(e, 0, fit(m.st.method(method).Render(clean(method)), methodW)),
-		m.cell(e, 1, fit(m.headText(e, wURL), w-headSpare))
+	look := m.st.method(method)
+	url := m.cell(e, 1, fit(m.headText(e, wURL), w-headSpare))
+	if e.focus != 0 || e.edit.on || m.viewingHistory() {
+		return m.cell(e, 0, fit(look.Render(clean(method)), methodW)) + " " + gutter(e.focus == 1) + url
+	}
+	return m.st.element(fit(methodChoice(look, clean(method)), methodW+2), true) + url
+}
+
+// methodChoice is method between the arrows of a choice, in its colour,
+// with a space each side when the method's column has room for them and
+// cut to what is left of it otherwise.
+func methodChoice(look lipgloss.Style, method string) string {
+	if displayWidth(method)+4 <= methodW+2 {
+		return "‹ " + look.Render(method) + " ›"
+	}
+	return "‹" + look.Render(truncate(method, methodW)) + "›"
 }
 
 // headText is the text of w, the URL or the target, as the first line
@@ -265,7 +284,7 @@ func (m Model) stopBody(e editor, i int, s stop, w int) []string {
 	case stopField:
 		v = m.cell(e, i, fit(m.fieldText(e, s), w-valueX))
 	case stopChoice:
-		v = m.cell(e, i, strings.ReplaceAll(clean(choices[s.what].get(e.work)), "_", " "))
+		v = m.cell(e, i, choiceText(choices[s.what].get(e.work), e.focus == i))
 	case stopToggle:
 		v = m.cell(e, i, check(*toggles[s.what](&e.work)))
 	}
@@ -274,6 +293,17 @@ func (m Model) stopBody(e editor, i int, s stop, w int) []string {
 		out = append(out, m.sourceLine(e.source))
 	}
 	return out
+}
+
+// choiceText is v, the value of a setting picked from a list, as its row
+// shows it: between ‹ and › while it has the focus, which say that left and
+// right change it.
+func choiceText(v string, focused bool) string {
+	v = strings.ReplaceAll(clean(v), "_", " ")
+	if focused {
+		return "‹ " + v + " ›"
+	}
+	return v
 }
 
 // check draws a yes or no setting.

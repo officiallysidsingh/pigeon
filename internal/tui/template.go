@@ -91,15 +91,12 @@ func (m Model) cancelLookup() Model {
 	return m
 }
 
-// stopLookup is esc outside a field or dialog: it cancels the look-up
-// and, in the history, goes back to the collections.
-func (m Model) stopLookup() (Model, tea.Cmd) {
-	m = m.cancelLookup()
-	if m.keyPane() == PaneHistory {
-		return m.hideHistory()
-	}
-	return m, nil
-}
+// stopLookup is esc outside a field or dialog: it cancels the look-up.
+func (m Model) stopLookup() (Model, tea.Cmd) { return m.cancelLookup(), nil }
+
+// leaveHistory is esc in the history: it cancels the look-up, as esc does
+// in every pane, and goes back to the collections.
+func (m Model) leaveHistory() (Model, tea.Cmd) { return m.cancelLookup().hideHistory() }
 
 // gotTemplate ends the look-up and uses its result, but only when nothing
 // has changed since it started: it is the latest, the same request is

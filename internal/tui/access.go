@@ -64,8 +64,11 @@ type text struct {
 	set func(r *core.Request, v string) error
 }
 
-// errTimeout is what a timeout that is not a duration reports.
-var errTimeout = errors.New("timeout: use a duration such as 30s")
+// errTimeout is what a timeout that is not a duration reports, and
+// notADuration what the footer says of it.
+var errTimeout = errors.New("not a duration")
+
+const notADuration = "Not a duration. Examples: 30s, 2m, 500ms"
 
 // texts are the texts of a request that are edited in a field.
 var texts = map[what]text{
