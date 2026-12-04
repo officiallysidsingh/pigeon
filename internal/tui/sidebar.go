@@ -235,7 +235,7 @@ func (m Model) enter() (Model, tea.Cmd) {
 	r, ok := m.selected()
 	switch {
 	case !ok:
-		return m, nil
+		return m.nothingSelected(), nil
 	case !r.container():
 		return m.load(r.ref)
 	case r.forced:
@@ -533,6 +533,9 @@ func (m Model) sidebarBody(w int) []string {
 // rowLine draws row i, marking it when selected.
 func (m Model) rowLine(i, w int) string {
 	r := m.rows[i]
+	if e, ok := m.ed(); ok && m.isOpen(r.ref) && !e.grpc() {
+		r.label = clean(e.work.REST.Method) // as it is now, saved or not
+	}
 	text := r.text(m.st, m.isOpen(r.ref) && m.modified())
 	if i != m.cursor {
 		return fit("  "+text, w)

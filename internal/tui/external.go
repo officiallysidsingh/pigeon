@@ -65,12 +65,20 @@ func (e editor) textStop() what {
 	return wBodyText
 }
 
+// notForTheEditor is what ctrl+o says on a row that is not the body or
+// the message.
+const notForTheEditor = "Only text can be opened in the editor"
+
 // openEditor writes the body to a file only the user can read, in a
 // private temporary directory, for the external editor. While the text
 // area is open it closes first, keeping its text.
 func (m Model) openEditor() (Model, tea.Cmd) {
 	e, ok := m.ed()
-	if !ok || e.at().kind != stopText || (m.viewingHistory() && m.readOnly()) {
+	switch {
+	case !ok || (m.viewingHistory() && m.readOnly()):
+		return m, nil
+	case e.at().kind != stopText:
+		m.message = notForTheEditor
 		return m, nil
 	}
 	if e.edit.on {

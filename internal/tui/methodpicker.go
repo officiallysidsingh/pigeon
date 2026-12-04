@@ -212,9 +212,14 @@ func (methodPicker) noTargetKey(m Model, msg tea.KeyPressMsg) Model {
 	return m
 }
 
-// choose sets the selected method on the request. An empty message is
-// filled with the template of the method's input; another one is kept, and
-// the footer says how to replace it.
+// keptMessage is what the footer says when a method is chosen and the
+// message, which the user wrote, is kept.
+const keptMessage = "Message kept. ctrl+g replaces it with the new method's template"
+
+// choose sets the selected method on the request. A message that is empty,
+// or still the template of the method chosen before, becomes the template
+// of the new method's input; another one is kept, and the footer says how
+// to replace it.
 func (d methodPicker) choose(m Model) (Model, tea.Cmd) {
 	if len(d.shown) == 0 {
 		return m, nil
@@ -222,17 +227,27 @@ func (d methodPicker) choose(m Model) (Model, tea.Cmd) {
 	m = m.closeDialog()
 	e, _ := m.ed()
 	it := d.items[d.shown[d.cursor]]
-	blank := strings.TrimSpace(e.work.GRPC.Message) == ""
+	replace := d.untouched(*e.work.GRPC)
 	m.setEd(e.change(func(r *core.Request) {
 		r.GRPC.Service, r.GRPC.Method = it.service, it.method
-		if blank {
+		if replace {
 			r.GRPC.Message = it.skeleton
 		}
 	}))
-	if !blank {
-		m.message = "ctrl+g replaces the message with a template"
+	if !replace {
+		m.message = keptMessage
 	}
 	return m, nil
+}
+
+// untouched reports whether the message of g is nothing the user wrote: it
+// is blank, or it is the template of the method g calls.
+func (d methodPicker) untouched(g core.GRPCSpec) bool {
+	if strings.TrimSpace(g.Message) == "" {
+		return true
+	}
+	i := slices.IndexFunc(d.items, func(it pickItem) bool { return it.service == g.Service && it.method == g.Method })
+	return i >= 0 && d.items[i].skeleton == g.Message
 }
 
 // pickerFieldRow is the row of the picker's body that holds its filter.

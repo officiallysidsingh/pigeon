@@ -307,7 +307,7 @@ func TestChoosingMethodKeepsExistingMessage(t *testing.T) {
 	m = press(t, m, "enter")
 	assert.Equal(t, "Chat", work(m).GRPC.Method)
 	assert.Equal(t, `{"text": "hi"}`, work(m).GRPC.Message)
-	assert.Equal(t, " ctrl+g replaces the message with a template", trimRight(footer(m)))
+	assert.Equal(t, " "+keptMessage, trimRight(footer(m)))
 }
 
 func TestPickerSavesFirst(t *testing.T) {
@@ -381,4 +381,35 @@ func TestPickerInASmallWindow(t *testing.T) {
 	m = send(t, m, tea.WindowSizeMsg{Width: 60, Height: 20}).m
 	res := send(t, m, keyMsg("q"))
 	assert.False(t, res.quit, "q is typed into the filter, not quitting")
+}
+
+func TestPickingAMethodReplacesAnUntouchedTemplate(t *testing.T) {
+	// the message is still the template of the method chosen before: the
+	// new method's template replaces it, with nothing asked or said
+	f := grpcFake()
+	f.reqs[notifyRef].GRPC.Message = rpc.Skeleton(notifySend().Input)
+	m := press(t, openREST(t, f, notifyRef), "ctrl+p")
+	m = press(t, typeText(t, m, "count"), "enter")
+	assert.Equal(t, "Count", work(m).GRPC.Method)
+	assert.Equal(t, rpc.Skeleton(echoMethod("Count").Input), work(m).GRPC.Message)
+	assert.Empty(t, m.message)
+
+	// an edited message is kept, and the footer says how to replace it
+	f = grpcFake()
+	f.reqs[notifyRef].GRPC.Message = `{"text": "hi"}`
+	m = press(t, openREST(t, f, notifyRef), "ctrl+p")
+	m = press(t, typeText(t, m, "count"), "enter")
+	assert.Equal(t, `{"text": "hi"}`, work(m).GRPC.Message)
+	assert.Equal(t, " Message kept. ctrl+g replaces it with the new method's template", trimRight(footer(m)))
+	assert.False(t, m.failed)
+
+	// so is the template of a method the server no longer lists
+	f = grpcFake()
+	r := f.reqs[notifyRef]
+	r.GRPC.Method, r.GRPC.Message = "Gone", rpc.Skeleton(notifySend().Input)
+	f.reqs[notifyRef] = r
+	m = press(t, openREST(t, f, notifyRef), "ctrl+p")
+	m = press(t, typeText(t, m, "count"), "enter")
+	assert.Equal(t, rpc.Skeleton(notifySend().Input), work(m).GRPC.Message)
+	assert.Contains(t, footer(m), "Message kept.")
 }

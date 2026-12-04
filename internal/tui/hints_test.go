@@ -184,7 +184,7 @@ func hintContexts() []hintContext {
 			s.emit(numbered(1))
 			s.end(core.Result{Kind: core.KindGRPC, GRPC: grpcOK().GRPC})
 			return settle(t, m, read).m
-		}, "[ ] tabs  z expand  " + tail},
+		}, "[ ] tabs  z expand  y copy  " + tail},
 	}
 }
 
@@ -310,7 +310,7 @@ func TestTheGuardRejectsAKeyThatOnlyRefuses(t *testing.T) {
 		"copy a binary body":      {sendPlain(t, binary), "y", true},
 		"edit during a stream":    {chat, "enter", true},
 		"template during stream":  {chat, "ctrl+g", true},
-		"copy an empty body":      {sendPlain(t, empty), "y", false},
+		"copy an empty body":      {sendPlain(t, empty), "y", true},
 		"duplicate a request":     {selectRef(t, plain(t, sampleFake()), "orders-api/list-orders"), "c", false},
 		"enter on an empty table": {press(t, openREST(t, sampleFake(), "orders-api/create-order"), "]", "down", "down"), "enter", false},
 	} {
@@ -325,7 +325,7 @@ func TestTheGuardRejectsAKeyThatOnlyRefuses(t *testing.T) {
 			assert.Nil(t, cmd, name)
 			assert.False(t, hinted, "%s: a key that only refuses is hinted", name)
 		}
-		if name == "copy an empty body" || name == "enter on an empty table" {
+		if name == "enter on an empty table" {
 			assert.False(t, hinted, "%s: a key that does nothing is hinted", name)
 		}
 	}

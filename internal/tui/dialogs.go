@@ -388,6 +388,7 @@ func (d promptDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	case "enter":
 		v := d.field.Value()
 		if strings.TrimSpace(v) == "" {
+			m.message = typeAName
 			return m, nil
 		}
 		m = m.closeDialog()
@@ -681,14 +682,29 @@ func (m Model) newFolder() (Model, tea.Cmd) {
 
 // rename asks for a new name for the selected item.
 func (m Model) rename() (Model, tea.Cmd) {
-	if r, ok := m.selected(); ok {
-		b, reopen := m.backend, m.isOpen(r.ref)
-		m, _ = m.openDialog(m.newPrompt("Rename", "", r.raw, func(name string) changeSpec {
-			return changeSpec{run: func() (store.Ref, error) { return b.Rename(r.ref, name) }, open: reopen, from: r.ref,
-				target: r.ref}
-		}))
+	r, ok := m.selected()
+	if !ok {
+		return m.nothingSelected(), nil
 	}
+	b, reopen := m.backend, m.isOpen(r.ref)
+	m, _ = m.openDialog(m.newPrompt("Rename", "", r.raw, func(name string) changeSpec {
+		return changeSpec{run: func() (store.Ref, error) { return b.Rename(r.ref, name) }, open: reopen, from: r.ref,
+			target: r.ref}
+	}))
 	return m, nil
+}
+
+// typeAName is what enter says in a prompt whose name is blank.
+const typeAName = "Type a name first"
+
+// nothingSelected says why a key of the tree did nothing: there is no row
+// to act on, and with no collections at all, how to make one.
+func (m Model) nothingSelected() Model {
+	m.message = "Nothing is selected."
+	if len(m.nodes) == 0 {
+		m.message += " Press N to create a collection."
+	}
+	return m
 }
 
 // copiedStaleText is what the footer says of a copy made of a request
@@ -701,7 +717,7 @@ func (m Model) duplicate() (Model, tea.Cmd) {
 	r, ok := m.selected()
 	switch {
 	case !ok:
-		return m, nil
+		return m.nothingSelected(), nil
 	case r.container():
 		m.message = "only requests can be duplicated"
 		return m, nil
@@ -719,6 +735,7 @@ func (m Model) move() (Model, tea.Cmd) {
 	r, ok := m.selected()
 	switch {
 	case !ok:
+		m = m.nothingSelected()
 	case r.typ == store.NodeCollection:
 		m.message = "collections cannot be moved"
 	default:
@@ -730,13 +747,15 @@ func (m Model) move() (Model, tea.Cmd) {
 
 // remove asks before deleting the selected item.
 func (m Model) remove() (Model, tea.Cmd) {
-	if r, ok := m.selected(); ok {
-		d := confirmDialog{ref: r.ref, name: r.name, typ: r.typ}
-		if n := findNode(m.nodes, r.ref); n != nil {
-			d.folders, d.requests = contents(n.Children)
-		}
-		m, _ = m.openDialog(d)
+	r, ok := m.selected()
+	if !ok {
+		return m.nothingSelected(), nil
 	}
+	d := confirmDialog{ref: r.ref, name: r.name, typ: r.typ}
+	if n := findNode(m.nodes, r.ref); n != nil {
+		d.folders, d.requests = contents(n.Children)
+	}
+	m, _ = m.openDialog(d)
 	return m, nil
 }
 

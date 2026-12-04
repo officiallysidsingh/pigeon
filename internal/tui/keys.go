@@ -85,7 +85,7 @@ const (
 	actRespPrev    = "previous response tab"
 	actRespNext    = "next response tab"
 	actZoom        = "expand the response to the whole window, or restore it"
-	actYank        = "copy the body, or the gRPC message"
+	actYank        = "copy what the tab shows"
 	actExternal    = "edit the body in $EDITOR"
 	actPick        = "pick a gRPC method"
 	actTemplate    = "replace the gRPC message with a template"
@@ -245,7 +245,7 @@ var actions = map[string]handler{
 	actRespPrev:    func(m Model) (Model, tea.Cmd) { return m.turnResponse(-1), nil },
 	actRespNext:    func(m Model) (Model, tea.Cmd) { return m.turnResponse(1), nil },
 	actZoom:        func(m Model) (Model, tea.Cmd) { return m.toggleExpanded(), nil },
-	actYank:        Model.copyBody,
+	actYank:        Model.copyTab,
 	actExternal:    Model.openEditor,
 	actPick:        Model.pick,
 	actTemplate:    Model.template,

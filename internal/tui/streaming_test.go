@@ -233,7 +233,7 @@ func TestStreamEndedLocally(t *testing.T) {
 	assert.Contains(t, responseTop(m), " ended · 0 messages ┐")
 	assert.Equal(t, []string{"[Messages]", " Failed:", ` connect to localhost:50051: \x1b[31mrefused`}, responsePane(m))
 	assert.Equal(t, view(m), view(press(t, m, "]")), "no other tabs")
-	assert.Equal(t, view(m), view(press(t, m, "y")), "nothing to copy")
+	assert.Equal(t, " Nothing to copy", trimRight(footer(press(t, m, "y"))))
 
 	s = newFakeStream()
 	m, read = openStream(t, streamFake("Count", s))

@@ -430,6 +430,7 @@ func (d envNamePrompt) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		return m.closeDialog(), nil
 	case "enter":
 		if strings.TrimSpace(d.field.Value()) == "" {
+			m.message = typeAName
 			return m, nil
 		}
 		return m.keepDialog(m.newEnvEditor(d.gen, "", core.Environment{Name: d.field.Value()})), nil

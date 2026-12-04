@@ -180,6 +180,16 @@ are in help, not in the bottom line.
 - **Settings** (`e`): opens the settings of the selected collection or folder;
   see [collection and folder settings](#collection-and-folder-settings).
 
+A key that has nothing to act on says so on the bottom line. With no row
+selected, `enter`, `r`, `c`, `m` and `d` say `Nothing is selected.`, and
+`Nothing is selected. Press N to create a collection.` when there are no
+collections yet. `enter` on a prompt whose name is empty or only spaces says
+`Type a name first` and leaves the prompt open.
+
+The method drawn beside the open request is the one in the request pane,
+saved or not: after changing `GET` to `POST` the row reads
+`POST ● List orders` until the request is saved.
+
 A name can be in any script. Two items in the same place cannot have the
 same name, compared without regard to case: the bottom line then says
 `"<name>" already exists here`. How a name becomes a file name, and so the
@@ -335,6 +345,7 @@ settings dialogs can still save theirs, and ask about that instead; see
 [collection and folder settings](#collection-and-folder-settings). `ctrl+c`
 always quits, after saving or asking as `q` does.
 
+`ctrl+o` on any other row says `Only text can be opened in the editor`.
 `ctrl+o` on the body's text, or while editing it, opens the text in your
 editor: the command in `$EDITOR` (for example `code --wait`), or `vi`. The
 text is written to a file only you can read, in a new private temporary
@@ -423,8 +434,10 @@ for a server that is down, with `ctrl+r retry`.
 
 Picking a method sets the request's service and method. When the message is
 empty (or only spaces) it is filled with a template of the method's input:
-every field at its zero value. Otherwise it is kept, and the bottom line
-says `ctrl+g replaces the message with a template`.
+every field at its zero value. A message that is still the template of the
+method chosen before, exactly as it was filled in, is replaced with the new
+method's template too. Anything else is kept, and the bottom line says
+`Message kept. ctrl+g replaces it with the new method's template`.
 
 `ctrl+g` puts that template in the message: it saves the request and looks
 the method up, and while it does the bottom line says
@@ -467,9 +480,30 @@ Control characters and escape sequences in the response are shown as text
 `left`/`right` scroll sideways. `z` expands the response to the whole window
 and restores it; `tab` restores it and moves on.
 
-`y` copies the body as it came (indented when it is JSON) to the clipboard,
-with the terminal's OSC 52 escape and the system clipboard; the bottom line
-says `copied`, or why it failed.
+A Headers or Trailers tab with nothing in it says `No headers.` or
+`No trailers.`
+
+`y` copies what the tab shows to the clipboard, with the terminal's OSC 52
+escape and the system clipboard:
+
+- **Body**, or a gRPC call's **Message**: the text as it came (indented when
+  it is JSON), not made safe to draw. A body that is not text is not copied:
+  `the body is not text`.
+- **Headers** and **Trailers**: one `Name: value` line each, as drawn.
+- **Messages**, of a stream that is running or has ended, or of one in the
+  history: one line of JSON for each message the tab still holds, oldest
+  first, such as
+  `{"direction":"received","at":"2026-11-30T10:00:00.002Z","message":{"number":2}}`.
+  `direction` is `sent` or `received`, `at` is in UTC, and `message` is the
+  message on one line (a string when it is not JSON).
+
+The bottom line says what was copied once the clipboard has taken it:
+`Copied the body`, `Copied the message`, `Copied 6 headers`,
+`Copied 2 trailers` or `Copied 13 messages`. When the system clipboard
+cannot be written the terminal has still been asked, and the line says only
+that: `Sent the body to the terminal (OSC 52); no system clipboard`; see
+[copying over SSH](#copying-over-ssh). On a tab with nothing to copy, and
+before there is a response, `y` says `Nothing to copy`.
 
 When a send brings no response, the pane says which kind of failure it was
 on one line, then what happened and, where there is something to do, what to
@@ -1019,7 +1053,7 @@ Keys of the response pane.
 | `[` | response | previous response tab |
 | `]` | response | next response tab |
 | `z` | response | expand the response to the whole window, or restore it |
-| `y` | response | copy the body, or the gRPC message |
+| `y` | response | copy what the tab shows |
 | `o` | response | re-open the history entry whose response is shown, as o does in the history |
 | `H` | response | go back to the history from the response of an entry |
 
@@ -1757,8 +1791,10 @@ as it was typed, not with the `http://` that was tried in front.
 `y` copies in two ways at once: it sends the terminal the OSC 52 escape, and
 it writes the system clipboard of the machine pigeon runs on. Over SSH that
 machine is the remote one, which usually has no clipboard you can reach, so
-the text arrives only if your terminal accepts OSC 52. The bottom line says
-`copied` either way, because a terminal does not answer the escape.
+the text arrives only if your terminal accepts OSC 52. A terminal does not
+answer the escape, so the bottom line cannot say whether it worked: instead
+of `Copied the body` it says
+`Sent the body to the terminal (OSC 52); no system clipboard`.
 
 - Use a terminal that supports OSC 52 and has it turned on.
 - Inside tmux, let programs set the clipboard: `set -g set-clipboard on`.

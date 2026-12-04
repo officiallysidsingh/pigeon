@@ -295,10 +295,10 @@ func canScroll(m Model) bool {
 	return false
 }
 
-// canCopy reports whether y has something to copy: a response is shown
-// whose body is text, and not empty.
+// canCopy reports whether y has something to copy: the tab shown has text.
 func canCopy(m Model) bool {
-	return m.resp.stream.phase == streamNone && m.resp.answered() && m.resp.view.text && m.resp.view.raw != ""
+	c, err := m.resp.onTab()
+	return err == nil && c.text != ""
 }
 
 // canZoom reports whether z is hinted: there is a response, a failure or a
