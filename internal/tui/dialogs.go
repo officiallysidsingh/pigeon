@@ -365,6 +365,7 @@ type promptDialog struct {
 	initial     string
 	submit      func(text string) changeSpec
 	creates     bool
+	named       func(text string) string // the name in the text typed, when that is not all of it
 }
 
 // newPrompt is a prompt titled title, with hint under its field when set,
@@ -372,6 +373,20 @@ type promptDialog struct {
 func (m Model) newPrompt(title, hint, value string, submit func(string) changeSpec) promptDialog {
 	f := newField(m.st, "> ", value, m.promptWidth())
 	return promptDialog{title: title, hint: hint, field: f, initial: f.Value(), submit: submit}
+}
+
+// name is the name typed in text.
+func (d promptDialog) name(text string) string {
+	if d.named != nil {
+		return d.named(text)
+	}
+	return text
+}
+
+// collectionName is the name of the collection that text, typed for a new
+// folder, asks for instead: what follows the slash it starts with.
+func collectionName(text string) (string, bool) {
+	return strings.CutPrefix(strings.TrimLeft(text, " "), "/")
 }
 
 // creating is p as a prompt that makes something new.
@@ -386,7 +401,7 @@ func (d promptDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		m = m.closeDialog()
 	case "enter":
 		v := d.field.Value()
-		if strings.TrimSpace(v) == "" {
+		if strings.TrimSpace(d.name(v)) == "" {
 			m.message = typeAName
 			return m, nil
 		}
@@ -670,12 +685,23 @@ func (m Model) newFolder() (Model, tea.Cmd) {
 	if n := findNode(m.nodes, parent); ok && n != nil {
 		title, hint = `New folder in "`+clean(n.Name)+`"`, folderHint
 	}
-	m, _ = m.openDialog(m.newPrompt(title, hint, "", func(name string) changeSpec {
-		if col, slash := strings.CutPrefix(name, "/"); slash || !ok {
+	p := m.newPrompt(title, hint, "", func(name string) changeSpec {
+		col, slash := collectionName(name)
+		switch {
+		case slash:
 			return changeSpec{run: func() (store.Ref, error) { return b.CreateCollection(col) }}
+		case !ok:
+			return changeSpec{run: func() (store.Ref, error) { return b.CreateCollection(name) }}
 		}
 		return changeSpec{run: func() (store.Ref, error) { return b.CreateFolder(parent, name) }}
-	}).creating())
+	}).creating()
+	p.named = func(text string) string {
+		if col, slash := collectionName(text); slash {
+			return col
+		}
+		return text
+	}
+	m, _ = m.openDialog(p)
 	return m, nil
 }
 

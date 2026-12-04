@@ -280,7 +280,7 @@ func TestCancelWhileOpening(t *testing.T) {
 	next, cmd := m.Update(keyMsg("ctrl+s"))
 	m, cmd = drive(t, next.(Model), cmd)
 	assert.Contains(t, responseTop(m), " opening… ┐")
-	assert.Equal(t, []string{"Opening… 0.0s"}, trimAll(responsePane(m)))
+	assert.Equal(t, []string{"Opening… 0ms"}, trimAll(responsePane(m)))
 	m = press(t, m, "ctrl+x")
 	m = settle(t, m, cmd).m
 	assert.Equal(t, []string{"Cancelled after 0ms."}, trimAll(responsePane(m)))

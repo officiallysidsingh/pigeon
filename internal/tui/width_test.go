@@ -92,3 +92,12 @@ func TestWideNamesKeepThePanesAligned(t *testing.T) {
 		}
 	}
 }
+
+func TestFromCellPastTheEnd(t *testing.T) {
+	for _, n := range []int{2, 3, 9} {
+		assert.Empty(t, fromCell("ab", n), "%d", n)
+		assert.Empty(t, fromCell("日", n), "%d", n)
+	}
+	assert.Equal(t, " b", fromCell("日b", 1), "half a wide character is a space")
+	assert.Equal(t, "b", fromCell("ab", 1))
+}

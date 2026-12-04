@@ -464,7 +464,7 @@ func TestReopenStaysInHistoryWhenTheSaveFails(t *testing.T) {
 	f.history = []core.HistoryEntry{sameEntry(f, createOrder)}
 	m := press(t, clearMethod(t, openREST(t, f, createOrder)), "shift+tab", "H", "o")
 	assert.True(t, m.hist.on, "the history is still shown")
-	assert.Contains(t, footer(m), "rest: method is required")
+	assert.Contains(t, footer(m), " Method is required")
 	assert.True(t, m.failed)
 	assert.Equal(t, createOrder, m.open.ref)
 

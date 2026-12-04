@@ -73,8 +73,7 @@ type Model struct {
 
 	resp     response
 	expanded bool                                                 // the response fills the window
-	copy     func(string) tea.Cmd                                 // copies to the clipboard
-	copying  string                                               // what is being copied, as the footer will call it
+	copy     func(copyable) tea.Cmd                               // copies to the clipboard
 	every    func(time.Duration, func(time.Time) tea.Msg) tea.Cmd // the clock: tea.Tick
 	editor   func(string) *exec.Cmd                               // edits a file
 	exec     func(*exec.Cmd, tea.ExecCallback) tea.Cmd            // runs the editor: tea.ExecProcess

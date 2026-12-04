@@ -580,6 +580,22 @@ func TestFolderPromptExplainsCollections(t *testing.T) {
 	assert.Equal(t, " enter create  esc cancel", trimRight(footer(press(t, plain(t, sampleFake()), "n", "enter"))))
 	assert.Equal(t, " enter confirm  esc cancel", trimRight(footer(press(t, plain(t, sampleFake()), "r"))))
 
+	// what follows the slash is the collection's name: with none, nothing
+	// is created
+	for typed, call := range map[string]string{"/": "", "/   ": "", " / ": "", "//x": "CreateCollection /x", " /x": "CreateCollection x",
+		"/ y": "CreateCollection  y"} {
+		for _, fake := range []*fakeBackend{sampleFake(), newFake()} {
+			m = press(t, typeText(t, press(t, plain(t, fake), "N"), typed), "enter")
+			if call == "" {
+				assert.Equal(t, " Type a name first", trimRight(footer(m))[:18], "%q", typed)
+				assert.NotNil(t, m.dlg, "%q: the prompt stays", typed)
+				assert.NotContains(t, strings.Join(fake.calls, "\n"), "Create", "%q: nothing is created", typed)
+				continue
+			}
+			assert.Contains(t, fake.calls, call, "%q", typed)
+		}
+	}
+
 	// a name that could carry a sequence to the terminal is made safe
 	f := newFake()
 	must(f.CreateCollection("a\x1b[2Jb"))

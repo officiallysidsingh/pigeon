@@ -52,8 +52,11 @@ func friendly(err error) string {
 	var (
 		taken   *store.TakenError
 		missing *core.MissingVariablesError
+		invalid *core.ValidationError
 	)
 	switch {
+	case errors.As(err, &invalid):
+		return problems(invalid)
 	case errors.As(err, &missing):
 		return sentence(noValueFor(missing.Names))
 	case errors.Is(err, errTimeout):

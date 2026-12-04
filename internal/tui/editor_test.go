@@ -37,7 +37,7 @@ func TestOpenRequestPopulatesEditor(t *testing.T) {
 	assert.Equal(t, f.reqs["orders-api/create-order"], work(m))
 	assert.Equal(t, f.reqs["orders-api/create-order"], m.open.ed.saved)
 	rows := paneLines(m)
-	assert.Equal(t, ">POST     https://example.test/orders"+strings.Repeat(" ", 24)+"ctrl+s send", rows[0])
+	assert.Equal(t, ">‹ POST › https://example.test/orders"+strings.Repeat(" ", 24)+"ctrl+s send", rows[0])
 	assert.Equal(t, "[Body]  Params   Headers   Auth   Settings", rows[1])
 	assert.Equal(t, " Type             none", rows[2])
 	assert.Contains(t, lines(m)[1], "▶ Request · Create order")
@@ -63,7 +63,7 @@ func TestMethodCycle(t *testing.T) {
 	assert.Equal(t, "GET", work(m).REST.Method)
 	m = press(t, m, "left")
 	assert.Equal(t, "OPTIONS", work(m).REST.Method)
-	assert.True(t, strings.HasPrefix(paneLines(m)[0], ">OPTIONS "), paneLines(m)[0])
+	assert.True(t, strings.HasPrefix(paneLines(m)[0], ">‹OPTIONS›"), paneLines(m)[0])
 
 	// a method typed by hand is kept, and cycling from it starts over
 	m = press(t, m, "enter", "ctrl+u")
@@ -195,7 +195,7 @@ func TestSettingsTab(t *testing.T) {
 func TestFocusStaysInsideThePane(t *testing.T) {
 	m := openREST(t, sampleFake(), "orders-api/list-orders")
 	m = press(t, m, "up", "k")
-	assert.True(t, strings.HasPrefix(paneLines(m)[0], ">GET"))
+	assert.True(t, strings.HasPrefix(paneLines(m)[0], ">‹ GET ›"))
 	m = press(t, m, "j", "j", "j", "j")
 	assert.Equal(t, ">Type             ‹ none ›", paneLines(m)[2])
 	// the method takes no space
@@ -265,7 +265,7 @@ const (
 func TestEmptyURLShowsAPlaceholder(t *testing.T) {
 	f := draftFake()
 	m := openREST(t, f, "orders-api/draft")
-	assert.Equal(t, ">GET      "+urlPlaceholder+strings.Repeat(" ", 4)+"ctrl+s send", paneLines(m)[0])
+	assert.Equal(t, ">‹ GET ›  "+urlPlaceholder+strings.Repeat(" ", 4)+"ctrl+s send", paneLines(m)[0])
 	assert.Empty(t, work(m).REST.URL, "the placeholder is not the value")
 	assert.False(t, m.modified())
 

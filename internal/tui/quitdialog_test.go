@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -336,4 +337,48 @@ func TestFullWindowDialogsCoverThePanes(t *testing.T) {
 	}
 	// a small dialog still leaves the panes in view
 	assert.Contains(t, view(press(t, plain(t, sampleFake()), "d")), "Collections")
+}
+
+// TestTextStillBeingTypedIsUnsaved quits while a field of the environment
+// editor, or of the settings, is still open with text typed in it: that
+// text is a change like one confirmed with enter, so the question is
+// asked, and saving from the question writes it.
+func TestTextStillBeingTypedIsUnsaved(t *testing.T) {
+	f := stagingFake()
+	m := typeText(t, press(t, editEnv(t, plain(t, f), 1), "enter"), "X")
+	require.True(t, m.dlg.(envEditor).edit.on)
+	res := send(t, m, keyMsg("ctrl+c"))
+	require.False(t, res.quit, "the name typed is not dropped without asking")
+	require.IsType(t, editsQuestion{}, res.m.dlg)
+	back := press(t, res.m, "esc")
+	assert.True(t, back.dlg.(envEditor).edit.on, "esc goes back to the field as it was")
+	assert.Contains(t, dialogText(back), "stagingX")
+	saved := send(t, res.m, keyMsg("s"))
+	assert.True(t, saved.quit, "saved, then the quit goes on")
+	assert.Contains(t, f.calls, "SaveEnvironment staging stagingX")
+
+	// an open field whose text is what it was is no change
+	same := send(t, press(t, editEnv(t, plain(t, stagingFake()), 1), "enter"), keyMsg("ctrl+c"))
+	assert.True(t, same.quit)
+
+	// the settings: the description, an auth field and a cell of a variable
+	for name, keys := range map[string][]string{
+		"description": {"enter"},
+		"auth field":  {"down", "right", "right", "down", "enter"},
+		"variable":    {"down", "down", "a"},
+	} {
+		g := sampleFake()
+		s := typeText(t, press(t, openSettings(t, plain(t, g), "orders-api"), keys...), "X")
+		require.True(t, s.dlg.(settingsDialog).typing(), name)
+		res = send(t, s, keyMsg("ctrl+c"))
+		require.False(t, res.quit, name)
+		require.IsType(t, editsQuestion{}, res.m.dlg, name)
+		saved = send(t, res.m, keyMsg("s"))
+		assert.True(t, saved.quit, name)
+		assert.Contains(t, strings.Join(g.calls, "\n"), "SaveCollection orders-api", name)
+		c := g.collections["orders-api"]
+		assert.Contains(t, c.Description+c.Auth.Token+c.Auth.Username+fmt.Sprint(c.Variables), "X", "%s: what was typed is written", name)
+	}
+	open := send(t, press(t, openSettings(t, plain(t, sampleFake()), "orders-api"), "enter"), keyMsg("ctrl+c"))
+	assert.True(t, open.quit, "an open description not changed is no change")
 }

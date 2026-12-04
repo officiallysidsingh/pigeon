@@ -247,6 +247,9 @@ func firstCells(s string, n int) string { return pad(ansi.Truncate(s, n, ""), n)
 // would split is left out, and a space stands in its half, so that the
 // rest is as wide as it was.
 func fromCell(s string, n int) string {
+	if n >= displayWidth(s) {
+		return ""
+	}
 	rest := ansi.TruncateLeft(s, n, "")
 	if displayWidth(rest) > displayWidth(s)-n {
 		return " " + ansi.TruncateLeft(s, n+1, "")

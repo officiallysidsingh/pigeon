@@ -164,7 +164,8 @@ are in help, not in the bottom line.
   same place as a new request, which the prompt's title names:
   `New folder in "orders-api"`. A name that starts with `/`, for example
   `/My API`, creates a collection instead, as the prompt says under its
-  field. With nothing selected the prompt is `New collection`, and `N`
+  field: what follows the first `/` is the collection's name, so `/` alone
+  creates nothing and says `Type a name first`. With nothing selected the prompt is `New collection`, and `N`
   creates one; the bottom line then hints it as `N new collection`.
 - **Rename** (`r`): starts with the current name; confirming it unchanged
   changes nothing.
@@ -296,7 +297,10 @@ after what is there. Anywhere else a paste with nothing being edited is
 ignored: pasted text never runs a command.
 
 On the method, `left`/`right` cycle through GET, POST, PUT, PATCH, DELETE,
-HEAD and OPTIONS, and `enter` lets you type any other method. On a type or a
+HEAD and OPTIONS, and `enter` lets you type any other method. While it has
+the focus it reads `‹ GET ›`, as every setting picked from a list does
+(`‹DELETE›` and `‹OPTIONS›`, without the spaces, where there is no room for
+them). On a type or a
 yes/no setting, `enter` or `space` changes it (`left`/`right` too, for a
 type). A table has a dimmed line of headings over its columns, `Name` and
 `Value` (and `File` for the parts of a multipart body); the focus never
@@ -415,7 +419,7 @@ cancels it. With no target yet nothing is discovered, whichever the source
 dialog says `Enter the server address (host:port) first.`, and `esc` closes
 it and starts editing the target, so that the address can be typed at once. The saved request is checked whole before anything is discovered: with
 the source `proto` and no proto file listed the dialog says
-`invalid request: grpc: proto discovery needs at least one proto file`. Then it lists every method as `service/method`, with its kind
+`Proto discovery needs at least one proto file`. Then it lists every method as `service/method`, with its kind
 beside it (`unary`, `server stream`, `client stream` or `bidi`), in the order
 the server gives them:
 
@@ -461,7 +465,8 @@ open it says `ctrl+g works once the stream has ended`.
 
 `ctrl+s` saves the open request and sends it with the environment shown at
 the top, then records it in the [history](#history) as `pigeon run` does.
-While it runs the response pane shows `Sending…` and the time taken;
+While it runs the response pane shows `Sending…` and the time taken, in
+the units the title will give it (`Sending… 300ms`, `Sending… 1.2s`);
 `ctrl+x` cancels it, and a second `ctrl+s` does nothing. Opening another
 request cancels a send that is running.
 
@@ -495,7 +500,7 @@ escape and the system clipboard:
 
 - **Body**, or a gRPC call's **Message**: the text as it came (indented when
   it is JSON), not made safe to draw. A body that is not text is not copied:
-  `the body is not text`.
+  `The body is not text, so it cannot be copied`.
 - **Headers** and **Trailers**: one `Name: value` line each, as drawn.
 - **Messages**, of a stream that is running or has ended, or of one in the
   history: one line of JSON for each message the tab still holds, oldest
@@ -506,10 +511,20 @@ escape and the system clipboard:
 
 The bottom line says what was copied once the clipboard has taken it:
 `Copied the body`, `Copied the message`, `Copied 6 headers`,
-`Copied 2 trailers` or `Copied 13 messages`. When the system clipboard
-cannot be written the terminal has still been asked, and the line says only
-that: `Sent the body to the terminal (OSC 52); no system clipboard`; see
-[copying over SSH](#copying-over-ssh). On a tab with nothing to copy, and
+`Copied 2 trailers` or `Copied 13 messages`. A copy that is not the whole
+thing says so: `Copied the first 10 MiB of the body` for a body that was cut
+at the limit, and `Copied the last 10000 of 12345 messages` for a stream
+that no longer holds its first messages.
+
+The terminal is asked only for text of up to 100 KiB: a longer escape is
+dropped or cut by many terminals. When the system clipboard did not take
+the text the terminal has still been asked, and the line says only that:
+`Sent the body to the terminal (OSC 52); no system clipboard` on a machine
+that has none, or
+`Sent the body to the terminal (OSC 52); the system clipboard could not be written`.
+Text too long to send that way is then not copied at all:
+`Too large to send to the terminal's clipboard (2.3 MiB); no system clipboard`.
+See [copying over SSH](#copying-over-ssh). On a tab with nothing to copy, and
 before there is a response, `y` says `Nothing to copy`.
 
 When a send brings no response, the pane says which kind of failure it was
@@ -720,7 +735,8 @@ of variables with their name, value and whether they are secret:
   cannot be done, because a variable has no name for example, returns to
   the editor, which says why.
   Quitting (`ctrl+c`, or `q` in a window too small to draw the editor) asks
-  the same question first: `s` saves and `d` drops the changes, and either
+  the same question first, also when the only change is text still being
+  typed in the name or a cell, which `s` saves with the rest: `s` saves and `d` drops the changes, and either
   goes on quitting, which
   may then ask about the open request; `esc` returns to the editor. Quitting
   while the environment is being saved waits for the save (the bottom line
@@ -813,7 +829,8 @@ window and shows:
 
 `ctrl+s` saves; `esc` closes, asking
 `Save changes to the settings of "<name>"?` when there are changes, with
-`s save   d discard   esc cancel`, as the environment editor does.
+`s save   d discard   esc cancel`, as the environment editor does. Text
+still being typed counts here too, and is saved with the rest.
 Quitting asks it too, and waits for a save that is running, as in the
 environment editor. Variables are checked as an environment's are. After a
 save the sidebar is read again, and so are where the open request's inherited
@@ -1817,7 +1834,9 @@ machine is the remote one, which usually has no clipboard you can reach, so
 the text arrives only if your terminal accepts OSC 52. A terminal does not
 answer the escape, so the bottom line cannot say whether it worked: instead
 of `Copied the body` it says
-`Sent the body to the terminal (OSC 52); no system clipboard`.
+`Sent the body to the terminal (OSC 52); no system clipboard`. Text longer
+than 100 KiB is not sent to the terminal, so over SSH it is not copied:
+`Too large to send to the terminal's clipboard (2.3 MiB); no system clipboard`.
 
 - Use a terminal that supports OSC 52 and has it turned on.
 - Inside tmux, let programs set the clipboard: `set -g set-clipboard on`.

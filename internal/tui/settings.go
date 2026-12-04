@@ -148,13 +148,27 @@ func (d settingsDialog) modified() bool {
 	return !d.loading && d.err == nil && !reflect.DeepEqual(d.values(), saved)
 }
 
-// save writes the settings in a command, once the variables are valid, as
+// committed is the dialog with the text still being edited kept, as enter
+// would keep that of a field or a cell and esc that of the description.
+func (d settingsDialog) committed() settingsDialog {
+	switch {
+	case d.edit.on:
+		return d.stopEdit()
+	case d.text.on:
+		return d.stopText()
+	}
+	return d
+}
+
+// save writes the settings in a command, with the text still being
+// edited, once the variables are valid, as
 // a change: while another change runs it does nothing, and the tree is
 // read again in the same command, as change number gen.
 func (d settingsDialog) save(m Model) (Model, tea.Cmd) {
 	if m.busy {
 		return m, nil
 	}
+	d = d.committed()
 	if row, problem := checkVariables(d.table.vars); row >= 0 {
 		d.problem, d.table = problem, d.table.setRow(row)
 		d.focus = d.rowStop(row)
@@ -248,7 +262,7 @@ func (settingsDialog) leadsTo(next dialog) bool {
 }
 
 // unsaved reports whether the settings have changes not saved.
-func (d settingsDialog) unsaved() bool { return d.modified() }
+func (d settingsDialog) unsaved() bool { return d.committed().modified() }
 
 // busySaving reports whether the settings are being saved.
 func (d settingsDialog) busySaving() bool { return d.saving }

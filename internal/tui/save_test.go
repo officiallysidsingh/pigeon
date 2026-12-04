@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -126,7 +127,7 @@ func TestInvalidRequestIsNotLost(t *testing.T) {
 	m = press(t, selectRef(t, press(t, m, "shift+tab"), "orders-api/create-order"), "enter")
 	assert.Equal(t, store.Ref("orders-api/list-orders"), m.open.ref, "it stays on the request")
 	assert.Equal(t, "", work(m).REST.Method)
-	assert.Contains(t, footer(m), "rest: method is required")
+	assert.Contains(t, footer(m), " Method is required")
 	assert.NotContains(t, footer(m), "more")
 	assert.Zero(t, count(f.calls, "SaveRequest"))
 	assert.Zero(t, count(f.calls, "LoadRequest"))
@@ -136,7 +137,7 @@ func TestInvalidRequestIsNotLost(t *testing.T) {
 	e.work.REST.Body.Type = "x"
 	m.setEd(e)
 	m = press(t, m, "enter")
-	assert.Contains(t, footer(m), "rest: method is required (+1 more)")
+	assert.Contains(t, footer(m), "Method is required (+1 more)")
 
 	// quitting asks before dropping the edits
 	m = press(t, m, "q")
@@ -233,7 +234,7 @@ func TestSidebarChangesSaveFirst(t *testing.T) {
 	m = press(t, m, "shift+tab", "r")
 	m = typeText(t, m, "2")
 	m = press(t, m, "enter")
-	assert.Contains(t, footer(m), "rest: method is required")
+	assert.Contains(t, footer(m), " Method is required")
 	assert.Equal(t, store.Ref("go-notify/all-orders"), m.open.ref)
 
 	// deleting it drops the edits without saving them
@@ -275,10 +276,17 @@ func TestReopenKeepsTheEditor(t *testing.T) {
 }
 
 func TestProblems(t *testing.T) {
-	assert.Equal(t, "boom", problems(errors.New("boom")))
-	assert.Equal(t, "a", problems(&core.ValidationError{Problems: []string{"a"}}))
-	assert.Equal(t, "a (+2 more)", problems(&core.ValidationError{Problems: []string{"a", "b", "c"}}))
-	assert.Equal(t, `x\x1b`, problems(&core.ValidationError{Problems: []string{"x\x1b"}}))
+	assert.Equal(t, "boom", friendly(errors.New("boom")))
+	assert.Equal(t, "A", friendly(&core.ValidationError{Problems: []string{"a"}}))
+	assert.Equal(t, "A (+2 more)", friendly(&core.ValidationError{Problems: []string{"a", "b", "c"}}))
+	assert.Equal(t, `X\x1b`, friendly(&core.ValidationError{Problems: []string{"x\x1b"}}))
+	// the section of the file the engine names a problem by is not shown,
+	// wherever the error reaches the footer from
+	wrapped := fmt.Errorf("save: %w", &core.ValidationError{Problems: []string{"grpc: target is required", "rest: url is required"}})
+	assert.Equal(t, "Target is required (+1 more)", friendly(wrapped))
+	m := plain(t, sampleFake())
+	m.fail(wrapped)
+	assert.Equal(t, " Target is required (+1 more)", trimRight(footer(m)))
 }
 
 // TestNewRowWithNoNameIsNeverSaved sends, and quits, while the name of a

@@ -293,7 +293,7 @@ func (m Model) responseBody(w int) []string {
 // sendingLine says what is running and for how long, with a spinner when
 // there is colour.
 func (m Model) sendingLine() string {
-	text := fmt.Sprintf("%s %.1fs", m.resp.doing, m.resp.elapsed.Seconds())
+	text := m.resp.doing + " " + core.FormatDuration(m.resp.elapsed)
 	if m.st.plain {
 		return text
 	}

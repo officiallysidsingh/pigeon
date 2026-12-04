@@ -133,9 +133,9 @@ func TestUnaryShowsDiscovering(t *testing.T) {
 	m := openREST(t, f, notifyRef)
 	next, cmd := m.Update(keyMsg("ctrl+s"))
 	m = next.(Model)
-	assert.Equal(t, []string{"Discovering… 0.0s"}, trimAll(responsePane(m)))
+	assert.Equal(t, []string{"Discovering… 0ms"}, trimAll(responsePane(m)))
 	m = send(t, m, tickMsg{gen: m.resp.gen}).m
-	assert.Equal(t, []string{"Discovering… 0.1s"}, trimAll(responsePane(m)))
+	assert.Equal(t, []string{"Discovering… 100ms"}, trimAll(responsePane(m)))
 	next, again := m.Update(keyMsg("ctrl+s"))
 	assert.Nil(t, again, "a second ctrl+s does nothing")
 	m = press(t, next.(Model), "ctrl+x")

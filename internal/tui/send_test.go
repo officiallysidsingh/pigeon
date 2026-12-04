@@ -123,7 +123,7 @@ func TestSendSavesFirst(t *testing.T) {
 	f.calls = nil
 	m = press(t, m, "ctrl+s")
 	assert.Empty(t, f.calls)
-	assert.Contains(t, footer(m), "rest: method is required")
+	assert.Contains(t, footer(m), " Method is required")
 }
 
 func TestSendWhileEditing(t *testing.T) {
@@ -161,7 +161,7 @@ func TestSendingShowsElapsed(t *testing.T) {
 	m := openREST(t, f, "orders-api/create-order")
 	next, _ := m.Update(keyMsg("ctrl+s"))
 	m = next.(Model)
-	assert.Equal(t, []string{"Sending… 0.0s"}, trimAll(responsePane(m)))
+	assert.Equal(t, []string{"Sending… 0ms"}, trimAll(responsePane(m)))
 	for range 12 {
 		next, _ := m.Update(tickMsg{gen: m.resp.gen})
 		m = next.(Model)
@@ -457,7 +457,7 @@ func TestReloadKeepsARunningSend(t *testing.T) {
 	m = send(t, m, reload(f, "", false, m.gen+1)).m
 	require.NotNil(t, m.open)
 	assert.True(t, m.resp.sending)
-	assert.Equal(t, []string{"Sending… 0.0s"}, trimAll(responsePane(m)))
+	assert.Equal(t, []string{"Sending… 0ms"}, trimAll(responsePane(m)))
 	m = settle(t, m, cmd).m
 	assert.False(t, cancelled, "the send was not cancelled")
 	assert.Contains(t, responseTop(m), "201 Created")

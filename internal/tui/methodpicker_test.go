@@ -340,7 +340,7 @@ func TestPickerSavesFirst(t *testing.T) {
 	m = press(t, m, "ctrl+p")
 	assert.Empty(t, f.calls)
 	assert.Nil(t, m.dlg)
-	assert.Contains(t, footer(m), `grpc: unknown tls mode "x"`)
+	assert.Contains(t, footer(m), ` Unknown tls mode "x"`)
 }
 
 func TestEnterOnTheMethodOpensThePicker(t *testing.T) {
@@ -412,4 +412,13 @@ func TestPickingAMethodReplacesAnUntouchedTemplate(t *testing.T) {
 	m = press(t, typeText(t, m, "count"), "enter")
 	assert.Equal(t, rpc.Skeleton(notifySend().Input), work(m).GRPC.Message)
 	assert.Contains(t, footer(m), "Message kept.")
+}
+
+func TestPickerNamesAProblemWithoutItsSection(t *testing.T) {
+	f := grpcFake()
+	f.catalog, f.catalogErr = nil, &core.ValidationError{Problems: []string{"grpc: proto discovery needs at least one proto file"}}
+	m := press(t, openREST(t, f, notifyRef), "ctrl+p")
+	assert.Contains(t, dialogText(m), " Proto discovery needs at least one proto file")
+	assert.NotContains(t, view(m), "grpc: ")
+	assert.NotContains(t, view(m), "invalid request")
 }

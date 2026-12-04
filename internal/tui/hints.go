@@ -296,9 +296,10 @@ func canScroll(m Model) bool {
 }
 
 // canCopy reports whether y has something to copy: the tab shown has text.
+// It builds none of it.
 func canCopy(m Model) bool {
-	c, err := m.resp.onTab()
-	return err == nil && c.text != ""
+	c := m.resp.onTab()
+	return c.any && c.refused == ""
 }
 
 // canZoom reports whether z is hinted: there is a response, a failure or a

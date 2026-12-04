@@ -2,6 +2,8 @@ package tui
 
 import (
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -38,7 +40,7 @@ func (m Model) quit() (Model, tea.Cmd) {
 	case m.busy:
 		return m.ask(m.discard(busyReason)), nil
 	case err != nil:
-		return m.ask(m.discard(problems(err))), nil
+		return m.ask(m.discard(friendly(err))), nil
 	}
 	return m.startSave(func(m Model) (Model, tea.Cmd) { return m, tea.Quit }, true)
 }
@@ -64,11 +66,11 @@ func (m Model) interrupt() (Model, tea.Cmd) {
 }
 
 // discard is the question asked before quitting without the edits, which
-// could not be saved because of reason.
+// could not be saved because of reason, as the footer would give it: here
+// it goes on a sentence.
 func (m Model) discard(reason string) discardDialog {
-	for _, engine := range []string{"rest: ", "grpc: "} {
-		reason = strings.TrimPrefix(reason, engine)
-	}
+	r, n := utf8.DecodeRuneInString(reason)
+	reason = string(unicode.ToLower(r)) + reason[n:]
 	return discardDialog{name: clean(m.open.req.Name), reason: strings.TrimSuffix(reason, ".")}
 }
 

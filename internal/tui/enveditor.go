@@ -276,13 +276,23 @@ func (d envEditor) check() (envEditor, bool) {
 	return d, true
 }
 
-// save writes the environment in a command, once it is valid, and makes a
+// committed is the editor with the text of a field still being edited
+// kept, as enter would keep it.
+func (d envEditor) committed() envEditor {
+	if d.edit.on {
+		return d.stopEdit()
+	}
+	return d
+}
+
+// save writes the environment in a command, with the text of a field
+// still being edited, once it is valid, and makes a
 // new one the active environment in the same command.
 func (d envEditor) save(m Model) (Model, tea.Cmd) {
 	if m.busy {
 		return m.keepDialog(d), nil
 	}
-	d, ok := d.check()
+	d, ok := d.committed().check()
 	if !ok {
 		return m.keepDialog(d), nil
 	}
@@ -402,8 +412,9 @@ func (envEditor) leadsTo(next dialog) bool {
 	return ok
 }
 
-// unsaved reports whether the environment has changes not saved.
-func (d envEditor) unsaved() bool { return d.modified() }
+// unsaved reports whether the environment has changes not saved; text
+// typed in a field that is still open counts.
+func (d envEditor) unsaved() bool { return d.committed().modified() }
 
 // busySaving reports whether the environment is being saved.
 func (d envEditor) busySaving() bool { return d.saving }
