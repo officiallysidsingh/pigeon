@@ -120,8 +120,14 @@ connection.
 
 `make coverage` measures statement coverage of `./internal/...` while running
 every package's tests (`-coverpkg=./internal/...`), and
-`scripts/check-coverage.sh` fails unless the total is `100.0%`. It prints the
-coverage of every function, so a gap is easy to find.
+`scripts/check-coverage.sh` fails unless every statement was run. The script
+reads the profile itself: it adds up the counts of each block across the
+test binaries, lists every block that was never run as `file:line` with how
+many statements it holds, and ends with `total: (statements) 100.0%`, a
+figure that is rounded down so that it reads 100.0% only when nothing is
+missed. It does not use `go tool cover -func`, which counts only the
+statements of named functions and so never sees a function literal held in a
+package-level variable, such as the handlers in a map of keys.
 
 - `cmd/pigeon` is not counted; it is a few lines of wiring.
 - The generated test service (`internal/rpc/rpctest/testpb`, the `*.pb.go`

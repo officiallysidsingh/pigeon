@@ -486,3 +486,29 @@ func TestQuitWaitsForANewEnvironmentAndItsSelection(t *testing.T) {
 	assert.True(t, res.quit)
 	assert.Equal(t, "local", f.cfg.Environment)
 }
+
+// TestEnvironmentEditorLetterKeys moves about the editor with k and j, as
+// with the arrows, and marks a row secret with space, as with s.
+func TestEnvironmentEditorLetterKeys(t *testing.T) {
+	m := editEnv(t, plain(t, stagingFake()), 1)
+	ed := func(m Model) envEditor { return m.dlg.(envEditor) }
+	require.Equal(t, 0, ed(m).focus, "on the name")
+	require.GreaterOrEqual(t, len(ed(m).table.vars), 2)
+
+	down := press(t, m, "j")
+	assert.Equal(t, 1, ed(down).focus, "j goes down to the table")
+	assert.Equal(t, view(press(t, m, "down")), view(down))
+	second := press(t, down, "j")
+	assert.Equal(t, 1, ed(second).table.row, "and down its rows")
+	assert.Equal(t, view(press(t, down, "down")), view(second))
+	assert.Equal(t, view(down), view(press(t, second, "k")), "k goes back up")
+	assert.Equal(t, view(m), view(press(t, second, "k", "k")), "to the name")
+
+	was := ed(second).table.vars[1].Secret
+	marked := press(t, second, "space")
+	assert.Equal(t, !was, ed(marked).table.vars[1].Secret, "space marks the row secret, or not")
+	assert.Equal(t, view(press(t, second, "s")), view(marked))
+	assert.NotEqual(t, view(second), view(marked))
+	assert.Equal(t, view(second), view(press(t, marked, "space")), "and back")
+	assert.Equal(t, view(m), view(press(t, m, "space")), "on the name it does nothing")
+}
