@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -302,4 +303,67 @@ func TestHugeLineFramesDoNotGrowWithThePlace(t *testing.T) {
 	assert.Contains(t, strings.Join(rows, "\n"), "\x1b[7;4m789")
 	work, _ = frameWork(t, st, wrapped.scroll("top"))
 	assert.LessOrEqual(t, work, bound, "wrapped, at the top")
+}
+
+// TestManyLongLinesFramesAreBounded: fifty lines of 250 KiB each, in a view
+// that shows them all, cost a few marks' worth of each to draw, at the start
+// and far along; no line is measured or cut whole in a frame.
+func TestManyLongLinesFramesAreBounded(t *testing.T) {
+	st := newStyles(true)
+	const w, h = 160, 50
+	lines := make([]string, h)
+	for i := range lines {
+		lines[i] = strings.Repeat("0123456789abcdef", 250<<10/16)
+	}
+	b := newBody(lines).reflow(st, w, false).resize(w, h)
+	for _, left := range []int{0, 100_000, b.maxW} {
+		b.left = left
+		b = b.clamp()
+		work, rows := frameWork(t, st, b)
+		assert.LessOrEqual(t, work, h*(4*(w+2*indexStep)+64), "left %d", left)
+		assert.Len(t, rows, h)
+	}
+}
+
+// TestColouredHugeLineFramesAreBounded: a line of about 1 MiB with colours in
+// it, as a minified page has, is drawn from its marks too, at the start, far
+// along, at the end and with a dense search, and what is drawn is no more
+// than the view, with no colour left on.
+func TestColouredHugeLineFramesAreBounded(t *testing.T) {
+	st := newStyles(false)
+	const w, h = 80, 5
+	var sb strings.Builder
+	for i := 0; sb.Len() < 1<<20; i++ {
+		sb.WriteString(st.synString.Render("abcdefghi") + " " + st.synNumber.Render(fmt.Sprint(i%10)) + " ")
+	}
+	line := sb.String()
+	b := newBody([]string{line}).reflow(st, w, false).resize(w, h)
+	require.NotNil(t, b.meta[0].ix, "a coloured line is indexed")
+	matches := findMatches([]string{ansi.Strip(line)}, "cde")
+	require.Greater(t, len(matches), 10000)
+	bound := 8*(w+2*indexStep) + 64
+	for name, left := range map[string]int{"start": 0, "far": 200_000, "end": b.maxW} {
+		b.left = left
+		b = b.clamp()
+		for _, found := range [][]match{nil, matches} {
+			work, rows := frameWork(t, st, b.withMatches(found, 0))
+			assert.LessOrEqual(t, work, bound, "%s, %d matches", name, len(found))
+			assert.LessOrEqual(t, len(rows[0]), 40*w, "%s: the row is as long as the view, not the line: %d bytes", name, len(rows[0]))
+			assert.Equal(t, w, displayWidth(rows[0]), name)
+		}
+	}
+
+	revealed := b.withMatches(matches, len(matches)-1).reveal(matches[len(matches)-1])
+	work, rows := frameWork(t, st, revealed)
+	assert.LessOrEqual(t, work, bound, "a match revealed")
+	assert.Contains(t, rows[0], st.hitCurrent+"cde", "and marked where it is")
+
+	wrapped := newBody([]string{line}).reflow(st, w, true).resize(w, h).withMatches(matches, len(matches)-1)
+	wrapped = wrapped.reveal(matches[len(matches)-1])
+	work, rows = frameWork(t, st, wrapped)
+	assert.LessOrEqual(t, work, h*(40*w), "wrapped: rows are stored, and cut by the spans")
+	assert.Contains(t, strings.Join(rows, "\n"), st.hitCurrent+"cde")
+	for _, r := range rows {
+		assert.LessOrEqual(t, len(r), 40*w)
+	}
 }

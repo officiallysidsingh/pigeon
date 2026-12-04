@@ -19,16 +19,17 @@ type timeZone = *time.Location
 // that a new message costs only its own drawing; only the lines in view
 // are given to the pager.
 type streamView struct {
-	lines   []string // each kept message's lines: a blank line, a header, its JSON
-	counts  []int    // how many lines each kept message has, oldest first
-	dropped string   // the line saying how many messages were forgotten, if any
-	tail    []string // how the stream ended, after the messages, as last fitted
-	end     *failure // how it ended, which the tail is drawn from
-	gap     bool     // a blank line stands between the messages and the tail
-	top     int      // the first line in view
-	follow  bool     // the newest line stays in view
-	h       int      // how many lines are in view
-	pager   bodyView // the lines in view
+	lines   []string   // each kept message's lines: a blank line, a header, its JSON
+	meta    []lineMeta // how wide each of the lines is, and where the cells of a long one are
+	counts  []int      // how many lines each kept message has, oldest first
+	dropped string     // the line saying how many messages were forgotten, if any
+	tail    []string   // how the stream ended, after the messages, as last fitted
+	end     *failure   // how it ended, which the tail is drawn from
+	gap     bool       // a blank line stands between the messages and the tail
+	top     int        // the first line in view
+	follow  bool       // the newest line stays in view
+	h       int        // how many lines are in view
+	pager   bodyView   // the lines in view
 	// While wrapped, rows are the lines broken to the width w, with spans
 	// saying where each row's text is, and rowCounts how many rows each
 	// kept message has; lineBase is how many lines were forgotten before
@@ -89,10 +90,13 @@ func (v streamView) push(st styles, entry []string, drop, dropped int) streamVie
 		v.rows, v.spans, v.rowCounts = append(v.rows, rows...), append(v.spans, spans...), append(v.rowCounts, len(rows))
 	}
 	v.lines = append(v.lines, entry...)
+	for _, l := range entry {
+		v.meta = append(v.meta, metaOf(l))
+	}
 	v.counts = append(v.counts, len(entry))
 	for range drop {
 		n := v.counts[0]
-		v.lines, v.counts, v.lineBase = v.lines[n:], v.counts[1:], v.lineBase+n
+		v.lines, v.meta, v.counts, v.lineBase = v.lines[n:], v.meta[n:], v.counts[1:], v.lineBase+n
 		gone := n
 		if v.wrapped {
 			gone = v.rowCounts[0]
@@ -322,6 +326,16 @@ func (v streamView) spanAt(i int) span {
 	return span{v.lineBase + f, 0, -1}
 }
 
+// metaAt is what is known of line i of the view: kept for a line of a
+// message, and measured, as they are short, for any other line and for a row
+// of one that is wrapped.
+func (v streamView) metaAt(i int) lineMeta {
+	if f := v.flatIndex(i); !v.wrapped && f >= 0 && f < len(v.meta) {
+		return v.meta[f]
+	}
+	return metaOf(v.line(i))
+}
+
 // fit shows h lines w cells wide: the newest when following, and gives
 // them to the pager. The lines are wrapped to w when wrap is set.
 func (v streamView) fit(st styles, w, h int, wrap bool) streamView {
@@ -335,11 +349,12 @@ func (v streamView) fit(st styles, w, h int, wrap bool) streamView {
 	}
 	shown := make([]string, 0, max(h, 0))
 	spans := make([]span, 0, max(h, 0))
+	meta := make([]lineMeta, 0, max(h, 0))
 	for i := v.top; i < min(v.top+h, v.size()); i++ {
-		shown, spans = append(shown, v.line(i)), append(spans, v.spanAt(i))
+		shown, spans, meta = append(shown, v.line(i)), append(spans, v.spanAt(i)), append(meta, v.metaAt(i))
 	}
 	left := v.pager.left // the lines in view stay where sideways scrolling put them
-	v.pager = newBody(shown)
+	v.pager = bodyOf(shown, meta)
 	v.pager.left, v.pager.spans, v.pager.matches, v.pager.cur = left, spans, v.matches, v.cur
 	v.pager = v.pager.resize(w, h)
 	return v

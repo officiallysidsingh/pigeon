@@ -655,7 +655,7 @@ func TestSearchInAStreamOfManyLinesRunsInACommand(t *testing.T) {
 	require.Len(t, ms, 1, "the lines that came were searched as they came")
 	v := m.resp.stream.view
 	v.lineBase += 4 // the message with the early match
-	v.lines = v.lines[4:]
+	v.lines, v.meta = v.lines[4:], v.meta[4:]
 	v.counts[0] -= 4
 	m.resp.stream.view = v
 	m = m.gotSearched(answer)

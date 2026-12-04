@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
@@ -204,46 +205,135 @@ func TestStreamViewTallNeedsMessages(t *testing.T) {
 	assert.False(t, v.tall(), "with no messages there is none to count")
 }
 
-func TestCellIndex(t *testing.T) {
-	family := "\U0001F468\u200D\U0001F469\u200D\U0001F467"
-	line := strings.Repeat("ab日本"+family+"é", 3000)
-	ix := buildIndex(line)
-	assert.False(t, ix.esc)
-	assert.Equal(t, displayWidth(line), ix.total)
-	for k := range ix.cells {
-		assert.Equal(t, ix.cells[k], displayWidth(line[:ix.bytes[k]]), "mark %d", k)
-	}
-	for _, from := range []int{0, 1, 4095, 4096, 4097, 20000, ix.total - 5} {
-		text, off, cell := ix.slice(line, from, from+81)
-		assert.LessOrEqual(t, cell, from)
-		assert.Equal(t, line[off:off+len(text)], text)
-		assert.GreaterOrEqual(t, cell+displayWidth(text), min(from+81, ix.total), "from %d", from)
-		assert.Equal(t, cell, displayWidth(line[:off]))
-	}
-	for _, off := range []int{0, 5, 9000, len(line) - 1} {
-		assert.Equal(t, displayWidth(line[:off]), ix.cellAt(line, off), "byte %d", off)
-	}
-}
-
-func TestCellIndexOfAColouredLineHasOnlyItsWidth(t *testing.T) {
+// indexCases are long lines of every kind of text the index must keep whole:
+// clusters that start with an ASCII character, wide characters, and text
+// with colours in it, each shifted to put a mark at every place in a unit.
+func indexCases() map[string]string {
 	st := newStyles(false)
-	line := st.synString.Render(strings.Repeat("a", indexMin))
-	b := newBody([]string{line, "short"}).reflow(st, 20, false).resize(20, 2)
-	require.Contains(t, b.ix, 0)
-	assert.True(t, b.ix[0].esc)
-	assert.Equal(t, indexMin, b.maxW)
-	rows := b.View(st)
-	assert.Equal(t, "short", strings.TrimSpace(ansi.Strip(rows[1])))
-	assert.True(t, strings.HasSuffix(ansi.Strip(rows[0]), "…"))
-	at, width := b.withMatches([]match{{0, 7, 9}}, 0).matchCells(match{0, 7, 9})
-	assert.Equal(t, []int{7, 2}, []int{at, width})
+	family := "\U0001F468\u200D\U0001F469\u200D\U0001F467"
+	cases := map[string]string{"mixed": strings.Repeat("ab日本"+family+"é", 3000)}
+	for name, unit := range map[string]string{"keycap": "#️⃣", "vs16": "a️", "combining": "é", "plain": "abc"} {
+		for pad := range 5 {
+			cases[fmt.Sprintf("%s+%d", name, pad)] = strings.Repeat("x", 4093+pad) + strings.Repeat(unit, 20000)
+		}
+	}
+	var coloured strings.Builder
+	for i := range 6000 {
+		coloured.WriteString(st.synString.Render("tok") + " " + st.synNumber.Render(fmt.Sprint(i)) + " ")
+	}
+	cases["coloured"] = coloured.String()
+	return cases
 }
 
+func TestCellIndex(t *testing.T) {
+	for name, line := range indexCases() {
+		require.Greater(t, len(line), indexMin, name)
+		plain := ansi.Strip(line)
+		ix := buildIndex(line)
+		assert.Equal(t, displayWidth(line), ix.total, name)
+		assert.Greater(t, len(ix.cells), 5, name)
+		for k := range ix.cells {
+			before := ansi.Strip(line[:ix.bytes[k]])
+			require.Equal(t, len(before), ix.plain[k], "%s: mark %d", name, k)
+			require.Equal(t, displayWidth(before), ix.cells[k], "%s: mark %d is on a character boundary", name, k)
+		}
+		for _, from := range []int{0, 1, 4095, 4096, 4097, 20000, ix.total - 5} {
+			text, off, cell := ix.slice(line, from, from+81)
+			assert.LessOrEqual(t, cell, from, name)
+			assert.GreaterOrEqual(t, cell+displayWidth(text), min(from+81, ix.total), "%s from %d", name, from)
+			assert.Equal(t, cell, displayWidth(plain[:off]), name)
+			assert.Equal(t, plain[off:off+len(ansi.Strip(text))], ansi.Strip(text), name)
+		}
+		for _, off := range []int{0, 5, 9000, len(plain) - 1} {
+			if off < len(plain) && !utf8.RuneStart(plain[off]) {
+				continue
+			}
+			assert.Equal(t, displayWidth(plain[:off]), ix.cellAt(line, off), "%s: byte %d", name, off)
+		}
+	}
+}
+
+// styledCells is each cell of s with the colours in force there, so that
+// two strings that look alike can be compared whatever escapes they use.
+func styledCells(s string) []string {
+	var out []string
+	var state string
+	parser := ansi.NewParser()
+	for rest := s; rest != ""; {
+		seq, width := nextCell(rest, parser)
+		rest = rest[len(seq):]
+		switch {
+		case seq[0] == ansi.ESC:
+			state = trackSGR(state, seq)
+		case width == 0:
+		default:
+			out = append(out, state+"|"+seq)
+			for range width - 1 {
+				out = append(out, "")
+			}
+		}
+	}
+	return out
+}
+
+// TestCellsAgreeWithCuttingTheWholeLine: the cells drawn from a mark are the
+// same, colours included, as the cells of the whole line, walked once, at
+// the same place (but the first and the last, which a wide character may
+// straddle), and only as many bytes are written as the view takes.
+func TestCellsAgreeWithCuttingTheWholeLine(t *testing.T) {
+	st := newStyles(false)
+	const w = 40
+	for name, line := range indexCases() {
+		b := newBody([]string{line}).reflow(st, w, false).resize(w, 1)
+		all := styledCells(line)
+		require.Equal(t, displayWidth(line), len(all), name)
+		for _, left := range []int{0, 1, 4095, 4096, 4097, 9001, b.maxW - w, b.maxW} {
+			b.left = left
+			text, cell, _, _ := b.window(0)
+			got := cells(text, left-cell, w)
+			if left+w <= len(all) {
+				assert.Equal(t, all[left+1:left+w-1], styledCells(got)[1:w-1], "%s at %d", name, left)
+			}
+			assert.Equal(t, w, displayWidth(got), "%s at %d", name, left)
+			assert.LessOrEqual(t, len(got), 12*w, "%s at %d: no more than the view is written", name, left)
+		}
+	}
+}
+
+func TestCellsOfShortText(t *testing.T) {
+	assert.Equal(t, "bc  ", cells("abc", 1, 4), "padded")
+	assert.Equal(t, "   ", cells("abc", 5, 3), "scrolled past the end")
+	assert.Equal(t, " 日", cells("日日日", 1, 3), "half a wide character is a space")
+	assert.Equal(t, "日 ", cells("日日", 0, 3), "one that does not fit is left out")
+	assert.Equal(t, "日 ", cells("日日", 0, 3))
+	assert.Equal(t, "ab", cells("abc", 0, 2))
+	red := "\x1b[31m"
+	assert.Equal(t, red+"bc\x1b[m", cells(red+"abc\x1b[m def", 1, 2), "the colour in force at the start, and none left on")
+	assert.Equal(t, red+"b\x1b[0mc ", cells(red+"a"+"b\x1b[0m"+"c", 1, 3), "a reset in the view is kept")
+}
 func TestMatchCellsOfALongLine(t *testing.T) {
-	st := newStyles(true)
-	line := strings.Repeat("é", indexMin) // two bytes, one cell
-	b := newBody([]string{line}).reflow(st, 20, false).resize(20, 1)
-	require.Contains(t, b.ix, 0)
+	st := newStyles(false)
+	plain := strings.Repeat("é", indexMin) // two bytes, one cell
+	b := newBody([]string{plain}).reflow(st, 20, false).resize(20, 1)
+	require.NotNil(t, b.meta[0].ix)
 	at, width := b.matchCells(match{0, 2 * 5000, 2 * 5003})
 	assert.Equal(t, []int{5000, 3}, []int{at, width})
+
+	coloured := st.synString.Render(strings.Repeat("a", 3000)) + st.synNumber.Render(strings.Repeat("b", 9000))
+	b = newBody([]string{coloured}).reflow(st, 20, false).resize(20, 1)
+	require.NotNil(t, b.meta[0].ix, "a coloured line is indexed too")
+	at, width = b.matchCells(match{0, 2998, 3004})
+	assert.Equal(t, []int{2998, 6}, []int{at, width}, "matches count the bytes of the text without colours")
+	assert.Equal(t, 12000, b.maxW)
+}
+
+func TestTrackSGR(t *testing.T) {
+	red := "\x1b[31m"
+	assert.Equal(t, red, trackSGR("", red))
+	assert.Equal(t, red+"\x1b[1m", trackSGR(red, "\x1b[1m"), "set colours add up")
+	assert.Empty(t, trackSGR(red, "\x1b[m"))
+	assert.Empty(t, trackSGR(red, "\x1b[0m"))
+	assert.Equal(t, red, trackSGR(red, "\x1b[2J"), "an escape that is not a colour changes none")
+	assert.Equal(t, red, trackSGR(red, "\x1b]0;title\x07"))
+	assert.Equal(t, red, trackSGR(red, "\x1b"))
 }

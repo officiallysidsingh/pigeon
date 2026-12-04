@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/rivo/uniseg"
 )
 
 // bodyView is the lines of a response page, or of the stretch of a stream
@@ -31,9 +32,10 @@ type bodyView struct {
 	// the one in hand: an index of matches.
 	matches []match
 	cur     int
-	// ix has the cell index of each line too long to be measured whole at
-	// every frame, by its number.
-	ix map[int]*cellIndex
+	// meta says how wide each of the lines is, and has the cell index of
+	// those too long to be walked at every frame; it is of the lines, and
+	// stands for the rows while they are the lines.
+	meta []lineMeta
 	// measure is how wide a row is, and probe is told how many bytes of a
 	// line are looked at to draw one row of it: a test counts both.
 	measure func(string) int
@@ -42,17 +44,18 @@ type bodyView struct {
 
 // newBody is the view of lines, scrolled to the top left, not wrapped yet.
 func newBody(lines []string) bodyView {
-	b := bodyView{lines: lines, rows: lines, measure: displayWidth}
+	meta := make([]lineMeta, len(lines))
 	for i, l := range lines {
-		if len(l) <= indexMin {
-			b.maxW = max(b.maxW, displayWidth(l))
-			continue
-		}
-		if b.ix == nil {
-			b.ix = map[int]*cellIndex{}
-		}
-		b.ix[i] = buildIndex(l)
-		b.maxW = max(b.maxW, b.ix[i].total)
+		meta[i] = metaOf(l)
+	}
+	return bodyOf(lines, meta)
+}
+
+// bodyOf is newBody for lines whose widths and indexes are known already.
+func bodyOf(lines []string, meta []lineMeta) bodyView {
+	b := bodyView{lines: lines, rows: lines, meta: meta, measure: displayWidth}
+	for _, m := range meta {
+		b.maxW = max(b.maxW, m.width)
 	}
 	return b
 }
@@ -153,11 +156,12 @@ func (b bodyView) reveal(mt match) bodyView {
 }
 
 // matchCells is the cell where mt starts in its line, and how many cells it
-// covers. A line with an index is not measured from its start.
+// covers. A line with an index is not walked from its start.
 func (b bodyView) matchCells(mt match) (at, width int) {
 	line := b.lines[mt.line]
-	if ix := b.ix[mt.line]; ix != nil && !ix.esc {
-		return ix.cellAt(line, mt.start), displayWidth(line[mt.start:mt.end])
+	if ix := b.meta[mt.line].ix; ix != nil {
+		at = ix.cellAt(line, mt.start)
+		return at, ix.cellAt(line, mt.end) - at
 	}
 	return textCells(ansi.Strip(line), mt)
 }
@@ -242,9 +246,10 @@ func (b bodyView) saw(n int) {
 
 // window is the part of row i that a frame needs: all of a row that is
 // wrapped, or of a line that is short; else, of a long line with an index,
-// the stretch that holds the cells in view, as plain text. It says at which
-// cell of the row that part starts, how wide the whole row is (not for a
-// wrapped row) and at which byte of its line the part starts.
+// the stretch that holds the cells in view, with the colour in force at its
+// start. It says at which cell of the row that part starts, how wide the
+// whole row is (not for a wrapped row) and at which byte of the row's text,
+// without its colours, the part starts.
 func (b bodyView) window(i int) (text string, cell, total, base int) {
 	row := b.rows[i]
 	defer func() { b.saw(len(text)) }()
@@ -252,15 +257,12 @@ func (b bodyView) window(i int) (text string, cell, total, base int) {
 	if b.wrapped {
 		return row, 0, 0, from
 	}
-	ix := b.ix[i]
-	switch {
-	case ix == nil:
-		return row, 0, displayWidth(row), from
-	case ix.esc:
-		return row, 0, ix.total, from
+	m := b.meta[i]
+	if m.ix == nil {
+		return row, 0, m.width, from
 	}
-	text, base, cell = ix.slice(row, b.left, b.left+b.w+1)
-	return text, cell, ix.total, base
+	text, base, cell = m.ix.slice(row, b.left, b.left+b.w+1)
+	return text, cell, m.width, base
 }
 
 // spanOf is where in its line the text of row i is.
@@ -397,7 +399,7 @@ func (b bodyView) fitRow(row string) string {
 // which starts at cell cell0 of it, no further on than left, and reaches at
 // least a cell past the view; total is how wide the whole line is.
 func cutRow(st styles, text string, cell0, total, left, w int, hits []cellRange) string {
-	row := markCells(st, firstCells(fromCell(text, left-cell0), w), shifted(hits, left, w))
+	row := markCells(st, cells(text, left-cell0, w), shifted(hits, left, w))
 	if total > left+w {
 		row = firstCells(row, w-1) + st.dim.Render("…")
 	}
@@ -407,69 +409,225 @@ func cutRow(st styles, text string, cell0, total, left, w int, hits []cellRange)
 	return row
 }
 
-// indexMin is how long, in bytes, a line is when it is given a cell index;
-// a message of a stream, and a coloured body, are shorter lines than this
-// or have escapes in them, as the wider ones do.
+// cells is the n cells of text from the from-th on, exactly n wide, in one
+// pass that goes no further than it must: a wide character that the cut
+// would split is a space, as fromCell and firstCells make it. The colour in
+// force at the first cell is set, and none is left set after the last.
+func cells(text string, from, n int) string {
+	c := &cutter{from: from, n: n}
+	parser := ansi.NewParser()
+	for rest := text; rest != "" && c.put < n; {
+		rest = rest[c.next(rest, parser):]
+	}
+	if c.state != "" {
+		c.out.WriteString(ansi.ResetStyle)
+	}
+	return c.out.String() + strings.Repeat(" ", n-c.put)
+}
+
+// cutter is cells at work: what it has written, the colour in force, the cell
+// of the text it is at and how many cells it has put out.
+type cutter struct {
+	out       strings.Builder
+	state     string
+	from, n   int
+	cell, put int
+}
+
+// next goes past the start of rest, putting it out if it is in view, and
+// says how many bytes it went past.
+func (c *cutter) next(rest string, parser *ansi.Parser) int {
+	if k := c.run(rest); k > 0 {
+		return k
+	}
+	seq, width := nextCell(rest, parser)
+	switch {
+	case seq[0] == ansi.ESC:
+		c.state = trackSGR(c.state, seq)
+		if c.put > 0 {
+			c.out.WriteString(seq)
+		}
+	case c.cell+width <= c.from:
+		c.cell += width
+	case c.cell < c.from: // half a wide character is in view: a space is
+		c.start()
+		c.out.WriteString(strings.Repeat(" ", c.cell+width-c.from))
+		c.put += c.cell + width - c.from
+		c.cell += width
+	case c.put+width > c.n:
+		return len(rest)
+	default:
+		c.start()
+		c.out.WriteString(seq)
+		c.cell, c.put = c.cell+width, c.put+width
+	}
+	return len(seq)
+}
+
+// run goes past, and puts out when it is in view, a run of ASCII.
+func (c *cutter) run(rest string) int {
+	if c.cell < c.from {
+		k := asciiRun(rest, c.from-c.cell)
+		c.cell += k
+		return k
+	}
+	k := asciiRun(rest, c.n-c.put)
+	if k > 0 {
+		c.start()
+		c.out.WriteString(rest[:k])
+		c.cell, c.put = c.cell+k, c.put+k
+	}
+	return k
+}
+
+// start sets the colour in force before the first cell put out.
+func (c *cutter) start() {
+	if c.put == 0 {
+		c.out.WriteString(c.state)
+	}
+}
+
+// nextCell is the first escape sequence of s, with no width, or else its
+// first character as the terminal draws it, which is a grapheme cluster, with
+// its width in cells, as displayWidth counts it.
+func nextCell(s string, parser *ansi.Parser) (seq string, width int) {
+	if s[0] != ansi.ESC {
+		seq, _, _, _ = uniseg.FirstGraphemeClusterInString(s, -1)
+		return seq, ansi.StringWidth(seq) // not the cluster's own width, which differs for an emoji style
+	}
+	seq, _, _, _ = ansi.DecodeSequence(s, 0, parser)
+	return seq, 0
+}
+
+// asciiRun is how many bytes at the start of s, no more than limit, are
+// printable ASCII that nothing follows to join to: the last of them is left
+// out when a character that may extend it comes next, so that it is decoded
+// with that character.
+func asciiRun(s string, limit int) int {
+	run := 0
+	for run < limit && run < len(s) && s[run] >= 0x20 && s[run] < 0x7f {
+		run++
+	}
+	if run > 0 && run < len(s) && s[run] >= 0x80 {
+		run--
+	}
+	return run
+}
+
+// trackSGR is the colour in force after seq, given that in force before it:
+// the escapes that set it since the last reset.
+func trackSGR(state, seq string) string {
+	if len(seq) < 3 || seq[1] != '[' || seq[len(seq)-1] != 'm' {
+		return state
+	}
+	if p := seq[2 : len(seq)-1]; p == "" || p == "0" {
+		return ""
+	}
+	return state + seq
+}
+
+// indexMin is how long, in bytes, a line is when it is given a cell index
+// and is drawn from it: a few marks' worth.
 const (
-	indexMin  = 256 << 10
+	indexMin  = 2 * indexStep
 	indexStep = 4096
 )
 
+// lineMeta is what is known of a line without walking it: how wide it is,
+// and, when it is long, where its cells are.
+type lineMeta struct {
+	width int
+	ix    *cellIndex
+}
+
+// metaOf measures line, walking it once, and indexes it when it is long.
+func metaOf(line string) lineMeta {
+	if len(line) <= indexMin {
+		return lineMeta{width: displayWidth(line)}
+	}
+	ix := buildIndex(line)
+	return lineMeta{width: ix.total, ix: ix}
+}
+
 // cellIndex says where in a long line its cells are, so that any stretch of
-// it can be drawn from the nearest mark instead of from its start: every
-// indexStep cells, at the first character boundary there, the byte and the
-// cell. A line with escapes in it has no marks, only its width: it is
-// shorter than a coloured body is allowed to be.
+// it can be drawn from the nearest mark instead of from its start. A mark is
+// set every indexStep cells, at the first character boundary there, and has
+// the byte of the line, the byte of its text without colours, the cell, and
+// the colour in force there.
 type cellIndex struct {
-	total        int
-	esc          bool
-	bytes, cells []int
+	total               int
+	bytes, plain, cells []int
+	sgr                 []string
+}
+
+// indexBuilder is buildIndex's place in the line.
+type indexBuilder struct {
+	ix               *cellIndex
+	line, state      string
+	pos, plain, cell int
+	next             int
+	parser           *ansi.Parser
 }
 
 // buildIndex indexes line, which is walked once.
 func buildIndex(line string) *cellIndex {
-	if strings.IndexByte(line, ansi.ESC) >= 0 {
-		return &cellIndex{esc: true, total: displayWidth(line)}
+	b := &indexBuilder{ix: &cellIndex{}, line: line, parser: ansi.NewParser()}
+	for b.pos < len(line) {
+		b.mark()
+		b.step()
 	}
-	ix := &cellIndex{}
-	parser, state := ansi.NewParser(), byte(0)
-	pos, cell, next := 0, 0, 0
-	for pos < len(line) {
-		if cell >= next {
-			ix.bytes, ix.cells, next = append(ix.bytes, pos), append(ix.cells, cell), cell+indexStep
-		}
-		end := min(len(line), pos+next-cell)
-		run := pos
-		for run < end && line[run] >= 0x20 && line[run] < 0x7f {
-			run++
-		}
-		if run > pos {
-			cell, pos, state = cell+run-pos, run, 0
-			continue
-		}
-		_, width, n, nx := ansi.DecodeSequence(line[pos:], state, parser)
-		pos, cell, state = pos+n, cell+width, nx
+	b.ix.total = b.cell
+	return b.ix
+}
+
+// mark sets a mark here when the next is due.
+func (b *indexBuilder) mark() {
+	if b.cell < b.next {
+		return
 	}
-	ix.total = cell
-	return ix
+	ix := b.ix
+	ix.bytes, ix.plain, ix.cells = append(ix.bytes, b.pos), append(ix.plain, b.plain), append(ix.cells, b.cell)
+	ix.sgr = append(ix.sgr, b.state)
+	b.next = b.cell + indexStep
+}
+
+// step goes past a run of ASCII, a character, or an escape.
+func (b *indexBuilder) step() {
+	if k := asciiRun(b.line[b.pos:], b.next-b.cell); k > 0 {
+		b.pos, b.plain, b.cell = b.pos+k, b.plain+k, b.cell+k
+		return
+	}
+	seq, width := nextCell(b.line[b.pos:], b.parser)
+	b.pos += len(seq)
+	if seq[0] == ansi.ESC {
+		b.state = trackSGR(b.state, seq)
+		return
+	}
+	b.plain, b.cell = b.plain+len(seq), b.cell+width
 }
 
 // slice is the part of line from the last mark at or before cell from to
-// the first one at or after cell to, with the byte and the cell it starts
+// the first one at or after cell to, led by the colour in force at the
+// first, with the byte of the text without colours and the cell it starts
 // at.
-func (ix *cellIndex) slice(line string, from, to int) (text string, off, cell int) {
+func (ix *cellIndex) slice(line string, from, to int) (text string, plain, cell int) {
 	k := max(sort.Search(len(ix.cells), func(i int) bool { return ix.cells[i] > from })-1, 0)
 	end := len(line)
 	if j := sort.Search(len(ix.cells), func(i int) bool { return ix.cells[i] >= to }); j < len(ix.cells) {
 		end = ix.bytes[j]
 	}
-	return line[ix.bytes[k]:end], ix.bytes[k], ix.cells[k]
+	return ix.sgr[k] + line[ix.bytes[k]:end], ix.plain[k], ix.cells[k]
 }
 
-// cellAt is the cell of line where byte off is.
+// cellAt is the cell of line where byte off of its text without colours is.
 func (ix *cellIndex) cellAt(line string, off int) int {
-	k := max(sort.Search(len(ix.bytes), func(i int) bool { return ix.bytes[i] > off })-1, 0)
-	return ix.cells[k] + displayWidth(line[ix.bytes[k]:off])
+	k := max(sort.Search(len(ix.plain), func(i int) bool { return ix.plain[i] > off })-1, 0)
+	end := len(line)
+	if k+1 < len(ix.bytes) {
+		end = ix.bytes[k+1]
+	}
+	text := ansi.Strip(line[ix.bytes[k]:end])
+	return ix.cells[k] + displayWidth(text[:min(off-ix.plain[k], len(text))])
 }
 
 // thousands writes n with a comma between each three digits.
