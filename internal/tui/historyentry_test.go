@@ -393,7 +393,7 @@ func TestHistoryEntryHasNoSendHint(t *testing.T) {
 	resp := press(t, req, "tab")
 	assert.Equal(t, " enter view  o reopen  / filter  H back  tab pane  ? help  q quit", trimRight(footer(list)))
 	assert.Equal(t, " o reopen  H back  [ ] tabs  tab pane  ctrl+e env  ? help  q quit", trimRight(footer(req)))
-	assert.Equal(t, " o reopen  H back  [ ] tabs  z expand  y copy  tab pane  ? help  q quit", trimRight(footer(resp)))
+	assert.Equal(t, " o reopen  H back  [ ] tabs  z expand  w unwrap  y copy  tab pane  ? help  q quit", trimRight(footer(resp)))
 	for name, m := range map[string]Model{"list": list, "request": req, "response": resp} {
 		v := strings.ToLower(view(m))
 		assert.NotContains(t, v, "send", name)

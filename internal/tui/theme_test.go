@@ -90,6 +90,7 @@ var colourFree = map[string]bool{
 	"lipgloss.NewStyle": true, "lipgloss.Width": true, "lipgloss.Height": true, "lipgloss.Style": true,
 	"ansi.Truncate": true, "ansi.TruncateLeft": true, "ansi.Cut": true, "ansi.ResetStyle": true,
 	"ansi.NewStyle": true, "ansi.Style": true, "ansi.Strip": true, "ansi.DecodeSequence": true,
+	"ansi.NewParser": true, "ansi.ESC": true,
 	"color.Color": true,
 }
 

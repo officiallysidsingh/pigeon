@@ -312,3 +312,16 @@ func zoomHint(m Model) string {
 	}
 	return "expand"
 }
+
+// hasLines reports whether the response has lines of text to wrap: a
+// response, or a stream.
+func hasLines(m Model) bool { return m.resp.answered() || m.resp.stream.phase != streamNone }
+
+// wrapHint is what w is hinted as: it unwraps while lines are wrapped, and
+// wraps them while they are cut.
+func wrapHint(m Model) string {
+	if m.noWrap {
+		return "wrap"
+	}
+	return "unwrap"
+}

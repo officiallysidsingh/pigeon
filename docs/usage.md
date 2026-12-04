@@ -490,15 +490,21 @@ error is never hidden behind the headers:
 - The headers are one `Name: value` line each.
 
 Control characters and escape sequences in the response are shown as text
-(`\x1b`), never sent to the terminal. Lines are not wrapped:
-`up`/`down`, `pgup`/`pgdown`, `home`/`end` (or `g`/`G`) scroll, and
-`left`/`right` scroll sideways. A line wider than the pane ends with a dim `…`
-in its last cell, and once scrolled sideways starts with one too; a wide
-character is never drawn by halves. When the tab has more lines than the pane,
-its bottom border says which are in view, as `1-12 of 250,001` (lines of the
-body, headers or trailers), and `messages 1-8 of 13` on a stream; it says
-nothing when everything fits. `z` expands the response to the whole window
-and restores it; `tab` restores it and moves on.
+(`\x1b`), never sent to the terminal. Long lines are wrapped to the pane, on
+whole characters, in the body, the headers, the trailers and the messages of
+a stream; each row that continues a line starts with a dim `↪ `. `w` turns
+wrapping off, for the rest of the session and for every response, and on
+again; the bottom line hints `w unwrap` while lines are wrapped and `w wrap`
+while they are cut. `y` still copies the text as it is, not as it is wrapped.
+`up`/`down`, `pgup`/`pgdown`, `home`/`end` (or `g`/`G`) scroll. With wrapping
+off a line wider than the pane is cut: it ends with a dim `…` in its last
+cell, `left`/`right` scroll it sideways, and once scrolled it starts with a
+`…` too; a wide character is never drawn by halves. (`left` and `right` do
+nothing while lines are wrapped.) When the tab has more rows than the pane,
+its bottom border says which lines are in view, as `1-12 of 250,001`, counting
+the lines of the text, not the rows they wrap to (`messages 1-8 of 13` on a
+stream); it says nothing when everything fits. `z` expands the response to
+the whole window and restores it; `tab` restores it and moves on.
 
 A Headers or Trailers tab with nothing in it says `No headers.` or
 `No trailers.`
@@ -1085,6 +1091,7 @@ Keys of the response pane.
 | `[` | response | previous response tab |
 | `]` | response | next response tab |
 | `z` | response | expand the response to the whole window, or restore it |
+| `w` | response | wrap long lines of the response, or cut them, for this session |
 | `y` | response | copy what the tab shows |
 | `o` | response | re-open the history entry whose response is shown, as o does in the history |
 | `H` | response | go back to the history from the response of an entry |

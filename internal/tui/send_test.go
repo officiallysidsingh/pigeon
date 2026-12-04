@@ -330,7 +330,7 @@ func TestResponseScroll(t *testing.T) {
 	}
 	f.result = core.Result{Kind: core.KindREST, REST: &core.RESTResult{Status: 200, StatusText: "OK",
 		Body: []byte(strings.Join(b, "\r\n") + "\tend")}}
-	m := sendPlain(t, f)
+	m := press(t, sendPlain(t, f), "w") // the lines are cut, so that they scroll sideways
 	first := func(m Model) string { return trimAll(responsePane(m))[1] }
 	assert.Equal(t, "line", first(m))
 	m = press(t, m, "down", "j")

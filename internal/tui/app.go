@@ -72,6 +72,7 @@ type Model struct {
 	fresh   store.Ref // the request just created, edited as soon as it opens
 
 	resp     response
+	noWrap   bool                                                 // long lines of a response are cut, not wrapped, for the session
 	expanded bool                                                 // the response fills the window
 	copy     func(copyable) tea.Cmd                               // copies to the clipboard
 	every    func(time.Duration, func(time.Time) tea.Msg) tea.Cmd // the clock: tea.Tick

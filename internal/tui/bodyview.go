@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"sort"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -10,20 +11,30 @@ import (
 
 // bodyView is the lines of a response page, or of the stretch of a stream
 // that is in view, as the response pane scrolls them. Its lines are made
-// safe to draw and may be coloured. A line wider than the pane is cut at
-// the right, and at the left once scrolled sideways, with a dim … in the
-// cell where it was cut.
+// safe to draw and may be coloured. They are wrapped to the pane, a row
+// that continues a line starting with a dim ↪, or else cut: a line wider
+// than the pane ends with a dim … in its last cell, and starts with one
+// once scrolled sideways.
 type bodyView struct {
 	lines []string // the lines, as given
+	rows  []string // what scrolls: the lines, or the rows they wrap to
+	spans []span   // for each row, where in its line its text is; nil unless wrapped
 	maxW  int      // the widest line, in cells
 	w, h  int      // the size of the view, in cells
-	top   int      // the first line in view
+	top   int      // the first row in view
 	left  int      // the cells scrolled out of view at the left
+	// wrapped is how the rows are laid out; laidW the width they were
+	// wrapped to and laid whether they were laid out at all.
+	wrapped bool
+	laidW   int
+	laid    bool
+	// measure is how wide a row is; a test counts what is measured.
+	measure func(string) int
 }
 
-// newBody is the view of lines, scrolled to the top left.
+// newBody is the view of lines, scrolled to the top left, not wrapped yet.
 func newBody(lines []string) bodyView {
-	b := bodyView{lines: lines}
+	b := bodyView{lines: lines, rows: lines, measure: displayWidth}
 	for _, l := range lines {
 		b.maxW = max(b.maxW, displayWidth(l))
 	}
@@ -37,20 +48,59 @@ func (b bodyView) resize(w, h int) bodyView {
 	return b.clamp()
 }
 
-// clamp keeps the place of b inside its lines.
+// clamp keeps the place of b inside its rows. A wrapped view has no
+// sideways to scroll.
 func (b bodyView) clamp() bodyView {
-	b.top = max(min(b.top, len(b.lines)-b.h), 0)
+	b.top = max(min(b.top, len(b.rows)-b.h), 0)
 	b.left = max(min(b.left, b.maxW-b.w), 0)
+	if b.wrapped {
+		b.left = 0
+	}
 	return b
 }
 
-// tall reports whether b has more lines than it shows.
-func (b bodyView) tall() bool { return len(b.lines) > b.h }
+// reflow lays the lines out for a view w cells wide, wrapped or not, and
+// keeps the line at the top where it was. It does nothing when the layout is
+// as it was, so that it can be asked at every change: only a new width or
+// a new mode costs.
+func (b bodyView) reflow(st styles, w int, wrap bool) bodyView {
+	wrap = wrap && w >= minWrap
+	if b.laid && wrap == b.wrapped && (!wrap || w == b.laidW) {
+		return b
+	}
+	line := b.lineAt(b.top)
+	b.laid, b.wrapped, b.laidW = true, wrap, w
+	b.rows, b.spans = b.lines, nil
+	if wrap {
+		b.rows, b.spans = wrapLines(st, b.lines, w, 0)
+	}
+	b.top = b.rowOf(line)
+	return b.clamp()
+}
+
+// lineAt is the line that row i belongs to.
+func (b bodyView) lineAt(i int) int {
+	if !b.wrapped || len(b.spans) == 0 {
+		return i
+	}
+	return b.spans[max(min(i, len(b.spans)-1), 0)].line
+}
+
+// rowOf is the first row of line.
+func (b bodyView) rowOf(line int) int {
+	if !b.wrapped {
+		return line
+	}
+	return sort.Search(len(b.spans), func(i int) bool { return b.spans[i].line >= line })
+}
+
+// tall reports whether b has more rows than it shows.
+func (b bodyView) tall() bool { return len(b.rows) > b.h }
 
 // content is all of b's lines, one to a line.
 func (b bodyView) content() string { return strings.Join(b.lines, "\n") }
 
-// scroll moves b: a line up or down, a page, to the top or bottom, or
+// scroll moves b: a row up or down, a page, to the top or bottom, or
 // sideways.
 func (b bodyView) scroll(how string) bodyView {
 	switch how {
@@ -65,7 +115,7 @@ func (b bodyView) scroll(how string) bodyView {
 	case "top":
 		b.top = 0
 	case "bottom":
-		b.top = len(b.lines)
+		b.top = len(b.rows)
 	case "left":
 		b.left -= sideStep
 	case "right":
@@ -75,20 +125,31 @@ func (b bodyView) scroll(how string) bodyView {
 }
 
 // position is the first and the last line in view, counted from 1, and how
-// many lines there are.
+// many lines there are: of the source, not of the rows they wrap to.
 func (b bodyView) position() (first, last, total int) {
-	return b.top + 1, min(b.top+b.h, len(b.lines)), len(b.lines)
+	end := min(b.top+b.h, len(b.rows))
+	return b.lineAt(b.top) + 1, b.lineAt(end-1) + 1, len(b.lines)
 }
 
-// View draws the lines in view, each exactly the view's width. Only what is
+// View draws the rows in view, each exactly the view's width. Only what is
 // in view is measured, however long a line is.
 func (b bodyView) View(st styles) []string {
-	end := min(b.top+b.h, len(b.lines))
-	rows := make([]string, 0, max(end-b.top, 0))
-	for _, l := range b.lines[b.top:end] {
-		rows = append(rows, cutRow(st, l, b.left, b.w))
+	end := min(b.top+b.h, len(b.rows))
+	out := make([]string, 0, max(end-b.top, 0))
+	for _, r := range b.rows[b.top:end] {
+		if b.wrapped {
+			out = append(out, b.fitRow(r))
+		} else {
+			out = append(out, cutRow(st, r, b.left, b.w))
+		}
 	}
-	return rows
+	return out
+}
+
+// fitRow pads a wrapped row, which is never wider than the view, to its
+// width.
+func (b bodyView) fitRow(row string) string {
+	return row + strings.Repeat(" ", max(b.w-b.measure(row), 0))
 }
 
 // cutRow is the w cells of line from the left-th on, exactly w wide. Where

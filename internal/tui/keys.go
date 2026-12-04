@@ -85,6 +85,7 @@ const (
 	actRespPrev    = "previous response tab"
 	actRespNext    = "next response tab"
 	actZoom        = "expand the response to the whole window, or restore it"
+	actWrap        = "wrap long lines of the response, or cut them, for this session"
 	actYank        = "copy what the tab shows"
 	actExternal    = "edit the body in your editor"
 	actPick        = "pick a gRPC method"
@@ -192,6 +193,7 @@ var Keys = []KeyBinding{
 	{Keys: []string{"["}, Pane: paneResponse, Action: actRespPrev},
 	{Keys: []string{"]"}, Pane: paneResponse, Action: actRespNext, Hint: "tabs", HintKeys: "[ ]", Rank: 50, When: hasTabs},
 	{Keys: []string{"z"}, Pane: paneResponse, Action: actZoom, Hint: "expand", Rank: 53, When: canZoom, HintIn: zoomHint},
+	{Keys: []string{"w"}, Pane: paneResponse, Action: actWrap, Hint: "wrap", Rank: 53, When: hasLines, HintIn: wrapHint},
 	{Keys: []string{"y"}, Pane: paneResponse, Action: actYank, Hint: "copy", Rank: 54, When: canCopy},
 	{Keys: []string{"o"}, Pane: paneResponse, Action: actRespReopen, Hint: "reopen", Rank: 21,
 		When: Model.viewingHistory, InHelp: Model.viewingHistory},
@@ -245,6 +247,7 @@ var actions = map[string]handler{
 	actRespPrev:    func(m Model) (Model, tea.Cmd) { return m.turnResponse(-1), nil },
 	actRespNext:    func(m Model) (Model, tea.Cmd) { return m.turnResponse(1), nil },
 	actZoom:        func(m Model) (Model, tea.Cmd) { return m.toggleExpanded(), nil },
+	actWrap:        func(m Model) (Model, tea.Cmd) { m.noWrap = !m.noWrap; return m, nil },
 	actYank:        Model.copyTab,
 	actExternal:    Model.openEditor,
 	actPick:        Model.pick,

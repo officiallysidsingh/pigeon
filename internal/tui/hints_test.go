@@ -92,19 +92,19 @@ func hintContexts() []hintContext {
 		{"response, a stream open", func(t *testing.T) Model {
 			m, _, _ := chatStream(t, "{}")
 			return press(t, m, "tab")
-		}, stream + "z expand  " + tail},
+		}, stream + "z expand  w unwrap  " + tail},
 		{"response, a server stream open", func(t *testing.T) Model {
 			m, _ := openStream(t, streamFake("Count", newFakeStream()))
 			return m
-		}, "ctrl+x cancel  z expand  " + tail},
-		{"response", answered, "[ ] tabs  ↑/↓ scroll  g/G top/end  z expand  y copy  " + tail},
+		}, "ctrl+x cancel  z expand  w unwrap  " + tail},
+		{"response", answered, "[ ] tabs  ↑/↓ scroll  g/G top/end  z expand  w unwrap  y copy  " + tail},
 		{"response, zoomed", func(t *testing.T) Model { return press(t, answered(t), "z") },
-			"[ ] tabs  ↑/↓ scroll  g/G top/end  z restore  y copy  " + tail},
+			"[ ] tabs  ↑/↓ scroll  g/G top/end  z restore  w unwrap  y copy  " + tail},
 		{"response, one that fits", func(t *testing.T) Model {
 			f := sampleFake()
 			f.result = created()
 			return sendPlain(t, f)
-		}, "[ ] tabs  z expand  y copy  " + tail},
+		}, "[ ] tabs  z expand  w unwrap  y copy  " + tail},
 		{"response, nothing yet", func(t *testing.T) Model { return press(t, plain(t, sampleFake()), "tab", "tab") }, tail},
 		{"history list", func(t *testing.T) Model { return press(t, plain(t, historyFake()), "H") },
 			"enter view  o reopen  / filter  H back  ? help  q quit"},
@@ -114,7 +114,7 @@ func hintContexts() []hintContext {
 			"o reopen  H back  " + reqTail},
 		{"response, a history entry", func(t *testing.T) Model {
 			return press(t, plain(t, historyFake()), "H", "down", "down", "enter", "tab", "tab")
-		}, "o reopen  H back  [ ] tabs  z expand  " + tail},
+		}, "o reopen  H back  [ ] tabs  z expand  w unwrap  " + tail},
 		{"history list, an entry shown", func(t *testing.T) Model { return press(t, plain(t, historyFake()), "H", "enter") },
 			"enter view  o reopen  / filter  H back  tab pane  ? help  q quit"},
 		{"sidebar, a filter kept", func(t *testing.T) Model { return press(t, plain(t, sampleFake()), "/", "l", "i", "enter") },
@@ -153,12 +153,12 @@ func hintContexts() []hintContext {
 			f := sampleFake()
 			f.result = core.Result{Kind: core.KindREST, REST: &core.RESTResult{Status: 200, Body: []byte{0xff, 0xfe}, Size: 2}}
 			return sendPlain(t, f)
-		}, "[ ] tabs  z expand  " + tail},
+		}, "[ ] tabs  z expand  w unwrap  " + tail},
 		{"response, an empty body", func(t *testing.T) Model {
 			f := sampleFake()
 			f.result = core.Result{Kind: core.KindREST, REST: &core.RESTResult{Status: 204, StatusText: "No Content"}}
 			return sendPlain(t, f)
-		}, "[ ] tabs  z expand  " + tail},
+		}, "[ ] tabs  z expand  w unwrap  " + tail},
 		{"response, nothing yet, zoomed", func(t *testing.T) Model {
 			return press(t, plain(t, sampleFake()), "tab", "tab", "z")
 		}, "z restore  " + tail},
@@ -177,14 +177,14 @@ func hintContexts() []hintContext {
 		{"response, a stream half-closed", func(t *testing.T) Model {
 			m, _, _ := chatStream(t, "{}")
 			return press(t, halfClosed(t, m), "tab")
-		}, "ctrl+x cancel  z expand  " + tail},
+		}, "ctrl+x cancel  z expand  w unwrap  " + tail},
 		{"response, a stream ended", func(t *testing.T) Model {
 			s := newFakeStream()
 			m, read := openStream(t, streamFake("Count", s))
 			s.emit(numbered(1))
 			s.end(core.Result{Kind: core.KindGRPC, GRPC: grpcOK().GRPC})
 			return settle(t, m, read).m
-		}, "[ ] tabs  z expand  y copy  " + tail},
+		}, "[ ] tabs  z expand  w unwrap  y copy  " + tail},
 	}
 }
 

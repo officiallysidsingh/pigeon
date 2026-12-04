@@ -245,6 +245,7 @@ func (m *Model) syncResponse() {
 	head := len(m.partialHead(w))
 	pages := make([]bodyView, len(m.resp.view.pages))
 	for i, p := range m.resp.view.pages {
+		p = p.reflow(m.st, w, !m.noWrap)
 		pages[i] = p.resize(w, h)
 		if i == 0 {
 			pages[i] = p.resize(w, max(h-head, 0)) // the body shares its page with the failure
@@ -252,7 +253,7 @@ func (m *Model) syncResponse() {
 	}
 	m.resp.view.pages = pages
 	if m.resp.stream.phase != streamNone {
-		m.resp.stream.view = m.resp.stream.view.fit(m.st, w, h)
+		m.resp.stream.view = m.resp.stream.view.fit(m.st, w, h, !m.noWrap)
 	}
 }
 

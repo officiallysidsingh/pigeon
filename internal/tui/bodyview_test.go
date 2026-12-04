@@ -89,7 +89,7 @@ func TestCutLinesAreMarked(t *testing.T) {
 	f := sampleFake()
 	long := strings.Repeat("0123456789", 20)
 	f.result = restBody("short\n" + long + "\n長" + strings.Repeat("長", 80))
-	m := sendPlain(t, f)
+	m := press(t, sendPlain(t, f), "w") // cut lines, not wrapped
 	w := m.layout.Response.W - 3
 	rows := responsePane(m)
 	assert.Equal(t, "short", rows[1][1:])
@@ -111,14 +111,14 @@ func TestCutLinesAreMarked(t *testing.T) {
 }
 
 func TestCutMarkersAreDim(t *testing.T) {
-	m := openAndSend(t, restBody(strings.Repeat("x", 300)))
+	m := press(t, openAndSend(t, restBody(strings.Repeat("x", 300))), "w")
 	row := lines(m)[m.layout.Response.Y+2]
 	assert.Contains(t, row, m.st.dim.Render("…"))
 }
 
 func TestCutRowAHugeLine(t *testing.T) {
 	st := newStyles(true)
-	huge := strings.Repeat("é", 10<<20/2)
+	huge := "a" + strings.Repeat("é", 10<<20/2) // the cut falls inside a character
 	row := cutRow(st, huge, 40, 30)
 	assert.Equal(t, 30, displayWidth(row))
 	assert.True(t, strings.HasPrefix(row, "…") && strings.HasSuffix(row, "…"), row)
@@ -157,7 +157,7 @@ func TestBodyViewScrolls(t *testing.T) {
 
 func TestStreamViewTallNeedsMessages(t *testing.T) {
 	st := newStyles(true)
-	v := newStreamView().ending(failure{res: core.Result{Kind: core.KindGRPC, Err: strings.Repeat("it failed ", 60)}}, false).fit(st, 30, 3)
+	v := newStreamView().ending(failure{res: core.Result{Kind: core.KindGRPC, Err: strings.Repeat("it failed ", 60)}}, false).fit(st, 30, 3, true)
 	assert.Greater(t, v.size(), 3, "the ending alone is longer than the view")
 	assert.False(t, v.tall(), "with no messages there is none to count")
 }
