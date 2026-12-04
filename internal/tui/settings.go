@@ -94,8 +94,9 @@ func (m Model) openSettings() (Model, tea.Cmd) {
 		return m, nil
 	}
 	m.settingsGen++
+	w, h := m.fullContent()
 	d := settingsDialog{gen: m.settingsGen, ref: r.ref, folder: r.typ == store.NodeFolder, loading: true, name: r.name,
-		height: m.height - 4, cw: m.width - 6, descV: newPager(nil)}
+		height: h, cw: w, descV: newPager(nil)}
 	m, _ = m.openDialog(d) // a key of the sidebar: no dialog is open
 	return m, loadSettings(m.backend, m.st, d)
 }
@@ -224,7 +225,7 @@ func (m Model) gotDescRendered(msg descRenderedMsg) Model {
 
 // resized fits the dialog to the window, and what is being edited.
 func (d settingsDialog) resized(m Model) dialog {
-	d.height, d.cw = m.height-4, m.width-6
+	d.cw, d.height = m.fullContent()
 	d.descV = d.descV.resize(d.cw-1, d.descHeight())
 	_, _, w, h := d.place()
 	switch {
@@ -237,7 +238,7 @@ func (d settingsDialog) resized(m Model) dialog {
 }
 
 // boxWidth asks for the whole window.
-func (settingsDialog) boxWidth() int { return 1 << 16 }
+func (settingsDialog) boxWidth() int { return fullWidth }
 
 // leadsTo is the dialog's next step: the question before discarding its
 // changes.
@@ -252,7 +253,7 @@ func (d settingsDialog) unsaved() bool { return d.modified() }
 // busySaving reports whether the settings are being saved.
 func (d settingsDialog) busySaving() bool { return d.saving }
 
-// discardQuestion is asked before dropping the changes.
-func (d settingsDialog) discardQuestion() string {
-	return `Discard changes to the settings of "` + clean(d.name) + `"? y/n`
+// saveQuestion is asked before closing with the changes.
+func (d settingsDialog) saveQuestion() string {
+	return `Save changes to the settings of "` + clean(d.name) + `"?`
 }

@@ -116,7 +116,7 @@ func TestSettingsLoadAndSaveFailures(t *testing.T) {
 	assert.Contains(t, dialogText(m), "disk full")
 
 	f.fail["AuthSource"] = errors.New("folder.yaml: bad")
-	m = press(t, m, "esc", "y")
+	m = press(t, m, "esc", "d")
 	m = openSettings(t, m, "orders-api/v1")
 	assert.Contains(t, dialogText(m), "folder.yaml: bad")
 }
@@ -134,10 +134,10 @@ func TestSettingsVariablesChecked(t *testing.T) {
 	assert.NotContains(t, f.calls, "SaveCollection orders-api")
 	m = press(t, m, "x", "x", "x", "a", "esc", "esc")
 	require.IsType(t, editsQuestion{}, m.dlg)
-	assert.Contains(t, dialogText(m), `Discard changes to the settings of "orders-api"? y/n`)
-	m = press(t, m, "n")
+	assert.Contains(t, dialogText(m), `Save changes to the settings of "orders-api"?`)
+	m = press(t, m, "esc")
 	assert.IsType(t, settingsDialog{}, m.dlg)
-	m = press(t, m, "esc", "y")
+	m = press(t, m, "esc", "d")
 	assert.Nil(t, m.dlg)
 	assert.Len(t, f.collections["orders-api"].Variables, 1)
 }
@@ -230,7 +230,7 @@ func TestSettingsLayout(t *testing.T) {
 	m = typeText(t, m, "x")
 
 	small := send(t, press(t, m, "esc", "esc"), tea.WindowSizeMsg{Width: 60, Height: 20}).m
-	assert.Contains(t, view(small), `Discard changes to the settings of "orders-api"? y/n`)
+	assert.Contains(t, view(small), `Save changes to the settings of "orders-api"?`)
 }
 
 func TestSettingsWithoutColour(t *testing.T) {
@@ -299,7 +299,7 @@ func TestSettingsDetails(t *testing.T) {
 	assert.Contains(t, dialogText(m), "firstd second")
 
 	// a folder has no variables to add
-	m = press(t, m, "esc", "y")
+	m = press(t, m, "esc", "d")
 	m = openSettings(t, m, "orders-api/v1")
 	m = press(t, m, "down", "down", "down", "a")
 	assert.Equal(t, 1, m.dlg.(settingsDialog).focus, "the last stop")

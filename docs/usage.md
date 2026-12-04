@@ -155,15 +155,18 @@ are in help, not in the bottom line.
   pane has the focus and the line is being edited, so the next keys go into
   it, whatever they are.
 - **New folder** (`N`): type the name and press `enter`. It is created in the
-  same place as a new request. With nothing selected, `N` creates a
-  collection. A folder name that starts with `/`, for
-  example `/My API`, creates a collection instead.
+  same place as a new request, which the prompt's title names:
+  `New folder in "orders-api"`. A name that starts with `/`, for example
+  `/My API`, creates a collection instead, as the prompt says under its
+  field. With nothing selected the prompt is `New collection`, and `N`
+  creates one; the bottom line then hints it as `N new collection`.
 - **Rename** (`r`): starts with the current name; confirming it unchanged
   changes nothing.
 - **Duplicate** (`c`): copies the selected request as `<name> copy`.
 - **Move** (`m`): `up`/`down` (or `k`/`j`) choose the destination collection
-  or folder, `enter` moves, `esc` cancels. Choosing the one the item is in
-  already changes nothing. Collections cannot be moved.
+  or folder, `enter` moves, `esc` cancels. The one the item is in now comes
+  first, marked `(current)`, and is the one chosen to start with: `enter`
+  on it closes the dialog and changes nothing. Collections cannot be moved.
 - **Delete** (`d`): the question says what the item is and names it, as
   `Delete request "Get order"? This cannot be undone.`, shortening a very
   long name with `…`; the last line reads `y delete   n cancel`. `y` deletes;
@@ -324,9 +327,10 @@ moving the request, or a folder above it, keeps the edits.
 Quitting with `q` or `ctrl+c`, from any pane and from help, saves the open
 request first, finished or not. When it cannot be saved (its method was
 emptied, or the file cannot be written), quitting asks
-`Discard unsaved changes to "<name>"? y/n`: `y` quits without the edits, and
+`"<name>" could not be saved: <reason>. Discard it?`, with the reason the
+bottom line gave: `y` quits without the edits, and
 `n` or any other key keeps them and stays. The environment editor and the
-settings dialogs ask the same of their own changes; see
+settings dialogs can still save theirs, and ask about that instead; see
 [environments and variables](#environments-and-variables) and
 [collection and folder settings](#collection-and-folder-settings). `ctrl+c`
 always quits, after saving or asking as `q` does.
@@ -668,11 +672,16 @@ of variables with their name, value and whether they are secret:
 - `space` or `s` marks the row secret, or not. See
   [secrets and masking](#secrets-and-masking).
 - `ctrl+s` saves the environment (it never sends the request while the editor
-  is open); `esc` closes the editor, asking
-  `Discard changes to environment "<name>"? y/n` when there are changes.
+  is open); `esc` closes the editor, asking `Save changes to "<name>"?`
+  when there are changes: `s` saves them and closes, `d` drops them and
+  closes, and `esc` returns to the editor (the last line reads
+  `s save   d discard   esc cancel`; no other key answers). A save that
+  cannot be done, because a variable has no name for example, returns to
+  the editor, which says why.
   Quitting (`ctrl+c`, or `q` in a window too small to draw the editor) asks
-  the same question first: `y` drops the changes and goes on quitting, which
-  may then ask about the open request; `n` returns to the editor. Quitting
+  the same question first: `s` saves and `d` drops the changes, and either
+  goes on quitting, which
+  may then ask about the open request; `esc` returns to the editor. Quitting
   while the environment is being saved waits for the save (the bottom line
   says `saving…`), then quits, or, if the save failed, stays in the editor
   showing why.
@@ -762,7 +771,8 @@ window and shows:
   edited).
 
 `ctrl+s` saves; `esc` closes, asking
-`Discard changes to the settings of "<name>"? y/n` when there are changes.
+`Save changes to the settings of "<name>"?` when there are changes, with
+`s save   d discard   esc cancel`, as the environment editor does.
 Quitting asks it too, and waits for a save that is running, as in the
 environment editor. Variables are checked as an environment's are. After a
 save the sidebar is read again, and so are where the open request's inherited
@@ -869,9 +879,12 @@ The window must be at least 80 columns by 24 rows; a smaller one shows only a
 message asking for a larger window, and every key except `q` and `ctrl+c` is
 ignored until it is resized. Quitting there still saves the open request
 first. When it cannot be saved, the question
-`Discard unsaved changes to "<name>"? y/n` and `y discard   n cancel` appear
+`"<name>" could not be saved: <reason>. Discard it?` and
+`y discard   n cancel` appear
 under the message (cut to the window's width): `y` quits without the edits,
 `n` keeps them, and pressing `q` or `ctrl+c` again leaves the question asked.
+The question of the environment editor and of the settings is shown the
+same way, with its own keys, `s`, `d` and `esc`.
 
 With `NO_COLOR` set to a non-empty value no colour and no text attribute is
 used. Nothing is shown by colour alone, so the screen reads the same: the
@@ -1067,6 +1080,8 @@ not used by that dialog.
 | `esc` | filter | clear the filter |
 | `enter` | name | confirm the name |
 | `esc` | name | cancel |
+| `enter` | new-name | create it with that name |
+| `esc` | new-name | cancel |
 | `left` / `right` / `r` / `g` | kind | choose REST or gRPC |
 | `enter` | kind | go on to the name |
 | `esc` | kind | cancel |
@@ -1091,6 +1106,9 @@ not used by that dialog.
 | `ctrl+o` | text | edit the text in your editor |
 | `y` | discard | discard the changes and go on |
 | `n` | discard | keep the changes (any other key does too) |
+| `s` | unsaved | save the changes, then close |
+| `d` | unsaved | drop the changes and close |
+| `esc` | unsaved | go back to the dialog, the changes kept |
 | any text | picker | filter the methods |
 | `up` / `down` | picker | choose a method |
 | `enter` | picker | pick the method |
@@ -1157,7 +1175,9 @@ not used by that dialog.
 | `esc` | settings-busy | close the settings while they load, or after an error |
 
 - `filter`: The filter (`/`).
-- `name`: A name prompt (`n`, `N`, `r`).
+- `name`: The name prompt of a rename (`r`) and of a new environment.
+- `new-name`: The name prompt of a new request (`n`), folder or collection
+  (`N`).
 - `kind`: The REST or gRPC choice (`n`).
 - `move`: The move dialog (`m`).
 - `delete`: The delete question (`d`), for a request or an empty collection
@@ -1168,8 +1188,10 @@ not used by that dialog.
 - `edit`: While a field of the request is edited.
 - `cell`: While a cell of one of the request's tables is edited.
 - `text`: While the body's text, or a gRPC message, is edited.
-- `discard`: The question about unsaved changes to a request, an environment
-  or settings.
+- `discard`: The question about a request whose changes could not be saved,
+  asked before quitting.
+- `unsaved`: The question about unsaved changes to an environment or to
+  settings.
 - `picker`: Pick a method (`ctrl+p`), with the methods listed.
 - `picker-busy`: Pick a method, while it discovers.
 - `picker-failed`: Pick a method, after a failure.

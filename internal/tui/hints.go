@@ -127,11 +127,11 @@ func onMovable(m Model) bool {
 // that hides it: an empty workspace has neither.
 func treeShown(m Model) bool { return len(m.rows) > 0 || m.filter != "" }
 
-// folderHint is what N is hinted as: it makes a folder beside or inside
+// newFolderHint is what N is hinted as: it makes a folder beside or inside
 // the selected row, and a collection when there is none.
-func folderHint(m Model) string {
+func newFolderHint(m Model) string {
 	if onItem(m) {
-		return "folder"
+		return "new folder"
 	}
 	return "new collection"
 }

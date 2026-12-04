@@ -413,7 +413,7 @@ func TestEscClearsAKeptFilter(t *testing.T) {
 	m = press(t, m, "enter")
 	require.False(t, m.filtering)
 	require.Equal(t, store.Ref("orders-api/v1/get-order"), selectedRef(m))
-	assert.Equal(t, " esc clear filter  enter open  n new  N folder  / filter  H history  tab pane  ? help  q quit",
+	assert.Equal(t, " esc clear filter  enter open  n new  N new folder  / filter  H history  tab pane  ? help  q quit",
 		trimRight(footer(m)))
 
 	m = press(t, m, "esc")

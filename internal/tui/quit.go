@@ -1,6 +1,10 @@
 package tui
 
-import tea "charm.land/bubbletea/v2"
+import (
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+)
 
 // This file is the only one that tells the program to quit: every way out
 // saves the open request first, or asks before dropping its edits.
@@ -30,12 +34,17 @@ func (m Model) quit() (Model, tea.Cmd) {
 		return m, tea.Quit
 	}
 	e, _ := m.ed()
-	if m.busy || e.work.ValidateDraft() != nil {
-		m = m.ask(m.discard())
-		return m, nil
+	switch err := e.work.ValidateDraft(); {
+	case m.busy:
+		return m.ask(m.discard(busyReason)), nil
+	case err != nil:
+		return m.ask(m.discard(problems(err))), nil
 	}
 	return m.startSave(func(m Model) (Model, tea.Cmd) { return m, tea.Quit }, true)
 }
+
+// busyReason is why a request cannot be saved while a change runs.
+const busyReason = "another change is still running"
 
 // interrupt is ctrl+c: quit as q does, or, when a discard question is
 // already shown, quit without those edits. In a window too small to show
@@ -54,11 +63,18 @@ func (m Model) interrupt() (Model, tea.Cmd) {
 	return m.quit()
 }
 
-// discard is the question asked before quitting without the edits.
-func (m Model) discard() discardDialog { return discardDialog{name: clean(m.open.req.Name)} }
+// discard is the question asked before quitting without the edits, which
+// could not be saved because of reason.
+func (m Model) discard(reason string) discardDialog {
+	for _, engine := range []string{"rest: ", "grpc: "} {
+		reason = strings.TrimPrefix(reason, engine)
+	}
+	return discardDialog{name: clean(m.open.req.Name), reason: strings.TrimSuffix(reason, ".")}
+}
 
-// discardDialog asks whether to quit without saving the edits.
-type discardDialog struct{ name string }
+// discardDialog asks whether to quit without the edits to the request
+// called name, which could not be saved, and says why not.
+type discardDialog struct{ name, reason string }
 
 func (discardDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	m = m.closeDialog()
@@ -69,14 +85,31 @@ func (discardDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 }
 
 // question is what the dialog asks.
-func (d discardDialog) question() string { return `Discard unsaved changes to "` + d.name + `"? y/n` }
-
-// view asks the question on one line, cutting the name to make it fit.
-func (d discardDialog) view(st styles, w int) (string, []string) {
-	before, after := ` Discard unsaved changes to "`, `"? y/n`
-	name := truncate(d.name, w-displayWidth(before)-displayWidth(after))
-	return "Unsaved changes", []string{"", before + name + after, "", hintLine(st, "discard", "   ")}
+func (d discardDialog) question() string {
+	return `"` + d.name + `" could not be saved: ` + d.reason + `. Discard it?`
 }
+
+// answers are the keys that answer the question.
+func (discardDialog) answers() []string { return yesNo }
+
+// discardLines is the most lines the question takes in its dialog.
+const discardLines = 4
+
+// view asks the question, on as many lines as it takes up to
+// discardLines: a long name is cut to leave the reason room, and a reason
+// longer than that is cut.
+func (d discardDialog) view(st styles, w int) (string, []string) {
+	short := discardDialog{name: truncate(d.name, w/2), reason: d.reason}
+	body := []string{""}
+	for _, l := range wrapWords(truncate(short.question(), discardLines*(w-2)-w/2), w-2) {
+		body = append(body, " "+l)
+	}
+	return "Unsaved changes", append(body, "", hintLine(st, "discard", "   "))
+}
+
+// boxWidth is as wide as the whole question, so that it is on one line
+// when the window has room.
+func (d discardDialog) boxWidth() int { return max(dialogWidth, displayWidth(d.question())+4) }
 
 func (discardDialog) typing() bool { return false }
 

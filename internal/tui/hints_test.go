@@ -46,8 +46,8 @@ func hintContexts() []hintContext {
 	const (
 		tail     = "tab pane  ? help  q quit"
 		reqTail  = "[ ] tabs  tab pane  ctrl+e env  ? help  q quit"
-		sideHead = "enter open  n new  N folder  / filter  H history  "
-		boxHead  = "enter open/close  n new  N folder  / filter  H history  "
+		sideHead = "enter open  n new  N new folder  / filter  H history  "
+		boxHead  = "enter open/close  n new  N new folder  / filter  H history  "
 		stream   = "ctrl+s send message  ctrl+d done sending  ctrl+x cancel  "
 	)
 	return []hintContext{
@@ -121,7 +121,7 @@ func hintContexts() []hintContext {
 			"esc clear filter  " + sideHead + tail + "  r rename  c duplicate  m move  d delete"},
 		{"sidebar, a filter kept, on a folder", func(t *testing.T) Model {
 			return press(t, plain(t, sampleFake()), "/", "v", "1", "enter")
-		}, "esc clear filter  n new  N folder  / filter  H history  e settings  " + tail + "  r rename  m move  d delete"},
+		}, "esc clear filter  n new  N new folder  / filter  H history  e settings  " + tail + "  r rename  m move  d delete"},
 		{"sidebar, a filter kept with no matches", func(t *testing.T) Model {
 			return press(t, plain(t, sampleFake()), "/", "z", "z", "enter")
 		}, "esc clear filter  N new collection  / filter  H history  " + tail},

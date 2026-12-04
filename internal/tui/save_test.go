@@ -141,7 +141,7 @@ func TestInvalidRequestIsNotLost(t *testing.T) {
 	// quitting asks before dropping the edits
 	m = press(t, m, "q")
 	require.NotNil(t, m.dlg)
-	assert.Contains(t, view(m), `Discard unsaved changes to "List orders"? y/n`)
+	assert.Contains(t, view(m), `"List orders" could not be saved: method is required (+1 more). Discard it?`)
 	assert.Equal(t, " y discard  n cancel", trimRight(footer(m)))
 	assert.False(t, m.typing())
 	assert.Nil(t, m.View().Cursor)
@@ -169,7 +169,7 @@ func TestFailedSaveKeepsTheEdits(t *testing.T) {
 	// quitting asks
 	res := send(t, m, keyMsg("q"))
 	assert.False(t, res.quit)
-	assert.Contains(t, view(res.m), `Discard unsaved changes to "List orders"? y/n`)
+	assert.Contains(t, view(res.m), `"List orders" could not be saved: disk \x1b[2Jfull. Discard it?`)
 }
 
 func TestSaveIsAChange(t *testing.T) {
@@ -223,7 +223,7 @@ func TestSidebarChangesSaveFirst(t *testing.T) {
 
 	m = press(t, m, "tab")
 	m = setURL(t, m, "https://example.test/moved")
-	m = press(t, m, "shift+tab", "m", "enter")
+	m = press(t, m, "shift+tab", "m", "down", "enter")
 	assert.Equal(t, store.Ref("go-notify/all-orders"), m.open.ref)
 	assert.Equal(t, "https://example.test/moved", f.reqs["go-notify/all-orders"].REST.URL)
 
@@ -258,7 +258,7 @@ func TestRenameKeepsTheWorkingCopy(t *testing.T) {
 
 	m = press(t, selectRef(t, m, "orders-api"), "m")
 	assert.Nil(t, m.dlg, "collections cannot be moved")
-	m = press(t, selectRef(t, m, "orders-api/version-1"), "m", "enter")
+	m = press(t, selectRef(t, m, "orders-api/version-1"), "m", "down", "enter")
 	assert.Equal(t, store.Ref("go-notify/version-1/get-order"), m.open.ref)
 	assert.Equal(t, "https://example.test/edited", work(m).REST.URL)
 }

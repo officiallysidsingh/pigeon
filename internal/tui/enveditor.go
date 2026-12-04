@@ -55,16 +55,16 @@ type envEditor struct {
 // newEnvEditor edits e, called old in the store, or a new environment when
 // old is empty, in a window m.
 func (m Model) newEnvEditor(gen int, old string, e core.Environment) envEditor {
-	return envEditor{gen: gen, old: old, saved: e, name: e.Name, table: newVarTable(e.Variables), height: m.height - 4,
-		cw: m.width - 6}
+	w, h := m.fullContent()
+	return envEditor{gen: gen, old: old, saved: e, name: e.Name, table: newVarTable(e.Variables), height: h, cw: w}
 }
 
 // boxWidth asks for the whole window.
-func (envEditor) boxWidth() int { return 1 << 16 }
+func (envEditor) boxWidth() int { return fullWidth }
 
 // resized fits the editor to the window, and the field being edited.
 func (d envEditor) resized(m Model) dialog {
-	d.height, d.cw = m.height-4, m.width-6
+	d.cw, d.height = m.fullContent()
 	if d.edit.on {
 		_, _, w := d.place(d.cw)
 		d.edit.f = d.edit.f.resize(w)
@@ -408,13 +408,13 @@ func (d envEditor) unsaved() bool { return d.modified() }
 // busySaving reports whether the environment is being saved.
 func (d envEditor) busySaving() bool { return d.saving }
 
-// discardQuestion is asked before dropping the changes.
-func (d envEditor) discardQuestion() string {
+// saveQuestion is asked before closing with the changes.
+func (d envEditor) saveQuestion() string {
 	name := d.old
 	if name == "" {
 		name = d.name
 	}
-	return `Discard changes to environment "` + clean(name) + `"? y/n`
+	return `Save changes to "` + clean(name) + `"?`
 }
 
 // envNamePrompt asks for the name of a new environment, as editor number

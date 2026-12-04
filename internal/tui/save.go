@@ -107,7 +107,7 @@ func (m Model) gotSaved(msg savedMsg) (Model, tea.Cmd) {
 	m.busy = false
 	switch {
 	case msg.err != nil && msg.quit:
-		m = m.ask(m.discard())
+		m = m.ask(m.discard(problems(msg.err)))
 		return m, nil
 	case msg.err != nil:
 		m.message, m.failed = problems(msg.err), true

@@ -149,12 +149,15 @@ func TestEnvironmentEditorDiscardsOnlyWhenAsked(t *testing.T) {
 	m = editEnv(t, m, 1)
 	m = press(t, m, "down", "x", "esc")
 	require.IsType(t, editsQuestion{}, m.dlg)
-	assert.Contains(t, dialogText(m), `Discard changes to environment "staging"? y/n`)
-	assert.Equal(t, `Discard changes to environment "staging"? y/n`, m.dlg.(editsQuestion).question())
-	m = press(t, m, "n")
+	assert.Contains(t, dialogText(m), `Save changes to "staging"?`)
+	assert.Equal(t, `Save changes to "staging"?`, m.dlg.(editsQuestion).question())
+	for _, k := range []string{"y", "n", "x", "enter"} {
+		require.IsType(t, editsQuestion{}, press(t, m, k).dlg, "%s is no answer", k)
+	}
+	m = press(t, m, "esc")
 	require.IsType(t, envEditor{}, m.dlg, "back to the editor, changes kept")
 	assert.NotContains(t, dialogText(m), "base_url")
-	m = press(t, m, "esc", "y")
+	m = press(t, m, "esc", "d")
 	assert.Nil(t, m.dlg)
 	assert.Len(t, f.envs[0].Variables, 2, "nothing was saved")
 
@@ -162,7 +165,7 @@ func TestEnvironmentEditorDiscardsOnlyWhenAsked(t *testing.T) {
 	m = typeText(t, m, "fresh")
 	m = press(t, m, "enter", "esc")
 	assert.IsType(t, editsQuestion{}, m.dlg, "a new environment is a change")
-	m = press(t, m, "y", "ctrl+e", "ctrl+n", "esc")
+	m = press(t, m, "d", "ctrl+e", "ctrl+n", "esc")
 	assert.Nil(t, m.dlg)
 }
 
@@ -237,7 +240,7 @@ func TestEnvironmentEditorWidgets(t *testing.T) {
 	m := editEnv(t, start(t, Options{Backend: f, NoColor: true}, 80, 24), 1)
 	box := m.dialogBox()
 	assert.Len(t, box, 22, "as tall as the window allows")
-	assert.Equal(t, 76, displayWidth(box[0]))
+	assert.Equal(t, 80, displayWidth(box[0]), "and as wide as the window")
 	assert.Nil(t, m.View().Cursor, "no field is being edited")
 	m = press(t, m, "enter")
 	assert.NotNil(t, m.View().Cursor)
@@ -347,8 +350,8 @@ func TestEnvironmentDialogDetails(t *testing.T) {
 	// in a window too small to draw them, the questions are still asked
 	m = press(t, m, "esc")
 	small := send(t, m, tea.WindowSizeMsg{Width: 60, Height: 20}).m
-	assert.Contains(t, view(small), `Discard changes to environment "pasted"? y/n`)
-	assert.Nil(t, press(t, small, "y").dlg)
+	assert.Contains(t, view(small), `Save changes to "pasted"?`)
+	assert.Nil(t, press(t, small, "d").dlg)
 	for _, d := range []dialog{editsQuestion{}, envDeleteDialog{}, envEditor{}} {
 		assert.False(t, d.typing(), "%T", d)
 	}
