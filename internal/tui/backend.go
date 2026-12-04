@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
 	"github.com/officiallysidsingh/pigeon/internal/engine"
@@ -87,8 +88,72 @@ type storeBackend struct {
 // e.
 func NewBackend(e *engine.Engine) Backend { return storeBackend{e.Store, e} }
 
+// fileProblem is the error of a file that could not be read, in the words
+// the command line uses for it: the file below the workspace, the line and
+// the problem. It keeps the error it stands for.
+type fileProblem struct {
+	text string
+	err  error
+}
+
+func (e *fileProblem) Error() string { return e.text }
+func (e *fileProblem) Unwrap() error { return e.err }
+
+// plain is err in the words of the command line when it is a file that
+// could not be read, and err as it is otherwise.
+func (b storeBackend) plain(err error) error {
+	var file *store.FileError
+	if errors.As(err, &file) {
+		return &fileProblem{text: b.Where(file), err: err}
+	}
+	return err
+}
+
 // Config reads config.yaml.
-func (b storeBackend) Config() (store.Config, error) { return b.LoadConfig() }
+func (b storeBackend) Config() (store.Config, error) {
+	c, err := b.LoadConfig()
+	return c, b.plain(err)
+}
+
+// LoadRequest reads the request at ref.
+func (b storeBackend) LoadRequest(ref store.Ref) (core.Request, error) {
+	r, err := b.Store.LoadRequest(ref)
+	return r, b.plain(err)
+}
+
+// LoadCollection reads the collection at ref.
+func (b storeBackend) LoadCollection(ref store.Ref) (core.Collection, error) {
+	c, err := b.Store.LoadCollection(ref)
+	return c, b.plain(err)
+}
+
+// LoadFolder reads the folder at ref.
+func (b storeBackend) LoadFolder(ref store.Ref) (core.Folder, error) {
+	f, err := b.Store.LoadFolder(ref)
+	return f, b.plain(err)
+}
+
+// LoadEnvironment reads the environment called name.
+func (b storeBackend) LoadEnvironment(name string) (core.Environment, error) {
+	e, err := b.Store.LoadEnvironment(name)
+	return e, b.plain(err)
+}
+
+// Tree reads the workspace's tree; a file of it that cannot be read is the
+// error of its node.
+func (b storeBackend) Tree() ([]store.Node, error) {
+	nodes, err := b.Store.Tree()
+	b.plainNodes(nodes)
+	return nodes, b.plain(err)
+}
+
+// plainNodes words the error of every node of nodes and below.
+func (b storeBackend) plainNodes(nodes []store.Node) {
+	for i := range nodes {
+		nodes[i].Err = b.plain(nodes[i].Err)
+		b.plainNodes(nodes[i].Children)
+	}
+}
 
 // AuthSource asks the store where the auth ref would inherit is set.
 func (b storeBackend) AuthSource(ref store.Ref) (store.AuthSource, error) {

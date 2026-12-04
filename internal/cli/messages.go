@@ -143,12 +143,7 @@ func describe(st *store.Store, err error) string {
 	if !errors.As(err, &file) {
 		return err.Error()
 	}
-	where := clean(st.Rel(file.Path))
-	line, text := file.Problem()
-	if line > 0 {
-		where += fmt.Sprintf(", line %d", line)
-	}
-	return where + ": " + clean(text)
+	return clean(st.Where(file))
 }
 
 // environments is the names of the workspace's environments; none when

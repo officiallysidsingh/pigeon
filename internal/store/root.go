@@ -1,6 +1,7 @@
 package store
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -53,4 +54,17 @@ func (s *Store) Rel(path string) string {
 		return path
 	}
 	return filepath.ToSlash(rel)
+}
+
+// Where is what is wrong with a file in the words of someone who knows
+// neither Go nor the YAML library: the file below the workspace, the line
+// when the problem has one, and the problem (see FileError.Problem), which
+// never repeats a value from the file.
+func (s *Store) Where(e *FileError) string {
+	where := s.Rel(e.Path)
+	line, text := e.Problem()
+	if line > 0 {
+		where += fmt.Sprintf(", line %d", line)
+	}
+	return where + ": " + text
 }

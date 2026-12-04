@@ -82,7 +82,8 @@ directory that does not exist is created.
   instead). `▾` marks an open collection or folder and `▸` a closed one;
   requests show their method, or `gRPC`. The selected row starts with `>`. A
   file that cannot be read is marked `!`, and selecting it shows the problem
-  in the request pane.
+  in the request pane in the words of `pigeon list`
+  (`collections/api/bad.yaml, line 5: unknown field "metod"`).
 - **Request**, top right, is an editor for the request opened with `enter`;
   its name is in the pane's title, and on the right of the title is how many
   of its variables have no value, for example `2 unresolved variables`. See

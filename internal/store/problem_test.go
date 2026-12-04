@@ -53,6 +53,20 @@ func TestRelIsThePathBelowTheWorkspace(t *testing.T) {
 	require.Equal(t, "x.yaml", s.Rel("x.yaml"), "a relative path has no place to be measured from")
 }
 
+func TestWhereNamesTheFileBelowTheWorkspaceAndTheProblem(t *testing.T) {
+	s, root := openAt(t)
+	seed(t, s)
+	put(t, root, "collections/c/bad.yaml", "version: 1\nname: a\nkind: rest\nrest:\n  metod: GET\n")
+	_, err := s.LoadRequest("c/bad")
+	var fe *store.FileError
+	require.ErrorAs(t, err, &fe)
+	require.Equal(t, `collections/c/bad.yaml, line 5: unknown field "metod"`, s.Where(fe))
+
+	_, err = s.LoadRequest("c/none")
+	require.ErrorAs(t, err, &fe)
+	require.Equal(t, "collections/c/none.yaml: not found", s.Where(fe), "no line to name")
+}
+
 // problemOf is the problem of the file error that loading c/bad reports
 // when the file holds content.
 func problemOf(t *testing.T, content string) (int, string) {

@@ -182,6 +182,52 @@ func TestBackendMethodOf(t *testing.T) {
 	require.ErrorContains(t, err, `environment "nowhere" not found`)
 }
 
+// TestBackendWordsAFileThatCannotBeRead: what the interface shows of a file it
+// cannot read is what the command line says: the file below the workspace,
+// the line and the problem, not the YAML library's text or the full path.
+func TestBackendWordsAFileThatCannotBeRead(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "ws")
+	st, err := store.Open(root)
+	require.NoError(t, err)
+	b := NewBackend(&engine.Engine{Store: st})
+	col, err := b.CreateCollection("c")
+	require.NoError(t, err)
+	ref, err := b.CreateRequest(col, core.NewREST("broken"))
+	require.NoError(t, err)
+	bad := "version: 1\nname: broken\nkind: rest\nrest:\n  metod: GET\n"
+	want := `collections/c/broken.yaml, line 5: unknown field "metod"`
+	files := map[string]string{"collections/c/broken.yaml": bad,
+		"collections/c/collection.yaml": "version: 1\nname: c\nmetod: x\n",
+		"environments/e.yaml":           "version: 1\nname: e\nmetod: x\n",
+		"config.yaml":                   "version: 1\nmetod: x\n"}
+	for p, content := range files {
+		require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(root, p)), 0o700))
+		require.NoError(t, os.WriteFile(filepath.Join(root, p), []byte(content), 0o600))
+	}
+	_, err = b.LoadRequest(ref)
+	require.EqualError(t, err, want)
+	var file *store.FileError
+	assert.ErrorAs(t, err, &file, "the cause is kept")
+
+	_, err = b.LoadCollection(col)
+	assert.EqualError(t, err, `collections/c/collection.yaml, line 3: unknown field "metod"`)
+	_, err = b.LoadEnvironment("e")
+	assert.EqualError(t, err, `environments/e.yaml, line 3: unknown field "metod"`)
+	_, err = b.Config()
+	assert.EqualError(t, err, `config.yaml, line 2: unknown field "metod"`)
+
+	tree, err := b.Tree()
+	require.NoError(t, err)
+	require.Len(t, tree, 1)
+	assert.EqualError(t, tree[0].Err, `collections/c/collection.yaml, line 3: unknown field "metod"`)
+	require.Len(t, tree[0].Children, 1)
+	assert.EqualError(t, tree[0].Children[0].Err, want)
+
+	_, err = b.LoadRequest("c/none")
+	assert.EqualError(t, err, "collections/c/none.yaml: not found")
+	assert.ErrorIs(t, err, store.ErrNotFound)
+}
+
 func TestBackendRecordFailure(t *testing.T) {
 	st, err := store.Open(filepath.Join(t.TempDir(), "ws"))
 	require.NoError(t, err)
