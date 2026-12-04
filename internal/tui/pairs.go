@@ -150,19 +150,34 @@ func cellX(cols, c, w int) int {
 	return x
 }
 
-// addRow adds a row below the focused one of a table, or the first row of
-// an empty table, and moves to its first cell.
+// shownTable is the table that a adds a row to: the one the focus is in or
+// else the first the tab shown has; false when the tab has none.
+func (e editor) shownTable() (what, bool) {
+	if s := e.at(); s.kind == stopRow || s.kind == stopEmpty {
+		return s.what, true
+	}
+	for _, s := range e.tabs()[e.tab].stops(e.work) {
+		if s.kind == stopRow || s.kind == stopEmpty {
+			return s.what, true
+		}
+	}
+	return 0, false
+}
+
+// addRow adds a row to the table the tab shows and moves to its first
+// cell: below the focused row, or at the end when the focus is elsewhere
+// in the pane, or the first row of an empty table.
 func (e editor) addRow() editor {
-	s := e.at()
-	if s.kind != stopRow && s.kind != stopEmpty {
+	w, ok := e.shownTable()
+	if !ok {
 		return e
 	}
-	at := 0
-	if s.kind == stopRow {
+	at := gridOf(&e.work, w).rows()
+	if s := e.at(); s.kind == stopRow {
 		at = s.i + 1
-		e.focus++
 	}
-	e = e.change(func(r *core.Request) { gridOf(r, s.what).insert(at) })
+	e = e.change(func(r *core.Request) { gridOf(r, w).insert(at) })
+	e.focus = slices.Index(e.stops(), stop{kind: stopRow, what: w, i: at})
 	e.col = 0
 	return e
 }

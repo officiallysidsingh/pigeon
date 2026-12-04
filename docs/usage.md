@@ -310,7 +310,10 @@ them). On a type or a
 yes/no setting, `enter` or `space` changes it (`left`/`right` too, for a
 type). A table has a dimmed line of headings over its columns, `Name` and
 `Value` (and `File` for the parts of a multipart body); the focus never
-goes there. In a table `a` adds a row below and starts editing its name;
+goes there. On a tab that is a table (Params, Headers, a form body, a gRPC
+request's Metadata) `a` adds a row below the focused one and starts editing
+its name, wherever the focus is on the tab: on the method or the URL it adds the
+row at the end of the table;
 ending the edit with the row still empty (`esc`, or `enter` with nothing
 typed) takes the new row away again, and so does sending or quitting while
 it is still empty: a new row with nothing in it is never saved. While a
