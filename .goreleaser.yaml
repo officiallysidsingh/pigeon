@@ -29,8 +29,8 @@ archives:
   - id: pigeon
     formats: [tar.gz]
     name_template: "pigeon_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
-    # Pin every member's mtime to the commit date so a re-run of a release
-    # produces byte-identical archives and checksums.
+    # Pin every member's mtime to the commit date, so a re-run of a release
+    # does not differ in the archives by their timestamps.
     builds_info:
       mtime: "{{ .CommitDate }}"
     files:
@@ -78,12 +78,16 @@ release:
   replace_existing_artifacts: true
   header: |
     Usage guide: [docs/usage.md](https://github.com/officiallysidsingh/pigeon/blob/{{ .Tag }}/docs/usage.md)
+  # The Homebrew instructions are only for full releases: no cask is
+  # published for a pre-release.
   footer: |
+    {{- if not .Prerelease }}
     Install with Homebrew:
 
     ```sh
     brew install officiallysidsingh/tap/pigeon
     ```
+    {{- end }}
 
 homebrew_casks:
   - name: pigeon
@@ -96,7 +100,7 @@ homebrew_casks:
       token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
     directory: Casks
     # A pre-release tag (v0.1.0-rc.1) creates its GitHub release but does not
-    # commit the cask, so the tap only ever offers full releases.
+    # commit the cask, so the tap only ever offers full releases (`auto`).
     skip_upload: auto
     commit_author:
       name: pigeon release
