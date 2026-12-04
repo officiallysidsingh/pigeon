@@ -28,6 +28,10 @@ type bodyView struct {
 	wrapped bool
 	laidW   int
 	laid    bool
+	// matches are the places a search found in the lines, in order, and cur
+	// the one in hand: an index of matches.
+	matches []match
+	cur     int
 	// measure is how wide a row is; a test counts what is measured.
 	measure func(string) int
 }
@@ -94,6 +98,57 @@ func (b bodyView) rowOf(line int) int {
 	return sort.Search(len(b.spans), func(i int) bool { return b.spans[i].line >= line })
 }
 
+// withMatches is b with the matches of a search to mark, cur the one in
+// hand.
+func (b bodyView) withMatches(ms []match, cur int) bodyView {
+	b.matches, b.cur = ms, cur
+	return b
+}
+
+// topLine is the line at the top of the view.
+func (b bodyView) topLine() int { return b.lineAt(b.top) }
+
+// rowOfMatch is the row where mt starts.
+func (b bodyView) rowOfMatch(mt match) int {
+	if !b.wrapped {
+		return mt.line
+	}
+	return rowOfMatch(b.spans, mt, 0)
+}
+
+// rowOfMatch is the first of rows, which the spans describe, that holds the
+// start of mt; the line numbers of spans are base more than those of mt.
+func rowOfMatch(spans []span, mt match, base int) int {
+	return sort.Search(len(spans), func(i int) bool {
+		sp := spans[i]
+		return sp.line > mt.line+base || (sp.line == mt.line+base && (sp.to < 0 || sp.to > mt.start))
+	})
+}
+
+// reveal scrolls b to show mt: to the middle of the view if its row is out
+// of it, and, when lines are cut, sideways if the match is out of the cells
+// shown.
+func (b bodyView) reveal(mt match) bodyView {
+	row := b.rowOfMatch(mt)
+	if row < b.top || row >= b.top+b.h {
+		b.top = row - b.h/2
+	}
+	if !b.wrapped {
+		b.left = leftFor(ansi.Strip(b.lines[mt.line]), mt, b.left, b.w)
+	}
+	return b.clamp()
+}
+
+// leftFor is how many cells of text to scroll away, from the left now, to
+// show mt in a view w cells wide: the same, when it is in view.
+func leftFor(text string, mt match, left, w int) int {
+	at := displayWidth(text[:mt.start])
+	if at >= left && at+displayWidth(text[mt.start:mt.end]) <= left+w {
+		return left
+	}
+	return max(at-w/4, 0)
+}
+
 // tall reports whether b has more rows than it shows.
 func (b bodyView) tall() bool { return len(b.rows) > b.h }
 
@@ -131,16 +186,120 @@ func (b bodyView) position() (first, last, total int) {
 	return b.lineAt(b.top) + 1, b.lineAt(end-1) + 1, len(b.lines)
 }
 
-// View draws the rows in view, each exactly the view's width. Only what is
-// in view is measured, however long a line is.
+// View draws the rows in view, each exactly the view's width, with the
+// matches of a search marked. Only what is in view is measured, however
+// long a line is.
 func (b bodyView) View(st styles) []string {
 	end := min(b.top+b.h, len(b.rows))
 	out := make([]string, 0, max(end-b.top, 0))
-	for _, r := range b.rows[b.top:end] {
+	for i := b.top; i < end; i++ {
+		hits := b.hits(i)
 		if b.wrapped {
-			out = append(out, b.fitRow(r))
+			out = append(out, b.fitRow(markCells(st, b.rows[i], hits)))
 		} else {
-			out = append(out, cutRow(st, r, b.left, b.w))
+			out = append(out, cutRow(st, b.rows[i], b.left, b.w, hits))
+		}
+	}
+	return out
+}
+
+// spanOf is where in its line the text of row i is.
+func (b bodyView) spanOf(i int) span {
+	if i < len(b.spans) {
+		return b.spans[i]
+	}
+	return span{i, 0, -1}
+}
+
+// cellRange is cells of a row, from the first up to but not including the
+// last, that a match covers; current says it is the match in hand.
+type cellRange struct {
+	from, to int
+	current  bool
+}
+
+// hits are the cells of row i that the matches cover, counted from the
+// start of the row as it is, a lead of a row that continues a line
+// included. A match too far along a long line to be in view is not
+// looked for.
+func (b bodyView) hits(i int) []cellRange {
+	sp := b.spanOf(i)
+	k := firstFrom(b.matches, sp.line)
+	if k >= len(b.matches) || b.matches[k].line != sp.line {
+		return nil
+	}
+	reach := b.left + b.w
+	text, cell := rowText(b.rows[i], sp, reach)
+	var out []cellRange
+	for pos := 0; k < len(b.matches) && b.matches[k].line == sp.line && cell < reach; k++ {
+		from, to, ok := clipMatch(b.matches[k], sp, len(text))
+		if !ok {
+			break
+		}
+		if from = max(from, pos); from < to {
+			at := cell + displayWidth(text[pos:from])
+			if at >= reach {
+				break
+			}
+			cell = at + displayWidth(text[from:to])
+			out = append(out, cellRange{at, cell, k == b.cur})
+			pos = to
+		}
+	}
+	return out
+}
+
+// rowText is the text of a row, without its colours and without the lead
+// of a row that continues a line, as far as reach cells need, and the cell
+// where that text starts.
+func rowText(row string, sp span, reach int) (string, int) {
+	text := ansi.Strip(head(row, reach+1))
+	if sp.from > 0 {
+		return strings.TrimPrefix(text, wrapLead), wrapLeadW
+	}
+	return text, 0
+}
+
+// clipMatch is the part of mt that is in the text of a row spanning sp, as
+// byte offsets into that text of n bytes; ok is false when the match starts
+// beyond the row, and so every later one does.
+func clipMatch(mt match, sp span, n int) (from, to int, ok bool) {
+	from = mt.start - sp.from
+	if from >= n || (sp.to >= 0 && mt.start >= sp.to) {
+		return 0, 0, false
+	}
+	to = min(mt.end-sp.from, n)
+	if sp.to >= 0 {
+		to = min(to, sp.to-sp.from)
+	}
+	return from, to, true
+}
+
+// markCells draws the cells of row that hits cover as matches. The hits are
+// in order, and none reaches past the row.
+func markCells(st styles, row string, hits []cellRange) string {
+	if len(hits) == 0 {
+		return row
+	}
+	var out strings.Builder
+	at := 0
+	for _, h := range hits {
+		out.WriteString(ansi.Cut(row, at, h.from))
+		out.WriteString(st.mark(ansi.Strip(ansi.Cut(row, h.from, h.to)), h.current))
+		at = h.to
+	}
+	out.WriteString(ansi.Cut(row, at, displayWidth(row)))
+	return out.String()
+}
+
+// shifted is hits as they are once left cells are scrolled away, those in
+// the w cells that remain.
+func shifted(hits []cellRange, left, w int) []cellRange {
+	var out []cellRange
+	for _, h := range hits {
+		h.from, h.to = max(h.from-left, 0), min(h.to-left, w)
+		if h.from < h.to {
+			out = append(out, h)
 		}
 	}
 	return out
@@ -152,11 +311,12 @@ func (b bodyView) fitRow(row string) string {
 	return row + strings.Repeat(" ", max(b.w-b.measure(row), 0))
 }
 
-// cutRow is the w cells of line from the left-th on, exactly w wide. Where
-// the line goes on past either end a dim … stands in the cell at that end.
-func cutRow(st styles, line string, left, w int) string {
+// cutRow is the w cells of line from the left-th on, exactly w wide, with
+// the cells hits cover marked as matches. Where the line goes on past either
+// end a dim … stands in the cell at that end.
+func cutRow(st styles, line string, left, w int, hits []cellRange) string {
 	seen := ansi.Truncate(head(line, left+w+1), left+w+1, "") // a cell past the view, to see that there is more
-	row := firstCells(fromCell(seen, left), w)
+	row := markCells(st, firstCells(fromCell(seen, left), w), shifted(hits, left, w))
 	if len(seen) < len(line) {
 		row = firstCells(row, w-1) + st.dim.Render("…")
 	}

@@ -506,6 +506,24 @@ the lines of the text, not the rows they wrap to (`messages 1-8 of 13` on a
 stream); it says nothing when everything fits. `z` expands the response to
 the whole window and restores it; `tab` restores it and moves on.
 
+`/` searches the tab shown, in a response and in the response of a history
+entry, and nowhere else (in the tree `/` is still the filter). The prompt
+opens in the bottom border, and while it is open every printable key types,
+`q`, `n` and `w` too. It matches the text literally, not as a pattern, and
+ignores case unless the query has a capital letter. `enter` keeps the search
+and jumps to the first match at or below the top line shown; when there is
+none below, it wraps to the first match and says `Search wrapped to the top`.
+`esc` clears the prompt without searching. With a search kept, every match is
+marked (in reverse video with `NO_COLOR`), the one in hand brighter, and the
+bottom border says where it is, as `match 3 of 17 · 120-131 of 250,001`.
+`n` and `N` go to the next and the previous match, wrapping round (`Search
+wrapped to the top` or `to the bottom`); `esc` clears the search. A query that
+is nowhere in the tab says `No match for "xyz"`. Matches are found in the
+text as it is shown, not in the escape codes of its colours, and a match
+split across two rows of a wrapped line is marked on both. In a stream the
+search follows the messages as they arrive. Switching tabs with `[` and `]`
+or `tab` keeps the query and searches the tab now shown.
+
 A Headers or Trailers tab with nothing in it says `No headers.` or
 `No trailers.`
 
@@ -1092,6 +1110,10 @@ Keys of the response pane.
 | `]` | response | next response tab |
 | `z` | response | expand the response to the whole window, or restore it |
 | `w` | response | wrap long lines of the response, or cut them, for this session |
+| `/` | response | search the tab for text; enter keeps the search, esc clears it |
+| `n` | response | go to the next match of the search kept |
+| `N` | response | go to the previous match of the search kept |
+| `esc` | response | clear the search kept; with none, stop looking up the method |
 | `y` | response | copy what the tab shows |
 | `o` | response | re-open the history entry whose response is shown, as o does in the history |
 | `H` | response | go back to the history from the response of an entry |
@@ -1152,6 +1174,9 @@ not listed for a dialog is not used by it.
 | any text | Filter | filter the tree, or the history, by the text |
 | `enter` | Filter | keep the filter and give the keys back to the list |
 | `esc` | Filter | clear the filter |
+| any text | Search | search the response tab shown for the text |
+| `enter` | Search | keep the search and jump to the first match |
+| `esc` | Search | clear the search |
 | `enter` | Rename / New environment | confirm the name |
 | `esc` | Rename / New environment | cancel |
 | `enter` | New request / New folder / New collection | create it with that name |

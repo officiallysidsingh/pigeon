@@ -53,6 +53,11 @@ type styles struct {
 	// The border and title of a pane without focus, of the pane with focus,
 	// and of a dialog.
 	border, title, focusBorder, focusTitle, dialogBorder, dialogTitle lipgloss.Style
+	// The search matches in a response: the one in hand and the others, as
+	// the SGR sequence that draws them. They stand on their own ground,
+	// whatever the text is coloured as; without colour a match is drawn in
+	// reverse video, and the one in hand underlined too.
+	hit, hitCurrent string
 	// A heading inside help and a dialog: the colour of a title, bold.
 	heading lipgloss.Style
 }
@@ -60,13 +65,12 @@ type styles struct {
 // newStyles returns the styles for a terminal: plain ones when noColor is
 // set, otherwise those of the Mocha theme.
 func newStyles(noColor bool) styles {
-	none := lipgloss.NewStyle()
 	if noColor {
 		// every style is left as the zero style, which draws nothing
 		return styles{plain: true}
 	}
 	t := Mocha
-	fg := none.Foreground
+	fg := lipgloss.NewStyle().Foreground
 	ground := func(bg color.Color) ansi.Style { return ansi.NewStyle().BackgroundColor(bg).ForegroundColor(t.Text) }
 	st := styles{
 		theme:        t,
@@ -98,8 +102,15 @@ func newStyles(noColor bool) styles {
 		unresolved:   fg(t.Red),
 		underlined:   ansi.NewStyle().ForegroundColor(t.Red).Underline(true).String(),
 		failed:       fg(t.Red),
+		hit:          hitGround(t, t.Peach),
+		hitCurrent:   hitGround(t, t.Yellow),
 	}
 	return st.withContent(t).withLift(t)
+}
+
+// hitGround is the colours of a search hit: dark text on a bright ground.
+func hitGround(t Theme, bg color.Color) string {
+	return ansi.NewStyle().ForegroundColor(t.Base).BackgroundColor(bg).String()
 }
 
 // withLift sets what paint does with dimmed text on the grounds it is too
@@ -154,6 +165,21 @@ func (st styles) missing(s string) string {
 		return s
 	}
 	return st.underlined + s + ansi.ResetStyle
+}
+
+// mark draws s, a search match, over any colours it has: the one in hand, or
+// another. Without colour that is reverse video, and the one in hand is
+// underlined too.
+func (st styles) mark(s string, current bool) string {
+	switch {
+	case st.plain && current:
+		return "\x1b[7;4m" + s + "\x1b[24;27m"
+	case st.plain:
+		return "\x1b[7m" + s + "\x1b[27m"
+	case current:
+		return ansi.ResetStyle + st.hitCurrent + s + ansi.ResetStyle
+	}
+	return ansi.ResetStyle + st.hit + s + ansi.ResetStyle
 }
 
 // method is the style of a request's label.

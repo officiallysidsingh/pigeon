@@ -518,11 +518,11 @@ func TestInitDoesNotAskForBackground(t *testing.T) {
 
 // TestHintsSplitIntoKeysAndAction pins the rule that colours hints: every
 // hint is its keys, a space and what they do, and the keys are the words
-// keyWord takes for keys. The only hint that names no key is the filter's
-// "type to filter". Every hint of every table is split here, and those the
-// footer shows in each context.
+// keyWord takes for keys. The only hints that name no key are the filter's
+// "type to filter" and the search's "type to search". Every hint of every
+// table is split here, and those the footer shows in each context.
 func TestHintsSplitIntoKeysAndAction(t *testing.T) {
-	const keyless = "type to filter"
+	keyless := []string{"type to filter", "type to search"}
 	var all []string
 	for _, h := range DialogHints {
 		all = append(all, h.Hints...)
@@ -533,10 +533,12 @@ func TestHintsSplitIntoKeysAndAction(t *testing.T) {
 	for _, k := range slices.Concat(FieldKeys, CellKeys) {
 		all = append(all, fieldHint(k))
 	}
-	require.Contains(t, all, keyless)
+	for _, k := range keyless {
+		require.Contains(t, all, k)
+	}
 	for _, h := range all {
 		keys, action := SplitHint(h)
-		if h == keyless {
+		if slices.Contains(keyless, h) {
 			assert.Empty(t, keys, h)
 			assert.Equal(t, h, action)
 			continue
@@ -687,6 +689,37 @@ func TestTextStylesMeetContrast(t *testing.T) {
 		assert.GreaterOrEqual(t, contrast(foreground(t, st.paint(g.sgr, "x")), g.bg), minContrast, where)
 	}
 	assert.GreaterOrEqual(t, contrast(foreground(t, st.paint(st.choice, "x")), Mocha.Surface1), minContrast)
+	// a search hit is dark text on its own bright ground
+	for current, ground := range map[bool]color.Color{false: Mocha.Peach, true: Mocha.Yellow} {
+		marked := st.mark("x", current)
+		assert.Equal(t, hex(ground), hex(background(t, marked)), "the ground of a hit, current %v", current)
+		assert.GreaterOrEqual(t, contrast(foreground(t, marked), ground), minContrast, "a hit, current %v", current)
+	}
+}
+
+// background is the ground colour an escape sequence in s sets before its
+// first x.
+func background(t *testing.T, s string) color.Color {
+	t.Helper()
+	before, _, found := strings.Cut(s, "x")
+	require.True(t, found, "%q draws no x", s)
+	var bg color.Color
+	for _, m := range sgrSeq.FindAllStringSubmatch(before, -1) {
+		p := strings.Split(m[1], ";")
+		for i := 0; i+4 < len(p); i++ {
+			if p[i] == "48" && p[i+1] == "2" {
+				var rgb [3]uint8
+				for j, v := range p[i+2 : i+5] {
+					n, err := strconv.Atoi(v)
+					require.NoError(t, err)
+					rgb[j] = uint8(n)
+				}
+				bg = color.RGBA{R: rgb[0], G: rgb[1], B: rgb[2], A: 255}
+			}
+		}
+	}
+	require.NotNil(t, bg, "%q sets no ground colour", s)
+	return bg
 }
 
 // markdownColours lists the text colours of a Glamour style, each with the

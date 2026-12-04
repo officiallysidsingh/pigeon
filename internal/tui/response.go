@@ -33,6 +33,7 @@ type response struct {
 	view      respView
 	tab       int // the page shown
 	stream    streamState
+	search    searchState
 }
 
 // respView is a response made ready to show, in the command that brought
@@ -291,13 +292,33 @@ func (m Model) responseBody(w int) []string {
 // border of the pane: the lines of a page, or the messages of a stream. It
 // is empty when everything is in view.
 func (m Model) position() string {
+	s := m.resp.search
+	if s.prompt {
+		return s.f.View()
+	}
+	label := ""
+	if s.kept {
+		label = m.searchLabel()
+	}
+	if where := m.viewPosition(); where != "" {
+		label = strings.TrimPrefix(label+" · "+where, " · ")
+	}
+	if label == "" {
+		return ""
+	}
+	return m.st.dim.Render(label)
+}
+
+// viewPosition says which part of the tab shown is in view, or nothing when
+// all of it is.
+func (m Model) viewPosition() string {
 	r := m.resp
 	switch {
 	case r.stream.phase != streamNone && r.tab == 0:
 		return m.streamPosition()
 	case r.answered() && r.view.pages[r.tab].tall():
 		first, last, total := r.view.pages[r.tab].position()
-		return m.st.dim.Render(fmt.Sprintf("%s-%s of %s", thousands(first), thousands(last), thousands(total)))
+		return fmt.Sprintf("%s-%s of %s", thousands(first), thousands(last), thousands(total))
 	}
 	return ""
 }
@@ -311,7 +332,7 @@ func (m Model) streamPosition() string {
 	}
 	base := m.resp.stream.win.Total() - len(v.counts) // the messages forgotten
 	first, last := base+v.messageAt(v.top)+1, base+v.messageAt(v.top+v.h-1)+1
-	return m.st.dim.Render(fmt.Sprintf("messages %s-%s of %s", thousands(first), thousands(last), thousands(m.resp.stream.win.Total())))
+	return fmt.Sprintf("messages %s-%s of %s", thousands(first), thousands(last), thousands(m.resp.stream.win.Total()))
 }
 
 // sendingLine says what is running and for how long, with a spinner when

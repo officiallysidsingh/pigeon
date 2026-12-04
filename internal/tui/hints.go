@@ -313,6 +313,9 @@ func zoomHint(m Model) string {
 	return "expand"
 }
 
+// searchKept reports whether a search is kept, for n and N to step through.
+func searchKept(m Model) bool { return m.resp.search.kept }
+
 // hasLines reports whether the response has lines of text to wrap: a
 // response, or a stream.
 func hasLines(m Model) bool { return m.resp.answered() || m.resp.stream.phase != streamNone }

@@ -6,6 +6,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/officiallysidsingh/pigeon/internal/core"
 )
 
@@ -37,6 +39,12 @@ type streamView struct {
 	spans     []span
 	rowCounts []int
 	lineBase  int
+	// While a search is on, query is its text, matches where it was found
+	// in the kept lines (their line numbers count from the first line ever
+	// kept, as the spans do) and cur the one in hand.
+	query   string
+	matches []match
+	cur     int
 }
 
 // newStreamView is the view of a stream with no messages, following.
@@ -75,6 +83,7 @@ func streamMessageLines(st styles, text string) []string {
 // push adds a message's lines, forgets the lines of the drop oldest, and
 // notes that dropped messages are forgotten in all.
 func (v streamView) push(st styles, entry []string, drop, dropped int) streamView {
+	v = v.findIn(entry)
 	if v.wrapped {
 		rows, spans := wrapLines(st, entry, v.w, v.lineBase+len(v.lines))
 		v.rows, v.spans, v.rowCounts = append(v.rows, rows...), append(v.spans, spans...), append(v.rowCounts, len(rows))
@@ -91,8 +100,56 @@ func (v streamView) push(st styles, entry []string, drop, dropped int) streamVie
 		}
 		v.top = max(v.top-gone, 0)
 	}
+	v = v.forgetMatches()
 	if dropped > 0 {
 		v.dropped = st.dim.Render(fmt.Sprintf("%d earlier messages dropped", dropped))
+	}
+	return v
+}
+
+// findIn adds the matches of the search in entry, the lines of a message
+// about to be kept.
+func (v streamView) findIn(entry []string) streamView {
+	if v.query != "" {
+		v.matches = append(v.matches, offsetMatches(findMatches(plainLines(entry), v.query), v.lineBase+len(v.lines))...)
+	}
+	return v
+}
+
+// forgetMatches drops the matches in lines no longer kept, keeping the one
+// in hand where it is, or the nearest.
+func (v streamView) forgetMatches() streamView {
+	i := firstFrom(v.matches, v.lineBase)
+	v.matches = v.matches[i:]
+	v.cur = max(min(v.cur-i, len(v.matches)-1), 0)
+	return v
+}
+
+// offsetMatches is matches with n more on each line number.
+func offsetMatches(matches []match, n int) []match {
+	for i := range matches {
+		matches[i].line += n
+	}
+	return matches
+}
+
+// reveal scrolls the view to show mt: to the middle of the view if its row
+// is out of it, and sideways if the match is out of the cells shown. Having
+// scrolled, the view no longer follows the newest line unless it is at the
+// end.
+func (v streamView) reveal(mt match) streamView {
+	row := v.fromFlat(mt.line - v.lineBase)
+	if v.wrapped {
+		row = v.fromFlat(rowOfMatch(v.spans, mt, 0))
+	}
+	if row < v.top || row >= v.top+v.h {
+		v.top = row - v.h/2
+	}
+	bottom := max(v.size()-v.h, 0)
+	v.top = max(min(v.top, bottom), 0)
+	v.follow = v.top == bottom
+	if !v.wrapped {
+		v.pager.left = leftFor(ansi.Strip(v.lines[mt.line-v.lineBase]), match{start: mt.start, end: mt.end}, v.pager.left, v.pager.w)
 	}
 	return v
 }
@@ -251,6 +308,19 @@ func (v streamView) layout(st styles, w int, wrap bool) streamView {
 	return v
 }
 
+// spanAt is where in its kept line the text of line i of the view is; the
+// note on dropped messages, the blank lines and the ending are of none.
+func (v streamView) spanAt(i int) span {
+	f := v.flatIndex(i)
+	switch {
+	case f < 0 || f >= len(v.flat()):
+		return span{-1, 0, -1}
+	case v.wrapped:
+		return v.spans[f]
+	}
+	return span{v.lineBase + f, 0, -1}
+}
+
 // fit shows h lines w cells wide: the newest when following, and gives
 // them to the pager. The lines are wrapped to w when wrap is set.
 func (v streamView) fit(st styles, w, h int, wrap bool) streamView {
@@ -263,12 +333,13 @@ func (v streamView) fit(st styles, w, h int, wrap bool) streamView {
 		v.top = bottom
 	}
 	shown := make([]string, 0, max(h, 0))
+	spans := make([]span, 0, max(h, 0))
 	for i := v.top; i < min(v.top+h, v.size()); i++ {
-		shown = append(shown, v.line(i))
+		shown, spans = append(shown, v.line(i)), append(spans, v.spanAt(i))
 	}
 	left := v.pager.left // the lines in view stay where sideways scrolling put them
 	v.pager = newBody(shown)
-	v.pager.left = left
+	v.pager.left, v.pager.spans, v.pager.matches, v.pager.cur = left, spans, v.matches, v.cur
 	v.pager = v.pager.resize(w, h)
 	return v
 }

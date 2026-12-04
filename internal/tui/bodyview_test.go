@@ -119,7 +119,7 @@ func TestCutMarkersAreDim(t *testing.T) {
 func TestCutRowAHugeLine(t *testing.T) {
 	st := newStyles(true)
 	huge := "a" + strings.Repeat("é", 10<<20/2) // the cut falls inside a character
-	row := cutRow(st, huge, 40, 30)
+	row := cutRow(st, huge, 40, 30, nil)
 	assert.Equal(t, 30, displayWidth(row))
 	assert.True(t, strings.HasPrefix(row, "…") && strings.HasSuffix(row, "…"), row)
 }
@@ -127,12 +127,12 @@ func TestCutRowAHugeLine(t *testing.T) {
 func TestCutRowKeepsColours(t *testing.T) {
 	st := newStyles(false)
 	line := st.synString.Render(strings.Repeat("a", 50)) + st.synNumber.Render(strings.Repeat("b", 50))
-	row := cutRow(st, line, 45, 20)
+	row := cutRow(st, line, 45, 20, nil)
 	assert.Equal(t, 20, displayWidth(row))
 	assert.Equal(t, "…aaaa"+strings.Repeat("b", 14)+"…", ansi.Strip(row))
 	assert.Contains(t, row, "\x1b[", "the colours stay")
-	assert.Equal(t, 20, displayWidth(cutRow(st, line, 90, 20)), "the end of the line has no marker at the right")
-	assert.NotContains(t, ansi.Strip(cutRow(st, line, 90, 20)), "…"+strings.Repeat("b", 9)+"…")
+	assert.Equal(t, 20, displayWidth(cutRow(st, line, 90, 20, nil)), "the end of the line has no marker at the right")
+	assert.NotContains(t, ansi.Strip(cutRow(st, line, 90, 20, nil)), "…"+strings.Repeat("b", 9)+"…")
 }
 
 func TestBodyViewScrolls(t *testing.T) {

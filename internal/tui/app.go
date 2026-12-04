@@ -120,7 +120,7 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		return m.key(msg)
 	case tea.PasteMsg:
-		m = m.paste(msg)
+		return m.onPaste(msg)
 	case treeMsg:
 		return m.gotTree(msg)
 	case openedMsg:
@@ -219,6 +219,8 @@ func (m Model) settingsMsg(msg tea.Msg) (Model, tea.Cmd) {
 		m = m.gotDescRendered(msg)
 	case entryShownMsg:
 		m = m.gotEntryShown(msg)
+	case searchedMsg:
+		m = m.gotSearched(msg)
 	}
 	return m, nil
 }
@@ -233,6 +235,9 @@ func (m Model) resize(w, h int) Model {
 	}
 	if m.hist.filtering {
 		m.hist.field = m.hist.field.resize(m.filterWidth())
+	}
+	if m.resp.search.prompt {
+		m.resp.search.f = m.resp.search.f.resize(m.searchWidth())
 	}
 	if d, ok := m.dlg.(promptDialog); ok {
 		d.field = d.field.resize(m.promptWidth())
@@ -286,6 +291,8 @@ func (m Model) key(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		return m.filterKey(msg)
 	case m.hist.filtering:
 		return m.histFilterKey(msg)
+	case m.resp.search.prompt:
+		return m.searchKey(msg)
 	case m.editing():
 		return m.editKey(msg)
 	}
@@ -358,7 +365,7 @@ func (m Model) tooSmall() string {
 
 // typing reports whether keys are going into a text field.
 func (m Model) typing() bool {
-	return m.filtering || m.hist.filtering || (m.dlg != nil && m.dlg.typing()) || m.editing()
+	return m.filtering || m.hist.filtering || m.resp.search.prompt || (m.dlg != nil && m.dlg.typing()) || m.editing()
 }
 
 // cycle moves focus by n panes, restoring the response first when it
@@ -400,6 +407,9 @@ func (m Model) terminalCursor() *tea.Cursor {
 	case m.hist.filtering:
 		c = m.hist.field.Cursor()
 		x, y = m.filterRow()
+	case m.resp.search.prompt:
+		c = m.resp.search.f.Cursor()
+		x, y = m.searchCursorAt()
 	case m.editing():
 		c, x, y = m.editCursor()
 	}
@@ -479,6 +489,8 @@ func (m Model) footerHints() []string {
 		return dialogHints("help")
 	case m.filtering, m.hist.filtering:
 		return dialogHints("filter")
+	case m.resp.search.prompt:
+		return dialogHints("search")
 	case m.editing():
 		return m.editHints()
 	}
