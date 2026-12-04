@@ -62,7 +62,7 @@ func TestServerStreamAppendsAndFollows(t *testing.T) {
 	m = settle(t, m, read).m
 	assert.False(t, m.streaming())
 	assert.True(t, s.drained())
-	assert.Contains(t, responseTop(m), " OK · 20 messages · 1500ms ┐")
+	assert.Contains(t, responseTop(m), " OK · 20 messages · 1.5s ┐")
 	assert.Equal(t, "[Messages]  Headers (1)   Trailers (1)", responsePane(m)[0])
 	assert.Equal(t, []string{" Messages  [Headers (1)]  Trailers (1)", " h: 1"}, responsePane(press(t, m, "]")))
 	assert.Equal(t, []string{" Messages   Headers (1)  [Trailers (1)]", " t: 2"}, responsePane(press(t, m, "[")))
@@ -257,7 +257,7 @@ func TestCancelStream(t *testing.T) {
 	m = settle(t, next.(Model), read).m
 	assert.True(t, s.drained())
 	assert.Contains(t, responseTop(m), " cancelled · 1 messages ┐")
-	assert.Equal(t, []string{"", " Cancelled after 0.0s."}, responsePane(m)[5:])
+	assert.Equal(t, []string{"", " Cancelled after 0ms."}, responsePane(m)[5:])
 
 	// a new send starts afresh
 	s2 := newFakeStream()
@@ -283,7 +283,7 @@ func TestCancelWhileOpening(t *testing.T) {
 	assert.Equal(t, []string{"Opening… 0.0s"}, trimAll(responsePane(m)))
 	m = press(t, m, "ctrl+x")
 	m = settle(t, m, cmd).m
-	assert.Equal(t, []string{"Cancelled after 0.0s."}, trimAll(responsePane(m)))
+	assert.Equal(t, []string{"Cancelled after 0ms."}, trimAll(responsePane(m)))
 }
 
 func TestOpenStreamFails(t *testing.T) {

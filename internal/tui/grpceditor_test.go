@@ -175,14 +175,14 @@ func TestGRPCSettingsTab(t *testing.T) {
 	m := openREST(t, sampleFake(), notifyRef)
 	m = press(t, m, "[", "down", "down")
 	assert.Equal(t, []string{
-		">TLS              plaintext",
+		">TLS              ‹ plaintext ›",
 		" Discovery        reflection",
 		" Timeout          none for streams, 30s for unary",
 	}, paneLines(m)[2:])
 
 	m = press(t, m, "right", "space")
 	assert.Equal(t, core.TLSInsecure, work(m).GRPC.TLS)
-	assert.Equal(t, ">TLS              tls insecure", paneLines(m)[2])
+	assert.Equal(t, ">TLS              ‹ tls insecure ›", paneLines(m)[2])
 	m = press(t, m, "left", "left", "enter")
 	assert.Equal(t, core.TLSOn, work(m).GRPC.TLS)
 
@@ -190,7 +190,7 @@ func TestGRPCSettingsTab(t *testing.T) {
 	assert.Equal(t, core.DiscoveryProto, work(m).GRPC.Discovery.Source)
 	assert.Equal(t, []string{
 		" TLS              tls",
-		">Discovery        proto",
+		">Discovery        ‹ proto ›",
 		" Proto files",
 		" No rows. Press a to add one.",
 		" Import paths",
@@ -241,7 +241,10 @@ func TestGRPCTimeout(t *testing.T) {
 	m = press(t, m, "enter", "ctrl+u")
 	m = typeText(t, m, "later")
 	m = press(t, m, "enter")
-	assert.Contains(t, footer(m), "timeout: use a duration such as 30s")
+	assert.Contains(t, footer(m), "Not a duration. Examples: 30s, 2m, 500ms")
+	assert.Equal(t, 5*time.Second, work(m).GRPC.Timeout)
+	assert.True(t, m.editing(), "the text stays, to be put right")
+	m = press(t, m, "esc")
 	assert.Equal(t, 5*time.Second, work(m).GRPC.Timeout)
 
 	m = press(t, m, "enter", "ctrl+u", "space", "enter")

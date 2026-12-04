@@ -265,7 +265,7 @@ func (m Model) stopBody(e editor, i int, s stop, w int) []string {
 	case stopField:
 		v = m.cell(e, i, fit(m.fieldText(e, s), w-valueX))
 	case stopChoice:
-		v = m.cell(e, i, strings.ReplaceAll(clean(choices[s.what].get(e.work)), "_", " "))
+		v = m.cell(e, i, choiceText(choices[s.what].get(e.work), e.focus == i))
 	case stopToggle:
 		v = m.cell(e, i, check(*toggles[s.what](&e.work)))
 	}
@@ -274,6 +274,17 @@ func (m Model) stopBody(e editor, i int, s stop, w int) []string {
 		out = append(out, m.sourceLine(e.source))
 	}
 	return out
+}
+
+// choiceText is v, the value of a setting picked from a list, as its row
+// shows it: between ‹ and › while it has the focus, which say that left and
+// right change it.
+func choiceText(v string, focused bool) string {
+	v = strings.ReplaceAll(clean(v), "_", " ")
+	if focused {
+		return "‹ " + v + " ›"
+	}
+	return v
 }
 
 // check draws a yes or no setting.

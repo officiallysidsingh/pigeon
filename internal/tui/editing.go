@@ -168,7 +168,7 @@ func (m Model) editKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	case k == "esc":
 		return m.cancelEdit(), nil
 	case k == "enter":
-		return m.stopEdit(), nil
+		return m.finishEdit(), nil
 	case steps:
 		return m.stepCell(step)
 	case k != lineEndKey && slices.Contains(editCommands, k):
@@ -250,6 +250,21 @@ func (m Model) stopEdit() Model {
 	m.fail(err)
 	m.setEd(e.endEdit())
 	return m
+}
+
+// finishEdit is enter in a field: it stops editing and keeps the text.
+// Text the field cannot take, such as a timeout that is not a duration,
+// stays in the field, still being edited, and the footer says why; until
+// it is put right the request has the value from before the editing.
+func (m Model) finishEdit() Model {
+	e, _ := m.ed()
+	if _, err := e.write(e.widgetValue()); err != nil {
+		e, _ = e.write(e.edit.initial)
+		m.setEd(e)
+		m.fail(err)
+		return m
+	}
+	return m.stopEdit()
 }
 
 // editHints is what the footer shows while editing: the text area's keys,

@@ -1,7 +1,7 @@
 package tui
 
 import (
-	"strings"
+	"slices"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
 )
@@ -10,15 +10,12 @@ import (
 // a request's Auth tab is, with the same fields, labels and masking.
 
 // authView is the auth, in three lines: its type, then its fields or, when
-// it inherits, where it comes from.
+// a folder inherits, where its auth comes from.
 func (d settingsDialog) authView(st styles, w int) []string {
 	at := d.at()
-	typ := strings.ReplaceAll(clean(string(d.auth.Type)), "_", " ")
-	out := []string{d.labelled(st, "Auth", typ, at.kind == setType, false)}
-	if inherits := d.auth.Type == core.AuthInherit; inherits && d.folder {
+	out := []string{d.labelled(st, "Auth", choiceText(string(d.authType()), at.kind == setType), at.kind == setType, false)}
+	if d.auth.Type == core.AuthInherit && d.folder {
 		out = append(out, sourceText(st, d.src))
-	} else if inherits {
-		out = append(out, pad("", valueX)+st.dim.Render("a collection that inherits has no auth"))
 	}
 	for _, f := range authFields[d.auth.Type] {
 		focused := at.kind == setField && at.what == f
@@ -44,6 +41,36 @@ func (d settingsDialog) labelled(st styles, label, text string, focused, editing
 		text = st.element(text, focused)
 	}
 	return gutter(focused) + pad(label, labelW) + " " + text
+}
+
+// authType is the auth type as the settings show it. Nothing is above a
+// collection, so one that inherits has no auth: its type reads none.
+func (d settingsDialog) authType() core.AuthType {
+	if !d.folder && d.auth.Type == core.AuthInherit {
+		return core.AuthNone
+	}
+	return d.auth.Type
+}
+
+// authTypes are the auth types the settings offer: a request's for a
+// folder, and the same without inherit for a collection.
+func (d settingsDialog) authTypes() []string {
+	all := choices[wAuthType].values
+	if d.folder {
+		return all
+	}
+	return slices.DeleteFunc(slices.Clone(all), func(v string) bool { return v == string(core.AuthInherit) })
+}
+
+// turnAuth is the auth type n places after the one shown. A collection
+// whose file says inherit gets that back when it comes round to none, so
+// that nothing has changed.
+func (d settingsDialog) turnAuth(n int) core.AuthType {
+	t := core.AuthType(next(d.authTypes(), string(d.authType()), n))
+	if t == core.AuthNone && !d.folder && d.saved.auth.Type == core.AuthInherit {
+		return core.AuthInherit
+	}
+	return t
 }
 
 // authText is the auth field w of a.

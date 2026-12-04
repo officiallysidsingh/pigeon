@@ -18,10 +18,26 @@ func TestFormatSize(t *testing.T) {
 	}
 }
 
-func TestFormatDuration(t *testing.T) {
+// TestDurationText: a duration is said in the unit that fits it:
+// milliseconds below a second, seconds with one decimal below a minute, and
+// minutes and seconds from there.
+func TestDurationText(t *testing.T) {
 	for d, want := range map[time.Duration]string{
-		0: "0ms", 48 * time.Millisecond: "48ms", 48*time.Millisecond + 600*time.Microsecond: "49ms",
-		2 * time.Second: "2000ms",
+		0:                         "0ms",
+		48 * time.Millisecond:     "48ms",
+		48600 * time.Microsecond:  "49ms",
+		999 * time.Millisecond:    "999ms",
+		999600 * time.Microsecond: "1.0s",
+		1000 * time.Millisecond:   "1.0s",
+		2 * time.Second:           "2.0s",
+		5016 * time.Millisecond:   "5.0s",
+		12349 * time.Millisecond:  "12.3s",
+		59940 * time.Millisecond:  "59.9s",
+		59950 * time.Millisecond:  "1m 00s",
+		60 * time.Second:          "1m 00s",
+		65 * time.Second:          "1m 05s",
+		65600 * time.Millisecond:  "1m 06s",
+		time.Hour:                 "60m 00s",
 	} {
 		assert.Equal(t, want, core.FormatDuration(d), d)
 	}

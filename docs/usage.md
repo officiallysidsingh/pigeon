@@ -226,12 +226,17 @@ tabs, where `Params` and `Headers` show how many rows are enabled. `[` and
   and `Accept-Encoding: gzip`. An enabled header of the same name replaces
   either; a `User-Agent` header with an empty value sends none.
 - **Auth**: the type (inherit, none, bearer, basic or api key) and its
-  fields. With `inherit` the line below says where the auth comes from, for
+  fields. A setting picked from a list, as the type is, reads `‹ inherit ›`
+  while it has the focus: `left` and `right` change it. With `inherit` the line below says where the auth comes from, for
   example `inherits bearer auth from collection "orders-api"`, or
   `none set above`. The token, the password and the API key value are masked;
   see [secrets and masking](#secrets-and-masking).
 - **Settings**: the timeout (a duration such as `30s`), whether to follow
-  redirects, and whether to verify TLS certificates.
+  redirects, and whether to verify TLS certificates. A timeout that is not
+  a duration is not thrown away: `enter` leaves the field open with what
+  you typed and the bottom line says
+  `Not a duration. Examples: 30s, 2m, 500ms`. Put it right, or press `esc`
+  for the timeout it had; until then the request keeps that one.
 
 `up`/`down` (or `k`/`j`) move between the method, the URL and the rows of
 the tab; the row with focus starts with `>`. `enter` or `i` edits the text
@@ -438,7 +443,9 @@ request cancels a send that is running.
 
 The response pane's title shows the status, coloured by its class (2xx
 green, 3xx sky, 4xx peach, 5xx red), the time taken and the size, as in
-`201 Created · 48ms · 212 B`. Its tabs are **Body** and **Headers**
+`201 Created · 48ms · 212 B`. The time is said in the unit that fits it:
+`48ms` below a second, `5.0s` from one second and `1m 05s` from a minute.
+Its tabs are **Body** and **Headers**
 (`[`/`]`); the active tab is the one in brackets. Every new response opens on
 its first tab, whichever tab the last one was left on, so that a body or an
 error is never hidden behind the headers:
@@ -473,7 +480,7 @@ do next:
 | `Not sent:` `The URL must start with http:// or https://.` | the URL is for something else, such as `ftp://x` or `mailto:a@b.c` |
 | `Not sent:` and the problem | anything else that stops the send, such as an environment that does not exist |
 | `Timed out:` `No complete response after 2s. The timeout is in the Settings tab.` | the request's timeout passed |
-| `Cancelled after 1.0s.` | `ctrl+x` cancelled it; this is a note, not in the error colour |
+| `Cancelled after 1.2s.` | `ctrl+x` cancelled it; this is a note, not in the error colour |
 | `Failed:` `Could not connect to 127.0.0.1:1: connection refused. Is the server running?` | nothing listens at the address |
 | `Failed:` `Could not connect to <host>: no such host.` | the name has no address |
 | `Failed:` `Could not connect to <host>: <error>` | the connection failed another way, a TLS certificate that is not trusted included |
@@ -554,7 +561,7 @@ the stream is open, in every pane.
 
 While the stream is open only the **Messages** tab exists. When it ends the
 title shows the status, how many messages there were and how long it took
-(`OK · 4 messages · 1500ms`), and **Headers** and **Trailers** appear; an
+(`OK · 4 messages · 1.5s`), and **Headers** and **Trailers** appear; an
 error status's message and details follow the messages. A stream that failed
 without a status shows why after the messages, worded as for any other send,
 and the title `ended · <n> messages`; one that was cancelled shows the note
@@ -747,8 +754,9 @@ window and shows:
 - the **auth**, as on a request's Auth tab: `left`/`right`, `space` or
   `enter` change the type and `enter` edits a field, masked as there (`v`
   shows it); `enter` then keeps the text and `esc` puts back what the field
-  held. For a folder `inherit` says where the auth comes from; for a
-  collection `inherit` means no auth;
+  held. For a folder `inherit` says where the auth comes from. Nothing
+  is above a collection, so its types are none, bearer, basic and api key;
+  a collection whose file says `inherit` has no auth and reads `none`;
 - for a collection, its **variables**, in the same table as the environment
   editor (`a`, `x`, `s`, `v`, and `tab` and `shift+tab` while a cell is
   edited).
@@ -1269,6 +1277,10 @@ Content-Type: application/json
 
 Sizes below 1024 bytes are shown as `<n> B`, larger ones as `<x.y> KiB` or
 `<x.y> MiB` (units of 1024).
+
+The duration is in the unit that fits it: `48ms` below a second, `5.0s` from
+one second and `1m 05s` from a minute. It is for reading; `--output json`
+gives it as a number, `duration_ms`, in whole milliseconds.
 
 At most 10 MiB (10485760 bytes) of a response body are kept; for a gzip
 response that is 10 MiB of the decoded body. When a body is longer, `body`

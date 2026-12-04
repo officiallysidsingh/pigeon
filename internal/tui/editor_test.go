@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -150,7 +151,7 @@ func TestRequestTabs(t *testing.T) {
 
 	// changing tab from a row of a tab goes to the first row of the next
 	m = press(t, m, "down", "down", "down", "]")
-	assert.Equal(t, ">Type             none", paneLines(m)[2])
+	assert.Equal(t, ">Type             ‹ none ›", paneLines(m)[2])
 }
 
 func TestSettingsTab(t *testing.T) {
@@ -180,12 +181,14 @@ func TestSettingsTab(t *testing.T) {
 	m = typeText(t, m, "soon")
 	m = press(t, m, "enter")
 	assert.Equal(t, 65*time.Second, work(m).REST.Timeout)
-	assert.Contains(t, footer(m), "timeout: use a duration such as 30s")
+	assert.Contains(t, footer(m), "Not a duration. Examples: 30s, 2m, 500ms")
+	assert.Contains(t, paneLines(m)[2], ">Timeout          soon", "still being edited")
+	m = press(t, m, "esc")
 	assert.Equal(t, ">Timeout          1m5s", paneLines(m)[2])
 
 	m = press(t, m, "enter", "ctrl+u")
 	m = typeText(t, m, "-1s")
-	m = press(t, m, "enter")
+	m = press(t, m, "enter", "esc")
 	assert.Equal(t, 65*time.Second, work(m).REST.Timeout)
 }
 
@@ -194,7 +197,7 @@ func TestFocusStaysInsideThePane(t *testing.T) {
 	m = press(t, m, "up", "k")
 	assert.True(t, strings.HasPrefix(paneLines(m)[0], ">GET"))
 	m = press(t, m, "j", "j", "j", "j")
-	assert.Equal(t, ">Type             none", paneLines(m)[2])
+	assert.Equal(t, ">Type             ‹ none ›", paneLines(m)[2])
 	// the method takes no space
 	m = press(t, m, "k", "k", "space")
 	assert.Equal(t, "GET", work(m).REST.Method)
@@ -321,4 +324,61 @@ func TestHeadLineShowsTheSendKey(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestBadTimeoutStaysEditable: a timeout that is not a duration is not
+// thrown away: the field stays open with what was typed, the footer says
+// what a duration looks like, and the request keeps the timeout it had
+// until the text is one. esc gives the old value back.
+func TestBadTimeoutStaysEditable(t *testing.T) {
+	const said = "Not a duration. Examples: 30s, 2m, 500ms"
+	for name, open := range map[string]func() Model{
+		"rest": func() Model {
+			return press(t, openREST(t, sampleFake(), "orders-api/list-orders"), "down", "down", "[")
+		},
+		"grpc": func() Model {
+			m := press(t, openREST(t, sampleFake(), "go-notify/notify"), "down", "down", "[", "down", "down", "enter")
+			return press(t, typeText(t, m, "30s"), "enter")
+		},
+	} {
+		m := open()
+		row := slices.IndexFunc(paneLines(m), func(l string) bool { return strings.HasPrefix(l, ">Timeout") })
+		require.GreaterOrEqual(t, row, 0, name)
+		require.Equal(t, ">Timeout          30s", paneLines(m)[row], name)
+		for _, bad := range []string{"soon", "-1s", "30"} {
+			e := press(t, typeText(t, press(t, m, "enter", "ctrl+u"), bad), "enter")
+			require.True(t, e.editing(), "%s %q: still being edited", name, bad)
+			assert.Equal(t, bad, e.open.ed.edit.line.Value(), name)
+			assert.Contains(t, paneLines(e)[row], ">Timeout          "+bad, name)
+			assert.Contains(t, footer(e), said, name)
+			assert.True(t, e.failed, name)
+			assert.Equal(t, work(m), work(e), "%s: the request is as it was", name)
+
+			// the next key types, and the message goes
+			fixed := press(t, typeText(t, press(t, e, "ctrl+u"), "2m"), "enter")
+			assert.False(t, fixed.editing(), name)
+			assert.Equal(t, ">Timeout          2m0s", paneLines(fixed)[row], name)
+			assert.NotContains(t, footer(fixed), said, name)
+
+			back := press(t, e, "esc")
+			assert.False(t, back.editing(), name)
+			assert.Equal(t, ">Timeout          30s", paneLines(back)[row], name)
+			assert.Equal(t, work(m), work(back), name)
+		}
+	}
+}
+
+// TestACommandLeavingABadTimeoutPutsItBack: a command that takes the keys
+// away from a timeout that is not a duration, as the method picker does,
+// ends the editing with the timeout from before, and says why.
+func TestACommandLeavingABadTimeoutPutsItBack(t *testing.T) {
+	f := sampleFake()
+	m := press(t, openREST(t, f, "go-notify/notify"), "down", "down", "[", "down", "down", "enter")
+	m = press(t, typeText(t, m, "5s"), "enter", "enter", "ctrl+u")
+	m = typeText(t, m, "later")
+	next, _ := m.Update(keyMsg("ctrl+p"))
+	after := next.(Model)
+	assert.False(t, after.editing())
+	assert.Equal(t, 5*time.Second, work(after).GRPC.Timeout)
+	assert.Contains(t, footer(after), "Not a duration. Examples: 30s, 2m, 500ms")
 }

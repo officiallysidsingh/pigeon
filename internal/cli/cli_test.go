@@ -197,7 +197,7 @@ func TestRunFailureAfterTheResponseBeganPrintsWhatArrived(t *testing.T) {
 	h.sender.res = partial
 	require.Equal(t, cli.ExitTransport, h.run("run", "demo/get", "--var", "path=x", "-o", "full"))
 	require.Equal(t, "HTTP/1.1 200 OK\nX-A: 1\n\nchunk\n", h.out.String())
-	require.Equal(t, "2000ms  6 B\npigeon: timed out after 2s\n", h.err.String())
+	require.Equal(t, "2.0s  6 B\npigeon: timed out after 2s\n", h.err.String())
 
 	h = newHarness(t)
 	h.sender.res = partial

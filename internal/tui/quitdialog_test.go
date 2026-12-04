@@ -69,7 +69,7 @@ func TestQuitAsksAboutUnsavedSettingsEdits(t *testing.T) {
 			assert.Contains(t, view(res.m), question, "%v %s", size, k)
 			m = press(t, res.m, "n")
 			require.IsType(t, settingsDialog{}, m.dlg, "%v %s", size, k)
-			assert.Equal(t, core.AuthNone, m.dlg.(settingsDialog).auth.Type)
+			assert.Equal(t, core.AuthBearer, m.dlg.(settingsDialog).auth.Type)
 			m = send(t, m, keyMsg(k)).m
 			assert.True(t, send(t, m, keyMsg("y")).quit, "%v %s", size, k)
 		}

@@ -56,6 +56,8 @@ func friendly(err error) string {
 	switch {
 	case errors.As(err, &missing):
 		return sentence(noValueFor(missing.Names))
+	case errors.Is(err, errTimeout):
+		return notADuration
 	case errors.As(err, &taken):
 		return `"` + clean(taken.Name) + `" already exists here`
 	case errors.Is(err, store.ErrExists):
