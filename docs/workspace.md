@@ -341,7 +341,8 @@ variables:
   `no value for {{base_url}}, {{token}}` and how to give them one.
 - Values of variables marked `secret`, the credentials that auth adds, and
   the password in the user information of the URL or the gRPC target
-  (`http://user:password@host/`) are collected as secrets for the request,
+  (`http://user:password@host/`), with the `Basic` credential made of it,
+  are collected as secrets for the request,
   and a redactor replaces each of them with `***` in the history. Longer
   secrets are replaced first.
 

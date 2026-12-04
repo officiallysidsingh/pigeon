@@ -108,7 +108,7 @@ func (m Model) historyLines() []histLine {
 // and stopped the one it shows for a call the user cancelled.
 const (
 	incomplete = "ERR"
-	stopped    = "CANCELLED"
+	stopped    = "STOPPED"
 )
 
 // entryRow is what a row of the history says of an entry, every part made
@@ -138,8 +138,9 @@ func rowOf(zone timeZone, e core.HistoryEntry) entryRow {
 }
 
 // entryStatus is how a call ended, as a row says it: the status of the
-// response, the gRPC status code, CANCELLED when the user cancelled it, as
-// the result's reason says, or ERR when it did not complete otherwise.
+// response, the gRPC status code, STOPPED when the user cancelled it, as
+// the result's reason says, which a server's own CANCELLED status is not
+// to be taken for, or ERR when it did not complete otherwise.
 func entryStatus(res core.Result) string {
 	switch {
 	case res.Err != "" && res.Reason == core.ReasonCanceled:

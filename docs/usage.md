@@ -300,7 +300,10 @@ A request with edits not saved is marked `●` before its name, in the sidebar
 and in the pane's title; editing a value back to what it was clears the
 mark. Edits are saved when the request is sent, when another request is
 opened, before the request is renamed, moved or duplicated, and when
-quitting; deleting the request drops them. A request that is not finished is
+quitting; deleting the request drops them. While a stream of the request is
+open its edits are not saved, so a duplicate made then is of the request as
+it was last saved, and the bottom line says
+`Copied as last saved; the edits here are not saved while the stream is open.` A request that is not finished is
 saved like any other: one with no URL yet, or a gRPC request with no target,
 no method picked, or its discovery set to proto files with none listed yet,
 can be left and come back to. What it lacks is checked
@@ -562,7 +565,8 @@ message cannot be changed: the bottom line says
 `cancel the stream (ctrl+x) to edit the request`. A field or a table cell
 still being edited when the stream opens is left then, with its text, as
 `enter` leaves it. Edits to the message are
-kept and saved once the stream has ended.
+kept, and once the stream has ended they are saved as any other edits are:
+when the request is next sent, when another is opened, or on quitting.
 
 #### Composing messages
 
@@ -780,14 +784,14 @@ dimmed, the name of the request it was sent from. A line with the date comes
 before the first entry of each day.
 
 How the call ended is the status of the response (`200`, `404`, `500`), the
-gRPC status code (`OK`, `NOT_FOUND`), `CANCELLED` for a call or a stream you
+gRPC status code (`OK`, `NOT_FOUND`), `STOPPED` for a call or a stream you
 cancelled with `ctrl+x`, or `ERR` for a call that did not complete
 otherwise: nothing answered, it timed out, the connection broke, or it was
 cut short before a response or a gRPC status came. It is always there as
 text, and with colour it has the colour of its class as well: green for 2xx
 and `OK`, sky for 3xx, peach for 4xx, red for 5xx, for any other gRPC status
-and for `ERR`. A `CANCELLED` of your own is no failure and has the colour of
-plain text; one a server answered with is a gRPC status as any other. A
+and for `ERR`. `STOPPED` is no failure and has the colour of plain text; a
+`CANCELLED` is a gRPC status a server answered with, as any other. A
 stream reads as any other call does.
 
 A narrow sidebar cuts the row. The address is cut with `…` to leave room for
@@ -1552,8 +1556,10 @@ request used, a credential that auth added (a bearer token, a basic
 password, an API key value), or the password in the user information of the
 URL or the gRPC target, as `http://user:password@host/` has one: history
 keeps `http://user:***@host/`, whether the password was typed there or came
-from a variable, and whether or not the URL is a valid one. The request that
-is sent has the password, and so does your own request file. The replacement applies in the saved and the
+from a variable, and whether or not the URL is a valid one. The
+`Authorization: Basic` value that is sent for such a URL is a secret too, so
+a server that echoes it does not put it in the history. The request that is
+sent has the password, and so does your own request file. The replacement applies in the saved and the
 sent request, and in the response headers, trailers, status message, body and
 stream messages, including a binary body and the decoded value of a gRPC
 `-bin` header or trailer. What `pigeon run` prints is never changed.
@@ -1563,8 +1569,16 @@ a credential. A credential typed literally into a request (a bearer token, a
 password, an API key value) is replaced by `***` in history, so a request
 re-opened from history as a copy needs it typed again; and since the copy
 kept is then not the request as saved, `o` always makes a copy of such a
-request. The same holds for a password typed into the URL; one written as a
+request. The same holds for a password typed into the URL: the copy has
+`***` where the password was, and it must be typed again. One written as a
 variable, `http://user:{{password}}@host/`, is kept as the variable.
+
+A password in a URL, like every secret, is replaced wherever the same text
+occurs in the entry, so a very short or common one (`guest`) masks more than
+itself. A password with an unencoded `/`, `?` or `#` in it is not a password
+by the rules of a URL, which ends the host there, and is not masked:
+percent-encode it (`%2F`, `%3F`, `%23`). History lines written by earlier
+versions of pigeon are not rewritten.
 
 Only these are replaced. A secret typed literally anywhere else, such as
 `?token=abc` in a URL or a key in a header value, is not known to be one and
@@ -1581,7 +1595,8 @@ Redaction replaces the exact text of the values it knows to be secret, and
 nothing else. It does not hide:
 
 - a secret that was never marked: a plain variable, or a value typed into a
-  URL, a header, a query parameter or a body rather than into an auth field;
+  header, a query parameter, a body or the path of a URL rather than into an
+  auth field or as the password of a URL's user information;
 - a value set with `--var` for a name that no variable marked `secret` has.
   A `--var` value is secret, and replaced like any other, when the selected
   environment or the collection marks a variable of that name as secret;

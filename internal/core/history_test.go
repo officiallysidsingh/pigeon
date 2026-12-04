@@ -274,9 +274,12 @@ func TestNewHistoryEntryMasksAURLPasswordInTheResult(t *testing.T) {
 	resolved, err := core.Resolve(saved, core.Auth{Type: core.AuthNone}, core.NewScope(nil, nil, nil))
 	require.NoError(t, err)
 	require.Equal(t, "http://ann:p%40ss@127.0.0.1/x", resolved.Request.REST.URL, "what is sent keeps it")
-	require.ElementsMatch(t, []string{"p%40ss", "p@ss"}, resolved.Secrets)
+	// and the header net/http makes of it, with and without its scheme
+	basic := base64.StdEncoding.EncodeToString([]byte("ann:p@ss"))
+	require.ElementsMatch(t, []string{"p%40ss", "p@ss", basic, "Basic " + basic}, resolved.Secrets)
 	res := core.Result{Kind: core.KindREST, Err: `Get "http://ann:p%40ss@127.0.0.1/x": no p@ss`,
-		REST: &core.RESTResult{Status: 401, Body: []byte("bad p@ss")}}
+		REST: &core.RESTResult{Status: 401, Body: []byte("bad p@ss"),
+			Headers: []core.Pair{{Name: "X-Echo", Value: "Basic " + basic, Enabled: true}, {Name: "X-Raw", Value: basic, Enabled: true}}}}
 	e := core.NewHistoryEntry("id", histAt, "r", "", saved, resolved, res)
 	b, err := json.Marshal(e)
 	require.NoError(t, err)
@@ -284,12 +287,26 @@ func TestNewHistoryEntryMasksAURLPasswordInTheResult(t *testing.T) {
 	require.NotContains(t, string(b), "p@ss")
 	require.Equal(t, `Get "http://ann:***@127.0.0.1/x": no ***`, e.Result.Err)
 	require.Equal(t, "bad ***", string(e.Result.REST.Body))
+	require.NotContains(t, string(b), basic)
+	require.Equal(t, []core.Pair{{Name: "X-Echo", Value: "***", Enabled: true}, {Name: "X-Raw", Value: "***", Enabled: true}},
+		e.Result.REST.Headers)
 
 	// a password that is no valid percent-encoding is one as it is written
 	saved.REST.URL = "http://ann:100%@127.0.0.1/x"
 	resolved, err = core.Resolve(saved, core.Auth{Type: core.AuthNone}, core.NewScope(nil, nil, nil))
 	require.NoError(t, err)
-	require.Equal(t, []string{"100%"}, resolved.Secrets)
+	require.Equal(t, []string{"100%"}, resolved.Secrets, "such a URL is not sent, so no header is made of it")
+
+	// the user is decoded as the password is
+	saved.REST.URL = "http://a%20nn:pw@127.0.0.1/x"
+	resolved, err = core.Resolve(saved, core.Auth{Type: core.AuthNone}, core.NewScope(nil, nil, nil))
+	require.NoError(t, err)
+	basic = base64.StdEncoding.EncodeToString([]byte("a nn:pw"))
+	require.Equal(t, []string{"pw", basic, "Basic " + basic}, resolved.Secrets)
+	saved.REST.URL = "http://a%zz:pw@127.0.0.1/x"
+	resolved, err = core.Resolve(saved, core.Auth{Type: core.AuthNone}, core.NewScope(nil, nil, nil))
+	require.NoError(t, err)
+	require.Equal(t, []string{"pw"}, resolved.Secrets)
 }
 
 func TestNewHistoryEntryMasksAGRPCTargetPassword(t *testing.T) {

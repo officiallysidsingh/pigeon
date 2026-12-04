@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/url"
@@ -92,9 +93,10 @@ func address(r *Request) *string {
 // gRPC target, whether or not it parses as one: what is between the first
 // colon and the last @ of its authority. The authority is what follows the
 // scheme and its ://, or two slashes, or else what s starts with, up to the
-// first /, ? or #. ok is false when there is no password, or an empty one.
-func passwordOf(s string) (start, end int, ok bool) {
-	from := len(schemed.FindString(s))
+// first /, ? or #; from is where it starts, and so where the user name
+// does. ok is false when there is no password, or an empty one.
+func passwordOf(s string) (from, start, end int, ok bool) {
+	from = len(schemed.FindString(s))
 	if from == 0 && strings.HasPrefix(s, "//") {
 		from = 2
 	}
@@ -104,22 +106,30 @@ func passwordOf(s string) (start, end int, ok bool) {
 	}
 	colon, at := strings.Index(authority, ":"), strings.LastIndex(authority, "@")
 	if colon < 0 || at <= colon+1 {
-		return 0, 0, false
+		return 0, 0, 0, false
 	}
-	return from + colon + 1, from + at, true
+	return from, from + colon + 1, from + at, true
 }
 
 // urlSecrets are the forms of the password in the user information of s
-// that must not be stored or shown: as it is written, and decoded when it
-// is percent-encoded.
+// that must not be stored or shown: as it is written, decoded when it is
+// percent-encoded, and in the Authorization header net/http makes of the
+// decoded user and password, which a server may echo: its base64 alone and
+// after "Basic ", as the credential of basic auth is kept.
 func urlSecrets(s string) []string {
-	start, end, ok := passwordOf(s)
+	from, start, end, ok := passwordOf(s)
 	if !ok {
 		return nil
 	}
 	out := []string{s[start:end]}
-	if plain, err := url.PathUnescape(s[start:end]); err == nil {
-		out = appendOnce(out, plain)
+	password, err := url.PathUnescape(s[start:end])
+	if err != nil {
+		return out
+	}
+	out = appendOnce(out, password)
+	if user, err := url.PathUnescape(s[from : start-1]); err == nil {
+		cred := base64.StdEncoding.EncodeToString([]byte(user + ":" + password))
+		out = append(out, cred, "Basic "+cred)
 	}
 	return out
 }
@@ -132,7 +142,7 @@ func maskPassword(r Request, refs bool) Request {
 	if a == nil {
 		return r
 	}
-	start, end, ok := passwordOf(*a)
+	_, start, end, ok := passwordOf(*a)
 	if !ok || refs && reference.ReplaceAllString((*a)[start:end], "") == "" {
 		return r
 	}

@@ -491,6 +491,13 @@ func TestDuplicateDuringAStreamWithEdits(t *testing.T) {
 	assert.Equal(t, store.Ref("go-notify/notify-copy"), m.sel)
 	assert.True(t, m.streaming())
 	assert.Equal(t, " {}", work(m).GRPC.Message)
+	assert.Equal(t, " Copied as last saved; the edits here are not saved while the stream is open.", trimRight(footer(m)))
+	assert.False(t, m.failed)
+
+	// with nothing edited, or no stream, the copy is the request and nothing is said
+	plain, _ := openStream(t, withMessage(streamFake("Chat", newFakeStream()), "{}"))
+	assert.NotContains(t, footer(press(t, plain, "shift+tab", "shift+tab", "c")), "Copied")
+	assert.NotContains(t, footer(press(t, openREST(t, sampleFake(), "orders-api/create-order"), "shift+tab", "c")), "Copied")
 }
 
 // TestURLPasswordInHistory: the password in a URL's user information is

@@ -244,3 +244,46 @@ func TestRunKeepsAURLPasswordOut(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, entries, 9)
 }
+
+// TestRunMasksTheBasicHeaderOfAURLPassword: net/http makes an Authorization
+// header of a URL's user and password. A server that echoes it gets it
+// into the response: pigeon run prints the response as it was received,
+// as it does for basic auth, and the history keeps *** in its place.
+func TestRunMasksTheBasicHeaderOfAURLPassword(t *testing.T) {
+	const basic = "YW5uOnBAc3MtdzByZA==" // ann:p@ss-w0rd
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.Header.Get("Authorization")
+		w.Header().Set("X-Echo", got)
+		_, _ = w.Write([]byte("you sent " + got))
+	}))
+	t.Cleanup(srv.Close)
+	root := filepath.Join(t.TempDir(), "ws")
+	st, err := store.Open(root)
+	require.NoError(t, err)
+	_, err = st.CreateCollection("demo")
+	require.NoError(t, err)
+	r := core.NewREST("echo")
+	r.REST.URL = strings.Replace(srv.URL, "http://", "http://ann:p%40ss-w0rd@", 1)
+	_, err = st.CreateRequest("demo", r)
+	require.NoError(t, err)
+
+	var out, errb bytes.Buffer
+	d := cli.Deps{
+		Stdout: &out, Stderr: &errb,
+		Getenv:    func(string) string { return "" },
+		HomeDir:   func() (string, error) { return "", nil },
+		NewEngine: cli.DefaultEngine(buildinfo.Info{}),
+	}
+	require.Equal(t, cli.ExitOK, cli.Execute(context.Background(), d, []string{"--home", root, "run", "demo/echo"}))
+	require.Equal(t, "Basic "+basic, got)
+	require.Equal(t, "you sent Basic "+basic, out.String(), "the response is printed as received")
+
+	recorded := historyBytes(t, root)
+	require.NotContains(t, recorded, basic)
+	entries, err := st.History(0)
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	require.Equal(t, "you sent ***", string(entries[0].Result.REST.Body))
+	require.Contains(t, entries[0].Result.REST.Headers, core.Pair{Name: "X-Echo", Value: "***", Enabled: true})
+}

@@ -364,21 +364,24 @@ func TestHistoryRowSaysCancelled(t *testing.T) {
 	timeout.Result = core.Result{Kind: core.KindREST, Err: "timed out after 1s", Reason: core.ReasonTimeout}
 	said := restEntry("0", "", "GET", "https://example.test/said", at(0), 0)
 	said.Result = core.Result{Kind: core.KindREST, Err: "cancelled"}
-	f.history = []core.HistoryEntry{rest, cut, stream, timeout, said}
+	server := unnamed(grpcEntry("5", "pigeon.test.v1.Echo", "Fail", at(0), "CANCELLED"))
+	f.history = []core.HistoryEntry{rest, cut, stream, timeout, said, server}
 
 	m := press(t, wide(t, f), "H")
 	assert.Equal(t, []string{
 		"── 2026-11-30 ──",
-		"> 21:04 CANCELLED GET /slow",
-		"  21:03 CANCELLED GET /cut",
-		"  21:02 CANCELLED Echo/Watch",
+		"> 21:04 STOPPED GET /slow",
+		"  21:03 STOPPED GET /cut",
+		"  21:02 STOPPED Echo/Watch",
 		"  21:01 ERR GET /late",
 		"  21:00 ERR GET /said",
-	}, sidebar(m))
-	assert.Len(t, sidebar(press(t, typeText(t, press(t, m, "/"), "cancelled"), "enter")), 5, "the filter finds them")
+		"  21:00 CANCELLED Echo/Fail",
+	}, sidebar(m), "a server's own CANCELLED reads differently without colour too")
+	assert.Len(t, sidebar(press(t, typeText(t, press(t, m, "/"), "stopped"), "enter")), 5, "the filter finds them")
 
 	c := press(t, start(t, Options{Backend: f}, 160, 30), "H", "down", "down", "down", "down")
-	assert.Contains(t, view(c), c.st.text.Render("CANCELLED"))
-	assert.NotContains(t, view(c), c.st.failed.Render("CANCELLED"))
+	assert.Contains(t, view(c), c.st.text.Render("STOPPED"))
+	assert.NotContains(t, view(c), c.st.failed.Render("STOPPED"))
 	assert.Contains(t, view(c), c.st.failed.Render("ERR"))
+	assert.Contains(t, view(c), c.st.codeErr.Render("CANCELLED"))
 }

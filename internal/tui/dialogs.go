@@ -631,7 +631,12 @@ func (m Model) rename() (Model, tea.Cmd) {
 	return m, nil
 }
 
-// duplicate copies the selected request.
+// copiedStaleText is what the footer says of a copy made of a request
+// whose edits could not be saved first, because its stream is open.
+const copiedStaleText = "Copied as last saved; the edits here are not saved while the stream is open."
+
+// duplicate copies the selected request: as it was last saved when it is
+// open with edits and its stream is open, which the footer then says.
 func (m Model) duplicate() (Model, tea.Cmd) {
 	r, ok := m.selected()
 	switch {
@@ -641,9 +646,12 @@ func (m Model) duplicate() (Model, tea.Cmd) {
 		m.message = "only requests can be duplicated"
 		return m, nil
 	}
-	b := m.backend
+	b, note := m.backend, ""
+	if m.isOpen(r.ref) && m.modified() && m.streaming() {
+		note = copiedStaleText
+	}
 	return m.startChange(changeSpec{run: func() (store.Ref, error) { return b.Duplicate(r.ref) }, target: r.ref,
-		copies: true})
+		copies: true, note: func() string { return note }})
 }
 
 // move asks where to move the selected request or folder.
