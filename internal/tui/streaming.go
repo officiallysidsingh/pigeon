@@ -129,7 +129,11 @@ func (m Model) openCmd(ctx context.Context, gen int, kind rpc.MethodKind) tea.Cm
 
 // gotStream shows the stream that opened and starts reading its events. A
 // stream opened for a send that is no longer shown is cancelled and
-// drained; one that failed to open means nothing was sent.
+// drained; one that failed to open means nothing was sent. While the
+// stream is open only the message can be edited, so a field or a cell
+// still being edited is left here, with its text, which is what was sent:
+// nothing typed after that, and no step from cell to cell, can then change
+// the request.
 func (m Model) gotStream(msg streamOpenedMsg) (Model, tea.Cmd) {
 	switch {
 	case !m.resp.sending || msg.gen != m.resp.gen:
@@ -140,6 +144,9 @@ func (m Model) gotStream(msg streamOpenedMsg) (Model, tea.Cmd) {
 	st := streamState{phase: streamOpen, s: msg.s, kind: msg.kind, cancel: m.resp.cancel, view: newStreamView()}
 	// a send is running, so no stream is finishing: this always takes
 	m, _ = m.setResponse(response{gen: msg.gen, stream: st, spec: msg.spec, view: respView{labels: []string{"Messages"}}})
+	if e, ok := m.ed(); ok && e.edit.on && !e.edit.multi {
+		m.setEd(e.endEdit())
+	}
 	return m, readEvent(msg.s, msg.gen)
 }
 

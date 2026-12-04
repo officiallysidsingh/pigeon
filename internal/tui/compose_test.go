@@ -142,3 +142,52 @@ func TestFieldsReadOnlyWhileStreaming(t *testing.T) {
 	assert.Equal(t, "SaveRequest go-notify/notify", f.calls[0])
 	assert.Equal(t, "{}x", f.reqs[notifyRef].GRPC.Message)
 }
+
+// TestFieldEditEndsWhenAStreamOpens: while a stream is open only the
+// message can be edited. A field or a cell that was being edited when the
+// request was sent is left, its text kept, so that neither typing nor tab
+// changes the request while the stream is open.
+func TestFieldEditEndsWhenAStreamOpens(t *testing.T) {
+	f := withMessage(streamFake("Chat", newFakeStream()), "{}")
+	r := f.reqs[notifyRef]
+	r.GRPC.Metadata = []core.Pair{{Name: "x-a", Value: "1", Enabled: true}, {Name: "x-b", Value: "2", Enabled: true}}
+	f.reqs[notifyRef] = r
+	m := press(t, openREST(t, f, notifyRef), "]", "down", "down", "enter")
+	m = typeText(t, m, "!")
+	require.Equal(t, stop{kind: stopRow, what: wMetadata, i: 0}, m.open.ed.edit.at)
+	next, cmd := m.Update(keyMsg("ctrl+s"))
+	m, cmd = drive(t, next.(Model), cmd) // saved
+	m, cmd = drive(t, m, cmd)            // the method's kind
+	require.True(t, m.editing(), "still edited while it is sent")
+	m, _ = drive(t, m, cmd) // the stream opens
+	require.True(t, m.streaming())
+	assert.False(t, m.editing())
+	want := []core.Pair{{Name: "x-a!", Value: "1", Enabled: true}, {Name: "x-b", Value: "2", Enabled: true}}
+	assert.Equal(t, want, work(m).GRPC.Metadata, "what was typed is kept, and was sent")
+	assert.False(t, m.modified())
+	assert.Equal(t, stop{kind: stopRow, what: wMetadata, i: 0}, m.open.ed.at(), "the focus stays")
+
+	// typing changes nothing, enter says why, and tab is the panes' again
+	typed := typeText(t, m, "zz")
+	assert.Equal(t, want, work(typed).GRPC.Metadata)
+	refused := press(t, m, "enter")
+	assert.False(t, refused.editing())
+	assert.Equal(t, readOnlyText, refused.message)
+	for _, k := range []string{"tab", "shift+tab"} {
+		moved := press(t, m, k)
+		assert.NotEqual(t, PaneRequest, moved.focus, k)
+		assert.Equal(t, want, work(moved).GRPC.Metadata, k)
+		assert.False(t, moved.editing(), k)
+	}
+
+	// the message being edited when the stream opens stays so
+	g := withMessage(streamFake("Chat", newFakeStream()), "{}")
+	a := press(t, openREST(t, g, notifyRef), "down", "down", "enter")
+	require.True(t, a.open.ed.edit.multi)
+	next, cmd = a.Update(keyMsg("ctrl+s"))
+	a, cmd = drive(t, next.(Model), cmd)
+	a, _ = drive(t, a, cmd)
+	require.True(t, a.streaming())
+	assert.True(t, a.editing())
+	assert.True(t, a.open.ed.edit.multi)
+}

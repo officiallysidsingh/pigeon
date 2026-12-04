@@ -174,3 +174,19 @@ func TestVariableCellHintsAct(t *testing.T) {
 		}
 	}
 }
+
+func TestShiftTabOutOfANewLastVariable(t *testing.T) {
+	// back out of a row just added below the last: to the value above it
+	for name, tt := range varEditors(t) {
+		for _, keys := range [][]string{{"down", "right", "enter", "tab", "shift+tab"}, {"down", "a", "shift+tab"}} {
+			first := tt.table(tt.m).vars[0]
+			m := press(t, tt.m, keys...)
+			require.True(t, tt.edit(m).on, "%s %v", name, keys)
+			require.Len(t, tt.table(m).vars, 2, "%s %v", name, keys)
+			assert.Equal(t, [2]int{1, 1}, [2]int{tt.table(m).row, tt.table(m).col}, "%s %v", name, keys)
+			m = press(t, typeText(t, m, "Z"), "enter")
+			assert.Equal(t, "s3cr3t-tokenZ", tt.table(m).vars[1].Value, "%s %v", name, keys)
+			assert.Equal(t, first, tt.table(m).vars[0], "%s %v", name, keys)
+		}
+	}
+}

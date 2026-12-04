@@ -348,3 +348,37 @@ func TestHistoryWithoutColour(t *testing.T) {
 		assert.NotContains(t, view(press(t, m, keys...)), "\x1b", "after %v", keys)
 	}
 }
+
+// TestHistoryRowSaysCancelled: a call the user cancelled is not a failure,
+// on either protocol; what says so is the result's reason, never its text.
+func TestHistoryRowSaysCancelled(t *testing.T) {
+	f := sampleFake()
+	at := func(m int) time.Time { return time.Date(2026, 11, 30, 21, m, 0, 0, time.UTC) }
+	rest := restEntry("4", "", "GET", "https://example.test/slow", at(4), 0)
+	rest.Result = core.Result{Kind: core.KindREST, Err: "context canceled", Reason: core.ReasonCanceled}
+	cut := restEntry("3", "", "GET", "https://example.test/cut", at(3), 200)
+	cut.Result.Err, cut.Result.Reason = "context canceled", core.ReasonCanceled
+	stream := unnamed(grpcEntry("2", "pigeon.test.v1.Echo", "Watch", at(2), ""))
+	stream.Result = core.Result{Kind: core.KindGRPC, Err: "cancelled", Reason: core.ReasonCanceled, GRPC: &core.GRPCResult{}}
+	timeout := restEntry("1", "", "GET", "https://example.test/late", at(1), 0)
+	timeout.Result = core.Result{Kind: core.KindREST, Err: "timed out after 1s", Reason: core.ReasonTimeout}
+	said := restEntry("0", "", "GET", "https://example.test/said", at(0), 0)
+	said.Result = core.Result{Kind: core.KindREST, Err: "cancelled"}
+	f.history = []core.HistoryEntry{rest, cut, stream, timeout, said}
+
+	m := press(t, wide(t, f), "H")
+	assert.Equal(t, []string{
+		"── 2026-11-30 ──",
+		"> 21:04 CANCELLED GET /slow",
+		"  21:03 CANCELLED GET /cut",
+		"  21:02 CANCELLED Echo/Watch",
+		"  21:01 ERR GET /late",
+		"  21:00 ERR GET /said",
+	}, sidebar(m))
+	assert.Len(t, sidebar(press(t, typeText(t, press(t, m, "/"), "cancelled"), "enter")), 5, "the filter finds them")
+
+	c := press(t, start(t, Options{Backend: f}, 160, 30), "H", "down", "down", "down", "down")
+	assert.Contains(t, view(c), c.st.text.Render("CANCELLED"))
+	assert.NotContains(t, view(c), c.st.failed.Render("CANCELLED"))
+	assert.Contains(t, view(c), c.st.failed.Render("ERR"))
+}

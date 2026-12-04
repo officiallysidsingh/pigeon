@@ -9,6 +9,8 @@ import (
 	"github.com/charmbracelet/x/exp/teatest/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/officiallysidsingh/pigeon/internal/core"
 )
 
 // helpRows is the help overlay's text, one row each, without its border.
@@ -50,7 +52,7 @@ func TestHelpContentsPerPane(t *testing.T) {
 			case paneAnywhere:
 				assert.True(t, row.in(text[anywhere:own]), "%d %v", p, b)
 			case paneName(p):
-				assert.True(t, row.in(text[own:fields]), "%d %v", p, b)
+				assert.Equal(t, b.InHelp == nil, row.in(text[own:fields]), "%d %v", p, b)
 			default:
 				assert.False(t, row.in(text), "%d %v", p, b)
 			}
@@ -153,4 +155,33 @@ func TestHelpListsFieldKeys(t *testing.T) {
 	} {
 		assert.True(t, row.in(fields), "%v in %v", row, fields)
 	}
+}
+
+// TestHelpListsEntryKeysOnlyOfAnEntry: the keys that re-open a history
+// entry and go back to the history are in the help of the request and the
+// response only while an entry is shown there.
+func TestHelpListsEntryKeysOnlyOfAnEntry(t *testing.T) {
+	f := sampleFake()
+	f.history = []core.HistoryEntry{tokenEntry()}
+	entry := viewing(t, f)
+	open := openREST(t, sampleFake(), "orders-api/create-order")
+	n := 0
+	for _, b := range Keys {
+		if b.InHelp == nil {
+			continue
+		}
+		n++
+		require.Contains(t, []string{paneRequest, paneResponse}, b.Pane)
+		keys := []string{"tab"}
+		if b.Pane == paneResponse {
+			keys = []string{"tab", "tab"}
+		}
+		row := keyRow(strings.Join(b.Keys, " / "), b.Action)
+		shown := press(t, entry, keys...)
+		require.Equal(t, b.Pane, paneName(shown.focus))
+		assert.True(t, row.in(shown.helpText()), "%v", b)
+		assert.False(t, row.in(press(t, open, keys[1:]...).helpText()), "%v", b)
+		assert.True(t, b.When(shown) && !b.When(open), "%v: listed where it works", b)
+	}
+	assert.Equal(t, 4, n, "o and H, of the request and of the response")
 }

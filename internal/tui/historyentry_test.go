@@ -370,7 +370,7 @@ func TestReopenOnTheRealStore(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, entries, 1)
 
-	got, original, err := reopenEntry(b, entries[0])
+	got, original, err := reopenEntry(b, entries[0], true)
 	require.NoError(t, err)
 	assert.True(t, original)
 	assert.Equal(t, ref, got)
@@ -379,7 +379,7 @@ func TestReopenOnTheRealStore(t *testing.T) {
 	require.NoError(t, err)
 	saved.REST.Method = "POST"
 	require.NoError(t, b.SaveRequest(ref, saved))
-	got, original, err = reopenEntry(b, entries[0])
+	got, original, err = reopenEntry(b, entries[0], true)
 	require.NoError(t, err)
 	assert.False(t, original)
 	assert.NotEqual(t, ref, got)
@@ -432,4 +432,63 @@ func TestHistoryEntryHasNoSendHint(t *testing.T) {
 			assert.Equal(t, view(m), view(next.(Model)), k)
 		}
 	}
+}
+
+func TestReopenDuringAStreamWithEdits(t *testing.T) {
+	// the request is open, streaming and edited: the edits cannot be saved
+	// while the stream is open, so it is not known to be what was sent,
+	// and a copy is made; nothing says it has not changed
+	s := newFakeStream()
+	g := withMessage(streamFake("Chat", s), "{}")
+	g.history = []core.HistoryEntry{sameEntry(g, notifyRef)}
+	m, _ := openStream(t, g)
+	m = press(t, m, "shift+tab", "down", "down", "enter")
+	m = press(t, typeText(t, m, " "), "esc")
+	require.True(t, m.modified())
+	require.True(t, m.streaming())
+	m = press(t, m, "shift+tab", "H", "o")
+	assert.NotContains(t, view(m), "it has not changed")
+	assert.Contains(t, strings.Join(g.calls, "\n"), "CreateRequest go-notify Notify (from history)")
+	assert.Equal(t, store.Ref("go-notify/notify-(from-history)"), m.sel, "the copy is selected")
+	assert.Contains(t, dialogText(m), "A stream is open. Cancel it? y/n", "and opening it asks, as opening any request does")
+	assert.False(t, m.hist.on)
+	assert.Equal(t, "{}", g.reqs[notifyRef].GRPC.Message, "the edits were not saved")
+	assert.Equal(t, " {}", work(m).GRPC.Message, "nor lost")
+	assert.True(t, press(t, m, "n").streaming())
+}
+
+func TestReopenStaysInHistoryWhenTheSaveFails(t *testing.T) {
+	// the open request cannot be saved: the history stays, with why
+	const createOrder = store.Ref("orders-api/create-order")
+	f := sampleFake()
+	f.history = []core.HistoryEntry{sameEntry(f, createOrder)}
+	m := press(t, clearMethod(t, openREST(t, f, createOrder)), "shift+tab", "H", "o")
+	assert.True(t, m.hist.on, "the history is still shown")
+	assert.Contains(t, footer(m), "rest: method is required")
+	assert.True(t, m.failed)
+	assert.Equal(t, createOrder, m.open.ref)
+
+	// so does one whose file cannot be written, until the save has ended
+	f.fail["SaveRequest"] = errors.New("disk full")
+	w := press(t, openREST(t, f, createOrder), "down", "enter")
+	next, cmd := press(t, typeText(t, w, "/v2"), "enter", "shift+tab", "H").Update(keyMsg("o"))
+	assert.True(t, next.(Model).hist.on, "while it is saved")
+	w, _ = drive(t, next.(Model), cmd)
+	assert.True(t, w.hist.on)
+	assert.True(t, w.failed)
+	assert.Contains(t, footer(w), "disk full")
+}
+
+func TestDuplicateDuringAStreamWithEdits(t *testing.T) {
+	// a copy leaves the stream open, and so cannot wait for the edits to
+	// be saved: it is of the request as it was last saved
+	g := withMessage(streamFake("Chat", newFakeStream()), "{}")
+	m, _ := openStream(t, g)
+	m = press(t, m, "shift+tab", "down", "down", "enter")
+	m = press(t, typeText(t, m, " "), "esc", "shift+tab", "c")
+	assert.Contains(t, g.calls, "Duplicate go-notify/notify")
+	assert.NotContains(t, strings.Join(g.calls, "\n"), "SaveRequest")
+	assert.Equal(t, store.Ref("go-notify/notify-copy"), m.sel)
+	assert.True(t, m.streaming())
+	assert.Equal(t, " {}", work(m).GRPC.Message)
 }

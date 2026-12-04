@@ -104,8 +104,12 @@ func (m Model) historyLines() []histLine {
 	return out
 }
 
-// incomplete is the status a row shows for a call that did not complete.
-const incomplete = "ERR"
+// incomplete is the status a row shows for a call that did not complete,
+// and stopped the one it shows for a call the user cancelled.
+const (
+	incomplete = "ERR"
+	stopped    = "CANCELLED"
+)
 
 // entryRow is what a row of the history says of an entry, every part made
 // safe to draw.
@@ -134,9 +138,12 @@ func rowOf(zone timeZone, e core.HistoryEntry) entryRow {
 }
 
 // entryStatus is how a call ended, as a row says it: the status of the
-// response, the gRPC status code, or ERR when the call did not complete.
+// response, the gRPC status code, CANCELLED when the user cancelled it, as
+// the result's reason says, or ERR when it did not complete otherwise.
 func entryStatus(res core.Result) string {
 	switch {
+	case res.Err != "" && res.Reason == core.ReasonCanceled:
+		return stopped
 	case res.Err != "":
 	case res.REST != nil && res.REST.Status > 0:
 		return strconv.Itoa(res.REST.Status)
@@ -147,11 +154,14 @@ func entryStatus(res core.Result) string {
 }
 
 // outcomeStyle is the style of a row's status: of its class for a
-// response, of OK or of any other gRPC status, and the failure's for a
-// call that did not complete. The text says the same without colour.
+// response, of OK or of any other gRPC status, the failure's for a call
+// that did not complete, and plain text for one the user cancelled, which
+// is no failure. The text says the same without colour.
 func (st styles) outcomeStyle(res core.Result) lipgloss.Style {
-	switch {
-	case entryStatus(res) == incomplete:
+	switch status := entryStatus(res); {
+	case status == stopped:
+		return st.text
+	case status == incomplete:
 		return st.failed
 	case res.REST != nil:
 		return st.statusStyle(res.REST.Status)

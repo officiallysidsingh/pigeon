@@ -241,6 +241,9 @@ type changeSpec struct {
 	// note, when set, is what the footer says once run has been done; it
 	// is asked after run, in the same command.
 	note func() string
+	// hides puts the history away once the change starts: not before the
+	// open request has been saved, so that a save refused leaves it shown.
+	hides bool
 }
 
 // change runs c, then reads the tree again, as tree number gen. A failure
@@ -261,14 +264,18 @@ func change(b Backend, c changeSpec, gen int) tea.Cmd {
 }
 
 // startChange issues c, after leaving an open stream and saving the open
-// request when c works on it. Until its result arrives no other change
-// starts.
+// request when c works on it. A copy leaves the stream open, and the edits
+// made while it is cannot be saved yet: the copy is then of the request as
+// it was last saved. Until the result of c arrives no other change starts.
 func (m Model) startChange(c changeSpec) (Model, tea.Cmd) {
 	if m.streamBusy() && m.affects(c) {
 		return m.leave(pendingAction{run: func(m Model) (Model, tea.Cmd) { return m.startChange(c) }, needsOpen: true})
 	}
-	if c.target != "" && m.isOpen(c.target) && m.modified() {
+	if c.target != "" && m.isOpen(c.target) && m.modified() && !m.streaming() {
 		return m.save(func(m Model) (Model, tea.Cmd) { return m.startChange(c) })
+	}
+	if c.hides {
+		m, _ = m.hideHistory()
 	}
 	m.busy = true
 	m.gen++

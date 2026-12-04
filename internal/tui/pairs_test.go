@@ -595,3 +595,153 @@ func TestCellHintsAct(t *testing.T) {
 		assert.True(t, cmd != nil || view(after) != view(m), "%q does nothing", k)
 	}
 }
+
+// cellTables are every table of a request, each empty and with the focus
+// on it.
+func cellTables(t *testing.T) map[string]Model {
+	t.Helper()
+	out := map[string]Model{"Parts": onTableOf(t, false, []string{"down", "down", "right", "down"})}
+	for name, tt := range pairTables() {
+		out[name] = onTableOf(t, tt.grpc, tt.keys)
+	}
+	paths := press(t, openREST(t, grpcFake(), notifyRef), "[", "down", "down", "down", "enter", "down")
+	out["Proto files"] = paths
+	for range 4 {
+		if paths.open.ed.at().what != wImportPaths {
+			paths = press(t, paths, "down")
+		}
+	}
+	out["Import paths"] = paths
+	return out
+}
+
+// repeat is the key k, n times.
+func repeat(k string, n int) []string { return slices.Repeat([]string{k}, n) }
+
+// TestTabWalksEveryTable walks tab and shift+tab from the first, a middle
+// and the last row of every table of a request, and from a row just added
+// at the end or in the middle: the cell edited, and so the focus, is the
+// one that reads next, what is typed lands there, and nothing else of the
+// request changes.
+func TestTabWalksEveryTable(t *testing.T) {
+	for name, m := range cellTables(t) {
+		what := m.open.ed.at().what
+		require.Equal(t, stopEmpty, m.open.ed.at().kind, name)
+		for _, r := range []string{"r0", "r1", "r2"} {
+			m = press(t, typeText(t, press(t, m, "a"), r), "enter")
+		}
+		first := work(m)
+		cols := gridOf(&first, what).cols()
+		last := cols - 1
+		end := repeat("right", last) // from a name to the last cell of its row
+		join := slices.Concat[[]string]
+		for _, tt := range []struct {
+			name     string
+			keys     []string // from the name of the last row, not editing
+			row, col int
+			rows     int
+		}{
+			{"back from the first cell", join([]string{"up", "up", "enter", "shift+tab"}), 0, 0, 3},
+			{"on from the first cell", join([]string{"up", "up", "enter", "tab"}), 1 / cols, 1 % cols, 3},
+			{"back from a middle row", join([]string{"up", "enter", "shift+tab"}), 0, last, 3},
+			{"on from a middle row", join([]string{"up"}, end, []string{"enter", "tab"}), 2, 0, 3},
+			{"back from the last row", join([]string{"enter", "shift+tab"}), 1, last, 3},
+			{"on from the last row", join(end, []string{"enter", "tab"}), 3, 0, 4},
+			{"back from a row tab added", join(end, []string{"enter", "tab", "shift+tab"}), 2, last, 3},
+			{"back from a row a added", join([]string{"a", "shift+tab"}), 2, last, 3},
+			{"on from a row added in the middle", join([]string{"up", "up", "a"}, repeat("tab", cols)), 1, 0, 3},
+			{"back from a row added in the middle", join([]string{"up", "up", "a", "shift+tab"}), 0, last, 3},
+		} {
+			got := press(t, m, tt.keys...)
+			e := got.open.ed
+			require.True(t, got.editing(), "%s: %s", name, tt.name)
+			assert.Equal(t, stop{kind: stopRow, what: what, i: tt.row}, e.edit.at, "%s: %s", name, tt.name)
+			assert.Equal(t, e.edit.at, e.at(), "%s: %s: the focus is on the cell edited", name, tt.name)
+			assert.Equal(t, [2]int{tt.col, tt.col}, [2]int{e.edit.col, e.col}, "%s: %s", name, tt.name)
+			before := work(got)
+			assert.Equal(t, tt.rows, gridOf(&before, what).rows(), "%s: %s", name, tt.name)
+
+			// what is typed lands in that cell and nowhere else
+			want := cloneRequest(before)
+			held := gridOf(&want, what).cell(tt.row, tt.col)
+			gridOf(&want, what).setCell(tt.row, tt.col, held+"Z")
+			after := work(press(t, typeText(t, got, "Z"), "enter"))
+			assert.Equal(t, want, after, "%s: %s", name, tt.name)
+		}
+	}
+}
+
+// TestShiftTabOutOfANewLastRow is the way back out of a row just added
+// below the last one: to the value of the row above, never to the URL.
+func TestShiftTabOutOfANewLastRow(t *testing.T) {
+	headers := func(m Model) []core.Pair { return work(m).REST.Headers }
+	one := press(t, onTableOf(t, false, []string{"]", "]", "down", "down"}), "a")
+	one = press(t, typeText(t, press(t, typeText(t, one, "X-A"), "tab"), "1"), "enter", "left")
+	two := press(t, one, "a")
+	two = press(t, typeText(t, press(t, typeText(t, two, "B"), "tab"), "2"), "enter", "left")
+	for name, tt := range map[string]struct {
+		m    Model
+		keys []string
+		row  int
+		want []core.Pair
+	}{
+		"one row, tab":  {one, []string{"enter", "tab", "tab"}, 0, []core.Pair{{Name: "X-A", Value: "1Z", Enabled: true}}},
+		"one row, a":    {one, []string{"a"}, 0, []core.Pair{{Name: "X-A", Value: "1Z", Enabled: true}}},
+		"two rows, tab": {two, []string{"enter", "tab", "tab"}, 1, []core.Pair{{Name: "X-A", Value: "1", Enabled: true}, {Name: "B", Value: "2Z", Enabled: true}}},
+		"two rows, a":   {two, []string{"a"}, 1, []core.Pair{{Name: "X-A", Value: "1", Enabled: true}, {Name: "B", Value: "2Z", Enabled: true}}},
+	} {
+		url := work(tt.m).REST.URL
+		m := press(t, tt.m, tt.keys...)
+		require.Len(t, headers(m), tt.row+2, name)
+		m = press(t, m, "shift+tab")
+		require.True(t, m.editing(), name)
+		assert.Equal(t, stop{kind: stopRow, what: wHeaders, i: tt.row}, m.open.ed.edit.at, name)
+		assert.Equal(t, m.open.ed.edit.at, m.open.ed.at(), name)
+		assert.Equal(t, 1, m.open.ed.edit.col, name)
+		m = press(t, typeText(t, m, "Z"), "enter")
+		assert.Equal(t, tt.want, headers(m), name)
+		assert.Equal(t, url, work(m).REST.URL, "%s: the URL is as it was", name)
+		assert.Equal(t, pairRow(true, tt.want[tt.row].Name, tt.want[tt.row].Value, 1), paneLines(m)[3+tt.row], name)
+	}
+}
+
+// TestRowWithNoNameSaysItIsNotSent: a row with a value and no name is kept
+// as the user typed it, and its name cell says, dimmed, that it is not
+// sent; nothing of that is stored.
+func TestRowWithNoNameSaysItIsNotSent(t *testing.T) {
+	const note = "no name, not sent"
+	for name, tt := range pairTables() {
+		m := press(t, typeText(t, press(t, onTableOf(t, tt.grpc, tt.keys), "a", "tab"), "v"), "enter")
+		at := slices.Index(paneLines(m), pairHead) + 1
+		require.Positive(t, at, name)
+		assert.Equal(t, []core.Pair{{Value: "v", Enabled: true}}, tt.rows(work(m)), "%s: the name stays empty", name)
+		assert.Equal(t, pairRow(true, note, "v", 1), paneLines(m)[at], name)
+		assert.Equal(t, pairRow(true, note, "v", 0), paneLines(press(t, m, "left"))[at], "%s: focused", name)
+
+		// not while the name is typed, and not once it has one
+		m = press(t, m, "left", "enter")
+		assert.NotContains(t, paneLines(m)[at], note, name)
+		m = press(t, typeText(t, m, "n"), "enter")
+		assert.Equal(t, pairRow(true, "n", "v", 0), paneLines(m)[at], name)
+
+		// a row with nothing in it at all says nothing
+		m = press(t, m, "enter", "ctrl+u", "tab", "ctrl+u", "enter")
+		assert.Equal(t, []core.Pair{{Enabled: true}}, tt.rows(work(m)), name)
+		assert.Equal(t, pairRow(true, "", "", 1), paneLines(m)[at], name)
+	}
+
+	// a part with only a file, and dimmed where there is colour
+	p := press(t, onTableOf(t, false, []string{"down", "down", "right", "down"}), "a", "tab", "tab")
+	p = press(t, typeText(t, p, "f.txt"), "enter")
+	assert.Contains(t, strings.Join(paneLines(p), "\n"), " [x]  no name, not s… ", "cut to the narrower cell")
+	assert.Equal(t, []core.Part{{File: "f.txt", Enabled: true}}, work(p).REST.Body.Parts)
+	c := start(t, Options{Backend: sampleFake()}, 100, 30)
+	c = press(t, selectRef(t, c, "orders-api/create-order"), "enter", "tab", "]", "down", "down", "a", "tab")
+	c = press(t, typeText(t, c, "v"), "enter")
+	assert.Contains(t, view(c), c.st.dim.Render(pad(note, 20)))
+
+	// a path has no name to miss
+	g := press(t, openREST(t, grpcFake(), notifyRef), "[", "down", "down", "down", "enter", "down", "a")
+	g = press(t, typeText(t, g, "a.proto"), "enter")
+	assert.NotContains(t, strings.Join(paneLines(g), "\n"), note)
+}

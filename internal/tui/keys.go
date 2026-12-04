@@ -16,9 +16,10 @@ import (
 // both tab keys), then Hint, or what HintIn returns when the wording depends
 // on the context. Hints are shown in the order of their ranks, lowest
 // first. When says in which contexts the row is hinted; nil means all of
-// the pane's. It only filters the footer: help lists every row, and a key
-// works whatever When says. When the window is too narrow for every hint
-// the highest ranks are left out first, except a row with Keep set.
+// the pane's. It only filters the footer: help lists every row, but one
+// with InHelp set, which it lists only where InHelp says, and a key works
+// whatever When says. When the window is too narrow for every hint the
+// highest ranks are left out first, except a row with Keep set.
 type KeyBinding struct {
 	Keys     []string
 	Pane     string
@@ -29,6 +30,7 @@ type KeyBinding struct {
 	When     func(Model) bool
 	HintIn   func(Model) string
 	Keep     bool
+	InHelp   func(Model) bool
 }
 
 // The pane names a KeyBinding uses.
@@ -157,8 +159,10 @@ var Keys = []KeyBinding{
 	{Keys: []string{"ctrl+p"}, Pane: paneRequest, Action: actPick, Hint: "method", Rank: 40, When: canPick},
 	{Keys: []string{"ctrl+g"}, Pane: paneRequest, Action: actTemplate, Hint: "template", Rank: 41, When: canTemplate},
 	{Keys: []string{"v"}, Pane: paneRequest, Action: actReveal},
-	{Keys: []string{"o"}, Pane: paneRequest, Action: actEntryReopen, Hint: "reopen", Rank: 21, When: Model.viewingHistory},
-	{Keys: []string{"H"}, Pane: paneRequest, Action: actEntryBack, Hint: "back", Rank: 24, When: Model.viewingHistory},
+	{Keys: []string{"o"}, Pane: paneRequest, Action: actEntryReopen, Hint: "reopen", Rank: 21,
+		When: Model.viewingHistory, InHelp: Model.viewingHistory},
+	{Keys: []string{"H"}, Pane: paneRequest, Action: actEntryBack, Hint: "back", Rank: 24,
+		When: Model.viewingHistory, InHelp: Model.viewingHistory},
 	{Keys: []string{"up", "k"}, Pane: paneResponse, Action: actScrollUp},
 	{Keys: []string{"down", "j"}, Pane: paneResponse, Action: actScrollDn, Hint: "scroll", HintKeys: "↑/↓", Rank: 51, When: canScroll},
 	{Keys: []string{"pgup"}, Pane: paneResponse, Action: actPageUp},
@@ -171,8 +175,10 @@ var Keys = []KeyBinding{
 	{Keys: []string{"]"}, Pane: paneResponse, Action: actRespNext, Hint: "tabs", HintKeys: "[ ]", Rank: 50, When: hasTabs},
 	{Keys: []string{"z"}, Pane: paneResponse, Action: actZoom, Hint: "expand", Rank: 53, When: canZoom, HintIn: zoomHint},
 	{Keys: []string{"y"}, Pane: paneResponse, Action: actYank, Hint: "copy", Rank: 54, When: canCopy},
-	{Keys: []string{"o"}, Pane: paneResponse, Action: actRespReopen, Hint: "reopen", Rank: 21, When: Model.viewingHistory},
-	{Keys: []string{"H"}, Pane: paneResponse, Action: actRespBack, Hint: "back", Rank: 24, When: Model.viewingHistory},
+	{Keys: []string{"o"}, Pane: paneResponse, Action: actRespReopen, Hint: "reopen", Rank: 21,
+		When: Model.viewingHistory, InHelp: Model.viewingHistory},
+	{Keys: []string{"H"}, Pane: paneResponse, Action: actRespBack, Hint: "back", Rank: 24,
+		When: Model.viewingHistory, InHelp: Model.viewingHistory},
 }
 
 // handler carries out an action.

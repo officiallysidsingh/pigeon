@@ -214,7 +214,8 @@ func (m Model) stepCell(n int) (Model, tea.Cmd) {
 // editCell stops editing the cell of e being edited, keeping its text, and
 // edits cell col of row row of the same table. A row just added stays so
 // while the editing is in it, and is dropped, if it is empty, when the
-// editing leaves it.
+// editing leaves it. The focus goes to the row by what it is, not by how
+// far away it was: dropping a row moves the rows and the focus with them.
 func (m Model) editCell(e editor, row, col int) editor {
 	s, fresh := e.edit.at, e.edit.fresh
 	if row == s.i {
@@ -226,7 +227,8 @@ func (m Model) editCell(e editor, row, col int) editor {
 			row-- // the row left was dropped: those below moved up
 		}
 	}
-	e.focus, e.col = e.focus+row-s.i, col
+	e.focus = slices.Index(e.stops(), stop{kind: stopRow, what: s.what, i: row})
+	e.col = col
 	e = m.openField(e)
 	e.edit.fresh = fresh
 	return e
@@ -334,15 +336,31 @@ func (m Model) tableRow(e editor, i int, s stop, w int) string {
 	line := " " + mark + " "
 	for c, cw := range cellWidths(g.cols(), w) {
 		focused := e.focus == i && e.col == c
-		text := fit(m.vars(clean(g.cell(s.i, c))), cw-2)
+		text := m.cellText(g, s.i, c, cw-2, focused)
 		if focused && e.edit.on {
 			text = e.edit.line.View()
-		} else {
-			text = m.st.element(text, focused)
 		}
 		line += gutter(focused) + text + " "
 	}
 	return line
+}
+
+// unnamedText stands in the name cell of a row that has text and no name.
+// Such a row is the user's and is kept, but nothing is sent for it.
+const unnamedText = "no name, not sent"
+
+// cellText draws cell c of row i of g, w cells wide. The name of a row
+// that has other text and no name is unnamedText, dimmed: it is only
+// drawn, never the cell's text.
+func (m Model) cellText(g grid, i, c, w int, focused bool) string {
+	_, named := g.(marks)
+	if named && c == 0 && g.cell(i, 0) == "" && !rowEmpty(g, i) {
+		if focused {
+			return m.st.element(fit(unnamedText, w), true)
+		}
+		return m.st.dim.Render(fit(unnamedText, w))
+	}
+	return m.st.element(fit(m.vars(clean(g.cell(i, c))), w), focused)
 }
 
 // emptyLine draws an empty table.

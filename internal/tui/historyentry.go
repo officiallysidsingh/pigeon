@@ -159,15 +159,17 @@ func (m Model) backToHistory() (Model, tea.Cmd) {
 
 // reopenAs opens the request e was sent from, when it is still what it
 // was then, or else a request made from e as it was saved, its variables
-// unresolved; the sidebar shows the collections again. The open request
-// is saved first when it is the one e was sent from, so that edits to it
-// count; it and its stream are otherwise left alone.
+// unresolved; the sidebar shows the collections again once that starts.
+// The open request is saved first when it is the one e was sent from, so
+// that edits to it count; it and its stream are otherwise left alone. With
+// a stream open its edits cannot be saved: it is then not known to be what
+// was sent, and the copy is made.
 func (m Model) reopenAs(e core.HistoryEntry) (Model, tea.Cmd) {
-	m, _ = m.hideHistory()
 	b, original := m.backend, false
-	return m.startChange(changeSpec{open: true, target: store.Ref(e.Ref), copies: true,
+	edited := m.isOpen(store.Ref(e.Ref)) && m.modified() && m.streaming()
+	return m.startChange(changeSpec{open: true, target: store.Ref(e.Ref), copies: true, hides: true,
 		run: func() (ref store.Ref, err error) {
-			ref, original, err = reopenEntry(b, e)
+			ref, original, err = reopenEntry(b, e, !edited)
 			return ref, err
 		},
 		note: func() string {
@@ -187,12 +189,13 @@ func unchanged(b Backend, ref store.Ref, saved core.Request) bool {
 }
 
 // reopenEntry finds the request to open for e: the one it was sent from,
-// when that is unchanged, which original then reports; or else a new one,
+// when it may be that one, as known says, and it is unchanged, which
+// original then reports; or else a new one,
 // e's saved request named "<name> (from history)", or "(from history 2)"
 // and so on when the name is taken, in the container it was in, or in the
 // collection Scratch, made when needed, when that has gone.
-func reopenEntry(b Backend, e core.HistoryEntry) (_ store.Ref, original bool, _ error) {
-	if ref := store.Ref(e.Ref); unchanged(b, ref, e.Saved) {
+func reopenEntry(b Backend, e core.HistoryEntry, known bool) (_ store.Ref, original bool, _ error) {
+	if ref := store.Ref(e.Ref); known && unchanged(b, ref, e.Saved) {
 		return ref, true, nil
 	}
 	nodes, err := b.Tree()

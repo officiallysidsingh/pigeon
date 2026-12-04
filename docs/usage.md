@@ -287,7 +287,9 @@ the editing and takes that row away, and empty rows never pile up.
 the row above from a name; on the first cell of the table it stays where it
 is. `esc` after `tab` puts back only the cell being edited; the cells
 `tab` left keep their text. Outside editing `tab` and `shift+tab` change
-pane as everywhere. `space`
+pane as everywhere. A row with no name is kept but not sent: while it has
+other text its name reads, dimmed, `no name, not sent`, which is only shown
+and never saved. `space`
 enables or disables the row and `left`/`right` move between its cells. `x`
 deletes the row, and the bottom line says `Row "X-Trace" removed · u undo`:
 `u` puts the row back where it was. Only the last row deleted can be put
@@ -557,7 +559,9 @@ messages kept; a failure to record is shown in the bottom line.
 are in). Until the stream has closed and been recorded the bottom line says
 `finishing the stream…`. While it is open the request's fields other than the
 message cannot be changed: the bottom line says
-`cancel the stream (ctrl+x) to edit the request`. Edits to the message are
+`cancel the stream (ctrl+x) to edit the request`. A field or a table cell
+still being edited when the stream opens is left then, with its text, as
+`enter` leaves it. Edits to the message are
 kept and saved once the stream has ended.
 
 #### Composing messages
@@ -776,12 +780,15 @@ dimmed, the name of the request it was sent from. A line with the date comes
 before the first entry of each day.
 
 How the call ended is the status of the response (`200`, `404`, `500`), the
-gRPC status code (`OK`, `NOT_FOUND`), or `ERR` for a call that did not
-complete: nothing answered, the connection broke, or it was cut short before
-a response or a gRPC status came. It is always there as text, and with colour it has the colour of
-its class as well: green for 2xx and `OK`, sky for 3xx, peach for 4xx, red
-for 5xx, for any other gRPC status and for `ERR`. A stream reads as any other
-call does.
+gRPC status code (`OK`, `NOT_FOUND`), `CANCELLED` for a call or a stream you
+cancelled with `ctrl+x`, or `ERR` for a call that did not complete
+otherwise: nothing answered, it timed out, the connection broke, or it was
+cut short before a response or a gRPC status came. It is always there as
+text, and with colour it has the colour of its class as well: green for 2xx
+and `OK`, sky for 3xx, peach for 4xx, red for 5xx, for any other gRPC status
+and for `ERR`. A `CANCELLED` of your own is no failure and has the colour of
+plain text; one a server answered with is a gRPC status as any other. A
+stream reads as any other call does.
 
 A narrow sidebar cuts the row. The address is cut with `…` to leave room for
 the name; a name that would be left with fewer than six cells is not shown
@@ -815,7 +822,9 @@ open request are saved first, and an open stream asks first.
 still saved exactly as it was when it was sent, that request itself is
 opened, and the bottom line says
 `Opened "<name>": it has not changed since this call`. Edits to it that are
-not saved yet count: they are saved first. Otherwise (it was edited, renamed,
+not saved yet count: they are saved first, and when they cannot be saved the
+history stays, with why in the bottom line. While a stream of it is open its
+edits are not saved, so a copy is made. Otherwise (it was edited, renamed,
 moved or deleted since, or a credential was typed into it, which the history
 keeps only as `***`) a new request is made, `<name> (from history)`, from the
 request as it was saved, so its variables, such as `{{token}}`, are kept.
@@ -833,7 +842,8 @@ the window it scrolls: `up`/`down`, `pgup`/`pgdown` and `home`/`end` move it,
 and its last line says `↓ more` while there is more below. `esc`, `q` or `?`
 closes it; `q` quits only once help is closed, and `ctrl+c` quits from
 anywhere. Help lists every key of the pane, whether or not the bottom line
-hints it at the moment.
+hints it at the moment, but `o` and `H` of the request and the response,
+which it lists only while a history entry is shown there.
 The keys that act while a field is edited are listed in
 [editing a REST request](#editing-a-rest-request).
 

@@ -8,7 +8,8 @@ import (
 
 // The help overlay lists, one key on each line, the keys that work
 // anywhere, then those of the focused pane, then the editing keys of text
-// fields, of table cells and of the body's text area. It scrolls when the window is too short for all of it.
+// fields, of table cells and of the body's text area. It scrolls when the
+// window is too short for all of it.
 
 // helpKeys is the keys column of a row of help.
 func helpKeys(keys []string) string { return strings.Join(keys, " / ") }
@@ -23,13 +24,13 @@ type helpSection struct {
 }
 
 // helpSections are the sections of help for the focused pane: the keys
-// that work anywhere, the pane's own and those of text fields, table cells
-// and the body's text area.
+// that work anywhere, the pane's own, but those InHelp leaves out, and
+// those of text fields, table cells and the body's text area.
 func (m Model) helpSections() []helpSection {
 	panes := []helpSection{{heading: "Anywhere"}, {heading: paneTitle(m.keyPane())}}
 	for _, b := range Keys {
 		for i, pane := range []string{paneAnywhere, paneName(m.keyPane())} {
-			if b.Pane == pane {
+			if b.Pane == pane && (b.InHelp == nil || b.InHelp(m)) {
 				panes[i].rows = append(panes[i].rows, helpRow{helpKeys(b.Keys), b.Action})
 			}
 		}
