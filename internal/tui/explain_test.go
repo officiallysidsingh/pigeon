@@ -147,3 +147,8 @@ func TestSentence(t *testing.T) {
 	assert.Equal(t, "Élan", sentence("élan"))
 	assert.Equal(t, "URL is required", sentence("URL is required"))
 }
+
+func TestWithStop(t *testing.T) {
+	assert.Equal(t, `Invalid URL "a b".`, withStop(`Invalid URL "a b"`))
+	assert.Equal(t, "Nothing to send.", withStop("Nothing to send."), "one stop is enough")
+}
