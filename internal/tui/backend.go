@@ -109,6 +109,12 @@ func (b storeBackend) plain(err error) error {
 	return err
 }
 
+// Environments lists the names of the environments.
+func (b storeBackend) Environments() ([]string, error) {
+	names, err := b.Store.Environments()
+	return names, b.plain(err)
+}
+
 // Config reads config.yaml.
 func (b storeBackend) Config() (store.Config, error) {
 	c, err := b.LoadConfig()
@@ -157,7 +163,8 @@ func (b storeBackend) plainNodes(nodes []store.Node) {
 
 // AuthSource asks the store where the auth ref would inherit is set.
 func (b storeBackend) AuthSource(ref store.Ref) (store.AuthSource, error) {
-	return b.AuthSourceAbove(ref)
+	src, err := b.AuthSourceAbove(ref)
+	return src, b.plain(err)
 }
 
 // SaveEnvironment writes e in place of the environment called old, in one
@@ -168,13 +175,14 @@ func (b storeBackend) SaveEnvironment(old string, e core.Environment) error {
 
 // Resolver asks the engine for what resolving the request at ref takes.
 func (b storeBackend) Resolver(ref store.Ref, env string) (engine.Resolver, error) {
-	return b.engine.Resolver(ref, env)
+	r, err := b.engine.Resolver(ref, env)
+	return r, b.plain(err)
 }
 
 // Send sends the request at ref through the engine, which records it.
 func (b storeBackend) Send(ctx context.Context, ref store.Ref, env string) (core.Result, error) {
 	_, res, err := b.engine.Send(ctx, engine.SendOptions{Ref: ref, Env: env})
-	return res, err
+	return res, b.plain(err)
 }
 
 // Sent prepares the request at ref and replaces its secrets.
@@ -190,7 +198,7 @@ func (b storeBackend) Sent(ref store.Ref, env string) core.Request {
 func (b storeBackend) Catalog(ctx context.Context, ref store.Ref, env string) (*rpc.Catalog, error) {
 	p, err := b.engine.Prepare(engine.SendOptions{Ref: ref, Env: env})
 	if err != nil {
-		return nil, err
+		return nil, b.plain(err)
 	}
 	return b.engine.Catalog(ctx, p)
 }
@@ -199,7 +207,7 @@ func (b storeBackend) Catalog(ctx context.Context, ref store.Ref, env string) (*
 func (b storeBackend) ForgetCatalog(ref store.Ref, env string) error {
 	p, err := b.engine.Prepare(engine.SendOptions{Ref: ref, Env: env})
 	if err != nil {
-		return err
+		return b.plain(err)
 	}
 	return b.engine.Forget(p)
 }
@@ -208,7 +216,7 @@ func (b storeBackend) ForgetCatalog(ref store.Ref, env string) error {
 func (b storeBackend) MethodOf(ctx context.Context, ref store.Ref, env string) (rpc.Method, error) {
 	p, err := b.engine.Prepare(engine.SendOptions{Ref: ref, Env: env})
 	if err != nil {
-		return rpc.Method{}, err
+		return rpc.Method{}, b.plain(err)
 	}
 	return b.engine.Method(ctx, p)
 }
@@ -218,7 +226,7 @@ func (b storeBackend) MethodOf(ctx context.Context, ref store.Ref, env string) (
 func (b storeBackend) RecordFailure(ref store.Ref, env string, err error) error {
 	p, perr := b.engine.Prepare(engine.SendOptions{Ref: ref, Env: env})
 	if perr != nil {
-		return perr
+		return b.plain(perr)
 	}
 	res := core.Result{Kind: core.KindGRPC, Err: err.Error(), Reason: core.ReasonOf(err)}
 	return b.engine.Record(p, res, nil)
@@ -228,7 +236,7 @@ func (b storeBackend) RecordFailure(ref store.Ref, env string, err error) error 
 func (b storeBackend) OpenStream(ctx context.Context, ref store.Ref, env string) (Stream, error) {
 	p, s, err := b.engine.OpenStream(ctx, engine.SendOptions{Ref: ref, Env: env})
 	if err != nil {
-		return nil, err
+		return nil, b.plain(err)
 	}
 	return engineStream{Session: s, engine: b.engine, prepared: p}, nil
 }

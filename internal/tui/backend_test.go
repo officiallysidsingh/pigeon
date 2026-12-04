@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -228,6 +229,84 @@ func TestBackendWordsAFileThatCannotBeRead(t *testing.T) {
 	assert.ErrorIs(t, err, store.ErrNotFound)
 }
 
+// brokenWorkspace is a workspace with a collection c whose request g is a
+// gRPC call and whose request r is a REST one, with an environment e, the
+// collection file and the folder file all holding a key no field has.
+func brokenWorkspace(t *testing.T) (b Backend, root string, refs map[string]store.Ref) {
+	t.Helper()
+	root = filepath.Join(t.TempDir(), "ws")
+	st, err := store.Open(root)
+	require.NoError(t, err)
+	b = NewBackend(&engine.Engine{Store: st, RPC: &rpc.Client{}, REST: &fakeRest{}})
+	col, err := b.CreateCollection("c")
+	require.NoError(t, err)
+	dir, err := b.CreateFolder(col, "f")
+	require.NoError(t, err)
+	g := core.NewGRPC("g")
+	g.GRPC.Target, g.GRPC.Service, g.GRPC.Method = "127.0.0.1:1", echoService, "Count"
+	gref, err := b.CreateRequest(dir, g)
+	require.NoError(t, err)
+	r := core.NewREST("r")
+	r.REST.URL = "http://127.0.0.1:1/"
+	rref, err := b.CreateRequest(dir, r)
+	require.NoError(t, err)
+	require.NoError(t, b.SaveEnvironment("", core.Environment{Name: "e"}))
+	return b, root, map[string]store.Ref{"g": gref, "r": rref, "col": col, "dir": dir}
+}
+
+func breakFile(t *testing.T, root, rel, content string) {
+	t.Helper()
+	require.NoError(t, os.WriteFile(filepath.Join(root, rel), []byte(content), 0o600))
+}
+
+// assertPlain checks err is worded as the command line words a file: the
+// path below the workspace, and no Go, YAML library or absolute path.
+func assertPlain(t *testing.T, err error, want, name string) {
+	t.Helper()
+	require.Error(t, err, name)
+	assert.Equal(t, want, err.Error(), name)
+	for _, bad := range []string{"yaml:", "store.", "construct errors", t.TempDir()[:4]} {
+		assert.NotContains(t, err.Error(), bad, name)
+	}
+}
+
+func TestBackendWordsABrokenEnvironmentOrContainerWhenSending(t *testing.T) {
+	ctx := context.Background()
+	b, root, refs := brokenWorkspace(t)
+	bad := "version: 1\nname: e\nmetod: x\n"
+	breakFile(t, root, "environments/e.yaml", bad)
+	want := `environments/e.yaml, line 3: unknown field "metod"`
+
+	_, err := b.Send(ctx, refs["r"], "e")
+	assertPlain(t, err, want, "Send")
+	_, err = b.Resolver(refs["r"], "e")
+	assertPlain(t, err, want, "Resolver")
+	_, err = b.MethodOf(ctx, refs["g"], "e")
+	assertPlain(t, err, want, "MethodOf")
+	_, err = b.Catalog(ctx, refs["g"], "e")
+	assertPlain(t, err, want, "Catalog")
+	assertPlain(t, b.ForgetCatalog(refs["g"], "e"), want, "ForgetCatalog")
+	_, err = b.OpenStream(ctx, refs["g"], "e")
+	assertPlain(t, err, want, "OpenStream")
+	assertPlain(t, b.RecordFailure(refs["g"], "e", errors.New("x")), want, "RecordFailure")
+	_, err = b.Environments()
+	assert.NoError(t, err)
+
+	breakFile(t, root, "collections/c/collection.yaml", "version: 1\nname: c\nmetod: x\n")
+	wantCol := `collections/c/collection.yaml, line 3: unknown field "metod"`
+	_, err = b.AuthSource(refs["r"])
+	assertPlain(t, err, wantCol, "AuthSource")
+	_, err = b.Send(ctx, refs["r"], "")
+	assertPlain(t, err, wantCol, "Send with a broken collection")
+}
+
+// fakeRest answers every request with 200.
+type fakeRest struct{}
+
+func (fakeRest) Send(context.Context, core.Request) core.Result {
+	return core.Result{Kind: core.KindREST, REST: &core.RESTResult{Status: 200}}
+}
+
 func TestBackendRecordFailure(t *testing.T) {
 	st, err := store.Open(filepath.Join(t.TempDir(), "ws"))
 	require.NoError(t, err)
@@ -289,4 +368,20 @@ func TestBackendOpenStream(t *testing.T) {
 
 	_, err = b.OpenStream(context.Background(), ref, "nowhere")
 	require.ErrorContains(t, err, `environment "nowhere" not found`)
+}
+
+// TestScreenWordsABrokenEnvironmentWhenSending: what the response pane and
+// the request pane's title say of an environment file that cannot be read.
+func TestScreenWordsABrokenEnvironmentWhenSending(t *testing.T) {
+	b, root, refs := brokenWorkspace(t)
+	breakFile(t, root, "environments/e.yaml", "version: 1\nname: e\nmetod: x\n")
+	m := plain(t, b)
+	m.env = "e"
+	m = press(t, selectRef(t, m, refs["r"]), "enter", "ctrl+s")
+	screen := strings.Join(lines(m), "\n")
+	flat := strings.Join(strings.Fields(screen), " ")
+	assert.Contains(t, flat, `environments/e.yaml, line 3: unknown field "metod"`)
+	for _, bad := range []string{"yaml:", "store.", "construct errors", root} {
+		assert.NotContains(t, flat, bad)
+	}
 }
