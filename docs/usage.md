@@ -921,10 +921,12 @@ servers, those rows say where they went: `GET a.example.com/orders`,
 `OK localhost:50051 Echo/Say`.
 
 `up`/`down` (or `k`/`j`) select an entry and `/` filters (`enter` keeps the
-filter, `esc` clears it). The filter matches everything a row can show,
+filter, which then shows as `/<text>  (esc clears)`, and `esc` clears it; the
+next `esc` goes back). The filter matches everything a row can show,
 whether or not the pane has room for it: the time, how the call ended, the
 method, the address with its host or target, the gRPC service with its
-package, and the request's name. `H` or `esc` goes back to the collections.
+package, and the request's name. `H` goes back to the collections, and so
+does `esc` once no filter is kept.
 An empty history says `No history yet. Send a request to see it here.`
 
 `enter` shows the entry: the request pane shows the request as it was sent,
@@ -1073,7 +1075,7 @@ Keys of the sidebar while it shows the history.
 | `o` | history | re-open the entry: the request it was sent from when that is unchanged, or else a copy |
 | `/` | history | filter by time, status, address or request name; esc clears |
 | `H` | history | go back to the collections |
-| `esc` | history | back to the collections |
+| `esc` | history | clear the filter kept with enter; with none, back to the collections |
 
 #### Request
 

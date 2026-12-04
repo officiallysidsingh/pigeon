@@ -116,7 +116,7 @@ func TestHelpSplitsEsc(t *testing.T) {
 	text := plain(t, sampleFake()).helpText()
 	headings := helpHeadings(PaneSidebar)
 	assert.True(t, keyRow("esc", "stop looking up the method").in(helpPart(t, text, "Anywhere", headings)))
-	assert.True(t, keyRow("esc", "back to the collections").in(helpPart(t, text, "History", headings)))
+	assert.True(t, keyRow("esc", actHistEsc).in(helpPart(t, text, "History", headings)))
 	assert.True(t, keyRow("esc", actClearFilter).in(helpPart(t, text, "Collections", headings)))
 	assert.NotContains(t, strings.Join(text, " "), "in the history, go back")
 }

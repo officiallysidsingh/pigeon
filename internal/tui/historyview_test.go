@@ -249,18 +249,35 @@ func TestHistoryFilter(t *testing.T) {
 	}, sidebar(m))
 	m = send(t, m, tea.PasteMsg{Content: "?"}).m
 	m = press(t, m, "enter", "down")
-	assert.Equal(t, []string{" /ORDERS?", "── 2026-11-30 ──", "> 14:05 500 POST /orders?d…  Create o…"}, sidebar(m),
+	assert.Equal(t, []string{" /ORDERS?  (esc clears)", "── 2026-11-30 ──", "> 14:05 500 POST /orders?d…  Create o…"}, sidebar(m),
 		"enter keeps the filter")
 	m = press(t, m, "/", "backspace", "backspace", "backspace", "backspace", "backspace", "backspace", "backspace")
 	m = typeText(t, m, "zzz")
 	m = press(t, m, "enter")
-	assert.Equal(t, []string{" /zzz", " No matches."}, sidebar(m))
+	assert.Equal(t, []string{" /zzz  (esc clears)", " No matches."}, sidebar(m))
 	m = press(t, m, "/", "esc")
 	assert.Len(t, sidebar(m), 5, "esc clears it")
 	m = press(t, m, "/")
 	m = send(t, m, tea.WindowSizeMsg{Width: 80, Height: 24}).m
 	assert.Equal(t, m.filterWidth(), m.hist.field.width)
 	assert.True(t, m.typing())
+}
+
+// TestEscClearsAKeptHistoryFilter: the first esc clears a filter kept with
+// enter and the next leaves the history, as in the tree.
+func TestEscClearsAKeptHistoryFilter(t *testing.T) {
+	m := press(t, wide(t, historyFake()), "H", "/")
+	m = typeText(t, m, "ORDERS")
+	m = press(t, m, "enter")
+	assert.Equal(t, " /ORDERS  (esc clears)", sidebar(m)[0])
+	assert.Contains(t, footer(m), "esc clear filter")
+	m = press(t, m, "esc")
+	assert.True(t, m.hist.on, "the history stays")
+	assert.Empty(t, m.hist.filter)
+	assert.Len(t, sidebar(m), 5, "every entry is back")
+	assert.NotContains(t, footer(m), "clear filter")
+	m = press(t, m, "esc")
+	assert.False(t, m.hist.on, "the next esc leaves the history")
 }
 
 func TestHistoryRowsFitThePane(t *testing.T) {
@@ -330,7 +347,7 @@ func TestHistoryFilterMatchesWhatARowCanShow(t *testing.T) {
 		assert.Contains(t, sidebar(got)[2], want, filter)
 	}
 	got := press(t, typeText(t, press(t, m, "/"), "list orders"), "enter")
-	assert.Equal(t, []string{" /list orders", "── 2026-11-29 ──", "> 23:59 200 GET /orde…"}, sidebar(got))
+	assert.Equal(t, []string{" /list orders  (esc)", "── 2026-11-29 ──", "> 23:59 200 GET /orde…"}, sidebar(got))
 }
 
 func TestHistoryHelpAndKeys(t *testing.T) {
