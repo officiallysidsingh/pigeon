@@ -330,7 +330,7 @@ func TestResponseScroll(t *testing.T) {
 	}
 	f.result = core.Result{Kind: core.KindREST, REST: &core.RESTResult{Status: 200, StatusText: "OK",
 		Body: []byte(strings.Join(b, "\r\n") + "\tend")}}
-	m := sendPlain(t, f)
+	m := press(t, sendPlain(t, f), "w") // the lines are cut, so that they scroll sideways
 	first := func(m Model) string { return trimAll(responsePane(m))[1] }
 	assert.Equal(t, "line", first(m))
 	m = press(t, m, "down", "j")
@@ -343,7 +343,7 @@ func TestResponseScroll(t *testing.T) {
 	assert.Equal(t, "line", first(m))
 	m = press(t, m, "end")
 	rows := trimAll(responsePane(m))
-	assert.Equal(t, "line "+strings.Repeat("x", 67), rows[len(rows)-1])
+	assert.Equal(t, "line "+strings.Repeat("x", 66)+"…", rows[len(rows)-1], "cut at the pane's edge")
 	m = press(t, m, "home")
 	assert.Equal(t, "line", first(m))
 	m = press(t, m, "G", "g")
@@ -351,7 +351,7 @@ func TestResponseScroll(t *testing.T) {
 
 	// long lines scroll sideways, no further than their end
 	m = press(t, m, "G", "right")
-	assert.True(t, strings.HasPrefix(trimAll(responsePane(m))[len(rows)-1], "xxxx"), "scrolled")
+	assert.True(t, strings.HasPrefix(trimAll(responsePane(m))[len(rows)-1], "…xxx"), "scrolled")
 	for range 40 {
 		m = press(t, m, "right")
 	}

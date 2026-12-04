@@ -85,6 +85,11 @@ const (
 	actRespPrev    = "previous response tab"
 	actRespNext    = "next response tab"
 	actZoom        = "expand the response to the whole window, or restore it"
+	actWrap        = "wrap long lines of the response, or cut them, for this session"
+	actSearch      = "search the tab for text; enter keeps the search, esc clears it"
+	actSearchNext  = "go to the next match of the search kept"
+	actSearchPrev  = "go to the previous match of the search kept"
+	actClearSearch = "clear the search kept; with none, stop looking up the method"
 	actYank        = "copy what the tab shows"
 	actExternal    = "edit the body in your editor"
 	actPick        = "pick a gRPC method"
@@ -192,6 +197,11 @@ var Keys = []KeyBinding{
 	{Keys: []string{"["}, Pane: paneResponse, Action: actRespPrev},
 	{Keys: []string{"]"}, Pane: paneResponse, Action: actRespNext, Hint: "tabs", HintKeys: "[ ]", Rank: 50, When: hasTabs},
 	{Keys: []string{"z"}, Pane: paneResponse, Action: actZoom, Hint: "expand", Rank: 53, When: canZoom, HintIn: zoomHint},
+	{Keys: []string{"esc"}, Pane: paneResponse, Action: actClearSearch, Hint: "clear search", Rank: 15, When: searchKept},
+	{Keys: []string{"n"}, Pane: paneResponse, Action: actSearchNext, Hint: "next/prev", HintKeys: "n/N", Rank: 16, When: searchKept},
+	{Keys: []string{"N"}, Pane: paneResponse, Action: actSearchPrev},
+	{Keys: []string{"/"}, Pane: paneResponse, Action: actSearch, Hint: "search", Rank: 54, When: hasLines},
+	{Keys: []string{"w"}, Pane: paneResponse, Action: actWrap, Hint: "wrap", Rank: 53, When: hasLines, HintIn: wrapHint},
 	{Keys: []string{"y"}, Pane: paneResponse, Action: actYank, Hint: "copy", Rank: 54, When: canCopy},
 	{Keys: []string{"o"}, Pane: paneResponse, Action: actRespReopen, Hint: "reopen", Rank: 21,
 		When: Model.viewingHistory, InHelp: Model.viewingHistory},
@@ -242,9 +252,14 @@ var actions = map[string]handler{
 	actBottom:      scrolling("bottom"),
 	actScrollL:     scrolling("left"),
 	actScrollR:     scrolling("right"),
-	actRespPrev:    func(m Model) (Model, tea.Cmd) { return m.turnResponse(-1), nil },
-	actRespNext:    func(m Model) (Model, tea.Cmd) { return m.turnResponse(1), nil },
+	actRespPrev:    func(m Model) (Model, tea.Cmd) { return m.turnTab(-1) },
+	actRespNext:    func(m Model) (Model, tea.Cmd) { return m.turnTab(1) },
 	actZoom:        func(m Model) (Model, tea.Cmd) { return m.toggleExpanded(), nil },
+	actSearch:      Model.startSearch,
+	actSearchNext:  func(m Model) (Model, tea.Cmd) { return m.stepSearch(1) },
+	actSearchPrev:  func(m Model) (Model, tea.Cmd) { return m.stepSearch(-1) },
+	actClearSearch: Model.escResponse,
+	actWrap:        func(m Model) (Model, tea.Cmd) { m.noWrap = !m.noWrap; return m, nil },
 	actYank:        Model.copyTab,
 	actExternal:    Model.openEditor,
 	actPick:        Model.pick,
@@ -333,6 +348,7 @@ type HintSet struct {
 // The filter and the name prompts also take the editing keys of FieldKeys.
 var DialogHints = []HintSet{
 	{Context: "filter", Hints: []string{"type to filter", "enter keep", "esc clear"}},
+	{Context: "search", Hints: []string{"type to search", "enter keep", "esc clear"}},
 	{Context: "name", Hints: []string{"enter confirm", "esc cancel"}},
 	{Context: "new-name", Hints: []string{"enter create", "esc cancel"}},
 	{Context: "kind", Hints: []string{"←/→ or r/g choose", "enter confirm", "esc cancel"}},

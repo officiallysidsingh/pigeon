@@ -289,8 +289,7 @@ func canScroll(m Model) bool {
 	case r.stream.phase != streamNone && r.tab == 0:
 		return r.stream.view.size() > r.stream.view.h
 	case r.answered():
-		vp := r.view.pages[r.tab].vp
-		return vp.TotalLineCount() > vp.Height()
+		return r.view.pages[r.tab].tall()
 	}
 	return false
 }
@@ -312,4 +311,20 @@ func zoomHint(m Model) string {
 		return "restore"
 	}
 	return "expand"
+}
+
+// searchKept reports whether a search is kept, for n and N to step through.
+func searchKept(m Model) bool { return m.resp.search.kept }
+
+// hasLines reports whether the response has lines of text to wrap: a
+// response, or a stream.
+func hasLines(m Model) bool { return m.resp.answered() || m.resp.stream.phase != streamNone }
+
+// wrapHint is what w is hinted as: it unwraps while lines are wrapped, and
+// wraps them while they are cut.
+func wrapHint(m Model) string {
+	if m.noWrap {
+		return "wrap"
+	}
+	return "unwrap"
 }

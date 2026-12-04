@@ -33,13 +33,14 @@ type response struct {
 	view      respView
 	tab       int // the page shown
 	stream    streamState
+	search    searchState
 }
 
 // respView is a response made ready to show, in the command that brought
 // it: formatting a large body takes a while. It has a page for each tab:
 // the body and the headers, or the gRPC message, headers and trailers.
 type respView struct {
-	pages  []pager
+	pages  []bodyView
 	labels []string
 	raw    string // the body, or the gRPC message, as y copies it
 	text   bool   // the body is text
@@ -89,7 +90,7 @@ func present(st styles, f failure) respView {
 	default:
 		lines = append(lines, highlight(st, ct, bodyText(text))...)
 	}
-	return respView{pages: []pager{newPager(lines), pairsPage(st, "headers", r.Headers)},
+	return respView{pages: []bodyView{newBody(lines), pairsPage(st, "headers", r.Headers)},
 		labels: []string{"Body", counted("Headers", len(r.Headers))}, raw: text, text: ok}
 }
 
@@ -155,19 +156,20 @@ func headerLines(headers []core.Pair) []string {
 
 // pairsPage is the page of a Headers or Trailers tab: a line for each of
 // pairs, or that there are none of what noun names.
-func pairsPage(st styles, noun string, pairs []core.Pair) pager {
+func pairsPage(st styles, noun string, pairs []core.Pair) bodyView {
 	if len(pairs) == 0 {
-		return newPager([]string{st.dim.Render("No " + noun + ".")})
+		return newBody([]string{st.dim.Render("No " + noun + ".")})
 	}
-	return newPager(headerLines(pairs))
+	return newBody(headerLines(pairs))
 }
 
 // sideStep is how many columns left and right scroll a long line.
 const sideStep = 8
 
-// pager is a scrollable view of lines: the response body or headers. It
-// wraps the Bubbles viewport, so that nothing else depends on the
-// component. Lines are not wrapped; long ones scroll sideways.
+// pager is a scrollable view of lines, for the help overlay and the
+// description of a setting. It wraps the Bubbles viewport, so that nothing
+// else depends on the component. Lines are cut, not wrapped. The response
+// is shown by a bodyView.
 type pager struct{ vp viewport.Model }
 
 // newPager holds lines; it takes the keys of Keys only, through its
@@ -196,8 +198,7 @@ func (p pager) View() []string {
 	return rows
 }
 
-// scroll moves p: by n lines down (up when negative), by a page, to the
-// top or bottom, or sideways.
+// scroll moves p: a line up or down, a page, or to the top or bottom.
 func (p pager) scroll(how string) pager {
 	switch how {
 	case "up":
@@ -212,10 +213,6 @@ func (p pager) scroll(how string) pager {
 		p.vp.GotoTop()
 	case "bottom":
 		p.vp.GotoBottom()
-	case "left":
-		p.vp.ScrollLeft(sideStep)
-	case "right":
-		p.vp.ScrollRight(sideStep)
 	}
 	return p
 }
@@ -247,8 +244,9 @@ func (m Model) turnResponse(n int) Model {
 func (m *Model) syncResponse() {
 	w, h := m.layout.Response.W-3, m.layout.Response.H-3
 	head := len(m.partialHead(w))
-	pages := make([]pager, len(m.resp.view.pages))
+	pages := make([]bodyView, len(m.resp.view.pages))
 	for i, p := range m.resp.view.pages {
+		p = p.reflow(m.st, w, !m.noWrap)
 		pages[i] = p.resize(w, h)
 		if i == 0 {
 			pages[i] = p.resize(w, max(h-head, 0)) // the body shares its page with the failure
@@ -256,7 +254,7 @@ func (m *Model) syncResponse() {
 	}
 	m.resp.view.pages = pages
 	if m.resp.stream.phase != streamNone {
-		m.resp.stream.view = m.resp.stream.view.fit(m.st, w, h)
+		m.resp.stream.view = m.resp.stream.view.fit(m.st, w, h, !m.noWrap)
 	}
 }
 
@@ -284,10 +282,57 @@ func (m Model) responseBody(w int) []string {
 			out = append(out, " "+l)
 		}
 	}
-	for _, l := range r.view.pages[r.tab].View() {
+	for _, l := range r.view.pages[r.tab].View(m.st) {
 		out = append(out, " "+l)
 	}
 	return out
+}
+
+// position says which part of a long response is in view, for the bottom
+// border of the pane: the lines of a page, or the messages of a stream. It
+// is empty when everything is in view.
+func (m Model) position() string {
+	s := m.resp.search
+	if s.prompt {
+		return s.f.View()
+	}
+	label := ""
+	if s.kept {
+		label = m.searchLabel()
+	}
+	if where := m.viewPosition(); where != "" {
+		label = strings.TrimPrefix(label+" · "+where, " · ")
+	}
+	if label == "" {
+		return ""
+	}
+	return m.st.dim.Render(label)
+}
+
+// viewPosition says which part of the tab shown is in view, or nothing when
+// all of it is.
+func (m Model) viewPosition() string {
+	r := m.resp
+	switch {
+	case r.stream.phase != streamNone && r.tab == 0:
+		return m.streamPosition()
+	case r.answered() && r.view.pages[r.tab].tall():
+		first, last, total := r.view.pages[r.tab].position()
+		return fmt.Sprintf("%s-%s of %s", thousands(first), thousands(last), thousands(total))
+	}
+	return ""
+}
+
+// streamPosition is the messages in view out of all that came, or nothing
+// when all of them are.
+func (m Model) streamPosition() string {
+	v := m.resp.stream.view
+	if !v.tall() {
+		return ""
+	}
+	base := m.resp.stream.win.Total() - len(v.counts) // the messages forgotten
+	first, last := base+v.messageAt(v.top)+1, base+v.messageAt(v.top+v.h-1)+1
+	return fmt.Sprintf("messages %s-%s of %s", thousands(first), thousands(last), thousands(m.resp.stream.win.Total()))
 }
 
 // sendingLine says what is running and for how long, with a spinner when

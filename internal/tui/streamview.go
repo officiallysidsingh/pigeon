@@ -2,8 +2,11 @@ package tui
 
 import (
 	"fmt"
+	"sort"
 	"time"
 	"unicode/utf8"
+
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
 )
@@ -16,20 +19,37 @@ type timeZone = *time.Location
 // that a new message costs only its own drawing; only the lines in view
 // are given to the pager.
 type streamView struct {
-	lines   []string // each kept message's lines: a blank line, a header, its JSON
-	counts  []int    // how many lines each kept message has, oldest first
-	dropped string   // the line saying how many messages were forgotten, if any
-	tail    []string // how the stream ended, after the messages, as last fitted
-	end     *failure // how it ended, which the tail is drawn from
-	gap     bool     // a blank line stands between the messages and the tail
-	top     int      // the first line in view
-	follow  bool     // the newest line stays in view
-	h       int      // how many lines are in view
-	pager   pager    // the lines in view
+	lines   []string   // each kept message's lines: a blank line, a header, its JSON
+	meta    []lineMeta // how wide each of the lines is, and where the cells of a long one are
+	counts  []int      // how many lines each kept message has, oldest first
+	dropped string     // the line saying how many messages were forgotten, if any
+	tail    []string   // how the stream ended, after the messages, as last fitted
+	end     *failure   // how it ended, which the tail is drawn from
+	gap     bool       // a blank line stands between the messages and the tail
+	top     int        // the first line in view
+	follow  bool       // the newest line stays in view
+	h       int        // how many lines are in view
+	pager   bodyView   // the lines in view
+	// While wrapped, rows are the lines broken to the width w, with spans
+	// saying where each row's text is, and rowCounts how many rows each
+	// kept message has; lineBase is how many lines were forgotten before
+	// the first one kept, so that the spans of the rest stay as they were.
+	wrapped   bool
+	w         int
+	rows      []string
+	spans     []span
+	rowCounts []int
+	lineBase  int
+	// While a search is on, query is its text, matches where it was found
+	// in the kept lines (their line numbers count from the first line ever
+	// kept, as the spans do) and cur the one in hand.
+	query   string
+	matches []match
+	cur     int
 }
 
 // newStreamView is the view of a stream with no messages, following.
-func newStreamView() streamView { return streamView{follow: true, pager: newPager(nil)} }
+func newStreamView() streamView { return streamView{follow: true, pager: newBody(nil)} }
 
 // entryLines draws the n-th message: a header with its number, time and
 // direction, then its JSON indented under it.
@@ -64,15 +84,77 @@ func streamMessageLines(st styles, text string) []string {
 // push adds a message's lines, forgets the lines of the drop oldest, and
 // notes that dropped messages are forgotten in all.
 func (v streamView) push(st styles, entry []string, drop, dropped int) streamView {
+	v = v.findIn(entry)
+	if v.wrapped {
+		rows, spans := wrapLines(st, entry, v.w, v.lineBase+len(v.lines))
+		v.rows, v.spans, v.rowCounts = append(v.rows, rows...), append(v.spans, spans...), append(v.rowCounts, len(rows))
+	}
 	v.lines = append(v.lines, entry...)
+	for _, l := range entry {
+		v.meta = append(v.meta, metaOf(l))
+	}
 	v.counts = append(v.counts, len(entry))
 	for range drop {
 		n := v.counts[0]
-		v.lines, v.counts = v.lines[n:], v.counts[1:]
-		v.top = max(v.top-n, 0)
+		v.lines, v.meta, v.counts, v.lineBase = v.lines[n:], v.meta[n:], v.counts[1:], v.lineBase+n
+		gone := n
+		if v.wrapped {
+			gone = v.rowCounts[0]
+			v.rows, v.spans, v.rowCounts = v.rows[gone:], v.spans[gone:], v.rowCounts[1:]
+		}
+		v.top = max(v.top-gone, 0)
 	}
+	v = v.forgetMatches()
 	if dropped > 0 {
 		v.dropped = st.dim.Render(fmt.Sprintf("%d earlier messages dropped", dropped))
+	}
+	return v
+}
+
+// findIn adds the matches of the search in entry, the lines of a message
+// about to be kept.
+func (v streamView) findIn(entry []string) streamView {
+	if v.query != "" {
+		v.matches = append(v.matches, offsetMatches(findMatches(plainLines(entry), v.query), v.lineBase+len(v.lines))...)
+	}
+	return v
+}
+
+// forgetMatches drops the matches in lines no longer kept, keeping the one
+// in hand where it is, or the nearest.
+func (v streamView) forgetMatches() streamView {
+	i := firstFrom(v.matches, v.lineBase)
+	v.matches = v.matches[i:]
+	v.cur = max(min(v.cur-i, len(v.matches)-1), 0)
+	return v
+}
+
+// offsetMatches is matches with n more on each line number.
+func offsetMatches(matches []match, n int) []match {
+	for i := range matches {
+		matches[i].line += n
+	}
+	return matches
+}
+
+// reveal scrolls the view to show mt: to the middle of the view if its row
+// is out of it, and sideways if the match is out of the cells shown. Having
+// scrolled, the view no longer follows the newest line unless it is at the
+// end.
+func (v streamView) reveal(mt match) streamView {
+	row := v.fromFlat(mt.line - v.lineBase)
+	if v.wrapped {
+		row = v.fromFlat(rowOfMatch(v.spans, mt, 0))
+	}
+	if row < v.top || row >= v.top+v.h {
+		v.top = row - v.h/2
+	}
+	bottom := max(v.size()-v.h, 0)
+	v.top = max(min(v.top, bottom), 0)
+	v.follow = v.top == bottom
+	if !v.wrapped {
+		at, width := textCells(ansi.Strip(v.lines[mt.line-v.lineBase]), mt)
+		v.pager.left = leftFor(at, width, v.pager.left, v.pager.w)
 	}
 	return v
 }
@@ -101,11 +183,11 @@ func (v streamView) tailLines(st styles, w int) []string {
 // messages, with no blank line before the first unless the note is there,
 // and the ending.
 func (v streamView) size() int {
-	n := len(v.lines) + len(v.tail)
+	n := len(v.flat()) + len(v.tail)
 	switch {
 	case v.dropped != "":
 		n++
-	case len(v.lines) > 0:
+	case len(v.flat()) > 0:
 		n--
 	}
 	return n
@@ -118,18 +200,146 @@ func (v streamView) line(i int) string {
 		return v.dropped
 	case v.dropped != "":
 		i--
-	case len(v.lines) > 0:
+	case len(v.flat()) > 0:
 		i++
 	}
-	if i < len(v.lines) {
-		return v.lines[i]
+	if i < len(v.flat()) {
+		return v.flat()[i]
 	}
-	return v.tail[i-len(v.lines)]
+	return v.tail[i-len(v.flat())]
+}
+
+// tall reports whether the view has more lines than it shows, and a
+// message to say which are in view.
+func (v streamView) tall() bool { return v.size() > v.h && len(v.counts) > 0 }
+
+// messageAt is which of the kept messages line i of the view belongs to,
+// the first for the note on dropped messages and the last for the ending.
+func (v streamView) messageAt(i int) int {
+	switch {
+	case v.dropped != "":
+		i--
+	case len(v.flat()) > 0:
+		i++
+	}
+	counts, n := v.flatCounts(), 0
+	for n < len(counts)-1 && i >= counts[n] {
+		i -= counts[n]
+		n++
+	}
+	return n
+}
+
+// flat is the lines the view scrolls: the rows the kept lines wrap to while
+// they are wrapped, or else the lines.
+func (v streamView) flat() []string {
+	if v.wrapped {
+		return v.rows
+	}
+	return v.lines
+}
+
+// flatCounts is how many of flat each kept message has.
+func (v streamView) flatCounts() []int {
+	if v.wrapped {
+		return v.rowCounts
+	}
+	return v.counts
+}
+
+// flatIndex is the place in flat of line i of the view, and fromFlat the
+// reverse: the view has the note on dropped messages before the messages,
+// or else leaves out the blank line before the first.
+func (v streamView) flatIndex(i int) int {
+	switch {
+	case v.dropped != "":
+		return i - 1
+	case len(v.flat()) > 0:
+		return i + 1
+	}
+	return i
+}
+
+func (v streamView) fromFlat(f int) int {
+	switch {
+	case v.dropped != "":
+		return f + 1
+	case len(v.flat()) > 0:
+		return f - 1
+	}
+	return f
+}
+
+// lineAt is the kept line that line i of the view is of, or is nearest to.
+func (v streamView) lineAt(i int) int {
+	f := max(min(v.flatIndex(i), len(v.flat())-1), 0)
+	if v.wrapped && len(v.spans) > 0 {
+		return v.spans[f].line - v.lineBase
+	}
+	return f
+}
+
+// rowOf is the line of the view that shows the start of the kept line.
+func (v streamView) rowOf(line int) int {
+	if !v.wrapped {
+		return max(v.fromFlat(line), 0)
+	}
+	f := sort.Search(len(v.spans), func(i int) bool { return v.spans[i].line-v.lineBase >= line })
+	return max(v.fromFlat(f), 0)
+}
+
+// layout wraps the kept lines to w cells, or stops wrapping them, keeping
+// the line at the top where it was. It does nothing when they are laid out
+// so already.
+func (v streamView) layout(st styles, w int, wrap bool) streamView {
+	wrap = wrap && w >= minWrap
+	if wrap == v.wrapped && (!wrap || w == v.w) {
+		return v
+	}
+	line := v.lineAt(v.top)
+	v.wrapped, v.w = wrap, w
+	v.rows, v.spans, v.rowCounts = nil, nil, nil
+	if wrap {
+		at := 0
+		for _, c := range v.counts {
+			rows, spans := wrapLines(st, v.lines[at:at+c], w, v.lineBase+at)
+			v.rows, v.spans, v.rowCounts = append(v.rows, rows...), append(v.spans, spans...), append(v.rowCounts, len(rows))
+			at += c
+		}
+	}
+	if v.flatIndex(v.top) >= 0 { // the note on dropped messages, at the very top, stays there
+		v.top = v.rowOf(line)
+	}
+	return v
+}
+
+// spanAt is where in its kept line the text of line i of the view is; the
+// note on dropped messages, the blank lines and the ending are of none.
+func (v streamView) spanAt(i int) span {
+	f := v.flatIndex(i)
+	switch {
+	case f < 0 || f >= len(v.flat()):
+		return span{-1, 0, -1}
+	case v.wrapped:
+		return v.spans[f]
+	}
+	return span{v.lineBase + f, 0, -1}
+}
+
+// metaAt is what is known of line i of the view: kept for a line of a
+// message, and measured, as they are short, for any other line and for a row
+// of one that is wrapped.
+func (v streamView) metaAt(i int) lineMeta {
+	if f := v.flatIndex(i); !v.wrapped && f >= 0 && f < len(v.meta) {
+		return v.meta[f]
+	}
+	return metaOf(v.line(i))
 }
 
 // fit shows h lines w cells wide: the newest when following, and gives
-// them to the pager.
-func (v streamView) fit(st styles, w, h int) streamView {
+// them to the pager. The lines are wrapped to w when wrap is set.
+func (v streamView) fit(st styles, w, h int, wrap bool) streamView {
+	v = v.layout(st, w, wrap)
 	v.h = h
 	v.tail = v.tailLines(st, w)
 	bottom := max(v.size()-h, 0)
@@ -138,11 +348,15 @@ func (v streamView) fit(st styles, w, h int) streamView {
 		v.top = bottom
 	}
 	shown := make([]string, 0, max(h, 0))
+	spans := make([]span, 0, max(h, 0))
+	meta := make([]lineMeta, 0, max(h, 0))
 	for i := v.top; i < min(v.top+h, v.size()); i++ {
-		shown = append(shown, v.line(i))
+		shown, spans, meta = append(shown, v.line(i)), append(spans, v.spanAt(i)), append(meta, v.metaAt(i))
 	}
+	left := v.pager.left // the lines in view stay where sideways scrolling put them
+	v.pager = bodyOf(shown, meta)
+	v.pager.left, v.pager.spans, v.pager.matches, v.pager.cur = left, spans, v.matches, v.cur
 	v.pager = v.pager.resize(w, h)
-	v.pager.vp.SetContentLines(shown)
 	return v
 }
 
@@ -177,10 +391,10 @@ func (v streamView) scroll(how string) streamView {
 // the messages, or the headers or trailers once it has ended.
 func (m Model) streamBody() []string {
 	r := m.resp
-	rows := r.stream.view.pager.View()
+	rows := r.stream.view.pager.View(m.st)
 	switch {
 	case r.tab > 0:
-		rows = r.view.pages[r.tab].View()
+		rows = r.view.pages[r.tab].View(m.st)
 	case r.stream.view.size() == 0 && r.stream.phase == streamEnded:
 		rows = []string{m.st.dim.Render("No messages.")}
 	case r.stream.view.size() == 0:

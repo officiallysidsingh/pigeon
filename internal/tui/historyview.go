@@ -272,10 +272,26 @@ func (m *Model) syncHistory() {
 	if at >= 0 {
 		m.hist.cursor = lines[at].entry
 	}
-	m.hist.offset = scroll(m.hist.offset, max(at, 0), len(lines), m.historyHeight())
-	if at > 0 && m.hist.offset == at && lines[at-1].entry < 0 {
-		m.hist.offset--
+	m.hist.offset = cueScroll(m.hist.offset, max(at, 0), len(lines), m.historyHeight())
+	if at > 0 && lines[at-1].entry < 0 && at-1 < m.hist.offset+min(m.hist.offset, 1) {
+		m.hist.offset = revealDate(m.hist.offset, at, len(lines), m.historyHeight())
 	}
+}
+
+// revealDate is the offset that shows the date line above line at, below
+// the cue if there is one, of n lines in a list h rows tall; the offset it
+// has now when that would put the selection out of view, or on the cue at
+// the bottom, which a list that short has no room to avoid.
+func revealDate(offset, at, n, h int) int {
+	want := max(at-2, 0)
+	below := 0
+	if h >= minCued {
+		below = max(min(n-want-h, 1), 0)
+	}
+	if at > want+h-1-below {
+		return offset
+	}
+	return want
 }
 
 // historyAt is the line of lines that shows the selected entry, or of the
@@ -360,10 +376,11 @@ func (m Model) historyBody(w int) []string {
 		return out
 	}
 	far := m.repeated(lines)
+	var list []string
 	for _, l := range lines[m.hist.offset:min(m.hist.offset+m.historyHeight(), len(lines))] {
-		out = append(out, m.historyLine(l, w, far))
+		list = append(list, m.historyLine(l, w, far))
 	}
-	return out
+	return append(out, cueRows(m.st, list, m.hist.offset, len(lines), w)...)
 }
 
 // historyLine draws a line of the history w cells wide: a date, or an

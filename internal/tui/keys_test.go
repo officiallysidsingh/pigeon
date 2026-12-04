@@ -20,7 +20,7 @@ func isBackgroundRequest(c tea.Cmd) bool {
 // sidebar it clears a kept filter and otherwise does what esc does
 // anywhere, and in the history it also goes back to the collections.
 func TestKeysTableMatchesHandlers(t *testing.T) {
-	shadows := map[string]bool{paneSidebar + " esc": true, paneHistory + " esc": true}
+	shadows := map[string]bool{paneSidebar + " esc": true, paneHistory + " esc": true, paneResponse + " esc": true}
 	panes := []string{paneAnywhere, paneName(PaneSidebar), paneName(PaneRequest), paneName(PaneResponse),
 		paneName(PaneHistory)}
 	used := map[string]bool{}

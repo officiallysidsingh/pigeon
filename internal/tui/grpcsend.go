@@ -80,7 +80,7 @@ func presentGRPC(st styles, res core.Result) respView {
 	if res.Outcome() == core.OutcomeErrorStatus {
 		lines, raw = statusLines(st, g)
 	}
-	return respView{pages: []pager{newPager(lines), pairsPage(st, "headers", g.Headers), pairsPage(st, "trailers", g.Trailers)},
+	return respView{pages: []bodyView{newBody(lines), pairsPage(st, "headers", g.Headers), pairsPage(st, "trailers", g.Trailers)},
 		labels: []string{"Message", counted("Headers", len(g.Headers)), counted("Trailers", len(g.Trailers))},
 		raw:    raw, text: true}
 }
