@@ -611,8 +611,10 @@ the history shows the URL that was used. See
 
 `ctrl+s` saves the request and finds out what kind of method it calls,
 showing `Discovering…` (`ctrl+x` cancels); a unary method is then sent as a
-REST request is, and recorded in the history. A request with no method says
-`Not sent:` `Pick a method first (ctrl+p).`
+REST request is, and recorded in the history. A request with nothing filled
+in asks for the server address first (`Not sent:` `The request has no server
+address. Select the target line and press enter.`); one with an address and no
+method says `Not sent:` `Pick a method first (ctrl+p).`
 
 The response's title shows the status and the time taken, as `OK · 12ms` (OK
 in green, any other code in red). Its tabs are **Message**, **Headers** and

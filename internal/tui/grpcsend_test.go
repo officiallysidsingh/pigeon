@@ -154,6 +154,23 @@ func TestUnaryNeedsAMethod(t *testing.T) {
 	assert.Equal(t, []string{"Not sent:", "Pick a method first (ctrl+p)."}, trimAll(responsePane(m)))
 }
 
+// TestSendAsksForTheAddressBeforeTheMethod: a gRPC request with nothing
+// filled in needs its server address first, then a method.
+func TestSendAsksForTheAddressBeforeTheMethod(t *testing.T) {
+	f := grpcFake()
+	f.reqs[notifyRef].GRPC.Service, f.reqs[notifyRef].GRPC.Target = "", ""
+	m := openREST(t, f, notifyRef)
+	f.calls = nil
+	m = press(t, m, "ctrl+s")
+	assert.Empty(t, f.calls)
+	assert.Equal(t, []string{"Not sent:", "The request has no server address. Select the target line and press", "enter."},
+		trimAll(responsePane(m)))
+	g := f.reqs[notifyRef].GRPC
+	g.Target = "localhost:50051"
+	m = press(t, openREST(t, f, notifyRef), "ctrl+s")
+	assert.Equal(t, []string{"Not sent:", "Pick a method first (ctrl+p)."}, trimAll(responsePane(m)))
+}
+
 func TestUnaryDiscoveryFailure(t *testing.T) {
 	f := grpcFake()
 	f.methodErr = errors.New(`unknown method "\x1b[2JNope"`)

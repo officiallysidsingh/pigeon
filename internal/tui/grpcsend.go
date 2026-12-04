@@ -13,8 +13,12 @@ import (
 	"github.com/officiallysidsingh/pigeon/internal/rpc"
 )
 
-// errPickMethod is why a gRPC request with no method is not sent.
-var errPickMethod = errors.New("pick a method first (ctrl+p)")
+// errPickMethod is why a gRPC request with no method is not sent, and
+// errNoTarget why one with no server address is not.
+var (
+	errPickMethod = errors.New("pick a method first (ctrl+p)")
+	errNoTarget   = errors.New("no server address")
+)
 
 // discoveringText is what the response pane says while the kind of a
 // gRPC method is found out.
@@ -34,8 +38,9 @@ type methodMsg struct {
 // request calls, which may discover it; a request with no method is not
 // sent.
 func (m Model) startCall() (Model, tea.Cmd) {
-	if g := m.open.ed.work.GRPC; g.Service == "" || g.Method == "" {
-		m, _ = m.setResponse(response{gen: m.resp.gen + 1, shown: true, err: errPickMethod})
+	g := m.open.ed.work.GRPC
+	if err := missingPart(g); err != nil {
+		m, _ = m.setResponse(response{gen: m.resp.gen + 1, shown: true, err: err})
 		return m, nil
 	}
 	m, ctx, gen, ok := m.begin(discoveringText)
@@ -55,6 +60,18 @@ func (m Model) startCall() (Model, tea.Cmd) {
 		return msg
 	}
 	return m, tea.Batch(call, m.tick(gen))
+}
+
+// missingPart is why the gRPC request g cannot be sent yet, if it cannot:
+// the server address comes first, then the method.
+func missingPart(g *core.GRPCSpec) error {
+	switch {
+	case strings.TrimSpace(g.Target) == "":
+		return errNoTarget
+	case g.Service == "" || g.Method == "":
+		return errPickMethod
+	}
+	return nil
 }
 
 // gotMethod goes on with send number gen: a unary method is sent as a
