@@ -523,7 +523,7 @@ func TestHintsSplitIntoKeysAndAction(t *testing.T) {
 	for _, c := range hintContexts() {
 		all = append(all, c.build(t).hints()...)
 	}
-	for _, k := range FieldKeys {
+	for _, k := range slices.Concat(FieldKeys, CellKeys) {
 		all = append(all, fieldHint(k))
 	}
 	require.Contains(t, all, keyless)

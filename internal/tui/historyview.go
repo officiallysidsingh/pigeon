@@ -2,9 +2,11 @@ package tui
 
 import (
 	"net/url"
+	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
 )
@@ -90,7 +92,7 @@ func (m Model) historyLines() []histLine {
 	date := ""
 	want := strings.ToLower(m.hist.filter)
 	for i, e := range m.hist.entries {
-		if !strings.Contains(strings.ToLower(entryText(m.zone, e)), want) {
+		if !strings.Contains(strings.ToLower(rowOf(m.zone, e).text()), want) {
 			continue
 		}
 		if d := e.At.In(m.zone).Format("2006-01-02"); d != date {
@@ -102,35 +104,102 @@ func (m Model) historyLines() []histLine {
 	return out
 }
 
-// entryText is how entry e reads: its time, then what was sent.
-func entryText(zone timeZone, e core.HistoryEntry) string {
-	return e.At.In(zone).Format("15:04") + "  " + entryLabel(e, false)
+// incomplete is the status a row shows for a call that did not complete,
+// and stopped the one it shows for a call the user cancelled.
+const (
+	incomplete = "ERR"
+	stopped    = "STOPPED"
+)
+
+// entryRow is what a row of the history says of an entry, every part made
+// safe to draw.
+type entryRow struct {
+	stamp  string // the local time it was sent
+	status string // how the call ended
+	method string // the method of a REST request; a gRPC call has none
+	addr   string // the path and query of the URL sent, or Service/Method
+	where  string // the host of the URL sent, or the gRPC target
+	whole  string // the gRPC service with its package
+	name   string // the name of the request as it was saved
 }
 
-// entryLabel is what e sent: the method and the path and query of the URL
-// sent, or the gRPC service and method; short leaves the service its last
-// name only.
-func entryLabel(e core.HistoryEntry, short bool) string {
-	if g := e.Sent.GRPC; g != nil {
-		service := g.Service
-		if short {
-			service = service[strings.LastIndex(service, ".")+1:]
-		}
-		return clean(service + "/" + g.Method)
+// rowOf is the row of e, its time in zone.
+func rowOf(zone timeZone, e core.HistoryEntry) entryRow {
+	row := entryRow{stamp: e.At.In(zone).Format("15:04"), status: entryStatus(e.Result), name: clean(e.Saved.Name)}
+	switch g, r := e.Sent.GRPC, e.Sent.REST; {
+	case g != nil:
+		row.addr = clean(g.Service[strings.LastIndex(g.Service, ".")+1:] + "/" + g.Method)
+		row.where, row.whole = clean(g.Target), clean(g.Service)
+	case r != nil:
+		host, path := sentAddress(r.URL)
+		row.method, row.where, row.addr = clean(r.Method), clean(host), clean(path)
 	}
-	r := e.Sent.REST
-	if r == nil {
-		return ""
-	}
-	return clean(r.Method + " " + sentPath(r.URL))
+	return row
 }
 
-// sentPath is the path and query of raw, an address sent, or raw as it is
-// when it is not a full address.
-func sentPath(raw string) string {
+// entryStatus is how a call ended, as a row says it: the status of the
+// response, the gRPC status code, STOPPED when the user cancelled it, as
+// the result's reason says, which a server's own CANCELLED status is not
+// to be taken for, or ERR when it did not complete otherwise.
+func entryStatus(res core.Result) string {
+	switch {
+	case res.Err != "" && res.Reason == core.ReasonCanceled:
+		return stopped
+	case res.Err != "":
+	case res.REST != nil && res.REST.Status > 0:
+		return strconv.Itoa(res.REST.Status)
+	case res.GRPC != nil && res.GRPC.Code != "":
+		return clean(res.GRPC.Code)
+	}
+	return incomplete
+}
+
+// outcomeStyle is the style of a row's status: of its class for a
+// response, of OK or of any other gRPC status, the failure's for a call
+// that did not complete, and plain text for one the user cancelled, which
+// is no failure. The text says the same without colour.
+func (st styles) outcomeStyle(res core.Result) lipgloss.Style {
+	switch status := entryStatus(res); {
+	case status == stopped:
+		return st.text
+	case status == incomplete:
+		return st.failed
+	case res.REST != nil:
+		return st.statusStyle(res.REST.Status)
+	}
+	return st.codeStyle(res)
+}
+
+// brief is what the row called, as short as rows say it: the method and
+// the path, or the gRPC service and method.
+func (r entryRow) brief() string { return strings.TrimSpace(r.method + " " + r.addr) }
+
+// target is what follows the status and the method: the path, or the
+// service and method; with far set, where it was sent comes first, the
+// host or the gRPC target.
+func (r entryRow) target(far bool) string {
+	switch {
+	case !far || r.where == "":
+		return r.addr
+	case r.method == "":
+		return r.where + " " + r.addr
+	}
+	return r.where + r.addr
+}
+
+// text is everything a row can show of the entry, which is what the
+// filter matches: a narrow pane cuts a row, but not what finds it.
+func (r entryRow) text() string {
+	return strings.Join([]string{r.stamp, r.status, r.brief(), r.where, strings.TrimSpace(r.method + " " + r.target(true)),
+		r.whole, r.name}, " ")
+}
+
+// sentAddress is the host of raw, an address sent, and its path and query;
+// raw as it is, and no host, when it is not a full address.
+func sentAddress(raw string) (host, path string) {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" {
-		return raw
+		return "", raw
 	}
 	p := u.EscapedPath()
 	if p == "" {
@@ -139,7 +208,46 @@ func sentPath(raw string) string {
 	if u.RawQuery != "" {
 		p += "?" + u.RawQuery
 	}
-	return p
+	return u.Host, p
+}
+
+// repeated finds the rows of lines that would read the same though they
+// went to different places: the same method and path on two hosts, or the
+// same gRPC method on two targets. It holds what such rows have in common.
+func (m Model) repeated(lines []histLine) map[string]bool {
+	seen, out := map[string]string{}, map[string]bool{}
+	for _, l := range lines {
+		if l.entry < 0 {
+			continue
+		}
+		r := rowOf(m.zone, m.hist.entries[l.entry])
+		if where, ok := seen[r.brief()]; ok && where != r.where {
+			out[r.brief()] = true
+		}
+		seen[r.brief()] = r.where
+	}
+	return out
+}
+
+// minNameWidth is the least of a request's name a row shows when it cannot
+// show all of it: less than that, the name is left out.
+const minNameWidth = 6
+
+// shareRoom divides room cells of a row between what was called, target
+// cells wide, and the request's name, name cells wide, with two spaces
+// between them. Both in full when they fit. Otherwise the name gets half,
+// or what the target leaves when that is more, and the target is cut to
+// the rest; a name that would be left with too little is not shown, and
+// the target has the room.
+func shareRoom(room, target, name int) (targetW, nameW int) {
+	if name == 0 || target+2+name <= room {
+		return room, name
+	}
+	nameW = min(name, max((room-2)/2, room-2-target))
+	if nameW < min(name, minNameWidth) {
+		return room, 0
+	}
+	return room - 2 - nameW, nameW
 }
 
 // historyHeight is how many lines the history shows.
@@ -252,30 +360,35 @@ func (m Model) historyBody(w int) []string {
 		}
 		return out
 	}
+	far := m.repeated(lines)
 	for _, l := range lines[m.hist.offset:min(m.hist.offset+m.historyHeight(), len(lines))] {
-		out = append(out, m.historyLine(l, w))
+		out = append(out, m.historyLine(l, w, far))
 	}
 	return out
 }
 
 // historyLine draws a line of the history w cells wide: a date, or an
-// entry, marked when selected, in the error style when its call failed.
-func (m Model) historyLine(l histLine, w int) string {
+// entry, marked when selected. An entry reads as its time, how the call
+// ended, the method and what was called, then the request's name, dimmed,
+// where there is room. How it ended is always there as text, in the colour
+// of its class. The rows of far say where they were sent too.
+func (m Model) historyLine(l histLine, w int, far map[string]bool) string {
 	if l.entry < 0 {
 		return m.st.dim.Render("── " + l.date + " ──")
 	}
 	e := m.hist.entries[l.entry]
-	stamp := e.At.In(m.zone).Format("15:04")
-	label := entryLabel(e, false)
-	if room := w - 2 - len(stamp) - 2; displayWidth(label) > room {
-		label = entryLabel(e, true)
+	r := rowOf(m.zone, e)
+	text := m.st.stamp.Render(r.stamp) + " " + m.st.outcomeStyle(e.Result).Render(r.status)
+	if r.method != "" {
+		text += " " + m.st.method(r.method).Render(r.method)
 	}
-	text := m.st.stamp.Render(stamp) + "  " + label
-	if r := e.Sent.REST; r != nil {
-		text = m.st.stamp.Render(stamp) + "  " + m.st.method(r.Method).Render(clean(r.Method)) + " " + clean(sentPath(r.URL))
+	target := r.target(far[r.brief()])
+	targetW, nameW := shareRoom(w-2-displayWidth(text)-1, displayWidth(target), displayWidth(r.name))
+	if target != "" && targetW > 0 {
+		text += " " + truncate(target, targetW)
 	}
-	if e.Result.Outcome() != core.OutcomeOK {
-		text = m.st.failed.Render(stamp + "  " + label)
+	if nameW > 0 {
+		text += "  " + m.st.dim.Render(truncate(r.name, nameW))
 	}
 	if l.entry != m.hist.cursor {
 		return fit("  "+text, w)

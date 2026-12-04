@@ -230,3 +230,103 @@ func TestNewHistoryEntryWithoutResponse(t *testing.T) {
 	require.Nil(t, e.Result.GRPC)
 	require.Equal(t, "boom ***", e.Result.Err)
 }
+
+// TestNewHistoryEntryMasksURLPasswords: the password of a URL's userinfo
+// is *** in what history keeps, as saved and as sent, while the request
+// that is sent, and the one given, keep it.
+func TestNewHistoryEntryMasksURLPasswords(t *testing.T) {
+	scope := core.NewScope(nil, nil, []core.Variable{{Name: "pw", Value: "hunter2"}, {Name: "user", Value: "ann"}})
+	for name, tt := range map[string]struct {
+		url, saved, sent string
+	}{
+		"password":         {"http://ann:hunter2@127.0.0.1:8080/x?a=b", "http://ann:***@127.0.0.1:8080/x?a=b", "http://ann:***@127.0.0.1:8080/x?a=b"},
+		"percent-encoded":  {"http://ann:p%40ss@127.0.0.1/x", "http://ann:***@127.0.0.1/x", "http://ann:***@127.0.0.1/x"},
+		"raw @":            {"http://ann:p@ss@127.0.0.1/x", "http://ann:***@127.0.0.1/x", "http://ann:***@127.0.0.1/x"},
+		"no scheme":        {"ann:hunter2@127.0.0.1/x", "ann:***@127.0.0.1/x", "http://ann:***@127.0.0.1/x"},
+		"two slashes":      {"//ann:hunter2@127.0.0.1/x", "//ann:***@127.0.0.1/x", "http://ann:***@127.0.0.1/x"},
+		"not a URL":        {"http://ann:hunter2@127.0.0.1:port/%zz", "http://ann:***@127.0.0.1:port/%zz", "http://ann:***@127.0.0.1:port/%zz"},
+		"a variable":       {"http://{{user}}:{{pw}}@127.0.0.1/", "http://{{user}}:{{pw}}@127.0.0.1/", "http://ann:***@127.0.0.1/"},
+		"half a variable":  {"http://ann:x{{pw}}@127.0.0.1/", "http://ann:***@127.0.0.1/", "http://ann:***@127.0.0.1/"},
+		"no password":      {"http://ann@127.0.0.1/", "http://ann@127.0.0.1/", "http://ann@127.0.0.1/"},
+		"empty password":   {"http://ann:@127.0.0.1/", "http://ann:@127.0.0.1/", "http://ann:@127.0.0.1/"},
+		"@ in the path":    {"http://127.0.0.1:80/a:b@c", "http://127.0.0.1:80/a:b@c", "http://127.0.0.1:80/a:b@c"},
+		"@ in the query":   {"http://127.0.0.1?x=a:b@c", "http://127.0.0.1?x=a:b@c", "http://127.0.0.1?x=a:b@c"},
+		"a URL in a query": {"127.0.0.1/go?to=http://a:b@c/", "127.0.0.1/go?to=http://a:b@c/", "http://127.0.0.1/go?to=http://a:b@c/"},
+	} {
+		saved := core.NewREST("get")
+		saved.REST.URL = tt.url
+		resolved, err := core.Resolve(saved, core.Auth{Type: core.AuthNone}, scope)
+		require.NoError(t, err, name)
+		wire := resolved.Request.REST.URL
+		e := core.NewHistoryEntry("id", histAt, "r", "", saved, resolved, core.Result{Kind: core.KindREST})
+		require.Equal(t, tt.saved, e.Saved.REST.URL, name)
+		require.Equal(t, tt.sent, e.Sent.REST.URL, name)
+		require.Equal(t, tt.url, saved.REST.URL, name+": the request given is not changed")
+		require.Equal(t, wire, resolved.Request.REST.URL, name+": nor the one sent")
+		require.Equal(t, tt.saved != tt.url || tt.sent != wire, strings.Contains(e.Sent.REST.URL, "***"), name)
+	}
+}
+
+func TestNewHistoryEntryMasksAURLPasswordInTheResult(t *testing.T) {
+	// raw and percent-encoded, in the error and wherever it is echoed
+	saved := core.NewREST("get")
+	saved.REST.URL = "http://ann:p%40ss@127.0.0.1/x"
+	resolved, err := core.Resolve(saved, core.Auth{Type: core.AuthNone}, core.NewScope(nil, nil, nil))
+	require.NoError(t, err)
+	require.Equal(t, "http://ann:p%40ss@127.0.0.1/x", resolved.Request.REST.URL, "what is sent keeps it")
+	// and the header net/http makes of it, with and without its scheme
+	basic := base64.StdEncoding.EncodeToString([]byte("ann:p@ss"))
+	require.ElementsMatch(t, []string{"p%40ss", "p@ss", basic, "Basic " + basic}, resolved.Secrets)
+	res := core.Result{Kind: core.KindREST, Err: `Get "http://ann:p%40ss@127.0.0.1/x": no p@ss`,
+		REST: &core.RESTResult{Status: 401, Body: []byte("bad p@ss"),
+			Headers: []core.Pair{{Name: "X-Echo", Value: "Basic " + basic, Enabled: true}, {Name: "X-Raw", Value: basic, Enabled: true}}}}
+	e := core.NewHistoryEntry("id", histAt, "r", "", saved, resolved, res)
+	b, err := json.Marshal(e)
+	require.NoError(t, err)
+	require.NotContains(t, string(b), "p%40ss")
+	require.NotContains(t, string(b), "p@ss")
+	require.Equal(t, `Get "http://ann:***@127.0.0.1/x": no ***`, e.Result.Err)
+	require.Equal(t, "bad ***", string(e.Result.REST.Body))
+	require.NotContains(t, string(b), basic)
+	require.Equal(t, []core.Pair{{Name: "X-Echo", Value: "***", Enabled: true}, {Name: "X-Raw", Value: "***", Enabled: true}},
+		e.Result.REST.Headers)
+
+	// a password that is no valid percent-encoding is one as it is written
+	saved.REST.URL = "http://ann:100%@127.0.0.1/x"
+	resolved, err = core.Resolve(saved, core.Auth{Type: core.AuthNone}, core.NewScope(nil, nil, nil))
+	require.NoError(t, err)
+	require.Equal(t, []string{"100%"}, resolved.Secrets, "such a URL is not sent, so no header is made of it")
+
+	// the user is decoded as the password is
+	saved.REST.URL = "http://a%20nn:pw@127.0.0.1/x"
+	resolved, err = core.Resolve(saved, core.Auth{Type: core.AuthNone}, core.NewScope(nil, nil, nil))
+	require.NoError(t, err)
+	basic = base64.StdEncoding.EncodeToString([]byte("a nn:pw"))
+	require.Equal(t, []string{"pw", basic, "Basic " + basic}, resolved.Secrets)
+	saved.REST.URL = "http://a%zz:pw@127.0.0.1/x"
+	resolved, err = core.Resolve(saved, core.Auth{Type: core.AuthNone}, core.NewScope(nil, nil, nil))
+	require.NoError(t, err)
+	require.Equal(t, []string{"pw"}, resolved.Secrets)
+}
+
+func TestNewHistoryEntryMasksAGRPCTargetPassword(t *testing.T) {
+	for target, want := range map[string]string{
+		"ann:hunter2@127.0.0.1:50051":        "ann:***@127.0.0.1:50051",
+		"dns://ann:hunter2@127.0.0.1/svc:80": "dns://ann:***@127.0.0.1/svc:80",
+		"127.0.0.1:50051":                    "127.0.0.1:50051",
+		"dns:///127.0.0.1:50051":             "dns:///127.0.0.1:50051",
+	} {
+		saved := core.NewGRPC("call")
+		saved.GRPC.Target = target
+		resolved, err := core.Resolve(saved, core.Auth{Type: core.AuthNone}, core.NewScope(nil, nil, nil))
+		require.NoError(t, err, target)
+		e := core.NewHistoryEntry("id", histAt, "r", "", saved, resolved, core.Result{Kind: core.KindGRPC, Err: "no hunter2"})
+		require.Equal(t, want, e.Saved.GRPC.Target, target)
+		require.Equal(t, want, e.Sent.GRPC.Target, target)
+		require.Equal(t, target, resolved.Request.GRPC.Target, target)
+		require.Equal(t, want != target, e.Result.Err == "no ***", target)
+	}
+	// an entry of a request with neither part is kept as it is
+	e := core.NewHistoryEntry("id", histAt, "r", "", core.Request{Name: "n"}, core.Resolved{Request: core.Request{Name: "n"}}, core.Result{})
+	require.Equal(t, core.Request{Name: "n"}, e.Saved)
+}

@@ -19,8 +19,8 @@ type editing struct {
 	area    area   // the text area, when multi
 	initial string // the widget's text when it opened
 	orig    string // the value before editing
-	// fresh marks the name of a table row that was just added: the row is
-	// removed again if editing ends with the name still empty.
+	// fresh marks a cell of a table row that was just added: the row is
+	// removed again if editing ends with every cell of it still empty.
 	fresh bool
 }
 
@@ -153,22 +153,24 @@ func EditCommands() []string { return slices.Clone(editCommands) }
 
 // editKey handles a key while a field or the text area is being edited. In
 // a field enter stops editing and keeps the text, esc stops and puts back
-// what the field held when editing began, and tab does nothing. In the
-// text area esc stops and keeps the text. The commands still work, but
-// ctrl+e in a field, where it edits as every other key does.
+// what the field held when editing began, and the keys of CellKeys go from
+// cell to cell of a table and do nothing elsewhere. In the text area esc
+// stops and keeps the text. The commands still work, but ctrl+e in a
+// field, where it edits as every other key does.
 func (m Model) editKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	e, _ := m.ed()
 	k := msg.String()
 	if e.edit.multi {
 		return m.areaKey(msg, k)
 	}
+	step, steps := cellSteps[k]
 	switch {
 	case k == "esc":
 		return m.cancelEdit(), nil
 	case k == "enter":
 		return m.stopEdit(), nil
-	case k == "tab":
-		return m, nil
+	case steps:
+		return m.stepCell(step)
 	case k != lineEndKey && slices.Contains(editCommands, k):
 		return m.bound(k)
 	}
@@ -195,12 +197,19 @@ func (m Model) cancelEdit() Model {
 	return m
 }
 
-// endEdit stops editing. A row that was just added and still has no name
-// is removed, with nothing to undo: it was never a row of the request.
+// unfilled reports whether the cell being edited is of a row that was just
+// added and has nothing in any cell yet.
+func (e editor) unfilled() bool {
+	s := e.edit.at
+	return e.edit.fresh && rowEmpty(gridOf(&e.work, s.what), s.i)
+}
+
+// endEdit stops editing. A row that was just added and is still empty is
+// removed, with nothing to undo: it was never a row of the request.
 func (e editor) endEdit() editor {
-	s, fresh := e.edit.at, e.edit.fresh
+	s, drop := e.edit.at, e.unfilled()
 	e.edit = editing{}
-	if !fresh || gridOf(&e.work, s.what).cell(s.i, 0) != "" {
+	if !drop {
 		return e
 	}
 	return e.change(func(r *core.Request) { gridOf(r, s.what).remove(s.i) }).fix()
@@ -243,10 +252,15 @@ func (m Model) stopEdit() Model {
 	return m
 }
 
-// editHints is what the footer shows while editing.
+// editHints is what the footer shows while editing: the text area's keys,
+// those of a table cell, or those of any other field.
 func (m Model) editHints() []string {
-	if e, _ := m.ed(); e.edit.multi {
+	e, _ := m.ed()
+	switch {
+	case e.edit.multi:
 		return dialogHints("text")
+	case e.edit.at.kind == stopRow:
+		return dialogHints("cell")
 	}
 	return dialogHints("edit")
 }

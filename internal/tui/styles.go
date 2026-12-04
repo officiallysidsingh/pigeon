@@ -39,7 +39,7 @@ type styles struct {
 	// The sequence that starts a {{variable}} that has no value: the
 	// unresolved colour, underlined.
 	underlined string
-	// A history entry whose call failed.
+	// The status of a history entry whose call did not complete.
 	failed lipgloss.Style
 	// A stream message sent and received, and its time.
 	sent, received, stamp lipgloss.Style

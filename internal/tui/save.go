@@ -75,12 +75,12 @@ func (m Model) save(then afterSave) (Model, tea.Cmd) {
 
 // startSave saves the open request's working copy, as change number gen,
 // and reads the tree again. Every save of a request goes through here, so
-// this is where a row just added whose name is still being typed, and is
-// empty, is dropped: it is never in the file. When nothing else was
+// this is where a row just added that is still being typed, and is empty,
+// is dropped: it is never in the file. When nothing else was
 // changed there is nothing to save, and then is done at once.
 func (m Model) startSave(then afterSave, quit bool) (Model, tea.Cmd) {
 	e, _ := m.ed()
-	if e.edit.fresh && e.widgetValue() == "" {
+	if e.unfilled() {
 		m.setEd(e.endEdit())
 	}
 	if !m.modified() {

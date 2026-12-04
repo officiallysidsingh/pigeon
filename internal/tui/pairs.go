@@ -167,6 +167,73 @@ func (e editor) addRow() editor {
 	return e
 }
 
+// rowEmpty reports whether every cell of row i of g is empty.
+func rowEmpty(g grid, i int) bool {
+	for c := range g.cols() {
+		if g.cell(i, c) != "" {
+			return false
+		}
+	}
+	return true
+}
+
+// cellAfter is the cell n places on from cell col of row i of g, in
+// reading order, and whether there is one: none before the first cell or
+// after the last.
+func cellAfter(g grid, i, col, n int) (row, cell int, ok bool) {
+	at := i*g.cols() + col + n
+	return at / g.cols(), at % g.cols(), at >= 0 && at < g.rows()*g.cols()
+}
+
+// stepCell does what tab (n = 1) or shift+tab (n = -1) does while a field
+// is being edited. In a cell of a table it keeps the text and edits the
+// next cell, or the one before; from the first cell there is nowhere to go
+// back to, and from the last cell of the last row it adds a row and edits
+// its name, unless the row left is empty, where it stops editing as enter
+// does. In any other field it does nothing.
+func (m Model) stepCell(n int) (Model, tea.Cmd) {
+	e, _ := m.ed()
+	s := e.edit.at
+	if s.kind != stopRow {
+		return m, nil
+	}
+	g := gridOf(&e.work, s.what)
+	row, col, ok := cellAfter(g, s.i, e.edit.col, n)
+	switch {
+	case ok:
+		m.setEd(m.editCell(e, row, col))
+		return m, nil
+	case n < 0:
+		return m, nil
+	case rowEmpty(g, s.i):
+		return m.stopEdit(), nil
+	}
+	return m.stopEdit().addRow()
+}
+
+// editCell stops editing the cell of e being edited, keeping its text, and
+// edits cell col of row row of the same table. A row just added stays so
+// while the editing is in it, and is dropped, if it is empty, when the
+// editing leaves it. The focus goes to the row by what it is, not by how
+// far away it was: dropping a row moves the rows and the focus with them.
+func (m Model) editCell(e editor, row, col int) editor {
+	s, fresh := e.edit.at, e.edit.fresh
+	if row == s.i {
+		e.edit = editing{}
+	} else {
+		rows := gridOf(&e.work, s.what).rows()
+		e, fresh = e.endEdit(), false
+		if row > s.i && gridOf(&e.work, s.what).rows() < rows {
+			row-- // the row left was dropped: those below moved up
+		}
+	}
+	e.focus = slices.Index(e.stops(), stop{kind: stopRow, what: s.what, i: row})
+	e.col = col
+	e = m.openField(e)
+	e.edit.fresh = fresh
+	return e
+}
+
 // removed is a row taken out of a table, kept so that it can be put back:
 // the table, where the row was, and the row.
 type removed struct {
@@ -269,15 +336,31 @@ func (m Model) tableRow(e editor, i int, s stop, w int) string {
 	line := " " + mark + " "
 	for c, cw := range cellWidths(g.cols(), w) {
 		focused := e.focus == i && e.col == c
-		text := fit(m.vars(clean(g.cell(s.i, c))), cw-2)
+		text := m.cellText(g, s.i, c, cw-2, focused)
 		if focused && e.edit.on {
 			text = e.edit.line.View()
-		} else {
-			text = m.st.element(text, focused)
 		}
 		line += gutter(focused) + text + " "
 	}
 	return line
+}
+
+// unnamedText stands in the name cell of a row that has text and no name.
+// Such a row is the user's and is kept, but nothing is sent for it.
+const unnamedText = "no name, not sent"
+
+// cellText draws cell c of row i of g, w cells wide. The name of a row
+// that has other text and no name is unnamedText, dimmed: it is only
+// drawn, never the cell's text.
+func (m Model) cellText(g grid, i, c, w int, focused bool) string {
+	_, named := g.(marks)
+	if named && c == 0 && g.cell(i, 0) == "" && !rowEmpty(g, i) {
+		if focused {
+			return m.st.element(fit(unnamedText, w), true)
+		}
+		return m.st.dim.Render(fit(unnamedText, w))
+	}
+	return m.st.element(fit(m.vars(clean(g.cell(i, c))), w), focused)
 }
 
 // emptyLine draws an empty table.

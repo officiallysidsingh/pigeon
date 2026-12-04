@@ -238,6 +238,12 @@ type changeSpec struct {
 	// fresh marks a request made new, whose URL or target is edited as
 	// soon as it opens.
 	fresh bool
+	// note, when set, is what the footer says once run has been done; it
+	// is asked after run, in the same command.
+	note func() string
+	// hides puts the history away once the change starts: not before the
+	// open request has been saved, so that a save refused leaves it shown.
+	hides bool
 }
 
 // change runs c, then reads the tree again, as tree number gen. A failure
@@ -250,19 +256,26 @@ func change(b Backend, c changeSpec, gen int) tea.Cmd {
 		}
 		t := reload(b, ref, c.open, gen)
 		t.change, t.from, t.fresh = true, c.from, c.fresh
+		if c.note != nil {
+			t.note = c.note()
+		}
 		return t
 	}
 }
 
 // startChange issues c, after leaving an open stream and saving the open
-// request when c works on it. Until its result arrives no other change
-// starts.
+// request when c works on it. A copy leaves the stream open, and the edits
+// made while it is cannot be saved yet: the copy is then of the request as
+// it was last saved. Until the result of c arrives no other change starts.
 func (m Model) startChange(c changeSpec) (Model, tea.Cmd) {
 	if m.streamBusy() && m.affects(c) {
 		return m.leave(pendingAction{run: func(m Model) (Model, tea.Cmd) { return m.startChange(c) }, needsOpen: true})
 	}
-	if c.target != "" && m.isOpen(c.target) && m.modified() {
+	if c.target != "" && m.isOpen(c.target) && m.modified() && !m.streaming() {
 		return m.save(func(m Model) (Model, tea.Cmd) { return m.startChange(c) })
+	}
+	if c.hides {
+		m, _ = m.hideHistory()
 	}
 	m.busy = true
 	m.gen++
@@ -618,7 +631,12 @@ func (m Model) rename() (Model, tea.Cmd) {
 	return m, nil
 }
 
-// duplicate copies the selected request.
+// copiedStaleText is what the footer says of a copy made of a request
+// whose edits could not be saved first, because its stream is open.
+const copiedStaleText = "Copied as last saved; the edits here are not saved while the stream is open."
+
+// duplicate copies the selected request: as it was last saved when it is
+// open with edits and its stream is open, which the footer then says.
 func (m Model) duplicate() (Model, tea.Cmd) {
 	r, ok := m.selected()
 	switch {
@@ -628,9 +646,12 @@ func (m Model) duplicate() (Model, tea.Cmd) {
 		m.message = "only requests can be duplicated"
 		return m, nil
 	}
-	b := m.backend
+	b, note := m.backend, ""
+	if m.isOpen(r.ref) && m.modified() && m.streaming() {
+		note = copiedStaleText
+	}
 	return m.startChange(changeSpec{run: func() (store.Ref, error) { return b.Duplicate(r.ref) }, target: r.ref,
-		copies: true})
+		copies: true, note: func() string { return note }})
 }
 
 // move asks where to move the selected request or folder.

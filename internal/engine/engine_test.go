@@ -395,3 +395,44 @@ func put(t *testing.T, rel, content string) {
 	require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o700))
 	require.NoError(t, os.WriteFile(p, []byte(content), 0o600))
 }
+
+// TestURLPasswordIsKeptOutOfHistory: the password of a URL's user
+// information is sent as it is, and is *** in the history file, in both
+// copies of the request and in the error, raw or percent-encoded.
+func TestURLPasswordIsKeptOutOfHistory(t *testing.T) {
+	s := newStore(t)
+	col := seed(t, s, core.Collection{})
+	ref := create(t, s, col, restReq("get", "http://ann:p%40ss@127.0.0.1:1/x"))
+	fake := &fakeSender{res: core.Result{Kind: core.KindREST,
+		Err: `Get "http://ann:p%40ss@127.0.0.1:1/x": refused p@ss`}}
+	var logs bytes.Buffer
+	e := &engine.Engine{Store: s, REST: fake, Log: slog.New(slog.NewTextHandler(&logs, nil))}
+
+	p, res, err := e.Send(context.Background(), engine.SendOptions{Ref: ref})
+	require.NoError(t, err)
+	require.Equal(t, "http://ann:p%40ss@127.0.0.1:1/x", fake.got.REST.URL, "what is sent keeps it")
+	require.Equal(t, "http://ann:p%40ss@127.0.0.1:1/x", p.Saved.REST.URL)
+	require.Equal(t, `Get "http://ann:***@127.0.0.1:1/x": refused ***`, res.Err)
+	require.NotContains(t, logs.String(), "p@ss")
+	require.NotContains(t, logs.String(), "p%40ss")
+
+	entries, err := s.History(0)
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	require.Equal(t, "http://ann:***@127.0.0.1:1/x", entries[0].Saved.REST.URL)
+	require.Equal(t, "http://ann:***@127.0.0.1:1/x", entries[0].Sent.REST.URL)
+	require.Equal(t, res.Err, entries[0].Result.Err)
+	files, err := filepath.Glob(filepath.Join(root, "history", "*.jsonl"))
+	require.NoError(t, err)
+	require.Len(t, files, 1)
+	raw, err := os.ReadFile(files[0])
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), "p@ss")
+	require.NotContains(t, string(raw), "p%40ss")
+	require.Contains(t, string(raw), "ann:***@127.0.0.1")
+
+	// the request's own file is as the user wrote it
+	saved, err := s.LoadRequest(ref)
+	require.NoError(t, err)
+	require.Equal(t, "http://ann:p%40ss@127.0.0.1:1/x", saved.REST.URL)
+}

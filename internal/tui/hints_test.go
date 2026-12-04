@@ -111,10 +111,10 @@ func hintContexts() []hintContext {
 		{"history list, empty", func(t *testing.T) Model { return press(t, plain(t, sampleFake()), "H") },
 			"/ filter  H back  ? help  q quit"},
 		{"request, a history entry", func(t *testing.T) Model { return press(t, plain(t, historyFake()), "H", "enter", "tab") },
-			reqTail},
+			"o reopen  H back  " + reqTail},
 		{"response, a history entry", func(t *testing.T) Model {
 			return press(t, plain(t, historyFake()), "H", "down", "down", "enter", "tab", "tab")
-		}, "[ ] tabs  z expand  " + tail},
+		}, "o reopen  H back  [ ] tabs  z expand  " + tail},
 		{"history list, an entry shown", func(t *testing.T) Model { return press(t, plain(t, historyFake()), "H", "enter") },
 			"enter view  o reopen  / filter  H back  tab pane  ? help  q quit"},
 		{"sidebar, a filter kept", func(t *testing.T) Model { return press(t, plain(t, sampleFake()), "/", "l", "i", "enter") },

@@ -141,7 +141,7 @@ func TestGRPCMetadataTab(t *testing.T) {
 	f := sampleFake()
 	m := openREST(t, f, notifyRef)
 	m = press(t, m, "]", "down", "down")
-	assert.Equal(t, ">No rows. Press a to add one.", paneLines(m)[2])
+	assert.Equal(t, ">No rows. Press a to add one.", paneLines(m)[3])
 	m = press(t, m, "a")
 	m = typeText(t, m, "x-api-key")
 	m = press(t, m, "enter", "right", "enter")

@@ -105,7 +105,7 @@ connection.
   | Test | What it requires |
   | --- | --- |
   | `TestUsageDocumentsEveryCommandAndFlag` | Every command of the real command tree, built-in ones included, and every flag is named in `docs/usage.md`. |
-  | `TestUsageDocumentsEveryKey` | The key reference in `docs/usage.md` has exactly one row for every key in `tui.Keys`, `tui.FieldKeys`, `tui.AreaKeys` and `tui.DialogHints`. |
+  | `TestUsageDocumentsEveryKey` | The key reference in `docs/usage.md` has exactly one row for every key in `tui.Keys`, `tui.FieldKeys`, `tui.CellKeys`, `tui.AreaKeys` and `tui.DialogHints`. |
   | `TestWorkspaceExamplesLoad` | Every `yaml` block in `docs/workspace.md` that starts with `# file: <path>` loads through the store, and requests validate. |
   | `TestReadmeQuickstartFileLoads` | The request files in the README's quickstart load and validate. |
   | `TestReadmeScreenIsRealOutput` | Every line of the README's screen is a line of a golden file. |

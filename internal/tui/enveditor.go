@@ -133,7 +133,9 @@ func (d envEditor) navKey(m Model, k string) (Model, tea.Cmd) {
 		return m.keepDialog(d.startEdit(m)), nil
 	case "a":
 		d.focus, d.table = 1, d.table.add()
-		return m.keepDialog(d.startEdit(m)), nil
+		d = d.startEdit(m)
+		d.edit.fresh = true
+		return m.keepDialog(d), nil
 	}
 	if f, ok := envMoves[k]; ok {
 		d = f(d)
@@ -192,30 +194,64 @@ func (d envEditor) startEdit(m Model) envEditor {
 
 // editKey handles a key while a field is being edited: enter stops
 // editing, keeping the text, and esc stops without it; ctrl+s keeps it and
-// saves; every other key edits.
+// saves; the keys of CellKeys go from cell to cell of the table; every
+// other key edits.
 func (d envEditor) editKey(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
-	switch msg.String() {
-	case "esc":
-		d.edit = lineEdit{}
-		return m.keepDialog(d), nil
-	case "enter":
+	k := msg.String()
+	step, steps := cellSteps[k]
+	switch {
+	case k == "esc":
+		return m.keepDialog(d.cancelEdit()), nil
+	case k == "enter":
 		return m.keepDialog(d.stopEdit()), nil
-	case "ctrl+s":
+	case k == "ctrl+s":
 		return d.stopEdit().save(m)
+	case steps:
+		return m.keepDialog(d.stepCell(m, step)), nil
 	}
 	var cmd tea.Cmd
 	d.edit.f, cmd = d.edit.f.Update(msg)
 	return m.keepDialog(d), cmd
 }
 
-// stopEdit keeps the text of the field being edited.
+// cancelEdit stops editing without the text; a row just added and still
+// empty is removed.
+func (d envEditor) cancelEdit() envEditor {
+	if d.focus == 1 {
+		d.table = d.table.settle(d.edit.fresh)
+	}
+	d.edit = lineEdit{}
+	return d
+}
+
+// stopEdit keeps the text of the field being edited; a row just added and
+// still empty is removed.
 func (d envEditor) stopEdit() envEditor {
 	if d.focus == 0 {
 		d.name = d.edit.value()
 	} else {
-		d.table = d.table.set(d.edit.value())
+		d.table = d.table.set(d.edit.value()).settle(d.edit.fresh)
 	}
 	d.edit = lineEdit{}
+	return d
+}
+
+// stepCell does what tab (n = 1) or shift+tab (n = -1) does while a cell
+// of the table is being edited: keep its text and edit the cell the table
+// steps to, if any. While the name is edited it does nothing.
+func (d envEditor) stepCell(m Model, n int) envEditor {
+	if d.focus == 0 {
+		return d
+	}
+	t, to := d.table.set(d.edit.value()).step(n, d.edit.fresh)
+	if to == stepStay {
+		return d
+	}
+	d.table, d.edit = t, lineEdit{}
+	if to != stepDone {
+		d = d.startEdit(m)
+		d.edit.fresh = to == stepFresh
+	}
 	return d
 }
 
@@ -335,10 +371,13 @@ func (d envEditor) view(st styles, w int) (string, []string) {
 
 func (d envEditor) typing() bool { return d.edit.on }
 
-// context is the editor's entry in DialogHints: while a field is being
-// edited, or not.
+// context is the editor's entry in DialogHints: while a cell of the table
+// or the name is being edited, or neither.
 func (d envEditor) context() string {
-	if d.edit.on {
+	switch {
+	case d.edit.on && d.focus == 1:
+		return "env-cell"
+	case d.edit.on:
 		return "env-edit"
 	}
 	return "env-editor"

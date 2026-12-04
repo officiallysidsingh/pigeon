@@ -65,6 +65,73 @@ func (t varTable) remove() varTable {
 	return t
 }
 
+// rowEmpty reports whether the focused row has neither a name nor a value.
+func (t varTable) rowEmpty() bool { return t.vars[t.row].Name == "" && t.vars[t.row].Value == "" }
+
+// settle is the table once the editing of the focused row has ended: a row
+// that was just added, as fresh says, and is still empty is removed.
+func (t varTable) settle(fresh bool) varTable {
+	if fresh && t.rowEmpty() {
+		return t.remove()
+	}
+	return t
+}
+
+// stepped is what comes of tab or shift+tab in a cell being edited.
+type stepped int
+
+// What comes of it: nothing, the editing ends, or another cell is edited,
+// of a row that was there or of one just added.
+const (
+	stepStay stepped = iota
+	stepDone
+	stepEdit
+	stepFresh
+)
+
+// step moves the focus as tab (n = 1) or shift+tab (n = -1) does from a
+// cell being edited whose text is kept, of a row just added when fresh is
+// set: to the next cell, or the one before. From the first cell there is
+// nowhere to go back to. From the last cell of the last row a row is added
+// and its name focused, unless the row left is empty, where the editing
+// ends. A row just added that is left empty is removed.
+func (t varTable) step(n int, fresh bool) (varTable, stepped) {
+	switch {
+	case t.col+n == 0 || t.col+n == 1:
+		t.col += n
+		if fresh {
+			return t, stepFresh
+		}
+		return t, stepEdit
+	case n < 0 && t.row == 0:
+		return t, stepStay
+	case n > 0 && t.row == len(t.vars)-1:
+		return t.stepPast(fresh)
+	}
+	return t.stepRow(n, fresh), stepEdit
+}
+
+// stepPast is step from the last cell of the last row.
+func (t varTable) stepPast(fresh bool) (varTable, stepped) {
+	if t.rowEmpty() {
+		return t.settle(fresh), stepDone
+	}
+	return t.add(), stepFresh
+}
+
+// stepRow is step to the row n away: to its name going on, and to its
+// value going back.
+func (t varTable) stepRow(n int, fresh bool) varTable {
+	to, rows := t.row+n, len(t.vars)
+	t = t.settle(fresh)
+	if n > 0 && len(t.vars) < rows {
+		to-- // the row left was removed: those below moved up
+	}
+	t = t.setRow(to)
+	t.col = (1 - n) / 2
+	return t
+}
+
 // toggleSecret marks the focused row secret, or not; either way its value
 // is hidden again, so that a value made secret is never left shown.
 func (t varTable) toggleSecret() varTable {

@@ -121,7 +121,7 @@ One change to the workspace runs at a time. Saving a request counts as one,
 and so do choosing, saving and deleting an environment, saving the settings
 of a collection or folder, and re-opening a history entry. While one runs the
 bottom line says `working…` and the keys that would start another change
-(`n`, `N`, `r`, `c`, `m`, `d`, `ctrl+s`, `o` in the history, and `enter`,
+(`n`, `N`, `r`, `c`, `m`, `d`, `ctrl+s`, `o` on a history entry, and `enter`,
 `ctrl+s` or `y` in the environment and settings dialogs) do nothing. Moving
 around, filtering and help still work.
 
@@ -238,8 +238,8 @@ table cell, a field of a tab) `enter` stops editing and keeps the text, and
 request is no more changed than it was; the bottom line shows
 `enter done  esc cancel`. In the body's text area, where `enter` starts a new
 line, `esc` stops editing and keeps the text (`esc done`). While editing,
-letters are typed, and `tab` does nothing in a field and indents in the text
-area.
+letters are typed, and `tab` goes on to the next cell in a table (see below),
+does nothing in any other field and indents in the text area.
 While editing, these keys act as commands: `ctrl+s`, `ctrl+x`, `ctrl+o`,
 `ctrl+p`, `ctrl+g`, `ctrl+d`, `ctrl+e`, `esc` and `ctrl+c`. Every other key
 types. One of them changes with the place: in a one-line field `ctrl+e`
@@ -271,10 +271,25 @@ ignored: pasted text never runs a command.
 On the method, `left`/`right` cycle through GET, POST, PUT, PATCH, DELETE,
 HEAD and OPTIONS, and `enter` lets you type any other method. On a type or a
 yes/no setting, `enter` or `space` changes it (`left`/`right` too, for a
-type). In a table `a` adds a row below and starts editing its name; ending
-the edit with the name still empty (`esc`, or `enter` with nothing typed)
-takes the new row away again, and so does sending or quitting while the
-name is still empty: a new row with no name is never saved. `space`
+type). A table has a dimmed line of headings over its columns, `Name` and
+`Value` (and `File` for the parts of a multipart body); the focus never
+goes there. In a table `a` adds a row below and starts editing its name;
+ending the edit with the row still empty (`esc`, or `enter` with nothing
+typed) takes the new row away again, and so does sending or quitting while
+it is still empty: a new row with nothing in it is never saved. While a
+cell is edited the bottom line shows `enter done  tab next  esc cancel`:
+`tab` keeps the text and edits the next cell, the value after the name and
+then the name of the row below. From the last cell of the last row `tab`
+adds a row and edits its name; when the row it leaves is empty it stops editing instead, as
+`enter` does, so pressing `tab` on through a new row you did not fill ends
+the editing and takes that row away, and empty rows never pile up.
+`shift+tab` goes back: to the name from the value, and to the last cell of
+the row above from a name; on the first cell of the table it stays where it
+is. `esc` after `tab` puts back only the cell being edited; the cells
+`tab` left keep their text. Outside editing `tab` and `shift+tab` change
+pane as everywhere. A row with no name is kept but not sent: while it has
+other text its name reads, dimmed, `no name, not sent`, which is only shown
+and never saved. `space`
 enables or disables the row and `left`/`right` move between its cells. `x`
 deletes the row, and the bottom line says `Row "X-Trace" removed · u undo`:
 `u` puts the row back where it was. Only the last row deleted can be put
@@ -285,7 +300,10 @@ A request with edits not saved is marked `●` before its name, in the sidebar
 and in the pane's title; editing a value back to what it was clears the
 mark. Edits are saved when the request is sent, when another request is
 opened, before the request is renamed, moved or duplicated, and when
-quitting; deleting the request drops them. A request that is not finished is
+quitting; deleting the request drops them. While a stream of the request is
+open its edits are not saved, so a duplicate made then is of the request as
+it was last saved, and the bottom line says
+`Copied as last saved; the edits here are not saved while the stream is open.` A request that is not finished is
 saved like any other: one with no URL yet, or a gRPC request with no target,
 no method picked, or its discovery set to proto files with none listed yet,
 can be left and come back to. What it lacks is checked
@@ -544,8 +562,11 @@ messages kept; a failure to record is shown in the bottom line.
 are in). Until the stream has closed and been recorded the bottom line says
 `finishing the stream…`. While it is open the request's fields other than the
 message cannot be changed: the bottom line says
-`cancel the stream (ctrl+x) to edit the request`. Edits to the message are
-kept and saved once the stream has ended.
+`cancel the stream (ctrl+x) to edit the request`. A field or a table cell
+still being edited when the stream opens is left then, with its text, as
+`enter` leaves it. Edits to the message are
+kept, and once the stream has ended they are saved as any other edits are:
+when the request is next sent, when another is opened, or on quitting.
 
 #### Composing messages
 
@@ -628,7 +649,12 @@ of variables with their name, value and whether they are secret:
   `left`/`right` between a row's name and value.
 - `enter` (or `i`) edits the name or the cell; `enter` stops editing,
   keeping the text, and `esc` stops without it.
-- `a` adds a row below and edits its name; `x` deletes the row.
+- `a` adds a row below and edits its name; `x` deletes the row. A new row
+  left with no name and no value when its editing ends is taken away again.
+- While a cell is edited, `tab` keeps the text and edits the next cell, and
+  `shift+tab` the one before, as in [a request's tables](#editing-a-rest-request):
+  from the last cell of the last row `tab` adds a row, or stops editing when
+  the row it leaves is empty.
 - `space` or `s` marks the row secret, or not. See
   [secrets and masking](#secrets-and-masking).
 - `ctrl+s` saves the environment (it never sends the request while the editor
@@ -721,7 +747,8 @@ window and shows:
   held. For a folder `inherit` says where the auth comes from; for a
   collection `inherit` means no auth;
 - for a collection, its **variables**, in the same table as the environment
-  editor (`a`, `x`, `s`, `v`).
+  editor (`a`, `x`, `s`, `v`, and `tab` and `shift+tab` while a cell is
+  edited).
 
 `ctrl+s` saves; `esc` closes, asking
 `Discard changes to the settings of "<name>"? y/n` when there are changes.
@@ -742,48 +769,85 @@ quotes, code indented) with no colour at all.
 of the collections, read afresh each time, newest first, up to 200 entries:
 
 ```
-┌─ ▶ History ───────────┐
-│── 2026-12-01 ──       │
-│  20:12  Health/Check  │
-│> 20:10  GET /         │
+┌─ ▶ History ──────────────────────────┐
+│── 2026-12-01 ──                      │
+│  21:05 500 GET /boom  Break it       │
+│> 21:04 ERR GET /health  Health       │
+│  20:12 NOT_FOUND Echo/Fail  Fail     │
+│  20:10 OK Health/Check  Health check │
 ```
 
-Each entry shows the local time it was sent, then the method and the path and
-query of the address sent, or the gRPC service and method (the service's last
-name only when the pane is narrow). A line with the date comes before the
-first entry of each day. An entry whose call failed (it could not be
-completed, a status of 400 or more, or a gRPC status other than `OK`) is
-drawn in red. `up`/`down` (or `k`/`j`) select an entry, `/` filters by the
-text shown (`enter` keeps the filter, `esc` clears it), and `H` or `esc` goes
-back to the collections. An empty history says
-`No history yet. Send a request to see it here.`
+Each entry reads, from the left: the local time it was sent; how the call
+ended; the method and the path and query of the address sent, or the gRPC
+service and method (the service's last name, without its package); and,
+dimmed, the name of the request it was sent from. A line with the date comes
+before the first entry of each day.
+
+How the call ended is the status of the response (`200`, `404`, `500`), the
+gRPC status code (`OK`, `NOT_FOUND`), `STOPPED` for a call or a stream you
+cancelled with `ctrl+x`, or `ERR` for a call that did not complete
+otherwise: nothing answered, it timed out, the connection broke, or it was
+cut short before a response or a gRPC status came. It is always there as
+text, and with colour it has the colour of its class as well: green for 2xx
+and `OK`, sky for 3xx, peach for 4xx, red for 5xx, for any other gRPC status
+and for `ERR`. `STOPPED` is no failure and has the colour of plain text; a
+`CANCELLED` is a gRPC status a server answered with, as any other. A
+stream reads as any other call does.
+
+A narrow sidebar cuts the row. The address is cut with `…` to leave room for
+the name; a name that would be left with fewer than six cells is not shown
+(one that fits whole always is), and at 80 columns there is room for none.
+When two rows of the list would read the same though they went to different
+places, the same method and path on two hosts or the same gRPC method on two
+servers, those rows say where they went: `GET a.example.com/orders`,
+`OK localhost:50051 Echo/Say`.
+
+`up`/`down` (or `k`/`j`) select an entry and `/` filters (`enter` keeps the
+filter, `esc` clears it). The filter matches everything a row can show,
+whether or not the pane has room for it: the time, how the call ended, the
+method, the address with its host or target, the gRPC service with its
+package, and the request's name. `H` or `esc` goes back to the collections.
+An empty history says `No history yet. Send a request to see it here.`
 
 `enter` shows the entry: the request pane shows the request as it was sent,
 its title `History · <name> · <date time>`, and the response pane what came
 back, as after a send (a stream with the messages recorded). Values are shown
 as stored, secrets already replaced by `***`. Nothing can be edited or sent
-there: the bottom line says
-`a history entry cannot be edited; o in the history re-opens it`. Showing an
-entry follows the same rules as opening a request: edits to the open request
-are saved first, and an open stream asks first.
+there: the first line has no `ctrl+s send`, the bottom line hints no key that
+sends, and asking for either says
+`A history entry cannot be edited; o re-opens it`. With the focus in the
+request or the response pane the bottom line starts `o reopen  H back`: `o`
+re-opens the entry shown, as it does in the list, and `H` goes back to the
+list, showing it again if the sidebar had gone back to the collections.
+Showing an entry follows the same rules as opening a request: edits to the
+open request are saved first, and an open stream asks first.
 
-`o` re-opens the entry as a new request, `<name> (from history)`, made from
-the request as it was saved, so its variables, such as `{{token}}`, are kept.
+`o` re-opens the entry. When the request it was sent from is still there and
+still saved exactly as it was when it was sent, that request itself is
+opened, and the bottom line says
+`Opened "<name>": it has not changed since this call`. Edits to it that are
+not saved yet count: they are saved first, and when they cannot be saved the
+history stays, with why in the bottom line. While a stream of it is open its
+edits are not saved, so a copy is made. Otherwise (it was edited, renamed,
+moved or deleted since, or a credential was typed into it, which the history
+keeps only as `***`) a new request is made, `<name> (from history)`, from the
+request as it was saved, so its variables, such as `{{token}}`, are kept.
 It goes in the collection or folder it came from, or, when that has gone, in
 a collection named `Scratch` (created when needed). When the name is taken it
-tries `(from history 2)`, then 3, up to 20. The sidebar goes back to the
-collections with the new request selected and open.
+tries `(from history 2)`, then 3, up to 20. Either way the sidebar goes back
+to the collections with the request selected and open.
 
 ### Help
 
 `?` shows help over the panes: the keys that work anywhere, then those of the
 pane with focus (the history's, while the sidebar shows it), then the keys of
-text fields and of the text area, one key on each line. When it does not fit
+text fields, of table cells and of the text area, one key on each line. When it does not fit
 the window it scrolls: `up`/`down`, `pgup`/`pgdown` and `home`/`end` move it,
 and its last line says `↓ more` while there is more below. `esc`, `q` or `?`
 closes it; `q` quits only once help is closed, and `ctrl+c` quits from
 anywhere. Help lists every key of the pane, whether or not the bottom line
-hints it at the moment.
+hints it at the moment, but `o` and `H` of the request and the response,
+which it lists only while a history entry is shown there.
 The keys that act while a field is edited are listed in
 [editing a REST request](#editing-a-rest-request).
 
@@ -876,8 +940,8 @@ Keys of the sidebar while it shows the history.
 | `up` / `k` | history | select the newer entry |
 | `down` / `j` | history | select the older entry |
 | `enter` | history | view the entry: the request sent and what came back |
-| `o` | history | re-open the entry as a new request |
-| `/` | history | filter by the text shown; esc clears |
+| `o` | history | re-open the entry: the request it was sent from when that is unchanged, or else a copy |
+| `/` | history | filter by time, status, address or request name; esc clears |
 | `H` | history | go back to the collections |
 
 #### Request
@@ -901,6 +965,8 @@ Keys of the request pane.
 | `ctrl+p` | request | pick a gRPC method |
 | `ctrl+g` | request | replace the gRPC message with a template |
 | `v` | request | reveal or hide the focused secret |
+| `o` | request | re-open the history entry shown, as o does in the history |
+| `H` | request | go back to the history from the entry shown |
 
 #### Response
 
@@ -920,6 +986,8 @@ Keys of the response pane.
 | `]` | response | next response tab |
 | `z` | response | expand the response to the whole window, or restore it |
 | `y` | response | copy the body, or the gRPC message |
+| `o` | response | re-open the history entry whose response is shown, as o does in the history |
+| `H` | response | go back to the history from the response of an entry |
 
 #### Text fields
 
@@ -942,6 +1010,16 @@ arrow sends in the macOS Terminal.
 | `ctrl+w` / `alt+backspace` | text field | delete the word before the cursor |
 | `ctrl+u` | text field | delete everything before the cursor |
 | `ctrl+k` | text field | delete everything after the cursor |
+
+#### Table cells
+
+Keys of a table cell while it is edited, besides those of text fields: in a
+request's tables, and in the variables of an environment or a collection.
+
+| Keys | Where | Action |
+| --- | --- | --- |
+| `tab` | table cell | keep the text and edit the next cell; after the last cell of the last row, add a row and edit its name, unless that row is empty |
+| `shift+tab` | table cell | keep the text and edit the cell before |
 
 #### Body text area
 
@@ -983,6 +1061,10 @@ not used by that dialog.
 | `enter` | edit | stop editing, keeping the text |
 | `esc` | edit | stop editing and put back what the field held |
 | `ctrl+s` | edit | send the request |
+| `enter` | cell | stop editing, keeping the text |
+| `tab` | cell | keep the text and edit the next cell (`shift+tab` the one before) |
+| `esc` | cell | stop editing and put back what the cell held |
+| `ctrl+s` | cell | send the request |
 | `esc` | text | stop editing, keeping the text |
 | `ctrl+s` | text | send the request |
 | `ctrl+o` | text | edit the text in your editor |
@@ -1020,6 +1102,10 @@ not used by that dialog.
 | `enter` | env-edit | stop editing, keeping the text |
 | `esc` | env-edit | stop editing and put back what the field held |
 | `ctrl+s` | env-edit | save the environment |
+| `enter` | env-cell | stop editing, keeping the text |
+| `tab` | env-cell | keep the text and edit the next cell (`shift+tab` the one before) |
+| `esc` | env-cell | stop editing and put back what the cell held |
+| `ctrl+s` | env-cell | save the environment |
 | `up` / `down` | settings | move between the description, the auth and the variables |
 | `enter` | settings | edit the description or the field |
 | `left` / `right` | settings | choose the auth type, or move between a variable's name and value |
@@ -1040,6 +1126,10 @@ not used by that dialog.
 | `enter` | settings-edit | stop editing, keeping the text |
 | `esc` | settings-edit | stop editing and put back what the field held |
 | `ctrl+s` | settings-edit | save the settings |
+| `enter` | settings-cell | stop editing, keeping the text |
+| `tab` | settings-cell | keep the text and edit the next cell (`shift+tab` the one before) |
+| `esc` | settings-cell | stop editing and put back what the cell held |
+| `ctrl+s` | settings-cell | save the settings |
 | `esc` | settings-text | stop editing and show the description rendered |
 | `ctrl+o` | settings-text | edit the description in your editor |
 | `ctrl+s` | settings-text | save the settings |
@@ -1055,6 +1145,7 @@ not used by that dialog.
   something in it.
 - `help`: Help (`?`).
 - `edit`: While a field of the request is edited.
+- `cell`: While a cell of one of the request's tables is edited.
 - `text`: While the body's text, or a gRPC message, is edited.
 - `discard`: The question about unsaved changes to a request, an environment
   or settings.
@@ -1067,10 +1158,13 @@ not used by that dialog.
 - `env-picker`: The environment picker (`ctrl+e`).
 - `env-picker-busy`: The environment picker, while it loads.
 - `env-editor`: The environment editor.
-- `env-edit`: The environment editor, while a name or value is edited.
+- `env-edit`: The environment editor, while its name is edited.
+- `env-cell`: The environment editor, while a cell of its variables is
+  edited.
 - `settings`: The settings of a collection (`e`).
 - `folder-settings`: The settings of a folder (`e`).
-- `settings-edit`: The settings, while a field is edited.
+- `settings-edit`: The settings, while an auth field is edited.
+- `settings-cell`: The settings, while a cell of the variables is edited.
 - `settings-text`: The settings, while the description is edited.
 - `settings-busy`: The settings, while they load or after an error.
 
@@ -1458,8 +1552,14 @@ in local time. See [the workspace](workspace.md#history).
 
 Every secret value used by the request is replaced by `***` everywhere in the
 entry. A secret value is the value of a variable marked `secret` that the
-request used, or a credential that auth added (a bearer token, a basic
-password, an API key value). The replacement applies in the saved and the
+request used, a credential that auth added (a bearer token, a basic
+password, an API key value), or the password in the user information of the
+URL or the gRPC target, as `http://user:password@host/` has one: history
+keeps `http://user:***@host/`, whether the password was typed there or came
+from a variable, and whether or not the URL is a valid one. The
+`Authorization: Basic` value that is sent for such a URL is a secret too, so
+a server that echoes it does not put it in the history. The request that is
+sent has the password, and so does your own request file. The replacement applies in the saved and the
 sent request, and in the response headers, trailers, status message, body and
 stream messages, including a binary body and the decoded value of a gRPC
 `-bin` header or trailer. What `pigeon run` prints is never changed.
@@ -1467,7 +1567,24 @@ stream messages, including a binary body and the decoded value of a gRPC
 The saved request keeps its `{{variables}}` as written, so use a variable for
 a credential. A credential typed literally into a request (a bearer token, a
 password, an API key value) is replaced by `***` in history, so a request
-re-opened from history needs it typed again.
+re-opened from history as a copy needs it typed again; and since the copy
+kept is then not the request as saved, `o` always makes a copy of such a
+request. The same holds for a password typed into the URL: the copy has
+`***` where the password was, and it must be typed again. One written as a
+variable, `http://user:{{password}}@host/`, is kept as the variable.
+
+A password in a URL, like every secret, is replaced wherever the same text
+occurs in the entry, so a very short or common one (`guest`) masks more than
+itself. A password with an unencoded `/`, `?` or `#` in it is not a password
+by the rules of a URL, which ends the host there, and is not masked:
+percent-encode it (`%2F`, `%3F`, `%23`). History lines written by earlier
+versions of pigeon are not rewritten.
+
+Only these are replaced. A secret typed literally anywhere else, such as
+`?token=abc` in a URL or a key in a header value, is not known to be one and
+is kept as it is: use a variable marked `secret` for it. The error text of a
+call that failed has the same values replaced, in the interface and in what
+`pigeon run` prints.
 
 A response body, or the messages of a stream together, longer than 1 MiB
 (1048576 bytes) are cut at that size and marked truncated.
@@ -1478,7 +1595,8 @@ Redaction replaces the exact text of the values it knows to be secret, and
 nothing else. It does not hide:
 
 - a secret that was never marked: a plain variable, or a value typed into a
-  URL, a header, a query parameter or a body rather than into an auth field;
+  header, a query parameter, a body or the path of a URL rather than into an
+  auth field or as the password of a URL's user information;
 - a value set with `--var` for a name that no variable marked `secret` has.
   A `--var` value is secret, and replaced like any other, when the selected
   environment or the collection marks a variable of that name as secret;

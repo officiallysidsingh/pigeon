@@ -339,9 +339,12 @@ variables:
   variable that has none: the interface says
   `No value for {{base_url}}, {{token}}.` and `pigeon run` prints
   `no value for {{base_url}}, {{token}}` and how to give them one.
-- Values of variables marked `secret`, and the credentials that auth adds,
-  are collected as secrets for the request, and a redactor replaces each of
-  them with `***` in the history. Longer secrets are replaced first.
+- Values of variables marked `secret`, the credentials that auth adds, and
+  the password in the user information of the URL or the gRPC target
+  (`http://user:password@host/`), with the `Basic` credential made of it,
+  are collected as secrets for the request,
+  and a redactor replaces each of them with `***` in the history. Longer
+  secrets are replaced first.
 
 ## Auth
 
@@ -389,7 +392,8 @@ the version `"v": 1` first. This is the shape of a line, shortened:
 
 - `saved` is the request as saved, with `{{variables}}` unresolved; `sent` is
   the resolved request, with `http://` in front of a URL that named no
-  scheme. A credential typed literally into the request is `***`
+  scheme. A credential typed literally into the request, and the password
+  of a URL such as `http://user:password@host/`, is `***`
   in both, so a request re-opened from history needs it typed again; using a
   variable avoids this.
 - Durations are integers: nanoseconds (`duration_ns`, `timeout_ns`). Times are

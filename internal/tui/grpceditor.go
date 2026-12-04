@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"strings"
+
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
@@ -26,14 +28,40 @@ func grpcSettingsStops(r core.Request) []stop {
 	return append(out, stop{kind: stopField, what: wGRPCTimeout})
 }
 
-// headings are the lines drawn above the tables that have one.
+// headings are the lines drawn above the lists of paths, which name them.
 var headings = map[what]string{wProtoFiles: "Proto files", wImportPaths: "Import paths"}
 
-// headed reports whether s is the first row of a table with a heading,
-// which is drawn on the line above it.
+// columns are the headings of the cells of the tables that have more than
+// one: they are drawn, dimmed, on the line above the table.
+var columns = map[what][]string{
+	wParams:   {"Name", "Value"},
+	wHeaders:  {"Name", "Value"},
+	wForm:     {"Name", "Value"},
+	wMetadata: {"Name", "Value"},
+	wParts:    {"Name", "Value", "File"},
+}
+
+// headed reports whether s is the first row of a table, or the line of an
+// empty one: its heading is drawn on the line above it, and is not a place
+// the focus can be.
 func headed(s stop) bool {
-	_, ok := headings[s.what]
-	return ok && s.i == 0
+	_, named := headings[s.what]
+	_, cols := columns[s.what]
+	return (named || cols) && s.i == 0
+}
+
+// heading is the line above the table of s in a pane w cells wide: the
+// name of a list of paths, or the heading of each column over its cells.
+func (m Model) heading(s stop, w int) string {
+	cols, ok := columns[s.what]
+	if !ok {
+		return " " + headings[s.what]
+	}
+	line := strings.Repeat(" ", rowX)
+	for c, cw := range cellWidths(len(cols), w) {
+		line += " " + fit(cols[c], cw-1)
+	}
+	return m.st.dim.Render(strings.TrimRight(line, " "))
 }
 
 // rpcLabel is the gRPC method r calls as service/method, made safe to

@@ -9,6 +9,8 @@ import (
 	"github.com/charmbracelet/x/exp/teatest/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/officiallysidsingh/pigeon/internal/core"
 )
 
 // helpRows is the help overlay's text, one row each, without its border.
@@ -41,22 +43,25 @@ func TestHelpContentsPerPane(t *testing.T) {
 		}
 		text := m.helpText()
 		heading := func(h string) int { return slices.Index(text, h) }
-		anywhere, own, fields, area := heading("Anywhere"), heading(paneTitle(p)), heading("In text fields"),
-			heading("In the body editor, also")
-		require.True(t, anywhere >= 0 && own > anywhere && fields > own && area > fields, "%d: %v", p, text)
+		anywhere, own, fields, cells, area := heading("Anywhere"), heading(paneTitle(p)), heading("In text fields"),
+			heading("In a table cell, also"), heading("In the body editor, also")
+		require.True(t, anywhere >= 0 && own > anywhere && fields > own && cells > fields && area > cells, "%d: %v", p, text)
 		for _, b := range Keys {
 			row := keyRow(strings.Join(b.Keys, " / "), b.Action)
 			switch b.Pane {
 			case paneAnywhere:
 				assert.True(t, row.in(text[anywhere:own]), "%d %v", p, b)
 			case paneName(p):
-				assert.True(t, row.in(text[own:fields]), "%d %v", p, b)
+				assert.Equal(t, b.InHelp == nil, row.in(text[own:fields]), "%d %v", p, b)
 			default:
 				assert.False(t, row.in(text), "%d %v", p, b)
 			}
 		}
 		for _, k := range FieldKeys {
-			assert.True(t, keyRow(strings.Join(k.Keys, " / "), k.Action).in(text[fields:area]), "%d %v", p, k)
+			assert.True(t, keyRow(strings.Join(k.Keys, " / "), k.Action).in(text[fields:cells]), "%d %v", p, k)
+		}
+		for _, k := range CellKeys {
+			assert.True(t, keyRow(strings.Join(k.Keys, " / "), k.Action).in(text[cells:area]), "%d %v", p, k)
 		}
 		for _, k := range AreaKeys {
 			assert.True(t, keyRow(strings.Join(k.Keys, " / "), k.Action).in(text[area:]), "%d %v", p, k)
@@ -138,7 +143,7 @@ func windowSize(w, h int) tea.WindowSizeMsg { return tea.WindowSizeMsg{Width: w,
 
 func TestHelpListsFieldKeys(t *testing.T) {
 	text := press(t, plain(t, sampleFake()), "?").helpText()
-	fields := text[slices.Index(text, "In text fields"):slices.Index(text, "In the body editor, also")]
+	fields := text[slices.Index(text, "In text fields"):slices.Index(text, "In a table cell, also")]
 	for _, row := range []shownRow{
 		keyRow("home / ctrl+a", "go to the start"),
 		keyRow("end", "go to the end"),
@@ -150,4 +155,33 @@ func TestHelpListsFieldKeys(t *testing.T) {
 	} {
 		assert.True(t, row.in(fields), "%v in %v", row, fields)
 	}
+}
+
+// TestHelpListsEntryKeysOnlyOfAnEntry: the keys that re-open a history
+// entry and go back to the history are in the help of the request and the
+// response only while an entry is shown there.
+func TestHelpListsEntryKeysOnlyOfAnEntry(t *testing.T) {
+	f := sampleFake()
+	f.history = []core.HistoryEntry{tokenEntry()}
+	entry := viewing(t, f)
+	open := openREST(t, sampleFake(), "orders-api/create-order")
+	n := 0
+	for _, b := range Keys {
+		if b.InHelp == nil {
+			continue
+		}
+		n++
+		require.Contains(t, []string{paneRequest, paneResponse}, b.Pane)
+		keys := []string{"tab"}
+		if b.Pane == paneResponse {
+			keys = []string{"tab", "tab"}
+		}
+		row := keyRow(strings.Join(b.Keys, " / "), b.Action)
+		shown := press(t, entry, keys...)
+		require.Equal(t, b.Pane, paneName(shown.focus))
+		assert.True(t, row.in(shown.helpText()), "%v", b)
+		assert.False(t, row.in(press(t, open, keys[1:]...).helpText()), "%v", b)
+		assert.True(t, b.When(shown) && !b.When(open), "%v: listed where it works", b)
+	}
+	assert.Equal(t, 4, n, "o and H, of the request and of the response")
 }

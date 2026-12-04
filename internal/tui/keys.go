@@ -16,9 +16,10 @@ import (
 // both tab keys), then Hint, or what HintIn returns when the wording depends
 // on the context. Hints are shown in the order of their ranks, lowest
 // first. When says in which contexts the row is hinted; nil means all of
-// the pane's. It only filters the footer: help lists every row, and a key
-// works whatever When says. When the window is too narrow for every hint
-// the highest ranks are left out first, except a row with Keep set.
+// the pane's. It only filters the footer: help lists every row, but one
+// with InHelp set, which it lists only where InHelp says, and a key works
+// whatever When says. When the window is too narrow for every hint the
+// highest ranks are left out first, except a row with Keep set.
 type KeyBinding struct {
 	Keys     []string
 	Pane     string
@@ -29,6 +30,7 @@ type KeyBinding struct {
 	When     func(Model) bool
 	HintIn   func(Model) string
 	Keep     bool
+	InHelp   func(Model) bool
 }
 
 // The pane names a KeyBinding uses.
@@ -95,10 +97,14 @@ const (
 	actHistory     = "show the history"
 	actHistUp      = "select the newer entry"
 	actHistDown    = "select the older entry"
-	actHistFilter  = "filter by the text shown; esc clears"
+	actHistFilter  = "filter by time, status, address or request name; esc clears"
 	actHistBack    = "go back to the collections"
 	actHistView    = "view the entry: the request sent and what came back"
-	actHistReopen  = "re-open the entry as a new request"
+	actHistReopen  = "re-open the entry: the request it was sent from when that is unchanged, or else a copy"
+	actEntryReopen = "re-open the history entry shown, as o does in the history"
+	actEntryBack   = "go back to the history from the entry shown"
+	actRespReopen  = "re-open the history entry whose response is shown, as o does in the history"
+	actRespBack    = "go back to the history from the response of an entry"
 )
 
 // Keys is every key the interface responds to outside a prompt. The footer
@@ -153,6 +159,10 @@ var Keys = []KeyBinding{
 	{Keys: []string{"ctrl+p"}, Pane: paneRequest, Action: actPick, Hint: "method", Rank: 40, When: canPick},
 	{Keys: []string{"ctrl+g"}, Pane: paneRequest, Action: actTemplate, Hint: "template", Rank: 41, When: canTemplate},
 	{Keys: []string{"v"}, Pane: paneRequest, Action: actReveal},
+	{Keys: []string{"o"}, Pane: paneRequest, Action: actEntryReopen, Hint: "reopen", Rank: 21,
+		When: Model.viewingHistory, InHelp: Model.viewingHistory},
+	{Keys: []string{"H"}, Pane: paneRequest, Action: actEntryBack, Hint: "back", Rank: 24,
+		When: Model.viewingHistory, InHelp: Model.viewingHistory},
 	{Keys: []string{"up", "k"}, Pane: paneResponse, Action: actScrollUp},
 	{Keys: []string{"down", "j"}, Pane: paneResponse, Action: actScrollDn, Hint: "scroll", HintKeys: "↑/↓", Rank: 51, When: canScroll},
 	{Keys: []string{"pgup"}, Pane: paneResponse, Action: actPageUp},
@@ -165,6 +175,10 @@ var Keys = []KeyBinding{
 	{Keys: []string{"]"}, Pane: paneResponse, Action: actRespNext, Hint: "tabs", HintKeys: "[ ]", Rank: 50, When: hasTabs},
 	{Keys: []string{"z"}, Pane: paneResponse, Action: actZoom, Hint: "expand", Rank: 53, When: canZoom, HintIn: zoomHint},
 	{Keys: []string{"y"}, Pane: paneResponse, Action: actYank, Hint: "copy", Rank: 54, When: canCopy},
+	{Keys: []string{"o"}, Pane: paneResponse, Action: actRespReopen, Hint: "reopen", Rank: 21,
+		When: Model.viewingHistory, InHelp: Model.viewingHistory},
+	{Keys: []string{"H"}, Pane: paneResponse, Action: actRespBack, Hint: "back", Rank: 24,
+		When: Model.viewingHistory, InHelp: Model.viewingHistory},
 }
 
 // handler carries out an action.
@@ -229,6 +243,10 @@ var actions = map[string]handler{
 	actHistBack:    Model.hideHistory,
 	actHistView:    Model.viewEntry,
 	actHistReopen:  Model.reopen,
+	actEntryReopen: Model.reopenShown,
+	actEntryBack:   Model.backToHistory,
+	actRespReopen:  Model.reopenShown,
+	actRespBack:    Model.backToHistory,
 }
 
 // scrolling is the handler that scrolls the response as how says.
@@ -264,7 +282,7 @@ func bindingsFor(p Pane) []KeyBinding {
 // changes are the actions that change the workspace, or open a dialog
 // that does. Only one change runs at a time.
 var changes = map[string]bool{actNew: true, actFolder: true, actRename: true, actCopy: true, actMove: true, actDelete: true,
-	actSend: true, actHistReopen: true}
+	actSend: true, actHistReopen: true, actEntryReopen: true, actRespReopen: true}
 
 // lookup finds the action key k does while p has focus: the pane's own
 // row for it, or else the row that works anywhere.
@@ -295,6 +313,7 @@ var DialogHints = []HintSet{
 	{Context: "delete-all", Hints: []string{"Y delete everything", "n cancel"}},
 	{Context: "help", Hints: []string{"↑/↓ scroll", "esc, q or ? close"}},
 	{Context: "edit", Hints: []string{"enter done", "esc cancel", "ctrl+s send"}},
+	{Context: "cell", Hints: []string{"enter done", "tab next", "esc cancel", "ctrl+s send"}},
 	{Context: "text", Hints: []string{"esc done", "ctrl+s send", "ctrl+o editor"}},
 	{Context: "discard", Hints: []string{"y discard", "n cancel"}},
 	{Context: "picker", Hints: []string{"type to filter", "↑/↓ choose", "enter pick", "ctrl+r rediscover", "esc close"}},
@@ -309,14 +328,28 @@ var DialogHints = []HintSet{
 	{Context: "env-editor", Hints: []string{"↑/↓ move", "enter edit", "a add", "x remove", "s secret", "v reveal",
 		"ctrl+s save", "esc close"}},
 	{Context: "env-edit", Hints: []string{"enter done", "esc cancel", "ctrl+s save"}},
+	{Context: "env-cell", Hints: []string{"enter done", "tab next", "esc cancel", "ctrl+s save"}},
 	{Context: "settings", Hints: []string{"↑/↓ move", "enter edit", "←/→ choose", "a add", "x remove", "s secret",
 		"v reveal", "ctrl+o editor", "ctrl+s save", "esc close"}},
 	{Context: "folder-settings", Hints: []string{"↑/↓ move", "enter edit", "←/→ choose", "v reveal", "ctrl+o editor",
 		"ctrl+s save", "esc close"}},
 	{Context: "settings-edit", Hints: []string{"enter done", "esc cancel", "ctrl+s save"}},
+	{Context: "settings-cell", Hints: []string{"enter done", "tab next", "esc cancel", "ctrl+s save"}},
 	{Context: "settings-text", Hints: []string{"esc done", "ctrl+o editor", "ctrl+s save"}},
 	{Context: "settings-busy", Hints: []string{"esc close"}},
 }
+
+// CellKeys are the keys of a table cell being edited beyond those of
+// FieldKeys: of a request's tables, and of the variables of an environment
+// or a collection. They move the editing from cell to cell.
+var CellKeys = []FieldKey{
+	{Keys: []string{"tab"}, Action: "keep the text and edit the next cell; after the last cell of the last row, " +
+		"add a row and edit its name, unless that row is empty", Hint: "next"},
+	{Keys: []string{"shift+tab"}, Action: "keep the text and edit the cell before", Hint: "back"},
+}
+
+// cellSteps is which way each key of CellKeys goes: on a cell, or back one.
+var cellSteps = map[string]int{"tab": 1, "shift+tab": -1}
 
 // dialogHints is the hints DialogHints lists for context.
 func dialogHints(context string) []string {

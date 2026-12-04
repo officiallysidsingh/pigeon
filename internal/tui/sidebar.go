@@ -404,6 +404,9 @@ func (m Model) showTree(msg treeMsg) (Model, tea.Cmd) {
 		return m, nil
 	}
 	m.nodes, m.treeGen = msg.nodes, msg.gen
+	if msg.note != "" {
+		m.passing = msg.note
+	}
 	if msg.from != "" {
 		m.rebase(msg.from, msg.sel)
 	}

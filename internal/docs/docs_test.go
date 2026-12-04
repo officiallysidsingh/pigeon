@@ -149,6 +149,9 @@ func expectedKeyRows() []keyRow {
 	for _, k := range tui.FieldKeys {
 		rows = append(rows, keyRow{quoteKeys(k.Keys), "text field", k.Action})
 	}
+	for _, k := range tui.CellKeys {
+		rows = append(rows, keyRow{quoteKeys(k.Keys), "table cell", k.Action})
+	}
 	for _, k := range tui.AreaKeys {
 		rows = append(rows, keyRow{quoteKeys(k.Keys), "text area", k.Action})
 	}
@@ -181,10 +184,11 @@ func hintCell(keys string) string {
 }
 
 // TestUsageDocumentsEveryKey requires the key reference to hold exactly one
-// row for every binding in tui.Keys, tui.FieldKeys, tui.AreaKeys and
-// tui.DialogHints, in the context the code gives it, and no row for a
-// binding that does not exist. Rows that come from Keys, FieldKeys and
-// AreaKeys also carry the action the code gives them.
+// row for every binding in tui.Keys, tui.FieldKeys, tui.CellKeys,
+// tui.AreaKeys and tui.DialogHints, in the context the code gives it, and
+// no row for a binding that does not exist. Rows that come from Keys,
+// FieldKeys, CellKeys and AreaKeys also carry the action the code gives
+// them.
 func TestUsageDocumentsEveryKey(t *testing.T) {
 	got := keyReference(t, read(t, "docs/usage.md"))
 	want := expectedKeyRows()

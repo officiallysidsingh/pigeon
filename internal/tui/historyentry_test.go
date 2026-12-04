@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -72,10 +73,10 @@ func TestHistoryEntryIsReadOnly(t *testing.T) {
 		assert.Equal(t, before, got.open.ed.work, "%v", keys)
 		assert.False(t, got.editing(), "%v", keys)
 	}
-	assert.Contains(t, footer(press(t, m, "enter")), "a history entry cannot be edited; o in the history re-opens it")
+	assert.Equal(t, " A history entry cannot be edited; o re-opens it", trimRight(footer(press(t, m, "enter"))))
 	next, cmd := m.Update(keyMsg("ctrl+s"))
 	assert.Nil(t, cmd, "nothing is sent")
-	assert.Contains(t, footer(next.(Model)), "a history entry cannot be edited")
+	assert.Contains(t, footer(next.(Model)), "A history entry cannot be edited")
 	assert.False(t, m.modified())
 	assert.True(t, send(t, m, keyMsg("q")).quit, "nothing to save")
 
@@ -266,4 +267,272 @@ func TestHistoryEntryOfAStreamThatFailedIsWrappedToThePaneAsItIsNow(t *testing.T
 	}
 	assert.Greater(t, rows[1], rows[0], "narrow, it takes more rows")
 	assert.Equal(t, rows[0], rows[2], "and wide again, as few as before")
+}
+
+// sameEntry is the history entry of ref sent as f holds it now, with the
+// status 200.
+func sameEntry(f *fakeBackend, ref store.Ref) core.HistoryEntry {
+	r := cloneRequest(f.reqs[ref])
+	at := time.Date(2026, 11, 30, 14, 5, 0, 0, time.UTC)
+	return core.HistoryEntry{ID: "1", At: at, Ref: string(ref), Saved: r, Sent: r,
+		Result: core.Result{Kind: core.KindREST, Started: at, REST: &core.RESTResult{Status: 200, StatusText: "OK"}}}
+}
+
+func TestReopenOpensTheOriginalWhenUnchanged(t *testing.T) {
+	const createOrder = store.Ref("orders-api/create-order")
+	f := sampleFake()
+	f.history = []core.HistoryEntry{sameEntry(f, createOrder)}
+	m := press(t, wide(t, f), "H", "o")
+	assert.False(t, m.hist.on, "back to the collections")
+	require.NotNil(t, m.open)
+	assert.Equal(t, createOrder, m.open.ref, "the request itself, not a copy")
+	assert.Nil(t, m.open.hist)
+	assert.Equal(t, createOrder, m.sel)
+	assert.NotContains(t, strings.Join(f.calls, "\n"), "CreateRequest")
+	assert.Equal(t, ` Opened "Create order": it has not changed since this call`, trimRight(footer(m)))
+	assert.False(t, m.failed)
+	assert.Contains(t, footer(press(t, m, "down")), "n new", "the note passes with the next key")
+
+	// from the entry shown, in the request pane and in the response pane
+	for _, keys := range [][]string{{"H", "enter", "tab", "o"}, {"H", "enter", "tab", "tab", "o"}} {
+		got := press(t, m, keys...)
+		require.NotNil(t, got.open, "%v", keys)
+		assert.Nil(t, got.open.hist, "%v", keys)
+		assert.Equal(t, createOrder, got.open.ref, "%v", keys)
+		assert.False(t, got.hist.on, "%v", keys)
+	}
+
+	// changed since, a copy is made as before, and nothing is said
+	r := f.reqs[createOrder]
+	r.REST.URL += "/v2"
+	f.reqs[createOrder] = r
+	m = press(t, m, "H", "o")
+	assert.Equal(t, store.Ref("orders-api/create-order-(from-history)"), m.open.ref)
+	assert.Equal(t, "https://example.test/orders", work(m).REST.URL, "as it was when it was sent")
+	assert.Equal(t, m.hints(), m.footerHints())
+	assert.NotContains(t, footer(m), "Opened")
+
+	// renamed since, the same
+	g := sampleFake()
+	g.history = []core.HistoryEntry{sameEntry(g, createOrder)}
+	must(g.Rename(createOrder, "Make order"))
+	assert.Equal(t, store.Ref("orders-api/create-order-(from-history)"), press(t, wide(t, g), "H", "o").open.ref)
+
+	// a secret typed into it was stored as ***: it is not the same request
+	h := sampleFake()
+	e := sameEntry(h, createOrder)
+	e.Saved.Auth = core.Auth{Type: core.AuthBearer, Token: "***"}
+	h.history = []core.HistoryEntry{e}
+	assert.Equal(t, store.Ref("orders-api/create-order-(from-history)"), press(t, wide(t, h), "H", "o").open.ref)
+}
+
+func TestReopenSavesTheOpenRequestBeforeComparing(t *testing.T) {
+	// edits not saved yet count: the request is saved first, and then it
+	// is no longer what was sent
+	const createOrder = store.Ref("orders-api/create-order")
+	f := sampleFake()
+	f.history = []core.HistoryEntry{sameEntry(f, createOrder)}
+	m := press(t, openREST(t, f, createOrder), "down", "enter")
+	m = press(t, typeText(t, m, "/v2"), "enter", "shift+tab", "H", "o")
+	assert.Equal(t, "https://example.test/orders/v2", f.reqs[createOrder].REST.URL)
+	assert.Equal(t, store.Ref("orders-api/create-order-(from-history)"), m.open.ref)
+
+	// an open stream of the request is left alone when it is unchanged
+	s := newFakeStream()
+	g := streamFake("Chat", s)
+	g.history = []core.HistoryEntry{sameEntry(g, notifyRef)}
+	st, _ := openStream(t, g)
+	st = press(t, st, "shift+tab", "shift+tab", "H", "o")
+	assert.Nil(t, st.dlg, "nothing asks to leave the stream")
+	assert.True(t, st.streaming())
+	assert.Equal(t, notifyRef, st.open.ref)
+}
+
+func TestReopenOnTheRealStore(t *testing.T) {
+	// what the history keeps of a request equals the request read again,
+	// through the files of both
+	st, err := store.Open(filepath.Join(t.TempDir(), "ws"))
+	require.NoError(t, err)
+	sent := core.Result{Kind: core.KindREST, REST: &core.RESTResult{Status: 204}}
+	b := NewBackend(&engine.Engine{Store: st, REST: fakeSender{sent}})
+	col, err := b.CreateCollection("Orders API")
+	require.NoError(t, err)
+	r := core.NewREST("Ping")
+	r.REST.URL = "http://127.0.0.1:1/ping?n={{n}}"
+	r.REST.Headers = []core.Pair{{Name: "X-Trace", Value: "on", Enabled: true}, {Name: "X-Off"}}
+	r.REST.Params = []core.Pair{{Name: "page", Value: "2", Enabled: true}}
+	ref, err := b.CreateRequest(col, r)
+	require.NoError(t, err)
+	require.NoError(t, st.SaveCollection(col, core.Collection{Name: "Orders API", Variables: []core.Variable{{Name: "n", Value: "1"}}}))
+	_, err = b.Send(context.Background(), ref, "")
+	require.NoError(t, err)
+	entries, err := b.History(10)
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+
+	got, original, err := reopenEntry(b, entries[0], true)
+	require.NoError(t, err)
+	assert.True(t, original)
+	assert.Equal(t, ref, got)
+
+	saved, err := b.LoadRequest(ref)
+	require.NoError(t, err)
+	saved.REST.Method = "POST"
+	require.NoError(t, b.SaveRequest(ref, saved))
+	got, original, err = reopenEntry(b, entries[0], true)
+	require.NoError(t, err)
+	assert.False(t, original)
+	assert.NotEqual(t, ref, got)
+}
+
+func TestHistoryEntryHasNoSendHint(t *testing.T) {
+	f := sampleFake()
+	f.history = []core.HistoryEntry{tokenEntry()}
+	list := viewing(t, f)
+	req := press(t, list, "tab")
+	resp := press(t, req, "tab")
+	assert.Equal(t, " enter view  o reopen  / filter  H back  tab pane  ? help  q quit", trimRight(footer(list)))
+	assert.Equal(t, " o reopen  H back  [ ] tabs  tab pane  ctrl+e env  ? help  q quit", trimRight(footer(req)))
+	assert.Equal(t, " o reopen  H back  [ ] tabs  z expand  y copy  tab pane  ? help  q quit", trimRight(footer(resp)))
+	for name, m := range map[string]Model{"list": list, "request": req, "response": resp} {
+		v := strings.ToLower(view(m))
+		assert.NotContains(t, v, "send", name)
+		assert.NotContains(t, v, "ctrl+s", name)
+	}
+	assert.Equal(t, ">POST     https://api.test/orders", paneLines(req)[0], "nothing after the address")
+
+	// narrower, what goes last is not o or H
+	narrow := press(t, start(t, Options{Backend: f, NoColor: true}, 80, 24), "H", "enter", "tab")
+	assert.Contains(t, footer(narrow), " o reopen  H back  ")
+
+	// H goes back to the history, from either pane, and shows it again
+	// when it was put away
+	read := count(f.calls, "History 200")
+	for _, m := range []Model{req, resp, press(t, resp, "z")} {
+		back := press(t, m, "H")
+		assert.Equal(t, PaneSidebar, back.focus)
+		assert.True(t, back.hist.on)
+		assert.False(t, back.expanded)
+		assert.NotNil(t, back.open.hist, "the entry stays shown")
+		assert.Equal(t, read, count(f.calls, "History 200"), "the list is not read again")
+	}
+	away := press(t, list, "H", "tab")
+	require.False(t, away.hist.on)
+	back := press(t, away, "H")
+	assert.True(t, back.hist.on)
+	assert.Equal(t, PaneSidebar, back.focus)
+	assert.Equal(t, read+1, count(f.calls, "History 200"))
+
+	// with a request open instead, o and H do nothing in these panes
+	open := openREST(t, sampleFake(), "orders-api/create-order")
+	for _, m := range []Model{open, press(t, open, "tab")} {
+		for _, k := range []string{"o", "H"} {
+			next, cmd := m.Update(keyMsg(k))
+			assert.Nil(t, cmd, k)
+			assert.Equal(t, view(m), view(next.(Model)), k)
+		}
+	}
+}
+
+func TestReopenDuringAStreamWithEdits(t *testing.T) {
+	// the request is open, streaming and edited: the edits cannot be saved
+	// while the stream is open, so it is not known to be what was sent,
+	// and a copy is made; nothing says it has not changed
+	s := newFakeStream()
+	g := withMessage(streamFake("Chat", s), "{}")
+	g.history = []core.HistoryEntry{sameEntry(g, notifyRef)}
+	m, _ := openStream(t, g)
+	m = press(t, m, "shift+tab", "down", "down", "enter")
+	m = press(t, typeText(t, m, " "), "esc")
+	require.True(t, m.modified())
+	require.True(t, m.streaming())
+	m = press(t, m, "shift+tab", "H", "o")
+	assert.NotContains(t, view(m), "it has not changed")
+	assert.Contains(t, strings.Join(g.calls, "\n"), "CreateRequest go-notify Notify (from history)")
+	assert.Equal(t, store.Ref("go-notify/notify-(from-history)"), m.sel, "the copy is selected")
+	assert.Contains(t, dialogText(m), "A stream is open. Cancel it? y/n", "and opening it asks, as opening any request does")
+	assert.False(t, m.hist.on)
+	assert.Equal(t, "{}", g.reqs[notifyRef].GRPC.Message, "the edits were not saved")
+	assert.Equal(t, " {}", work(m).GRPC.Message, "nor lost")
+	assert.True(t, press(t, m, "n").streaming())
+}
+
+func TestReopenStaysInHistoryWhenTheSaveFails(t *testing.T) {
+	// the open request cannot be saved: the history stays, with why
+	const createOrder = store.Ref("orders-api/create-order")
+	f := sampleFake()
+	f.history = []core.HistoryEntry{sameEntry(f, createOrder)}
+	m := press(t, clearMethod(t, openREST(t, f, createOrder)), "shift+tab", "H", "o")
+	assert.True(t, m.hist.on, "the history is still shown")
+	assert.Contains(t, footer(m), "rest: method is required")
+	assert.True(t, m.failed)
+	assert.Equal(t, createOrder, m.open.ref)
+
+	// so does one whose file cannot be written, until the save has ended
+	f.fail["SaveRequest"] = errors.New("disk full")
+	w := press(t, openREST(t, f, createOrder), "down", "enter")
+	next, cmd := press(t, typeText(t, w, "/v2"), "enter", "shift+tab", "H").Update(keyMsg("o"))
+	assert.True(t, next.(Model).hist.on, "while it is saved")
+	w, _ = drive(t, next.(Model), cmd)
+	assert.True(t, w.hist.on)
+	assert.True(t, w.failed)
+	assert.Contains(t, footer(w), "disk full")
+}
+
+func TestDuplicateDuringAStreamWithEdits(t *testing.T) {
+	// a copy leaves the stream open, and so cannot wait for the edits to
+	// be saved: it is of the request as it was last saved
+	g := withMessage(streamFake("Chat", newFakeStream()), "{}")
+	m, _ := openStream(t, g)
+	m = press(t, m, "shift+tab", "down", "down", "enter")
+	m = press(t, typeText(t, m, " "), "esc", "shift+tab", "c")
+	assert.Contains(t, g.calls, "Duplicate go-notify/notify")
+	assert.NotContains(t, strings.Join(g.calls, "\n"), "SaveRequest")
+	assert.Equal(t, store.Ref("go-notify/notify-copy"), m.sel)
+	assert.True(t, m.streaming())
+	assert.Equal(t, " {}", work(m).GRPC.Message)
+	assert.Equal(t, " Copied as last saved; the edits here are not saved while the stream is open.", trimRight(footer(m)))
+	assert.False(t, m.failed)
+
+	// with nothing edited, or no stream, the copy is the request and nothing is said
+	plain, _ := openStream(t, withMessage(streamFake("Chat", newFakeStream()), "{}"))
+	assert.NotContains(t, footer(press(t, plain, "shift+tab", "shift+tab", "c")), "Copied")
+	assert.NotContains(t, footer(press(t, openREST(t, sampleFake(), "orders-api/create-order"), "shift+tab", "c")), "Copied")
+}
+
+// TestURLPasswordInHistory: the password in a URL's user information is
+// never drawn from the history, in the list, the entry or its failure, and
+// re-opening such an entry makes a copy, as it does for any credential
+// typed into a request: what the history kept is not the request.
+func TestURLPasswordInHistory(t *testing.T) {
+	const address = "http://ann:p%40ss-w0rd@127.0.0.1:1/ping"
+	st, err := store.Open(filepath.Join(t.TempDir(), "ws"))
+	require.NoError(t, err)
+	failed := core.Result{Kind: core.KindREST, Err: `Get "` + address + `": refused p@ss-w0rd`}
+	b := NewBackend(&engine.Engine{Store: st, REST: fakeSender{failed}})
+	col, err := b.CreateCollection("Orders API")
+	require.NoError(t, err)
+	r := core.NewREST("Ping")
+	r.REST.URL = address
+	ref, err := b.CreateRequest(col, r)
+	require.NoError(t, err)
+	_, err = b.Send(context.Background(), ref, "")
+	require.NoError(t, err)
+
+	m := press(t, start(t, Options{Backend: b, NoColor: true}, 160, 30), "H", "enter")
+	require.NotNil(t, m.open.hist)
+	for name, v := range map[string]string{"entry": view(m), "response": view(press(t, m, "tab", "tab")),
+		"headers": view(press(t, m, "tab", "]", "]"))} {
+		assert.NotContains(t, v, "ss-w0rd", name)
+		assert.NotContains(t, v, "p%40ss", name)
+	}
+	assert.Contains(t, view(m), "http://ann:***@127.0.0.1:1/ping")
+	assert.Contains(t, view(m), "refused ***")
+
+	m = press(t, m, "o")
+	assert.Equal(t, store.Ref("orders-api/ping-from-history"), m.open.ref, "a copy, never the original")
+	assert.Equal(t, "http://ann:***@127.0.0.1:1/ping", work(m).REST.URL)
+	kept, err := b.LoadRequest(ref)
+	require.NoError(t, err)
+	assert.Equal(t, address, kept.REST.URL, "the request itself keeps its password")
 }
