@@ -185,3 +185,62 @@ func TestRunWarnsWhenTheBodyWasTruncated(t *testing.T) {
 		require.Equal(t, 1, strings.Count(errb.String(), "truncated"), mode)
 	}
 }
+
+// TestRunKeepsAURLPasswordOut: the password in a URL's user information is
+// sent to the server and is nowhere else, in no output mode: not on
+// standard output or standard error, not in the history file and not in
+// the debug log, as it is written or decoded.
+func TestRunKeepsAURLPasswordOut(t *testing.T) {
+	var user, pass string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		user, pass, _ = r.BasicAuth()
+		_, _ = w.Write([]byte("pong"))
+	}))
+	t.Cleanup(srv.Close)
+	with := func(base, path string) string {
+		return strings.Replace(base, "http://", "http://ann:p%40ss-w0rd@", 1) + path
+	}
+	root := filepath.Join(t.TempDir(), "ws")
+	st, err := store.Open(root)
+	require.NoError(t, err)
+	_, err = st.CreateCollection("demo")
+	require.NoError(t, err)
+	for name, u := range map[string]string{"up": with(srv.URL, "/x"), "down": with(closedURL(t), "/x"),
+		"bad": with(closedURL(t), "/%zz")} {
+		r := core.NewREST(name)
+		r.REST.URL = u
+		_, err = st.CreateRequest("demo", r)
+		require.NoError(t, err)
+	}
+
+	var out, errb bytes.Buffer
+	d := cli.Deps{
+		Stdout: &out, Stderr: &errb,
+		Getenv:    func(string) string { return "" },
+		HomeDir:   func() (string, error) { return "", nil },
+		NewEngine: cli.DefaultEngine(buildinfo.Info{}),
+	}
+	for _, mode := range []string{"body", "full", "json"} {
+		require.Equal(t, cli.ExitOK, cli.Execute(context.Background(), d, []string{"--home", root, "--debug", "run", "demo/up", "-o", mode}))
+		require.Equal(t, [2]string{"ann", "p@ss-w0rd"}, [2]string{user, pass}, "the server gets it")
+		for _, ref := range []string{"demo/down", "demo/bad"} {
+			code := cli.Execute(context.Background(), d, []string{"--home", root, "--debug", "run", ref, "-o", mode})
+			require.NotEqual(t, cli.ExitOK, code, "%s %s", ref, mode)
+		}
+	}
+	require.Contains(t, errb.String(), "connection refused")
+	recorded := historyBytes(t, root)
+	require.Contains(t, recorded, `http://ann:***@127.0.0.1:`)
+	require.Contains(t, errb.String(), `invalid url "http://ann:***@127.0.0.1:`)
+	logged, err := os.ReadFile(filepath.Join(root, "pigeon.log"))
+	require.NoError(t, err)
+	for _, form := range []string{"p%40ss-w0rd", "p@ss-w0rd", "ss-w0rd"} {
+		require.NotContains(t, errb.String(), form, "standard error")
+		require.NotContains(t, out.String(), form, "standard output")
+		require.NotContains(t, recorded, form, "the history file")
+		require.NotContains(t, string(logged), form, "the debug log")
+	}
+	entries, err := st.History(0)
+	require.NoError(t, err)
+	require.Len(t, entries, 9)
+}

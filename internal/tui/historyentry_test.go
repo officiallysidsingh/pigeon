@@ -492,3 +492,40 @@ func TestDuplicateDuringAStreamWithEdits(t *testing.T) {
 	assert.True(t, m.streaming())
 	assert.Equal(t, " {}", work(m).GRPC.Message)
 }
+
+// TestURLPasswordInHistory: the password in a URL's user information is
+// never drawn from the history, in the list, the entry or its failure, and
+// re-opening such an entry makes a copy, as it does for any credential
+// typed into a request: what the history kept is not the request.
+func TestURLPasswordInHistory(t *testing.T) {
+	const address = "http://ann:p%40ss-w0rd@127.0.0.1:1/ping"
+	st, err := store.Open(filepath.Join(t.TempDir(), "ws"))
+	require.NoError(t, err)
+	failed := core.Result{Kind: core.KindREST, Err: `Get "` + address + `": refused p@ss-w0rd`}
+	b := NewBackend(&engine.Engine{Store: st, REST: fakeSender{failed}})
+	col, err := b.CreateCollection("Orders API")
+	require.NoError(t, err)
+	r := core.NewREST("Ping")
+	r.REST.URL = address
+	ref, err := b.CreateRequest(col, r)
+	require.NoError(t, err)
+	_, err = b.Send(context.Background(), ref, "")
+	require.NoError(t, err)
+
+	m := press(t, start(t, Options{Backend: b, NoColor: true}, 160, 30), "H", "enter")
+	require.NotNil(t, m.open.hist)
+	for name, v := range map[string]string{"entry": view(m), "response": view(press(t, m, "tab", "tab")),
+		"headers": view(press(t, m, "tab", "]", "]"))} {
+		assert.NotContains(t, v, "ss-w0rd", name)
+		assert.NotContains(t, v, "p%40ss", name)
+	}
+	assert.Contains(t, view(m), "http://ann:***@127.0.0.1:1/ping")
+	assert.Contains(t, view(m), "refused ***")
+
+	m = press(t, m, "o")
+	assert.Equal(t, store.Ref("orders-api/ping-from-history"), m.open.ref, "a copy, never the original")
+	assert.Equal(t, "http://ann:***@127.0.0.1:1/ping", work(m).REST.URL)
+	kept, err := b.LoadRequest(ref)
+	require.NoError(t, err)
+	assert.Equal(t, address, kept.REST.URL, "the request itself keeps its password")
+}

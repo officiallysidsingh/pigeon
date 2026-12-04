@@ -1548,8 +1548,12 @@ in local time. See [the workspace](workspace.md#history).
 
 Every secret value used by the request is replaced by `***` everywhere in the
 entry. A secret value is the value of a variable marked `secret` that the
-request used, or a credential that auth added (a bearer token, a basic
-password, an API key value). The replacement applies in the saved and the
+request used, a credential that auth added (a bearer token, a basic
+password, an API key value), or the password in the user information of the
+URL or the gRPC target, as `http://user:password@host/` has one: history
+keeps `http://user:***@host/`, whether the password was typed there or came
+from a variable, and whether or not the URL is a valid one. The request that
+is sent has the password, and so does your own request file. The replacement applies in the saved and the
 sent request, and in the response headers, trailers, status message, body and
 stream messages, including a binary body and the decoded value of a gRPC
 `-bin` header or trailer. What `pigeon run` prints is never changed.
@@ -1559,7 +1563,14 @@ a credential. A credential typed literally into a request (a bearer token, a
 password, an API key value) is replaced by `***` in history, so a request
 re-opened from history as a copy needs it typed again; and since the copy
 kept is then not the request as saved, `o` always makes a copy of such a
-request.
+request. The same holds for a password typed into the URL; one written as a
+variable, `http://user:{{password}}@host/`, is kept as the variable.
+
+Only these are replaced. A secret typed literally anywhere else, such as
+`?token=abc` in a URL or a key in a header value, is not known to be one and
+is kept as it is: use a variable marked `secret` for it. The error text of a
+call that failed has the same values replaced, in the interface and in what
+`pigeon run` prints.
 
 A response body, or the messages of a stream together, longer than 1 MiB
 (1048576 bytes) are cut at that size and marked truncated.

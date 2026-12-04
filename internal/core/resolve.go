@@ -6,8 +6,9 @@ import "sort"
 type Resolved struct {
 	Request Request
 	// Secrets holds every value that must not be stored or shown: the values
-	// of secret variables that were substituted, and the credentials auth
-	// added.
+	// of secret variables that were substituted, the credentials auth
+	// added, and the password in the user information of the URL or the
+	// target, as http://user:password@host has one.
 	Secrets []string
 }
 
@@ -37,6 +38,9 @@ func Resolve(r Request, effective Auth, s Scope) (Resolved, error) {
 		}
 	}
 	c.secrets = appendAll(c.secrets, applyAuth(&out, out.Auth))
+	if a := address(&out); a != nil {
+		c.secrets = appendAll(c.secrets, urlSecrets(*a))
+	}
 	return Resolved{Request: out, Secrets: c.secrets}, nil
 }
 

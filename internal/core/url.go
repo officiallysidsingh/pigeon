@@ -75,3 +75,67 @@ func Host(r Request) string {
 	}
 	return ""
 }
+
+// address is where r is sent, to be read or changed: the URL of a REST
+// request or the target of a gRPC one, and nil for a request with neither.
+func address(r *Request) *string {
+	switch {
+	case r.REST != nil:
+		return &r.REST.URL
+	case r.GRPC != nil:
+		return &r.GRPC.Target
+	}
+	return nil
+}
+
+// passwordOf finds the password in the user information of s, a URL or a
+// gRPC target, whether or not it parses as one: what is between the first
+// colon and the last @ of its authority. The authority is what follows the
+// scheme and its ://, or two slashes, or else what s starts with, up to the
+// first /, ? or #. ok is false when there is no password, or an empty one.
+func passwordOf(s string) (start, end int, ok bool) {
+	from := len(schemed.FindString(s))
+	if from == 0 && strings.HasPrefix(s, "//") {
+		from = 2
+	}
+	authority := s[from:]
+	if i := strings.IndexAny(authority, "/?#"); i >= 0 {
+		authority = authority[:i]
+	}
+	colon, at := strings.Index(authority, ":"), strings.LastIndex(authority, "@")
+	if colon < 0 || at <= colon+1 {
+		return 0, 0, false
+	}
+	return from + colon + 1, from + at, true
+}
+
+// urlSecrets are the forms of the password in the user information of s
+// that must not be stored or shown: as it is written, and decoded when it
+// is percent-encoded.
+func urlSecrets(s string) []string {
+	start, end, ok := passwordOf(s)
+	if !ok {
+		return nil
+	}
+	out := []string{s[start:end]}
+	if plain, err := url.PathUnescape(s[start:end]); err == nil {
+		out = appendOnce(out, plain)
+	}
+	return out
+}
+
+// maskPassword replaces the password in the user information of the
+// address of r by ***, changing r. With refs set a password that is only
+// {{variables}} is kept: it names the secret and does not hold it.
+func maskPassword(r Request, refs bool) Request {
+	a := address(&r)
+	if a == nil {
+		return r
+	}
+	start, end, ok := passwordOf(*a)
+	if !ok || refs && reference.ReplaceAllString((*a)[start:end], "") == "" {
+		return r
+	}
+	*a = (*a)[:start] + redacted + (*a)[end:]
+	return r
+}
