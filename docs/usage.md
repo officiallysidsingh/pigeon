@@ -203,7 +203,8 @@ saved or not: after changing `GET` to `POST` the row reads
 
 A name can be in any script. Two items in the same place cannot have the
 same name, compared without regard to case: the bottom line then says
-`"<name>" already exists here`. How a name becomes a file name, and so the
+`"<name>" already exists here` and the prompt stays open with what was typed,
+to be changed. Spaces before and after a name are not part of it. How a name becomes a file name, and so the
 [reference](#the-command-line) `pigeon run` takes, is in
 [the workspace layout](workspace.md#layout).
 

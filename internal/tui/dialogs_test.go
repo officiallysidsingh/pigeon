@@ -253,7 +253,7 @@ func TestFailedChangeLeavesStateUnchanged(t *testing.T) {
 		err    error
 		want   string
 	}{
-		{"CreateRequest", []string{"n", "enter", "x", "enter"}, store.ErrExists, "something with that name already exists here"},
+		{"CreateRequest", []string{"n", "enter", "x", "enter"}, store.ErrInvalidRef, "that name cannot be used"},
 		{"CreateFolder", []string{"N", "x", "enter"}, store.ErrReservedName, "that name is reserved"},
 		{"CreateCollection", []string{"N", "/", "x", "enter"}, store.ErrInvalidRef, "that name cannot be used"},
 		{"Rename", []string{"r", "x", "enter"}, errors.New("disk \x1b[5mfull"), `disk \x1b[5mfull`},
@@ -274,6 +274,65 @@ func TestFailedChangeLeavesStateUnchanged(t *testing.T) {
 		assert.NotContains(t, view(m), "\x1b", tt.method)
 		assert.NotContains(t, f.calls, "Tree", tt.method)
 	}
+}
+
+// TestATakenNameKeepsThePromptOpen: a name that is refused because another
+// item has it leaves the prompt open with what was typed, as a blank name
+// does, so that it can be changed.
+func TestATakenNameKeepsThePromptOpen(t *testing.T) {
+	for _, tt := range []struct {
+		method string
+		keys   []string
+		typed  string
+	}{
+		{"CreateRequest", []string{"n", "enter", "x", "enter"}, "x"},
+		{"CreateFolder", []string{"N", "x", "enter"}, "x"},
+		{"CreateCollection", []string{"N", "/", "x", "enter"}, "x"},
+		{"Rename", []string{"r", "ctrl+u", "x", "enter"}, "x"},
+	} {
+		f := sampleFake()
+		f.fail[tt.method] = &store.TakenError{Name: "x"}
+		m := selectRef(t, plain(t, f), "orders-api/list-orders")
+		m = press(t, m, tt.keys...)
+		require.IsType(t, promptDialog{}, m.dlg, tt.method)
+		assert.Contains(t, m.dlg.(promptDialog).field.Value(), tt.typed, tt.method)
+		assert.Contains(t, footer(m), `"x" already exists here`, tt.method)
+		assert.False(t, m.busy, tt.method)
+		// another name goes through
+		delete(f.fail, tt.method)
+		m = press(t, m, "y", "enter")
+		assert.Nil(t, m.dlg, tt.method)
+	}
+	// a name another kind of failure refuses closes the prompt, as before
+	f := sampleFake()
+	f.fail["Rename"] = errors.New("disk full")
+	m := press(t, selectRef(t, plain(t, f), "orders-api/list-orders"), "r", "x", "enter")
+	assert.Nil(t, m.dlg)
+}
+
+// TestNamesAreTrimmed: white space around a name is not part of it, and a
+// name of nothing else is no name.
+func TestNamesAreTrimmed(t *testing.T) {
+	f := sampleFake()
+	m := press(t, plain(t, f), "N")
+	m = typeText(t, m, "   ")
+	m = press(t, m, "enter")
+	assert.Contains(t, footer(m), typeAName)
+	m = typeText(t, m, "q?  ")
+	m = press(t, m, "enter")
+	assert.Contains(t, f.calls, "CreateFolder go-notify q?")
+	f.calls = nil
+
+	m = press(t, selectRef(t, m, "orders-api/list-orders"), "r", "ctrl+u")
+	m = typeText(t, m, "  Fetch  ")
+	m = press(t, m, "enter")
+	assert.Contains(t, f.calls, "Rename orders-api/list-orders Fetch")
+
+	m = press(t, plain(t, withEnvs(sampleFake(), "local")), "ctrl+e", "ctrl+n")
+	m = typeText(t, m, "  staging ")
+	m = press(t, m, "enter")
+	require.IsType(t, envEditor{}, m.dlg)
+	assert.Equal(t, "staging", m.dlg.(envEditor).name)
 }
 
 func TestLetterKeysIgnoredWhileEditing(t *testing.T) {

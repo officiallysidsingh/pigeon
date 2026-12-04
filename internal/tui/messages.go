@@ -25,6 +25,9 @@ type configMsg struct {
 type errMsg struct {
 	err    error
 	change bool
+	// retry is the prompt the change was asked for, which opens again, with
+	// what was typed, when the change fails because the name is taken.
+	retry dialog
 }
 
 // loadConfig reads the configuration and, when it names an environment,

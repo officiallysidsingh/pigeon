@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"os/exec"
 	"slices"
@@ -130,6 +131,9 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 	case errMsg:
 		m.busy = m.busy && !msg.change
 		m.fail(msg.err)
+		if msg.retry != nil && errors.Is(msg.err, store.ErrExists) {
+			m, _ = m.openDialog(msg.retry)
+		}
 	default:
 		return m.more(msg)
 	}
