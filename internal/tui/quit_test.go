@@ -87,6 +87,7 @@ func TestDiscardQuestionInASmallWindow(t *testing.T) {
 	assert.Nil(t, kept.dlg)
 	assert.True(t, kept.modified())
 	assert.Equal(t, "pigeon needs a window of at least 80×24 (now 60×10)", strings.TrimRight(lines(kept)[0], " "))
+	assert.Equal(t, "Press q to quit.", strings.TrimRight(lines(kept)[1], " "))
 	assert.True(t, send(t, m, keyMsg("y")).quit)
 
 	// ctrl+c asks too, and growing the window shows the dialog

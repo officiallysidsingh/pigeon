@@ -978,8 +978,8 @@ The keys that act while a field is edited are listed in
 ### Small windows and NO_COLOR
 
 The window must be at least 80 columns by 24 rows; a smaller one shows only a
-message asking for a larger window, and every key except `q` and `ctrl+c` is
-ignored until it is resized. Quitting there still saves the open request
+message asking for a larger window (and saying `Press q to quit.`), and every
+key except `q` and `ctrl+c` is ignored until it is resized. Quitting there still saves the open request
 first. When it cannot be saved, the question
 `"<name>" could not be saved: <reason>. Discard it?` and
 `y discard   n cancel` appear
