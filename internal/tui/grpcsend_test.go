@@ -162,6 +162,18 @@ func TestUnaryDiscoveryFailure(t *testing.T) {
 	assert.Zero(t, count(f.calls, "Send"))
 }
 
+// TestUnaryFailureToConnectIsRecorded: a call that was attempted and could
+// not connect is in the history, as the command line records it.
+func TestUnaryFailureToConnectIsRecorded(t *testing.T) {
+	f := grpcFake()
+	f.methodErr = core.WithReason(core.ReasonRefused, errors.New("connect to 127.0.0.1:1: refused"))
+	m := callPlain(t, f)
+	assert.Equal(t, 1, count(f.calls, "RecordFailure go-notify/notify"))
+	assert.Contains(t, f.calls, "RecordFailure go-notify/notify  connect to 127.0.0.1:1: refused")
+	assert.Zero(t, count(f.calls, "Send"))
+	assert.Equal(t, "Failed:", strings.TrimSpace(responsePane(m)[0]), "as the pane says it")
+}
+
 func TestUnaryTransportFailure(t *testing.T) {
 	f := grpcFake()
 	f.result = core.Result{Kind: core.KindGRPC, Err: "connect to localhost:50051: refused"}

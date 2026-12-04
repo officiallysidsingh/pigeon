@@ -391,6 +391,12 @@ func (f *fakeBackend) MethodOf(ctx context.Context, ref store.Ref, env string) (
 	return mt, err
 }
 
+func (f *fakeBackend) RecordFailure(ref store.Ref, env string, err error) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.called("RecordFailure", string(ref), env, err.Error())
+}
+
 func (f *fakeBackend) OpenStream(ctx context.Context, ref store.Ref, env string) (Stream, error) {
 	f.mu.Lock()
 	f.calls = append(f.calls, "OpenStream "+string(ref)+" "+env)

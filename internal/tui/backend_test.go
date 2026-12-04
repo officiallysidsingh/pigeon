@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -179,6 +180,32 @@ func TestBackendMethodOf(t *testing.T) {
 
 	_, err = b.MethodOf(context.Background(), ref, "nowhere")
 	require.ErrorContains(t, err, `environment "nowhere" not found`)
+}
+
+func TestBackendRecordFailure(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "ws"))
+	require.NoError(t, err)
+	b := NewBackend(&engine.Engine{Store: st, RPC: &rpc.Client{}})
+	col, err := b.CreateCollection("c")
+	require.NoError(t, err)
+	g := core.NewGRPC("g")
+	g.GRPC.Target, g.GRPC.Service, g.GRPC.Method = "127.0.0.1:1", echoService, "Count"
+	ref, err := b.CreateRequest(col, g)
+	require.NoError(t, err)
+
+	cause := core.WithReason(core.ReasonRefused, errors.New("connect to 127.0.0.1:1: refused"))
+	require.NoError(t, b.RecordFailure(ref, "", cause))
+	h, err := st.History(10)
+	require.NoError(t, err)
+	require.Len(t, h, 1)
+	assert.Equal(t, string(ref), h[0].Ref)
+	assert.Equal(t, "connect to 127.0.0.1:1: refused", h[0].Result.Err)
+	assert.Equal(t, core.ReasonRefused, h[0].Result.Reason)
+
+	require.ErrorContains(t, b.RecordFailure(ref, "nowhere", cause), `environment "nowhere" not found`)
+	h, err = st.History(10)
+	require.NoError(t, err)
+	assert.Len(t, h, 1, "a request that could not be prepared is not recorded")
 }
 
 func TestBackendOpenStream(t *testing.T) {

@@ -45,6 +45,10 @@ type Backend interface {
 	// MethodOf discovers the method the saved gRPC request at ref calls,
 	// with the variables of env, from the cache when it can.
 	MethodOf(ctx context.Context, ref store.Ref, env string) (rpc.Method, error)
+	// RecordFailure puts the gRPC request at ref, which could not be sent
+	// because err stopped it in discovery, in the history as a call that did
+	// not complete. A request that cannot be prepared is not recorded.
+	RecordFailure(ref store.Ref, env string, err error) error
 	// OpenStream opens a stream of the saved gRPC request at ref, which
 	// calls a streaming method, with the variables of env. An error means
 	// nothing was opened.
@@ -142,6 +146,17 @@ func (b storeBackend) MethodOf(ctx context.Context, ref store.Ref, env string) (
 		return rpc.Method{}, err
 	}
 	return b.engine.Method(ctx, p)
+}
+
+// RecordFailure records the failure err of the gRPC request at ref as the
+// engine records any call that did not complete.
+func (b storeBackend) RecordFailure(ref store.Ref, env string, err error) error {
+	p, perr := b.engine.Prepare(engine.SendOptions{Ref: ref, Env: env})
+	if perr != nil {
+		return perr
+	}
+	res := core.Result{Kind: core.KindGRPC, Err: err.Error(), Reason: core.ReasonOf(err)}
+	return b.engine.Record(p, res, nil)
 }
 
 // OpenStream opens a stream of the request at ref through the engine.

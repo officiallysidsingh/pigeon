@@ -48,6 +48,9 @@ func (m Model) startCall() (Model, tea.Cmd) {
 		mt, err := b.MethodOf(ctx, ref, env)
 		if msg.kind, msg.err = mt.Kind, err; err != nil {
 			msg.spec = b.Sent(ref, env)
+			// A call that was attempted is in the history, as the command
+			// line records it; failing to write it changes nothing else.
+			_ = b.RecordFailure(ref, env, err)
 		}
 		return msg
 	}
