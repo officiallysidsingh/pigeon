@@ -90,7 +90,7 @@ const (
 	actPick        = "pick a gRPC method"
 	actTemplate    = "replace the gRPC message with a template"
 	actCloseSend   = "close the sending side of the stream"
-	actStopLookup  = "stop looking up the method; in the history, go back to the collections"
+	actStopLookup  = "stop looking up the method"
 	actEnvPicker   = "pick the environment"
 	actReveal      = "reveal or hide the focused secret"
 	actSettings    = "edit the settings of the collection or folder"
@@ -99,6 +99,15 @@ const (
 	actHistDown    = "select the older entry"
 	actHistFilter  = "filter by time, status, address or request name; esc clears"
 	actHistBack    = "go back to the collections"
+	actHistEsc     = "back to the collections"
+	actFirst       = "select the first row"
+	actLast        = "select the last row"
+	actRowPageUp   = "move the selection up a page"
+	actRowPageDown = "move the selection down a page"
+	actHistFirst   = "select the first entry, the newest"
+	actHistLast    = "select the last entry, the oldest"
+	actHistPageUp  = "select the entry a page up"
+	actHistPageDn  = "select the entry a page down"
 	actHistView    = "view the entry: the request sent and what came back"
 	actHistReopen  = "re-open the entry: the request it was sent from when that is unchanged, or else a copy"
 	actEntryReopen = "re-open the history entry shown, as o does in the history"
@@ -125,6 +134,10 @@ var Keys = []KeyBinding{
 	{Keys: []string{"ctrl+e"}, Pane: paneAnywhere, Action: actEnvPicker, Hint: "env", Rank: 61, When: inRequestPane},
 	{Keys: []string{"up", "k"}, Pane: paneSidebar, Action: actUp},
 	{Keys: []string{"down", "j"}, Pane: paneSidebar, Action: actDown},
+	{Keys: []string{"g", "home"}, Pane: paneSidebar, Action: actFirst},
+	{Keys: []string{"G", "end"}, Pane: paneSidebar, Action: actLast},
+	{Keys: []string{"pgup"}, Pane: paneSidebar, Action: actRowPageUp},
+	{Keys: []string{"pgdown"}, Pane: paneSidebar, Action: actRowPageDown},
 	{Keys: []string{"left", "h"}, Pane: paneSidebar, Action: actCollapse},
 	{Keys: []string{"right", "l"}, Pane: paneSidebar, Action: actExpand},
 	{Keys: []string{"enter"}, Pane: paneSidebar, Action: actEnter, Hint: "open", Rank: 20, When: canOpen, HintIn: openHint},
@@ -140,10 +153,15 @@ var Keys = []KeyBinding{
 	{Keys: []string{"H"}, Pane: paneSidebar, Action: actHistory, Hint: "history", Rank: 24, When: treeShown},
 	{Keys: []string{"up", "k"}, Pane: paneHistory, Action: actHistUp},
 	{Keys: []string{"down", "j"}, Pane: paneHistory, Action: actHistDown},
+	{Keys: []string{"g", "home"}, Pane: paneHistory, Action: actHistFirst},
+	{Keys: []string{"G", "end"}, Pane: paneHistory, Action: actHistLast},
+	{Keys: []string{"pgup"}, Pane: paneHistory, Action: actHistPageUp},
+	{Keys: []string{"pgdown"}, Pane: paneHistory, Action: actHistPageDn},
 	{Keys: []string{"enter"}, Pane: paneHistory, Action: actHistView, Hint: "view", Rank: 20, When: onEntry},
 	{Keys: []string{"o"}, Pane: paneHistory, Action: actHistReopen, Hint: "reopen", Rank: 21, When: onEntry},
 	{Keys: []string{"/"}, Pane: paneHistory, Action: actHistFilter, Hint: "filter", Rank: 23},
 	{Keys: []string{"H"}, Pane: paneHistory, Action: actHistBack, Hint: "back", Rank: 24},
+	{Keys: []string{"esc"}, Pane: paneHistory, Action: actHistEsc},
 	{Keys: []string{"up", "k"}, Pane: paneRequest, Action: actRowUp},
 	{Keys: []string{"down", "j"}, Pane: paneRequest, Action: actRowDown},
 	{Keys: []string{"["}, Pane: paneRequest, Action: actTabPrev},
@@ -241,6 +259,15 @@ var actions = map[string]handler{
 	actHistDown:    func(m Model) (Model, tea.Cmd) { return m.histMove(1) },
 	actHistFilter:  Model.startHistFilter,
 	actHistBack:    Model.hideHistory,
+	actHistEsc:     Model.leaveHistory,
+	actFirst:       func(m Model) (Model, tea.Cmd) { return m.moveTo(0), nil },
+	actLast:        func(m Model) (Model, tea.Cmd) { return m.moveTo(len(m.rows) - 1), nil },
+	actRowPageUp:   func(m Model) (Model, tea.Cmd) { return m.moveTo(m.cursor - m.listHeight()), nil },
+	actRowPageDown: func(m Model) (Model, tea.Cmd) { return m.moveTo(m.cursor + m.listHeight()), nil },
+	actHistFirst:   func(m Model) (Model, tea.Cmd) { return m.histMove(-len(m.hist.entries)) },
+	actHistLast:    func(m Model) (Model, tea.Cmd) { return m.histMove(len(m.hist.entries)) },
+	actHistPageUp:  func(m Model) (Model, tea.Cmd) { return m.histMove(-m.historyHeight()) },
+	actHistPageDn:  func(m Model) (Model, tea.Cmd) { return m.histMove(m.historyHeight()) },
 	actHistView:    Model.viewEntry,
 	actHistReopen:  Model.reopen,
 	actEntryReopen: Model.reopenShown,

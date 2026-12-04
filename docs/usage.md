@@ -130,6 +130,9 @@ around, filtering and help still work.
 `up`/`down` (or `k`/`j`) select a row, `right` or `l` opens a collection or
 folder, `left` or `h` closes it or goes to the one holding the selected row,
 and `enter` opens a request, or opens or closes a folder.
+`g` or `home` selects the first row and `G` or `end` the last, and `pgup`
+and `pgdown` move a page of the list; the history takes the same keys. They
+are in help, not in the bottom line.
 
 - **Filter** (`/`): typing filters the tree to the items whose name, or the
   name of something inside them, contains the text, ignoring case, and
@@ -839,13 +842,14 @@ to the collections with the request selected and open.
 
 ### Help
 
-`?` shows help over the panes: the keys that work anywhere, then those of the
-pane with focus (the history's, while the sidebar shows it), then the keys of
-text fields, of table cells and of the text area, one key on each line. When it does not fit
+`?` shows help over the panes, one key on each line: the keys of the pane
+with focus first (the history's, while the sidebar shows it), then those of
+every other pane, then the keys that work while a text field, a table cell
+or the text area is edited, then those that work anywhere. When it does not fit
 the window it scrolls: `up`/`down`, `pgup`/`pgdown` and `home`/`end` move it,
 and its last line says `↓ more` while there is more below. `esc`, `q` or `?`
 closes it; `q` quits only once help is closed, and `ctrl+c` quits from
-anywhere. Help lists every key of the pane, whether or not the bottom line
+anywhere. Help lists every key of every pane, whether or not the bottom line
 hints it at the moment, but `o` and `H` of the request and the response,
 which it lists only while a history entry is shown there.
 The keys that act while a field is edited are listed in
@@ -906,7 +910,7 @@ Keys that work in every pane.
 | `ctrl+s` | anywhere | send the request, saving it first; on a stream, the message |
 | `ctrl+x` | anywhere | cancel the request being sent, or the stream |
 | `ctrl+d` | anywhere | close the sending side of the stream |
-| `esc` | anywhere | stop looking up the method; in the history, go back to the collections |
+| `esc` | anywhere | stop looking up the method |
 | `ctrl+e` | anywhere | pick the environment |
 
 #### Sidebar
@@ -917,6 +921,10 @@ Keys of the collections tree.
 | --- | --- | --- |
 | `up` / `k` | sidebar | move the selection up |
 | `down` / `j` | sidebar | move the selection down |
+| `g` / `home` | sidebar | select the first row |
+| `G` / `end` | sidebar | select the last row |
+| `pgup` | sidebar | move the selection up a page |
+| `pgdown` | sidebar | move the selection down a page |
 | `left` / `h` | sidebar | collapse, or go to the container |
 | `right` / `l` | sidebar | expand |
 | `enter` | sidebar | open the request, or toggle a folder |
@@ -939,10 +947,15 @@ Keys of the sidebar while it shows the history.
 | --- | --- | --- |
 | `up` / `k` | history | select the newer entry |
 | `down` / `j` | history | select the older entry |
+| `g` / `home` | history | select the first entry, the newest |
+| `G` / `end` | history | select the last entry, the oldest |
+| `pgup` | history | select the entry a page up |
+| `pgdown` | history | select the entry a page down |
 | `enter` | history | view the entry: the request sent and what came back |
 | `o` | history | re-open the entry: the request it was sent from when that is unchanged, or else a copy |
 | `/` | history | filter by time, status, address or request name; esc clears |
 | `H` | history | go back to the collections |
+| `esc` | history | back to the collections |
 
 #### Request
 

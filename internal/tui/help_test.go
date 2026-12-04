@@ -35,37 +35,125 @@ func (r shownRow) in(lines []string) bool {
 	return strings.Contains(words(strings.Join(lines, " ")), words(r.keys+" "+r.action))
 }
 
-func TestHelpContentsPerPane(t *testing.T) {
-	for _, p := range []Pane{PaneSidebar, PaneRequest, PaneResponse} {
-		m := plain(t, sampleFake())
-		for m.focus != p {
-			m = press(t, m, "tab")
+// helpPart is the lines of text under heading, up to the next heading of
+// headings.
+func helpPart(t *testing.T, text []string, heading string, headings []string) []string {
+	t.Helper()
+	from := slices.Index(text, heading)
+	require.GreaterOrEqual(t, from, 0, "no heading %q in %v", heading, text)
+	to := len(text)
+	for i := from + 1; i < len(text); i++ {
+		if slices.Contains(headings, text[i]) {
+			to = i
+			break
 		}
+	}
+	return text[from:to]
+}
+
+// helpHeadings are the headings of help, in the order it shows them while
+// p has the keys.
+func helpHeadings(p Pane) []string {
+	out := []string{paneTitle(p)}
+	for _, o := range []Pane{PaneSidebar, PaneHistory, PaneRequest, PaneResponse} {
+		if o != p {
+			out = append(out, paneTitle(o))
+		}
+	}
+	return append(out, "While editing", "In a table cell, also", "In the body editor, also", "Anywhere")
+}
+
+// helpContexts is a model with each pane's keys in turn.
+func helpContexts(t *testing.T) map[Pane]Model {
+	t.Helper()
+	m := plain(t, sampleFake())
+	return map[Pane]Model{PaneSidebar: m, PaneRequest: press(t, m, "tab"), PaneResponse: press(t, m, "tab", "tab"),
+		PaneHistory: press(t, plain(t, historyFake()), "H")}
+}
+
+// TestHelpListsEveryPane: whichever pane has the keys, help lists the keys
+// of every pane, each under its pane's heading, and those that work
+// anywhere.
+func TestHelpListsEveryPane(t *testing.T) {
+	for p, m := range helpContexts(t) {
+		require.Equal(t, p, m.keyPane())
 		text := m.helpText()
-		heading := func(h string) int { return slices.Index(text, h) }
-		anywhere, own, fields, cells, area := heading("Anywhere"), heading(paneTitle(p)), heading("In text fields"),
-			heading("In a table cell, also"), heading("In the body editor, also")
-		require.True(t, anywhere >= 0 && own > anywhere && fields > own && cells > fields && area > cells, "%d: %v", p, text)
+		headings := helpHeadings(p)
 		for _, b := range Keys {
+			heading := "Anywhere"
+			for _, o := range []Pane{PaneSidebar, PaneHistory, PaneRequest, PaneResponse} {
+				if b.Pane == paneName(o) {
+					heading = paneTitle(o)
+				}
+			}
 			row := keyRow(strings.Join(b.Keys, " / "), b.Action)
-			switch b.Pane {
-			case paneAnywhere:
-				assert.True(t, row.in(text[anywhere:own]), "%d %v", p, b)
-			case paneName(p):
-				assert.Equal(t, b.InHelp == nil, row.in(text[own:fields]), "%d %v", p, b)
-			default:
-				assert.False(t, row.in(text), "%d %v", p, b)
+			assert.Equal(t, b.InHelp == nil, row.in(helpPart(t, text, heading, headings)), "%d %v under %s", p, b, heading)
+		}
+	}
+}
+
+// TestHelpStartsWithTheFocusedPane: the pane with the keys comes first,
+// then the other panes, then editing, then the keys that work anywhere.
+func TestHelpStartsWithTheFocusedPane(t *testing.T) {
+	for p, m := range helpContexts(t) {
+		text := m.helpText()
+		var got []string
+		all := helpHeadings(p)
+		for _, l := range text {
+			if slices.Contains(all, l) {
+				got = append(got, l)
 			}
 		}
-		for _, k := range FieldKeys {
-			assert.True(t, keyRow(strings.Join(k.Keys, " / "), k.Action).in(text[fields:cells]), "%d %v", p, k)
-		}
-		for _, k := range CellKeys {
-			assert.True(t, keyRow(strings.Join(k.Keys, " / "), k.Action).in(text[cells:area]), "%d %v", p, k)
-		}
-		for _, k := range AreaKeys {
-			assert.True(t, keyRow(strings.Join(k.Keys, " / "), k.Action).in(text[area:]), "%d %v", p, k)
-		}
+		assert.Equal(t, all, got, "%d", p)
+		assert.Equal(t, paneTitle(p), text[0])
+		assert.Contains(t, press(t, m, "?").helpBox()[0], "Help · "+paneTitle(p))
+	}
+}
+
+// TestHelpSplitsEsc: esc has a row for each thing it does, under the pane
+// it does it in.
+func TestHelpSplitsEsc(t *testing.T) {
+	text := plain(t, sampleFake()).helpText()
+	headings := helpHeadings(PaneSidebar)
+	assert.True(t, keyRow("esc", "stop looking up the method").in(helpPart(t, text, "Anywhere", headings)))
+	assert.True(t, keyRow("esc", "back to the collections").in(helpPart(t, text, "History", headings)))
+	assert.True(t, keyRow("esc", actClearFilter).in(helpPart(t, text, "Collections", headings)))
+	assert.NotContains(t, strings.Join(text, " "), "in the history, go back")
+}
+
+// TestHelpHeadingsAreBold: the headings are in the heading style, which
+// is bold.
+func TestHelpHeadingsAreBold(t *testing.T) {
+	m := start(t, Options{Backend: sampleFake()}, 100, 30)
+	assert.True(t, m.st.heading.GetBold())
+	assert.Equal(t, m.st.title.GetForeground(), m.st.heading.GetForeground())
+	for _, h := range helpHeadings(PaneSidebar) {
+		assert.Contains(t, m.helpText(), m.st.heading.Render(h))
+	}
+}
+
+// TestHelpHasAnEditingSection: the keys of text fields, of table cells and
+// of the body's text area come after the panes and before the keys that
+// work anywhere, with the keys that are still commands while editing.
+func TestHelpHasAnEditingSection(t *testing.T) {
+	text := plain(t, sampleFake()).helpText()
+	headings := helpHeadings(PaneSidebar)
+	editing := helpPart(t, text, "While editing", headings)
+	for _, k := range FieldKeys {
+		assert.True(t, keyRow(strings.Join(k.Keys, " / "), k.Action).in(editing), "%v", k)
+	}
+	for _, k := range CellKeys {
+		assert.True(t, keyRow(strings.Join(k.Keys, " / "), k.Action).in(helpPart(t, text, "In a table cell, also", headings)), "%v", k)
+	}
+	for _, k := range AreaKeys {
+		assert.True(t, keyRow(strings.Join(k.Keys, " / "), k.Action).in(helpPart(t, text, "In the body editor, also", headings)), "%v", k)
+	}
+	note := strings.Join(strings.Fields(strings.Join(editing[1:4], " ")), " ")
+	assert.True(t, strings.HasPrefix(note, "These still act as commands: "+strings.Join(EditCommands(), ", ")+
+		" (ctrl+e only in the body editor), esc and ctrl+c."), note)
+	narrow := send(t, plain(t, sampleFake()), windowSize(80, 24)).m
+	for _, l := range narrow.helpText() {
+		assert.LessOrEqual(t, displayWidth(l), 72, l)
 	}
 }
 
@@ -74,27 +162,27 @@ func TestHelpScrollAndClose(t *testing.T) {
 	m = press(t, m, "tab", "?")
 	require.True(t, m.help)
 	rows := helpRows(m)
-	assert.Equal(t, "Anywhere", rows[0])
+	assert.Equal(t, "Request", rows[0])
 	last := rows[len(rows)-1]
 	assert.Contains(t, last, "↓ more")
 	assert.Contains(t, last, strings.Join(dialogHints("help"), " · "))
 	assert.Equal(t, dialogHints("help"), m.footerHints())
 
 	m = press(t, m, "down")
-	assert.NotEqual(t, "Anywhere", helpRows(m)[0], "down scrolls a line")
+	assert.NotEqual(t, "Request", helpRows(m)[0], "down scrolls a line")
 	m = press(t, m, "up")
-	assert.Equal(t, "Anywhere", helpRows(m)[0])
+	assert.Equal(t, "Request", helpRows(m)[0])
 	m = press(t, m, "end")
 	rows = helpRows(m)
 	assert.NotContains(t, rows[len(rows)-1], "↓ more", "at the end nothing continues below")
 	text := m.helpText()
 	assert.Equal(t, strings.TrimSpace(text[len(text)-1]), strings.TrimSpace(rows[len(rows)-2]))
 	m = press(t, m, "home")
-	assert.Equal(t, "Anywhere", helpRows(m)[0])
+	assert.Equal(t, "Request", helpRows(m)[0])
 	m = press(t, m, "pgdown")
-	assert.NotEqual(t, "Anywhere", helpRows(m)[0])
+	assert.NotEqual(t, "Request", helpRows(m)[0])
 	m = press(t, m, "pgup")
-	assert.Equal(t, "Anywhere", helpRows(m)[0])
+	assert.Equal(t, "Request", helpRows(m)[0])
 	assert.Equal(t, PaneRequest, press(t, m, "tab").focus, "other keys do nothing")
 
 	m = press(t, m, "?")
@@ -102,9 +190,9 @@ func TestHelpScrollAndClose(t *testing.T) {
 	m = press(t, m, "?", "end", "esc")
 	assert.False(t, m.help)
 	m = press(t, m, "?")
-	assert.Equal(t, "Anywhere", helpRows(m)[0], "it opens at the top again")
+	assert.Equal(t, "Request", helpRows(m)[0], "it opens at the top again")
 
-	big := press(t, start(t, Options{Backend: sampleFake(), NoColor: true}, 200, 80), "?")
+	big := press(t, start(t, Options{Backend: sampleFake(), NoColor: true}, 200, 200), "?")
 	rows = helpRows(big)
 	assert.NotContains(t, rows[len(rows)-1], "↓ more", "everything fits")
 }
@@ -143,7 +231,7 @@ func windowSize(w, h int) tea.WindowSizeMsg { return tea.WindowSizeMsg{Width: w,
 
 func TestHelpListsFieldKeys(t *testing.T) {
 	text := press(t, plain(t, sampleFake()), "?").helpText()
-	fields := text[slices.Index(text, "In text fields"):slices.Index(text, "In a table cell, also")]
+	fields := text[slices.Index(text, "While editing"):slices.Index(text, "In a table cell, also")]
 	for _, row := range []shownRow{
 		keyRow("home / ctrl+a", "go to the start"),
 		keyRow("end", "go to the end"),

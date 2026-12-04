@@ -189,10 +189,19 @@ func (m Model) listHeight() int {
 
 func (m Model) showFilter() bool { return m.filtering || m.filter != "" }
 
-// moveBy moves the selection n rows.
+// moveBy moves the selection n rows; past either end it stays.
 func (m Model) moveBy(n int) Model {
 	if i := m.cursor + n; i >= 0 && i < len(m.rows) {
-		m.sel = m.rows[i].ref
+		return m.moveTo(i)
+	}
+	return m
+}
+
+// moveTo selects row i, or the first or last row when there is no such
+// row.
+func (m Model) moveTo(i int) Model {
+	if len(m.rows) > 0 {
+		m.sel = m.rows[max(min(i, len(m.rows)-1), 0)].ref
 	}
 	return m
 }

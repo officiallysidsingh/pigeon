@@ -634,7 +634,7 @@ func TestTextStylesMeetContrast(t *testing.T) {
 		"stamp": st.stamp, "ok": st.ok, "redirect": st.redirect, "clientErr": st.clientErr, "serverErr": st.serverErr,
 		"codeOK": st.codeOK, "codeErr": st.codeErr, "synString": st.synString, "synNumber": st.synNumber,
 		"synConst": st.synConst, "synName": st.synName, "synKeyword": st.synKeyword, "synPunct": st.synPunct,
-		"synComment": st.synComment, "title": st.title, "focusTitle": st.focusTitle, "dialogTitle": st.dialogTitle,
+		"synComment": st.synComment, "title": st.title, "heading": st.heading, "focusTitle": st.focusTitle, "dialogTitle": st.dialogTitle,
 	}
 	lines := []string{"border", "focusBorder", "dialogBorder"}
 	style := reflect.TypeOf(lipgloss.Style{})

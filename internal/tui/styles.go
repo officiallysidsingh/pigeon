@@ -53,6 +53,8 @@ type styles struct {
 	// The border and title of a pane without focus, of the pane with focus,
 	// and of a dialog.
 	border, title, focusBorder, focusTitle, dialogBorder, dialogTitle lipgloss.Style
+	// A heading inside help and a dialog: the colour of a title, bold.
+	heading lipgloss.Style
 }
 
 // newStyles returns the styles for a terminal: plain ones when noColor is
@@ -82,6 +84,7 @@ func newStyles(noColor bool) styles {
 		busy:         fg(t.Peach),
 		border:       fg(t.Surface2),
 		title:        fg(t.Subtext0),
+		heading:      fg(t.Subtext0).Bold(true),
 		focusBorder:  fg(t.Mauve),
 		focusTitle:   fg(t.Mauve).Bold(true),
 		dialogBorder: fg(t.Lavender),
