@@ -128,7 +128,7 @@ func TestParseURL(t *testing.T) {
 	// anything else that is no URL is quoted as it was typed, not as it was tried
 	for _, in := range []string{"", "http://", "http://[::1", "/relative", "a b", "//", "host:port/x"} {
 		_, err := ParseURL(in)
-		require.EqualError(t, err, `invalid url "`+in+`"`, in)
+		require.EqualError(t, err, `invalid URL "`+in+`"`, in)
 		require.NotErrorIs(t, err, ErrURLScheme, in)
 	}
 }

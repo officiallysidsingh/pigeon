@@ -87,7 +87,7 @@ func explain(f failure) explanation {
 	case reason == core.ReasonScheme:
 		return explanation{label: labelNotSent, text: sentence(core.ErrURLScheme.Error()) + "."}
 	case reason == core.ReasonInvalid:
-		return explanation{label: labelNotSent, text: sentence(clean(f.res.Err))}
+		return explanation{label: labelNotSent, text: withStop(sentence(clean(f.res.Err)))}
 	}
 	return explanation{label: labelFailed, text: clean(f.res.Err)}
 }
@@ -184,6 +184,14 @@ func unresolvedText(names []string) string {
 // each as it is written in a request.
 func noValueFor(names []string) string {
 	return clean((&core.MissingVariablesError{Names: names}).Error())
+}
+
+// withStop is s with a full stop at its end, unless it has one.
+func withStop(s string) string {
+	if strings.HasSuffix(s, ".") {
+		return s
+	}
+	return s + "."
 }
 
 // sentence is s starting with a capital letter.

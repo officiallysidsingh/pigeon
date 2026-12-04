@@ -13,13 +13,13 @@ import (
 
 // historyReadOnlyText is what the footer says when a history entry shown
 // is asked to change or to be sent.
-var historyReadOnlyText = "A history entry cannot be edited; " + keyFor(actHistReopen) + " re-opens it"
+var historyReadOnlyText = "A history entry cannot be edited; " + keyFor(actHistReopen) + " reopens it"
 
-// scratchName is the collection an entry is re-opened in when its own has
+// scratchName is the collection an entry is reopened in when its own has
 // gone.
 const scratchName = "Scratch"
 
-// maxReopenTries is how many names re-opening an entry tries.
+// maxReopenTries is how many names reopening an entry tries.
 const maxReopenTries = 20
 
 // entryShownMsg carries the stored result of the history entry shown as
@@ -121,7 +121,7 @@ func (m Model) historyTitle(e *core.HistoryEntry) string {
 	return "History · " + clean(e.Saved.Name) + " · " + e.At.In(m.zone).Format("2006-01-02 15:04:05")
 }
 
-// reopen re-opens the selected entry; the sidebar shows the collections
+// reopen reopens the selected entry; the sidebar shows the collections
 // again.
 func (m Model) reopen() (Model, tea.Cmd) {
 	e, ok := m.selectedEntry()
@@ -131,7 +131,7 @@ func (m Model) reopen() (Model, tea.Cmd) {
 	return m.reopenAs(e)
 }
 
-// reopenShown re-opens the entry shown in the request and response panes.
+// reopenShown reopens the entry shown in the request and response panes.
 // With a request shown there instead it does nothing.
 func (m Model) reopenShown() (Model, tea.Cmd) {
 	if !m.viewingHistory() {

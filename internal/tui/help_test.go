@@ -245,7 +245,7 @@ func TestHelpListsFieldKeys(t *testing.T) {
 	}
 }
 
-// TestHelpListsEntryKeysOnlyOfAnEntry: the keys that re-open a history
+// TestHelpListsEntryKeysOnlyOfAnEntry: the keys that reopen a history
 // entry and go back to the history are in the help of the request and the
 // response only while an entry is shown there.
 func TestHelpListsEntryKeysOnlyOfAnEntry(t *testing.T) {

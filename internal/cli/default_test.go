@@ -231,7 +231,7 @@ func TestRunKeepsAURLPasswordOut(t *testing.T) {
 	require.Contains(t, errb.String(), "connection refused")
 	recorded := historyBytes(t, root)
 	require.Contains(t, recorded, `http://ann:***@127.0.0.1:`)
-	require.Contains(t, errb.String(), `invalid url "http://ann:***@127.0.0.1:`)
+	require.Contains(t, errb.String(), `invalid URL "http://ann:***@127.0.0.1:`)
 	logged, err := os.ReadFile(filepath.Join(root, "pigeon.log"))
 	require.NoError(t, err)
 	for _, form := range []string{"p%40ss-w0rd", "p@ss-w0rd", "ss-w0rd"} {

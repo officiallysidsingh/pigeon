@@ -57,7 +57,7 @@ func ParseURL(raw string) (*url.URL, error) {
 	case bareScheme(raw), err == nil && u.Scheme != "" && u.Scheme != "http" && u.Scheme != "https":
 		return nil, ErrURLScheme
 	case err != nil || u.Scheme == "" || u.Host == "":
-		return nil, fmt.Errorf("invalid url %q", raw)
+		return nil, fmt.Errorf("invalid URL %q", raw)
 	}
 	return u, nil
 }

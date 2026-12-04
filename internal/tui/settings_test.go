@@ -60,7 +60,7 @@ func TestCollectionSettingsSaveAuthAndVariables(t *testing.T) {
 	assert.Contains(t, dialogText(m), "Saving…")
 	m = settle(t, m, save).m
 	assert.Nil(t, m.dlg)
-	assert.Contains(t, footer(m), `saved the settings of "orders-api"`)
+	assert.Contains(t, footer(m), `Saved the settings of "orders-api"`)
 	assert.Equal(t, core.Collection{Name: "orders-api", Description: "Orders.",
 		Auth:      core.Auth{Type: core.AuthBearer, Token: "s3cret"},
 		Variables: []core.Variable{{Name: "id", Value: "1"}, {Name: "key", Value: "k3y", Secret: true}}}, f.collections["orders-api"])
@@ -91,7 +91,7 @@ func TestFolderSettingsSaveAuth(t *testing.T) {
 func TestSettingsAreForContainers(t *testing.T) {
 	m := press(t, selectRef(t, plain(t, sampleFake()), listOrders), "e")
 	assert.Nil(t, m.dlg)
-	assert.Contains(t, footer(m), "settings are for collections and folders")
+	assert.Contains(t, footer(m), "Settings are for collections and folders")
 	assert.Nil(t, press(t, plain(t, newFake()), "e").dlg, "nothing selected")
 }
 
@@ -285,7 +285,7 @@ func TestSettingsDetails(t *testing.T) {
 	m = openSettings(t, m, "orders-api")
 	next, save = m.Update(keyMsg("ctrl+s"))
 	m = settle(t, next.(Model).closeDialog(), save).m
-	assert.Contains(t, footer(m), `saved the settings of "orders-api"`)
+	assert.Contains(t, footer(m), `Saved the settings of "orders-api"`)
 
 	// a rendering overtaken by another is dropped
 	m = openSettings(t, m, "orders-api")

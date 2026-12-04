@@ -25,7 +25,7 @@ func TestQuitFromHelpSaves(t *testing.T) {
 	m = clearMethod(t, m)
 	res = send(t, press(t, m, "?"), keyMsg("ctrl+c"))
 	assert.False(t, res.quit)
-	assert.Contains(t, view(res.m), `"List orders" could not be saved: method is required. Discard it?`)
+	assert.Contains(t, view(res.m), `"List orders" could not be saved: the method cannot be empty. Discard it?`)
 }
 
 // TestOnlyQuitFileQuits checks that the program is told to quit only from
@@ -69,7 +69,7 @@ func TestDiscardQuestionInASmallWindow(t *testing.T) {
 	rows := lines(m)
 	require.Len(t, rows, 10)
 	assert.Equal(t, "pigeon needs a window of at least 80×24 (now 60×10)", strings.TrimRight(rows[0], " "))
-	assert.Equal(t, `"List orders" could not be saved: method is required. Disca…`, strings.TrimRight(rows[1], " "))
+	assert.Equal(t, `"List orders" could not be saved: the method cannot be empt…`, strings.TrimRight(rows[1], " "))
 	assert.Equal(t, "y discard   n cancel", strings.TrimRight(rows[2], " "))
 	for i, r := range rows {
 		assert.Equal(t, 60, displayWidth(r), "row %d", i)
@@ -94,7 +94,7 @@ func TestDiscardQuestionInASmallWindow(t *testing.T) {
 	asked := send(t, kept, keyMsg("ctrl+c")).m
 	assert.Equal(t, view(m), view(asked))
 	grown := send(t, asked, tea.WindowSizeMsg{Width: 100, Height: 30}).m
-	assert.Contains(t, view(grown), `"List orders" could not be saved: method is required. Discard it?`)
+	assert.Contains(t, view(grown), `"List orders" could not be saved: the method cannot be empty. Discard it?`)
 }
 
 func TestDiscardQuestionInATinyWindow(t *testing.T) {

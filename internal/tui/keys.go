@@ -114,10 +114,10 @@ const (
 	actHistPageUp  = "select the entry a page up"
 	actHistPageDn  = "select the entry a page down"
 	actHistView    = "view the entry: the request sent and what came back"
-	actHistReopen  = "re-open the entry: the request it was sent from when that is unchanged, or else a copy"
-	actEntryReopen = "re-open the history entry shown, as o does in the history"
+	actHistReopen  = "reopen the entry: the request it was sent from when that is unchanged, or else a copy"
+	actEntryReopen = "reopen the history entry shown, as o does in the history"
 	actEntryBack   = "go back to the history from the entry shown"
-	actRespReopen  = "re-open the history entry whose response is shown, as o does in the history"
+	actRespReopen  = "reopen the history entry whose response is shown, as o does in the history"
 	actRespBack    = "go back to the history from the response of an entry"
 )
 

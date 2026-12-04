@@ -48,8 +48,8 @@ func TestExplainOtherInvalid(t *testing.T) {
 	got := explain(failure{err: spec.Validate(), spec: spec})
 	assert.Equal(t, explanation{label: "Not sent", text: "Name is required; method is required"}, got)
 
-	got = explain(failure{res: failedResult(core.KindREST, core.ReasonInvalid, `invalid url "a b"`)})
-	assert.Equal(t, explanation{label: "Not sent", text: `Invalid url "a b"`}, got)
+	got = explain(failure{res: failedResult(core.KindREST, core.ReasonInvalid, `invalid URL "a b"`)})
+	assert.Equal(t, explanation{label: "Not sent", text: `Invalid URL "a b".`}, got)
 }
 
 func TestExplainURLForAnotherScheme(t *testing.T) {

@@ -92,7 +92,7 @@ func TestBuildRefusesWhatIsNotAMethodToken(t *testing.T) {
 func TestBuildInvalidURL(t *testing.T) {
 	for _, u := range []string{"", "http://", "http://[::1", "/relative", "a b"} {
 		_, err := rest.Build(context.Background(), spec("GET", u))
-		require.EqualError(t, err, `invalid url "`+u+`"`)
+		require.EqualError(t, err, `invalid URL "`+u+`"`)
 	}
 	// a URL for anything but http is refused, and never sent to a host made of its parts
 	for _, u := range []string{"ftp://example.com", "ws://x", "file:///x", "mailto:a@b.c", "tel:+123", "data:text/plain,hi"} {

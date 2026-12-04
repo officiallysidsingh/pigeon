@@ -127,7 +127,7 @@ func TestInvalidRequestIsNotLost(t *testing.T) {
 	m = press(t, selectRef(t, press(t, m, "shift+tab"), "orders-api/create-order"), "enter")
 	assert.Equal(t, store.Ref("orders-api/list-orders"), m.open.ref, "it stays on the request")
 	assert.Equal(t, "", work(m).REST.Method)
-	assert.Contains(t, footer(m), " Method is required")
+	assert.Contains(t, footer(m), " The method cannot be empty")
 	assert.NotContains(t, footer(m), "more")
 	assert.Zero(t, count(f.calls, "SaveRequest"))
 	assert.Zero(t, count(f.calls, "LoadRequest"))
@@ -137,12 +137,12 @@ func TestInvalidRequestIsNotLost(t *testing.T) {
 	e.work.REST.Body.Type = "x"
 	m.setEd(e)
 	m = press(t, m, "enter")
-	assert.Contains(t, footer(m), "Method is required (+1 more)")
+	assert.Contains(t, footer(m), "The method cannot be empty (+1 more)")
 
 	// quitting asks before dropping the edits
 	m = press(t, m, "q")
 	require.NotNil(t, m.dlg)
-	assert.Contains(t, view(m), `"List orders" could not be saved: method is required (+1 more). Discard it?`)
+	assert.Contains(t, view(m), `"List orders" could not be saved: the method cannot be empty (+1 more). Discard it?`)
 	assert.Equal(t, " y discard  n cancel", trimRight(footer(m)))
 	assert.False(t, m.typing())
 	assert.Nil(t, m.View().Cursor)
@@ -234,7 +234,7 @@ func TestSidebarChangesSaveFirst(t *testing.T) {
 	m = press(t, m, "shift+tab", "r")
 	m = typeText(t, m, "2")
 	m = press(t, m, "enter")
-	assert.Contains(t, footer(m), " Method is required")
+	assert.Contains(t, footer(m), " The method cannot be empty")
 	assert.Equal(t, store.Ref("go-notify/all-orders"), m.open.ref)
 
 	// deleting it drops the edits without saving them

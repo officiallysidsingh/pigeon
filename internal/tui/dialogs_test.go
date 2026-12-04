@@ -71,7 +71,7 @@ func TestNewRequestFlow(t *testing.T) {
 func TestNewRequestNeedsACollection(t *testing.T) {
 	m := press(t, plain(t, newFake()), "n")
 	assert.Nil(t, m.dlg)
-	assert.Contains(t, footer(m), "create a collection first (N)")
+	assert.Contains(t, footer(m), "Nothing is selected. Press N to create a collection.")
 }
 
 func TestNewFolderAndCollection(t *testing.T) {

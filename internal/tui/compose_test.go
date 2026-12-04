@@ -46,12 +46,12 @@ func TestBidiSendAndCloseSend(t *testing.T) {
 	next, closing := m.Update(keyMsg("ctrl+d"))
 	m, _ = drive(t, next.(Model), closing)
 	assert.True(t, s.closedSend)
-	assert.Equal(t, " sending side closed", trimRight(footer(m)))
+	assert.Equal(t, " Sending side closed", trimRight(footer(m)))
 
 	next, send = m.Update(keyMsg("ctrl+s"))
 	assert.Nil(t, send, "nothing is sent once the sending side is closed")
 	m = next.(Model)
-	assert.Equal(t, " sending side closed", trimRight(footer(m)))
+	assert.Equal(t, " Sending side closed", trimRight(footer(m)))
 	assert.True(t, m.streaming())
 
 	s.end(core.Result{Kind: core.KindGRPC, GRPC: &core.GRPCResult{Code: "OK"}})
@@ -68,7 +68,7 @@ func TestServerStreamTakesOneMessage(t *testing.T) {
 	for _, k := range []string{"ctrl+s", "ctrl+d"} {
 		next, cmd := m.Update(keyMsg(k))
 		assert.Nil(t, cmd, k)
-		assert.Equal(t, " this method takes a single request message", trimRight(footer(next.(Model))), k)
+		assert.Equal(t, " This method takes a single request message", trimRight(footer(next.(Model))), k)
 	}
 	assert.Empty(t, s.ops)
 	s.Cancel()
@@ -80,7 +80,8 @@ func TestInvalidStreamMessageKeepsStreamOpen(t *testing.T) {
 	s.sendErr = &rpc.MessageError{Line: 1, Column: 9, Detail: "unexpected end of \x1b[2Jinput"}
 	next, send := m.Update(keyMsg("ctrl+s"))
 	m, _ = drive(t, next.(Model), send)
-	assert.Equal(t, ` invalid message: unexpected end of \x1b[2Jinput`, trimRight(footer(m)))
+	assert.Equal(t, ` The message is not valid JSON for this method (line 1, column 9).`, trimRight(footer(m)),
+		"where, and not the parser's words, which quote the text")
 	assert.True(t, m.streaming())
 
 	s.sendErr = errors.New("connection reset")
@@ -110,7 +111,7 @@ func TestCloseSendFailure(t *testing.T) {
 
 func TestFieldsReadOnlyWhileStreaming(t *testing.T) {
 	m, s, f := chatStream(t, "{}")
-	const note = " cancel the stream (ctrl+x) to edit the request"
+	const note = " Cancel the stream (ctrl+x) to edit the request"
 	for _, keys := range [][]string{{"enter"}, {"ctrl+p"}, {"down", "enter"}, {"]", "down", "down", "a"},
 		{"[", "down", "down", "space"}, {"[", "down", "down", "down", "down", "enter"}} {
 		next := press(t, m, keys...)

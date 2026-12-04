@@ -156,7 +156,7 @@ func TestQuitAsksAboutTheDialogThenTheRequest(t *testing.T) {
 	assert.Contains(t, view(m), envQuestion)
 	res := send(t, m, keyMsg("d"))
 	require.False(t, res.quit)
-	assert.True(t, strings.Contains(view(res.m), `"List orders" could not be saved: method is required. Discard it?`))
+	assert.True(t, strings.Contains(view(res.m), `"List orders" could not be saved: the method cannot be empty. Discard it?`))
 	assert.True(t, send(t, res.m, keyMsg("y")).quit)
 }
 
@@ -265,7 +265,7 @@ func TestFailedSaveQuestionGivesTheReason(t *testing.T) {
 	m := press(t, invalidDraft(t, Options{NoColor: true}), "q")
 	require.IsType(t, discardDialog{}, m.dlg)
 	box := trimAll(m.dialogBox())
-	assert.Equal(t, `│ "List orders" could not be saved: method is required. Discard it? │`, box[2])
+	assert.Equal(t, `│ "List orders" could not be saved: the method cannot be empty. Discard it? │`, box[2])
 	assert.Equal(t, "│ y discard   n cancel", strings.TrimRight(strings.TrimSuffix(box[4], "│"), " "))
 	assert.Equal(t, " y discard  n cancel", trimRight(footer(m)))
 	assert.NotContains(t, dialogText(m), "rest:")

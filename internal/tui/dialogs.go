@@ -685,8 +685,7 @@ func (moveDialog) caret() *tea.Cursor { return nil }
 func (m Model) newRequest() (Model, tea.Cmd) {
 	r, ok := m.selected()
 	if !ok {
-		m.message = "create a collection first (N)"
-		return m, nil
+		return m.nothingSelected(), nil
 	}
 	m, _ = m.openDialog(kindDialog{parent: containerOf(r)})
 	return m, nil

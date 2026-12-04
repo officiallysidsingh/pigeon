@@ -398,7 +398,7 @@ the version `"v": 1` first. This is the shape of a line, shortened:
   the resolved request, with `http://` in front of a URL that named no
   scheme. A credential typed literally into the request, and the password
   of a URL such as `http://user:password@host/`, is `***`
-  in both, so a request re-opened from history needs it typed again; using a
+  in both, so a request reopened from history needs it typed again; using a
   variable avoids this.
 - Durations are integers: nanoseconds (`duration_ns`, `timeout_ns`). Times are
   RFC 3339 with nanoseconds.

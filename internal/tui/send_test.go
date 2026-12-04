@@ -123,7 +123,7 @@ func TestSendSavesFirst(t *testing.T) {
 	f.calls = nil
 	m = press(t, m, "ctrl+s")
 	assert.Empty(t, f.calls)
-	assert.Contains(t, footer(m), " Method is required")
+	assert.Contains(t, footer(m), " The method cannot be empty")
 }
 
 func TestSendWhileEditing(t *testing.T) {
