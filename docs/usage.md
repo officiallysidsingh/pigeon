@@ -1471,8 +1471,9 @@ call. The call is not completed (exit code 3) when the connection fails
 (`could not connect to <target>: connection refused`, `: no such host` or
 `: <cause>`, worded as for REST, with the request's target), the call times out
 (`timed out after <timeout>`), is cancelled (`cancelled`), the message is not
-valid (`invalid message: <reason>`), or the service or method cannot be
-found.
+valid (`invalid message: <reason>`; it is checked against the method's
+input type, which is known only after the method has been looked up on the
+server, so the call is recorded), or the service or method cannot be found.
 
 `body` prints the response message as JSON, indented, and nothing else:
 
@@ -1677,7 +1678,8 @@ creates it, and a workspace that cannot be read completes nothing.
   when they succeed.
 - **1**: the response is still printed (for `body` of a gRPC error status,
   only the one line on standard error).
-- **2** covers every case in which nothing is sent: an unknown command or
+- **2** covers every case in which nothing is sent, that is, in which the
+  request is refused before any connection is made: an unknown command or
   flag, a bad `--var` or `--output`, a request or environment that does not
   exist, a request that cannot be sent as it is saved
   (`api/draft has no URL; …`), a variable with no value, a request that is
@@ -1686,7 +1688,10 @@ creates it, and a workspace that cannot be read completes nothing.
   invalid file, or a workspace that cannot be opened; see
   [when nothing is sent](#when-nothing-is-sent). It is also the exit code of
   a stream that ended with `OK` after a line of standard input was rejected.
-- **3**: connection refused, timeout, cancelled, and so on.
+- **3**: connection refused, timeout, cancelled, and so on. A gRPC message
+  that is not valid JSON for the method is 3 too, and is recorded in the
+  history: the method's input type is only known once the server has been
+  asked for the method, so by then a connection was attempted.
 
 ### Standard input and output
 
