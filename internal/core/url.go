@@ -149,3 +149,32 @@ func maskPassword(r Request, refs bool) Request {
 	*a = (*a)[:start] + redacted + (*a)[end:]
 	return r
 }
+
+// IsToken reports whether s is a token of RFC 9110, section 5.6.2: one or
+// more of the characters below, the form of every HTTP method.
+func IsToken(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c >= '0' && c <= '9', c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z':
+		case strings.IndexByte("!#$%&'*+-.^_`|~", c) >= 0:
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// NormalizeMethod is the method as it is sent: without the white space
+// around it and, when it is a token, in upper case. What is not a token is
+// returned trimmed and otherwise as it is, for the error that names it.
+func NormalizeMethod(m string) string {
+	m = strings.TrimSpace(m)
+	if IsToken(m) {
+		return strings.ToUpper(m)
+	}
+	return m
+}

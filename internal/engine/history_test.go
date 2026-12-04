@@ -136,6 +136,25 @@ func TestEngineDoesNotRecordARequestThatCouldNotBeBuilt(t *testing.T) {
 	}
 }
 
+// TestEngineRecordsTheMethodAsSent: the request sent and the history say
+// PURGE for a method saved as " purge "; the saved request keeps its text.
+func TestEngineRecordsTheMethodAsSent(t *testing.T) {
+	s := newStore(t)
+	col := seed(t, s, core.Collection{})
+	r := restReq("m", "https://x/")
+	r.REST.Method = " purge "
+	ref := create(t, s, col, r)
+	fake := &fakeSender{res: echoResult()}
+	_, _, err := newRecorder(s, fake, nil).Send(context.Background(), engine.SendOptions{Ref: ref})
+	require.NoError(t, err)
+	require.Equal(t, "PURGE", fake.got.REST.Method)
+	got, err := s.History(0)
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	require.Equal(t, "PURGE", got[0].Sent.REST.Method)
+	require.Equal(t, " purge ", got[0].Saved.REST.Method)
+}
+
 func TestEngineNoHistory(t *testing.T) {
 	s := newStore(t)
 	ref := secretRequest(t, s)

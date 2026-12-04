@@ -18,24 +18,6 @@ import (
 	"github.com/officiallysidsingh/pigeon/internal/core"
 )
 
-// isToken reports whether s is a token of RFC 9110, section 5.6.2: one or
-// more of the characters below, the form of every HTTP method.
-func isToken(s string) bool {
-	if s == "" {
-		return false
-	}
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		switch {
-		case c >= '0' && c <= '9', c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z':
-		case strings.IndexByte("!#$%&'*+-.^_`|~", c) >= 0:
-		default:
-			return false
-		}
-	}
-	return true
-}
-
 // payload is an encoded request body.
 type payload struct {
 	// data holds the body unless file is set.
@@ -54,11 +36,10 @@ type payload struct {
 // localhost:8080/health, is sent over http. A file body is opened here and
 // closed by the transport when the request finishes.
 func Build(ctx context.Context, spec core.RESTSpec) (*http.Request, error) {
-	method := strings.TrimSpace(spec.Method)
-	if !isToken(method) {
-		return nil, fmt.Errorf("unsupported method %q", method)
+	spec.Method = core.NormalizeMethod(spec.Method)
+	if !core.IsToken(spec.Method) {
+		return nil, fmt.Errorf("unsupported method %q", spec.Method)
 	}
-	spec.Method = strings.ToUpper(method)
 	u, err := buildURL(spec)
 	if err != nil {
 		return nil, err

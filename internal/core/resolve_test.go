@@ -299,3 +299,24 @@ func TestResolveAssumesHTTP(t *testing.T) {
 		require.Equal(t, in, r.REST.URL, "the saved request is not changed")
 	}
 }
+
+// TestResolveNormalisesTheMethod: the method sent, recorded and shown is one:
+// trimmed, and in upper case when it is a token.
+func TestResolveNormalisesTheMethod(t *testing.T) {
+	for in, want := range map[string]string{"get": "GET", " purge ": "PURGE", "M-Search": "M-SEARCH", "GE T": "GE T", " g e ": "g e", "": ""} {
+		r := restReq()
+		r.REST.Method = in
+		got, err := core.Resolve(r, core.Auth{}, testScope())
+		require.NoError(t, err)
+		require.Equal(t, want, got.Request.REST.Method, "%q", in)
+		require.Equal(t, in, r.REST.Method, "the request is not changed")
+	}
+}
+
+func TestNormalizeMethodAndIsToken(t *testing.T) {
+	require.Equal(t, "PATCH", core.NormalizeMethod("\tpatch "))
+	require.True(t, core.IsToken("a!#$%&'*+-.^_`|~9"))
+	for _, s := range []string{"", "a b", "a\nb", "é", "a/b"} {
+		require.False(t, core.IsToken(s), "%q", s)
+	}
+}

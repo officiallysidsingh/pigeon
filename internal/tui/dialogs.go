@@ -405,7 +405,8 @@ func (d promptDialog) name(text string) string {
 // collectionName is the name of the collection that text, typed for a new
 // folder, asks for instead: what follows the slash it starts with.
 func collectionName(text string) (string, bool) {
-	return strings.CutPrefix(strings.TrimLeft(text, " "), "/")
+	col, ok := strings.CutPrefix(strings.TrimLeft(text, " "), "/")
+	return strings.TrimSpace(col), ok
 }
 
 // creating is p as a prompt that makes something new.

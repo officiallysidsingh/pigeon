@@ -335,6 +335,20 @@ func TestNamesAreTrimmed(t *testing.T) {
 	assert.Equal(t, "staging", m.dlg.(envEditor).name)
 }
 
+// TestCollectionNameAfterASlashIsTrimmed: spaces around the name of the
+// collection a folder prompt asks for are not part of it, and a name of
+// nothing else is no name.
+func TestCollectionNameAfterASlashIsTrimmed(t *testing.T) {
+	f := sampleFake()
+	m := press(t, plain(t, f), "N")
+	m = typeText(t, m, "/   ")
+	m = press(t, m, "enter")
+	assert.Contains(t, footer(m), typeAName)
+	m = typeText(t, m, "spaced  ")
+	_ = press(t, m, "enter")
+	assert.Contains(t, f.calls, "CreateCollection spaced")
+}
+
 func TestLetterKeysIgnoredWhileEditing(t *testing.T) {
 	f := sampleFake()
 	m := press(t, plain(t, f), "N")
@@ -642,7 +656,7 @@ func TestFolderPromptExplainsCollections(t *testing.T) {
 	// what follows the slash is the collection's name: with none, nothing
 	// is created
 	for typed, call := range map[string]string{"/": "", "/   ": "", " / ": "", "//x": "CreateCollection /x", " /x": "CreateCollection x",
-		"/ y": "CreateCollection  y"} {
+		"/ y": "CreateCollection y"} {
 		for _, fake := range []*fakeBackend{sampleFake(), newFake()} {
 			m = press(t, typeText(t, press(t, plain(t, fake), "N"), typed), "enter")
 			if call == "" {
