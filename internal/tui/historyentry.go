@@ -97,7 +97,7 @@ func presentEntry(st styles, zone timeZone, f failure) respView {
 		end, _ := statusLines(st, g)
 		lines = append(append(lines, ""), end...)
 	}
-	return respView{pages: []pager{newPager(lines[1:]), pairsPage(st, "headers", g.Headers), pairsPage(st, "trailers", g.Trailers)},
+	return respView{pages: []bodyView{newBody(lines[1:]), pairsPage(st, "headers", g.Headers), pairsPage(st, "trailers", g.Trailers)},
 		labels: []string{"Messages", counted("Headers", len(g.Headers)), counted("Trailers", len(g.Trailers))}}
 }
 

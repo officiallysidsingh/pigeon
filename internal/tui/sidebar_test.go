@@ -283,12 +283,13 @@ func TestSidebarScrollsToSelection(t *testing.T) {
 		m = press(t, m, "j")
 	}
 	rows := sidebar(m)
-	assert.Equal(t, ">   GET  req 29", rows[len(rows)-1])
+	assert.Equal(t, ">   GET  req 29", rows[len(rows)-2], "the row under the cue below")
 	assert.NotContains(t, rows[0], "big")
 	for range 28 {
 		m = press(t, m, "k")
 	}
-	assert.Equal(t, ">   GET  req 01", sidebar(m)[0])
+	assert.Equal(t, "  ↑ 2 more", sidebar(m)[0])
+	assert.Equal(t, ">   GET  req 01", sidebar(m)[1])
 	m = press(t, m, "k", "k")
 	assert.Equal(t, "> ▾ big", sidebar(m)[0])
 
@@ -296,7 +297,7 @@ func TestSidebarScrollsToSelection(t *testing.T) {
 	m = press(t, m, "j", "j", "j", "j", "j", "j", "j", "j", "j", "j", "j", "j", "j", "j", "j", "j", "j", "j", "j", "j")
 	m = send(t, m, tea.WindowSizeMsg{Width: 100, Height: 24}).m
 	rows = sidebar(m)
-	assert.Equal(t, ">   GET  req 19", rows[len(rows)-1])
+	assert.Equal(t, ">   GET  req 19", rows[len(rows)-2])
 	assert.Len(t, rows, 20)
 }
 

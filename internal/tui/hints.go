@@ -289,8 +289,7 @@ func canScroll(m Model) bool {
 	case r.stream.phase != streamNone && r.tab == 0:
 		return r.stream.view.size() > r.stream.view.h
 	case r.answered():
-		vp := r.view.pages[r.tab].vp
-		return vp.TotalLineCount() > vp.Height()
+		return r.view.pages[r.tab].tall()
 	}
 	return false
 }

@@ -127,7 +127,7 @@ func TestStreamScrollsSideways(t *testing.T) {
 	s.emit(received(1, `{"text":"`+strings.Repeat("x", 200)+`"}`))
 	m, read = pump(t, m, read, 1)
 	m = press(t, m, "right")
-	assert.True(t, strings.HasPrefix(responsePane(m)[3], ` t": "xxx`), responsePane(m)[3])
+	assert.True(t, strings.HasPrefix(responsePane(m)[3], ` …": "xxx`), responsePane(m)[3])
 	m = press(t, m, "left")
 	assert.True(t, strings.HasPrefix(responsePane(m)[3], `     "text": "xxx`), responsePane(m)[3])
 	s.Cancel()

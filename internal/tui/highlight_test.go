@@ -72,12 +72,12 @@ func TestLargeBodiesAreNotColoured(t *testing.T) {
 		Headers: []core.Pair{{Name: "Content-Type", Value: "application/json"}}}}
 	v := present(newStyles(false), failure{res: res})
 	v.pages[0] = v.pages[0].resize(80, 5)
-	assert.NotContains(t, strings.Join(v.pages[0].View(), ""), "\x1b")
+	assert.NotContains(t, v.pages[0].content(), "\x1b")
 
 	res.REST.Body = []byte(`{"a": "x"}`)
 	v = present(newStyles(false), failure{res: res})
 	v.pages[0] = v.pages[0].resize(80, 5)
-	assert.Contains(t, strings.Join(v.pages[0].View(), ""), "\x1b")
+	assert.Contains(t, v.pages[0].content(), "\x1b")
 }
 
 func TestResponseBodyColoured(t *testing.T) {

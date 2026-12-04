@@ -138,7 +138,10 @@ folder, `left` or `h` closes it or goes to the one holding the selected row,
 and `enter` opens a request, or opens or closes a folder.
 `g` or `home` selects the first row and `G` or `end` the last, and `pgup`
 and `pgdown` move a page of the list; the history takes the same keys. They
-are in help, not in the bottom line.
+are in help, not in the bottom line. When the list is longer than the
+sidebar, its last row reads `↓ 3 more` while rows are hidden below, and its
+first `↑ 2 more` once it has scrolled; the number counts the row the cue
+stands on, and the selection is never on a cue. The history shows the same.
 
 - **Filter** (`/`): typing filters the tree to the items whose name, or the
   name of something inside them, contains the text, ignoring case, and
@@ -489,7 +492,12 @@ error is never hidden behind the headers:
 Control characters and escape sequences in the response are shown as text
 (`\x1b`), never sent to the terminal. Lines are not wrapped:
 `up`/`down`, `pgup`/`pgdown`, `home`/`end` (or `g`/`G`) scroll, and
-`left`/`right` scroll sideways. `z` expands the response to the whole window
+`left`/`right` scroll sideways. A line wider than the pane ends with a dim `…`
+in its last cell, and once scrolled sideways starts with one too; a wide
+character is never drawn by halves. When the tab has more lines than the pane,
+its bottom border says which are in view, as `1-12 of 250,001` (lines of the
+body, headers or trailers), and `messages 1-8 of 13` on a stream; it says
+nothing when everything fits. `z` expands the response to the whole window
 and restores it; `tab` restores it and moves on.
 
 A Headers or Trailers tab with nothing in it says `No headers.` or

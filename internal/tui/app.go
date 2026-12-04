@@ -495,14 +495,14 @@ func (m Model) pane(r Rect, p Pane, body []string) []string {
 	if focused {
 		l = lookFocused
 	}
-	right := ""
+	right, bottom := "", ""
 	switch p {
 	case PaneRequest:
 		right = m.unresolvedCount()
 	case PaneResponse:
-		right = m.status()
+		right, bottom = m.status(), m.position()
 	}
-	return box(m.st, r.W, r.H, title, right, l, body)
+	return boxBottom(m.st, r.W, r.H, title, right, bottom, l, body)
 }
 
 // opened is a request loaded for the request pane.

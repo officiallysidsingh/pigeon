@@ -272,9 +272,9 @@ func (m *Model) syncHistory() {
 	if at >= 0 {
 		m.hist.cursor = lines[at].entry
 	}
-	m.hist.offset = scroll(m.hist.offset, max(at, 0), len(lines), m.historyHeight())
-	if at > 0 && m.hist.offset == at && lines[at-1].entry < 0 {
-		m.hist.offset--
+	m.hist.offset = cueScroll(m.hist.offset, max(at, 0), len(lines), m.historyHeight())
+	if at > 0 && lines[at-1].entry < 0 && at-1 < m.hist.offset+min(m.hist.offset, 1) {
+		m.hist.offset = max(at-2, 0) // the date shows, below the cue if there is one
 	}
 }
 
@@ -360,10 +360,11 @@ func (m Model) historyBody(w int) []string {
 		return out
 	}
 	far := m.repeated(lines)
+	var list []string
 	for _, l := range lines[m.hist.offset:min(m.hist.offset+m.historyHeight(), len(lines))] {
-		out = append(out, m.historyLine(l, w, far))
+		list = append(list, m.historyLine(l, w, far))
 	}
-	return out
+	return append(out, cueRows(m.st, list, m.hist.offset, len(lines), w)...)
 }
 
 // historyLine draws a line of the history w cells wide: a date, or an

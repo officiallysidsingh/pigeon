@@ -42,6 +42,12 @@ func (st styles) frameStyles(l look) (border, heading lipgloss.Style) {
 // here, whatever the caller did, so that no title can carry a sequence to
 // the terminal; cleaning twice changes nothing.
 func box(st styles, w, h int, title, right string, l look, body []string) []string {
+	return boxBottom(st, w, h, title, right, "", l, body)
+}
+
+// boxBottom is box with bottom, already styled, at the right of the bottom
+// border, cut to fit as the title is.
+func boxBottom(st styles, w, h int, title, right, bottom string, l look, body []string) []string {
 	border, heading := st.frameStyles(l)
 	title = truncate(clean(title), w-6)
 	head := heading.Render(title)
@@ -62,7 +68,17 @@ func box(st styles, w, h int, title, right string, l look, body []string) []stri
 		}
 		out = append(out, side+fit(line, w-2)+side)
 	}
-	return append(out, border.Render("└"+strings.Repeat("─", w-2)+"┘"))
+	return append(out, foot(border, w, bottom))
+}
+
+// foot is the bottom border of a box w cells wide, with label, already
+// styled, at its right when there is one and the border has room for it.
+func foot(border lipgloss.Style, w int, label string) string {
+	if label == "" || w < 8 {
+		return border.Render("└" + strings.Repeat("─", w-2) + "┘")
+	}
+	label = truncate(label, w-6)
+	return border.Render("└"+strings.Repeat("─", w-4-displayWidth(label))+" ") + label + border.Render(" ┘")
 }
 
 // dialogFrame draws a dialog's box, on the dialog's own background.

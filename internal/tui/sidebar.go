@@ -2,6 +2,7 @@ package tui
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -113,6 +114,50 @@ func scroll(offset, cursor, n, h int) int {
 	return max(min(offset, n-h), 0)
 }
 
+// cueScroll is scroll for a list that marks the rows hidden beyond its ends
+// by a cue in place of the first and last row it shows (see cueRows): the
+// cursor stays clear of both, so that the selection is never on a cue.
+func cueScroll(offset, cursor, n, h int) int {
+	if h < minCued || n <= h {
+		return scroll(offset, cursor, n, h)
+	}
+	offset = max(min(offset, n-h), 0)
+	if above := min(offset, 1); cursor < offset+above {
+		offset = cursor - 1
+	}
+	if below := min(n-offset-h, 1); cursor > offset+h-1-below {
+		offset = cursor - h + 2
+	}
+	return max(min(offset, n-h), 0)
+}
+
+// minCued is the fewest rows a list needs to show cues: one at each end and
+// a row between.
+const minCued = 3
+
+// cueRows puts a cue, dimmed, in place of the first of rows when rows of
+// the list are hidden above it (offset is the number of rows before it) and
+// of the last when rows are hidden below, of the n rows in all, each w cells
+// wide. A cue counts the rows it hides, itself and the row it stands for
+// included.
+func cueRows(st styles, rows []string, offset, n, w int) []string {
+	if len(rows) < minCued {
+		return rows
+	}
+	if offset > 0 {
+		rows[0] = st.cue("↑", offset+1, w)
+	}
+	if end := offset + len(rows); end < n {
+		rows[len(rows)-1] = st.cue("↓", n-end+1, w)
+	}
+	return rows
+}
+
+// cue is the row that says n more rows lie in the direction of arrow.
+func (st styles) cue(arrow string, n, w int) string {
+	return st.dim.Render(fit("  "+arrow+" "+strconv.Itoa(n)+" more", w))
+}
+
 // wrapWords breaks s into lines of at most width cells, at spaces where it
 // can and inside words longer than a line.
 func wrapWords(s string, width int) []string {
@@ -171,7 +216,7 @@ func (m *Model) sync() {
 	if r, ok := m.selected(); ok {
 		m.sel = r.ref
 	}
-	m.offset = scroll(m.offset, m.cursor, len(m.rows), m.listHeight())
+	m.offset = cueScroll(m.offset, m.cursor, len(m.rows), m.listHeight())
 	m.syncEditor()
 	m.syncResponse()
 	m.syncHistory()
@@ -524,10 +569,11 @@ func (m Model) sidebarBody(w int) []string {
 		return out
 	}
 	end := min(m.offset+m.listHeight(), len(m.rows))
+	list := make([]string, 0, max(end-m.offset, 0))
 	for i := m.offset; i < end; i++ {
-		out = append(out, m.rowLine(i, w))
+		list = append(list, m.rowLine(i, w))
 	}
-	return out
+	return append(out, cueRows(m.st, list, m.offset, len(m.rows), w)...)
 }
 
 // rowLine draws row i, marking it when selected.

@@ -25,11 +25,11 @@ type streamView struct {
 	top     int      // the first line in view
 	follow  bool     // the newest line stays in view
 	h       int      // how many lines are in view
-	pager   pager    // the lines in view
+	pager   bodyView // the lines in view
 }
 
 // newStreamView is the view of a stream with no messages, following.
-func newStreamView() streamView { return streamView{follow: true, pager: newPager(nil)} }
+func newStreamView() streamView { return streamView{follow: true, pager: newBody(nil)} }
 
 // entryLines draws the n-th message: a header with its number, time and
 // direction, then its JSON indented under it.
@@ -127,6 +127,27 @@ func (v streamView) line(i int) string {
 	return v.tail[i-len(v.lines)]
 }
 
+// tall reports whether the view has more lines than it shows, and a
+// message to say which are in view.
+func (v streamView) tall() bool { return v.size() > v.h && len(v.counts) > 0 }
+
+// messageAt is which of the kept messages line i of the view belongs to,
+// the first for the note on dropped messages and the last for the ending.
+func (v streamView) messageAt(i int) int {
+	switch {
+	case v.dropped != "":
+		i--
+	case len(v.lines) > 0:
+		i++
+	}
+	n := 0
+	for n < len(v.counts)-1 && i >= v.counts[n] {
+		i -= v.counts[n]
+		n++
+	}
+	return n
+}
+
 // fit shows h lines w cells wide: the newest when following, and gives
 // them to the pager.
 func (v streamView) fit(st styles, w, h int) streamView {
@@ -141,8 +162,10 @@ func (v streamView) fit(st styles, w, h int) streamView {
 	for i := v.top; i < min(v.top+h, v.size()); i++ {
 		shown = append(shown, v.line(i))
 	}
+	left := v.pager.left // the lines in view stay where sideways scrolling put them
+	v.pager = newBody(shown)
+	v.pager.left = left
 	v.pager = v.pager.resize(w, h)
-	v.pager.vp.SetContentLines(shown)
 	return v
 }
 
@@ -177,10 +200,10 @@ func (v streamView) scroll(how string) streamView {
 // the messages, or the headers or trailers once it has ended.
 func (m Model) streamBody() []string {
 	r := m.resp
-	rows := r.stream.view.pager.View()
+	rows := r.stream.view.pager.View(m.st)
 	switch {
 	case r.tab > 0:
-		rows = r.view.pages[r.tab].View()
+		rows = r.view.pages[r.tab].View(m.st)
 	case r.stream.view.size() == 0 && r.stream.phase == streamEnded:
 		rows = []string{m.st.dim.Render("No messages.")}
 	case r.stream.view.size() == 0:
