@@ -181,6 +181,8 @@ var dialogTitles = map[string]string{
 	"edit":             "a request field",
 	"cell":             "a request table cell",
 	"text":             "the body or message",
+	"stream-text":      "the message (stream open)",
+	"busy-text":        "the body or message (call running)",
 	"discard":          "Unsaved changes (request)",
 	"unsaved":          "Unsaved changes (environment, settings)",
 	"picker":           "Pick a method",

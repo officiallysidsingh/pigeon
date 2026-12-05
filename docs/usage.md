@@ -1220,6 +1220,14 @@ not listed for a dialog is not used by it.
 | `esc` | the body or message | stop editing, keeping the text |
 | `ctrl+s` | the body or message | send the request |
 | `ctrl+o` | the body or message | edit the text in your editor |
+| `esc` | the message (stream open) | stop editing, keeping the text |
+| `ctrl+s` | the message (stream open) | send the message |
+| `ctrl+d` | the message (stream open) | close the sending side of the stream |
+| `ctrl+x` | the message (stream open) | cancel the stream |
+| `ctrl+o` | the message (stream open) | edit the text in your editor |
+| `esc` | the body or message (call running) | stop editing, keeping the text |
+| `ctrl+x` | the body or message (call running) | cancel the request being sent, or the stream |
+| `ctrl+o` | the body or message (call running) | edit the text in your editor |
 | `y` | Unsaved changes (request) | discard the changes and go on |
 | `n` | Unsaved changes (request) | keep the changes (any other key does too) |
 | `s` | Unsaved changes (environment, settings) | save the changes, then close |
@@ -1304,6 +1312,9 @@ not listed for a dialog is not used by it.
 - **a request field**: While a field of the request is edited.
 - **a request table cell**: While a cell of one of the request's tables is edited.
 - **the body or message**: While the body's text, or a gRPC message, is edited.
+- **the message (stream open)**: While the message is edited and an open stream takes messages.
+- **the body or message (call running)**: While the text is edited and a request is being sent, or a stream
+  is open that takes no message: one the server alone writes to, or one whose sending side is closed.
 - **Unsaved changes (request)**: The question about a request whose changes could not be saved,
   asked before quitting.
 - **Unsaved changes (environment, settings)**: The question about unsaved changes to an environment or to
