@@ -299,7 +299,8 @@ func canScroll(m Model) bool {
 }
 
 // canCopy reports whether y has something to copy: the tab shown has text.
-// It builds none of it.
+// It builds none of it. The keys that wrap and search the text are hinted
+// by it too, and not on a tab that only says there is nothing to show.
 func canCopy(m Model) bool {
 	c := m.resp.onTab()
 	return c.any && c.refused == ""
@@ -315,6 +316,37 @@ func zoomHint(m Model) string {
 		return "restore"
 	}
 	return "expand"
+}
+
+// canPan reports whether the lines of the response's tab are cut and one
+// of them is wider than the pane, so that left and right scroll it.
+func canPan(m Model) bool {
+	r := m.resp
+	if !m.noWrap {
+		return false
+	}
+	switch {
+	case r.stream.phase != streamNone && r.tab == 0:
+		return r.stream.view.pager.maxW > r.stream.view.pager.w
+	case r.answered():
+		return r.view.pages[r.tab].maxW > r.view.pages[r.tab].w
+	}
+	return false
+}
+
+// onSecret reports whether the focus is on a field that holds a secret,
+// which v reveals and hides.
+func onSecret(m Model) bool {
+	s, ok := focusedStop(m)
+	return ok && s.kind == stopField && secretFields[s.what]
+}
+
+// revealHint is what v is hinted as.
+func revealHint(m Model) string {
+	if e, _ := m.ed(); e.revealed {
+		return "hide"
+	}
+	return "reveal"
 }
 
 // searchKept reports whether a search is kept, for n and N to step through.

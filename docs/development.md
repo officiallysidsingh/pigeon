@@ -199,9 +199,9 @@ configured in `.goreleaser.yaml`.
      git-ignored `completions/`);
    - writes `checksums.txt` (sha256);
    - creates the GitHub release with notes generated from the commits,
-     grouped by Conventional Commit type (features, fixes, documentation,
-     other; `test`, `ci`, `build`, `chore`, `style`, `refactor` and merge
-     commits are left out);
+     grouped by Conventional Commit type (features, fixes, other; `docs`,
+     `test`, `ci`, `build`, `chore`, `style`, `refactor` and merge commits
+     are left out), each with the first seven characters of its hash;
    - commits `Casks/pigeon.rb` to the `main` branch of
      [`officiallysidsingh/homebrew-tap`](https://github.com/officiallysidsingh/homebrew-tap).
      The cask installs the binary and the completions and, on macOS, removes

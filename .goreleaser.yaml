@@ -50,6 +50,8 @@ checksum:
 
 changelog:
   sort: asc
+  # Seven characters of the commit hash, as git log --oneline shows it.
+  abbrev: 7
   groups:
     - title: Features
       regexp: '^feat(\(.+\))?!?:'
@@ -57,15 +59,12 @@ changelog:
     - title: Fixes
       regexp: '^fix(\(.+\))?!?:'
       order: 1
-    - title: Documentation
-      regexp: '^docs(\(.+\))?!?:'
-      order: 2
     - title: Other
-      order: 3
+      order: 2
   filters:
     exclude:
       - '^Merge '
-      - '^(test|ci|build|chore|style|refactor)(\(.+\))?!?:'
+      - '^(docs|test|ci|build|chore|style|refactor)(\(.+\))?!?:'
 
 release:
   github:

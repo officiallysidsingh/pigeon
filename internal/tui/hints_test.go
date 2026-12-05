@@ -92,11 +92,11 @@ func hintContexts() []hintContext {
 		{"response, a stream open", func(t *testing.T) Model {
 			m, _, _ := chatStream(t, "{}")
 			return press(t, m, "tab")
-		}, stream + "z expand  w unwrap  / search  " + tail},
+		}, stream + "z expand  " + tail},
 		{"response, a server stream open", func(t *testing.T) Model {
 			m, _ := openStream(t, streamFake("Count", newFakeStream()))
 			return m
-		}, "ctrl+x cancel  z expand  w unwrap  / search  " + tail},
+		}, "ctrl+x cancel  z expand  " + tail},
 		{"response", answered, "[ ] tabs  ↑/↓ scroll  g/G top/end  z expand  w unwrap  / search  y copy  " + tail},
 		{"response, zoomed", func(t *testing.T) Model { return press(t, answered(t), "z") },
 			"[ ] tabs  ↑/↓ scroll  g/G top/end  z restore  w unwrap  / search  y copy  " + tail},
@@ -114,7 +114,7 @@ func hintContexts() []hintContext {
 			"o reopen  H back  " + reqTail},
 		{"response, a history entry", func(t *testing.T) Model {
 			return press(t, plain(t, historyFake()), "H", "down", "down", "enter", "tab", "tab")
-		}, "o reopen  H back  [ ] tabs  z expand  w unwrap  / search  " + tail},
+		}, "o reopen  H back  [ ] tabs  z expand  " + tail},
 		{"history list, an entry shown", func(t *testing.T) Model { return press(t, plain(t, historyFake()), "H", "enter") },
 			"enter view  o reopen  / filter  H back  tab pane  ? help  q quit"},
 		{"sidebar, a filter kept", func(t *testing.T) Model { return press(t, plain(t, sampleFake()), "/", "l", "i", "enter") },
@@ -153,12 +153,42 @@ func hintContexts() []hintContext {
 			f := sampleFake()
 			f.result = core.Result{Kind: core.KindREST, REST: &core.RESTResult{Status: 200, Body: []byte{0xff, 0xfe}, Size: 2}}
 			return sendPlain(t, f)
-		}, "[ ] tabs  z expand  w unwrap  / search  " + tail},
+		}, "[ ] tabs  z expand  " + tail},
 		{"response, an empty body", func(t *testing.T) Model {
 			f := sampleFake()
 			f.result = core.Result{Kind: core.KindREST, REST: &core.RESTResult{Status: 204, StatusText: "No Content"}}
 			return sendPlain(t, f)
-		}, "[ ] tabs  z expand  w unwrap  / search  " + tail},
+		}, "[ ] tabs  z expand  " + tail},
+		{"response, cut lines too long for the pane", func(t *testing.T) Model {
+			f := sampleFake()
+			f.result = created()
+			f.result.REST.Body = []byte(strings.Repeat("x", 300))
+			return press(t, sendPlain(t, f), "w")
+		}, "[ ] tabs  ←/→ sideways  z expand  w wrap  / search  y copy  " + tail},
+		{"response, wrapped lines too long for the pane", func(t *testing.T) Model {
+			f := sampleFake()
+			f.result = created()
+			f.result.REST.Body = []byte(strings.Repeat("x", 300))
+			return sendPlain(t, f)
+		}, "[ ] tabs  z expand  w unwrap  / search  y copy  " + tail},
+		{"response, nothing yet, lines cut", func(t *testing.T) Model {
+			return press(t, plain(t, sampleFake()), "tab", "tab", "w")
+		}, tail},
+		{"response, a stream open, cut lines too long for the pane", func(t *testing.T) Model {
+			s := newFakeStream()
+			m, read := openStream(t, streamFake("Count", s))
+			s.emit(received(1, `{"text":"`+strings.Repeat("x", 300)+`"}`))
+			m, _ = pump(t, m, read, 1)
+			return press(t, m, "w")
+		}, "ctrl+x cancel  ←/→ sideways  z expand  w wrap  / search  y copy  " + tail},
+		{"request, a secret", func(t *testing.T) Model {
+			f := withAuth(sampleFake(), listOrders, core.Auth{Type: core.AuthBearer, Token: "t0ken-value"})
+			return press(t, openREST(t, f, listOrders), "[", "[", "down", "down", "down")
+		}, "ctrl+s send  enter edit  v reveal  " + reqTail},
+		{"request, a secret revealed", func(t *testing.T) Model {
+			f := withAuth(sampleFake(), listOrders, core.Auth{Type: core.AuthBearer, Token: "t0ken-value"})
+			return press(t, openREST(t, f, listOrders), "[", "[", "down", "down", "down", "v")
+		}, "ctrl+s send  enter edit  v hide  " + reqTail},
 		{"response, nothing yet, zoomed", func(t *testing.T) Model {
 			return press(t, plain(t, sampleFake()), "tab", "tab", "z")
 		}, "z restore  " + tail},
@@ -177,7 +207,7 @@ func hintContexts() []hintContext {
 		{"response, a stream half-closed", func(t *testing.T) Model {
 			m, _, _ := chatStream(t, "{}")
 			return press(t, halfClosed(t, m), "tab")
-		}, "ctrl+x cancel  z expand  w unwrap  / search  " + tail},
+		}, "ctrl+x cancel  z expand  " + tail},
 		{"response, a stream ended", func(t *testing.T) Model {
 			s := newFakeStream()
 			m, read := openStream(t, streamFake("Count", s))
@@ -244,7 +274,7 @@ func indexFrom(list []string, s string, from int) int {
 // key before its text.
 func hintKeys(t *testing.T, hint string) []string {
 	t.Helper()
-	combined := map[string][]string{"[ ]": {"[", "]"}, "↑/↓": {"up", "down"}, "g/G": {"g", "G"}}
+	combined := map[string][]string{"[ ]": {"[", "]"}, "↑/↓": {"up", "down"}, "g/G": {"g", "G"}, "←/→": {"left", "right"}}
 	keys, _ := SplitHint(hint)
 	require.NotEmpty(t, keys, hint)
 	if ks, ok := combined[keys]; ok {
@@ -445,4 +475,22 @@ func TestCopyIsCalledDuplicateEverywhere(t *testing.T) {
 			assert.Equal(t, "duplicate", b.Hint)
 		}
 	}
+}
+
+// TestFooterWhileEditingTheMessageOfAnOpenStream checks that the keys of
+// the stream are hinted while its message is edited: they work there too.
+func TestFooterWhileEditingTheMessageOfAnOpenStream(t *testing.T) {
+	m, _, _ := chatStream(t, "{}")
+	m = send(t, press(t, m, "down", "down", "enter"), windowSize(200, 30)).m
+	require.True(t, m.editing())
+	assert.Equal(t, " esc done  ctrl+s send message  ctrl+d done sending  ctrl+x cancel  ctrl+o editor", trimRight(footer(m)))
+
+	// once the sending side is closed only the cancel is left of them
+	m = halfClosed(t, m)
+	assert.Equal(t, " esc done  ctrl+x cancel  ctrl+o editor", trimRight(footer(m)))
+
+	// and a request that is not streaming keeps the plain hints
+	plain := press(t, jsonBody(t, sampleFake()), "enter")
+	require.True(t, plain.editing())
+	assert.Equal(t, " esc done  ctrl+s send  ctrl+o editor", trimRight(footer(plain)))
 }

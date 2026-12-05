@@ -267,13 +267,26 @@ func (m Model) finishEdit() Model {
 	return m.stopEdit()
 }
 
+// textContext is the context of DialogHints for the text area: while a
+// stream takes messages its keys are hinted, and while a call is running
+// that cannot take one, only its cancel.
+func (m Model) textContext() string {
+	switch {
+	case canWrite(m):
+		return "stream-text"
+	case canCancel(m):
+		return "busy-text"
+	}
+	return "text"
+}
+
 // editHints is what the footer shows while editing: the text area's keys,
 // those of a table cell, or those of any other field.
 func (m Model) editHints() []string {
 	e, _ := m.ed()
 	switch {
 	case e.edit.multi:
-		return dialogHints("text")
+		return dialogHints(m.textContext())
 	case e.edit.at.kind == stopRow:
 		return dialogHints("cell")
 	}
