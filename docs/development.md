@@ -212,6 +212,10 @@ A tag with a suffix, such as `v0.1.0-rc.1`, is published as a pre-release on
 GitHub and does not update the tap: the cask is not committed
 (`skip_upload: auto`), so the tap keeps offering the last full release.
 
+A full release may be tagged on the same commit as its release candidate. The
+workflow releases the tag that was pushed (`GORELEASER_CURRENT_TAG`), whatever
+other tags the commit carries.
+
 `make snapshot` runs the same build locally into `dist/` without publishing;
 the `Release configuration` CI job runs it on every pull request, so a broken
 `.goreleaser.yaml` is caught before a tag is pushed. Neither needs the tap
@@ -221,8 +225,9 @@ for inspection.
 Two things outside this repository must hold for `brew install
 officiallysidsingh/tap/pigeon` to work:
 
-- The tap repository must be public. While it is private, only its owner can
-  install from it.
+- The tap repository and this repository must both be public. While the tap
+  is private, only its owner can install from it; while this repository is
+  private, the cask's downloads of the release archives fail.
 - The `HOMEBREW_TAP_TOKEN` Actions secret of this repository must be a valid
   fine-grained token with Contents read and write access to the tap. Tokens
   expire; when one does, the release workflow fails at publishing the cask,
@@ -234,10 +239,10 @@ The release is created first and the cask last, so the GitHub release already
 exists; the re-run builds everything again and replaces the release's assets,
 `checksums.txt` included (`replace_existing_artifacts`), then writes the cask
 from the archives it has just built, so the release and the cask agree with
-each other whatever the first run uploaded. The build is set up to be
-reproducible (`-trimpath`, file times set to the commit date, and the Go and
-GoReleaser versions pinned), so the checksums are expected to come out the
-same as the first run's, but nothing checks that they do.
+each other whatever the first run uploaded. The checksums of a re-run are
+not the same as the first run's: the build pins what it can (`-trimpath`, file
+times set to the commit date, and the Go and GoReleaser versions), but two
+runs of the same tag have produced different archives.
 
 The tap needs, besides being public:
 

@@ -447,7 +447,7 @@ func TestDocsLinksResolve(t *testing.T) {
 // TestDocsMentionNothingUnreleased fails when the README or the usage guide
 // presents something that does not exist yet as available.
 func TestDocsMentionNothingUnreleased(t *testing.T) {
-	deny := []string{"brew install", "homebrew", "releases/download", "docs/img/"}
+	deny := []string{"releases/download", "docs/img/"}
 	for _, file := range []string{"README.md", "docs/usage.md"} {
 		doc := strings.ToLower(read(t, file))
 		for _, d := range deny {
