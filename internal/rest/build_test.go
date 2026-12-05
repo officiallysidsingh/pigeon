@@ -3,12 +3,14 @@ package rest_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"mime/multipart"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -70,15 +72,27 @@ func TestBuildAllMethods(t *testing.T) {
 	}
 }
 
-func TestBuildUnsupportedMethod(t *testing.T) {
-	_, err := rest.Build(context.Background(), spec("TRACE", "http://example.com"))
-	require.EqualError(t, err, `unsupported method "TRACE"`)
+// TestBuildAcceptsAnyMethodToken: any token of RFC 9110 is a method, and is
+// sent in upper case.
+func TestBuildAcceptsAnyMethodToken(t *testing.T) {
+	for _, c := range [][2]string{{"get", "GET"}, {"TRACE", "TRACE"}, {"hello", "HELLO"}, {"m-search", "M-SEARCH"}, {" post ", "POST"}} {
+		req, err := rest.Build(context.Background(), spec(c[0], "http://example.com"))
+		require.NoError(t, err, c[0])
+		require.Equal(t, c[1], req.Method, c[0])
+	}
+}
+
+func TestBuildRefusesWhatIsNotAMethodToken(t *testing.T) {
+	for _, m := range []string{"", "  ", "GE T", "GE\nT", "G(T", "ÄÖ", "a/b"} {
+		_, err := rest.Build(context.Background(), spec(m, "http://example.com"))
+		require.EqualError(t, err, fmt.Sprintf("unsupported method %q", strings.TrimSpace(m)))
+	}
 }
 
 func TestBuildInvalidURL(t *testing.T) {
 	for _, u := range []string{"", "http://", "http://[::1", "/relative", "a b"} {
 		_, err := rest.Build(context.Background(), spec("GET", u))
-		require.EqualError(t, err, `invalid url "`+u+`"`)
+		require.EqualError(t, err, `invalid URL "`+u+`"`)
 	}
 	// a URL for anything but http is refused, and never sent to a host made of its parts
 	for _, u := range []string{"ftp://example.com", "ws://x", "file:///x", "mailto:a@b.c", "tel:+123", "data:text/plain,hi"} {

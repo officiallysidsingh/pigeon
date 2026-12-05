@@ -26,7 +26,7 @@ A request is named by its reference: the path of its file below
 `collections/`, without the extension, such as `orders-api/create-order`.
 `pigeon list` prints the references of every request.
 
-Three environment variables are read:
+Four environment variables are read:
 
 | Variable | Used for |
 | --- | --- |
@@ -82,10 +82,11 @@ directory that does not exist is created.
   instead). `▾` marks an open collection or folder and `▸` a closed one;
   requests show their method, or `gRPC`. The selected row starts with `>`. A
   file that cannot be read is marked `!`, and selecting it shows the problem
-  in the request pane.
+  in the request pane in the words of `pigeon list`
+  (`collections/api/bad.yaml, line 5: unknown field "metod"`).
 - **Request**, top right, is an editor for the request opened with `enter`;
   its name is in the pane's title, and on the right of the title is how many
-  of its variables have no value, for example `2 unresolved variables`. See
+  of its variables have no value, for example `2 variables with no value`. See
   [editing a REST request](#editing-a-rest-request) and
   [editing a gRPC request](#editing-a-grpc-request).
 - **Response**, bottom right, shows what came back from the last send. See
@@ -125,7 +126,7 @@ mouse is left to your terminal.
 
 One change to the workspace runs at a time. Saving a request counts as one,
 and so do choosing, saving and deleting an environment, saving the settings
-of a collection or folder, and re-opening a history entry. While one runs the
+of a collection or folder, and reopening a history entry. While one runs the
 bottom line says `working…` and the keys that would start another change
 (`n`, `N`, `r`, `c`, `m`, `d`, `ctrl+s`, `o` on a history entry, and `enter`,
 `ctrl+s` or `y` in the environment and settings dialogs) do nothing. Moving
@@ -191,7 +192,7 @@ stands on, and the selection is never on a cue. The history shows the same.
   see [collection and folder settings](#collection-and-folder-settings).
 
 A key that has nothing to act on says so on the bottom line. With no row
-selected, `enter`, `r`, `c`, `m` and `d` say `Nothing is selected.`, and
+selected, `n`, `enter`, `r`, `c`, `m` and `d` say `Nothing is selected.`, and
 `Nothing is selected. Press N to create a collection.` when there are no
 collections yet. `enter` on a prompt whose name is empty or only spaces says
 `Type a name first` and leaves the prompt open.
@@ -202,7 +203,8 @@ saved or not: after changing `GET` to `POST` the row reads
 
 A name can be in any script. Two items in the same place cannot have the
 same name, compared without regard to case: the bottom line then says
-`"<name>" already exists here`. How a name becomes a file name, and so the
+`"<name>" already exists here` and the prompt stays open with what was typed,
+to be changed. Spaces before and after a name are not part of it. How a name becomes a file name, and so the
 [reference](#the-command-line) `pigeon run` takes, is in
 [the workspace layout](workspace.md#layout).
 
@@ -300,14 +302,20 @@ after what is there. Anywhere else a paste with nothing being edited is
 ignored: pasted text never runs a command.
 
 On the method, `left`/`right` cycle through GET, POST, PUT, PATCH, DELETE,
-HEAD and OPTIONS, and `enter` lets you type any other method. While it has
+HEAD and OPTIONS, and `enter` lets you type any other method: any word made
+of letters, digits and the characters ``! # $ % & ' * + - . ^ _ ` | ~`` is
+sent, in upper case (`purge` is sent as `PURGE`). Spaces and other
+characters are refused with `Not sent: Unsupported method`. While it has
 the focus it reads `‹ GET ›`, as every setting picked from a list does
 (`‹DELETE›` and `‹OPTIONS›`, without the spaces, where there is no room for
 them). On a type or a
 yes/no setting, `enter` or `space` changes it (`left`/`right` too, for a
 type). A table has a dimmed line of headings over its columns, `Name` and
 `Value` (and `File` for the parts of a multipart body); the focus never
-goes there. In a table `a` adds a row below and starts editing its name;
+goes there. On a tab that is a table (Params, Headers, a form body, a gRPC
+request's Metadata) `a` adds a row below the focused one and starts editing
+its name, wherever the focus is on the tab: on the method or the URL it adds the
+row at the end of the table;
 ending the edit with the row still empty (`esc`, or `enter` with nothing
 typed) takes the new row away again, and so does sending or quitting while
 it is still empty: a new row with nothing in it is never saved. While a
@@ -603,8 +611,10 @@ the history shows the URL that was used. See
 
 `ctrl+s` saves the request and finds out what kind of method it calls,
 showing `Discovering…` (`ctrl+x` cancels); a unary method is then sent as a
-REST request is, and recorded in the history. A request with no method says
-`Not sent:` `Pick a method first (ctrl+p).`
+REST request is, and recorded in the history. A request with nothing filled
+in asks for the server address first (`Not sent:` `The request has no server
+address. Select the target line and press enter.`); one with an address and no
+method says `Not sent:` `Pick a method first (ctrl+p).`
 
 The response's title shows the status and the time taken, as `OK · 12ms` (OK
 in green, any other code in red). Its tabs are **Message**, **Headers** and
@@ -664,7 +674,7 @@ messages kept; a failure to record is shown in the bottom line.
 are in). Until the stream has closed and been recorded the bottom line says
 `finishing the stream…`. While it is open the request's fields other than the
 message cannot be changed: the bottom line says
-`cancel the stream (ctrl+x) to edit the request`. A field or a table cell
+`Cancel the stream (ctrl+x) to edit the request`. A field or a table cell
 still being edited when the stream opens is left then, with its text, as
 `enter` leaves it. Edits to the message are
 kept, and once the stream has ended they are saved as any other edits are:
@@ -675,14 +685,16 @@ when the request is next sent, when another is opened, or on quitting.
 For client streaming and bidirectional methods the Message tab composes the
 next message. `ctrl+s`, in the tab or while editing the message, sends it on
 the open stream without saving anything, and the text stays for the next one.
-A message that is not valid for the method shows `invalid message: <reason>`
-in the bottom line and the stream stays open. `ctrl+d` closes the sending
-side (`sending side closed`), which tells the server you are done; after it
-`ctrl+s` sends nothing and says `sending side closed`. Sends and the close
+A message that is not valid for the method shows `The message is not valid
+JSON for this method (line 2, column 24).` in the bottom line, with its position
+when the parser gives one and never the text found there, and the stream stays
+open. `ctrl+d` closes the sending
+side (`Sending side closed`), which tells the server you are done; after it
+`ctrl+s` sends nothing and says `Sending side closed`. Sends and the close
 happen one at a time, in the order you pressed the keys, however quickly;
 `ctrl+x` drops any still waiting. A server-streaming method takes only its
 first message, so there `ctrl+s` and `ctrl+d` say
-`this method takes a single request message`.
+`This method takes a single request message`.
 
 #### Leaving an open stream
 
@@ -801,7 +813,7 @@ tables, the body's text, the gRPC target, metadata and paths, and the auth
 fields. A reference with a value in the active environment or the
 collection's variables is drawn in the variable colour, one with none in red
 and underlined, and the pane's title says how many have none, for example
-`2 unresolved variables`. A gRPC message keeps its JSON colours, so its
+`2 variables with no value`. A gRPC message keeps its JSON colours, so its
 references are not marked there, but they are counted in the title. Text in
 braces that is not a reference, such as `{{$uuid}}`, is left as it is. While
 a field is being edited its text is not marked.
@@ -839,7 +851,7 @@ things; see [history and redaction](#history-and-redaction).
 ### Collection and folder settings
 
 `e` on a collection or folder opens its settings (on a request the bottom
-line says `settings are for collections and folders`). The dialog fills the
+line says `Settings are for collections and folders`). The dialog fills the
 window and shows:
 
 - the name, which is changed with `r` in the sidebar, not here;
@@ -914,10 +926,12 @@ servers, those rows say where they went: `GET a.example.com/orders`,
 `OK localhost:50051 Echo/Say`.
 
 `up`/`down` (or `k`/`j`) select an entry and `/` filters (`enter` keeps the
-filter, `esc` clears it). The filter matches everything a row can show,
+filter, which then shows as `/<text>  (esc clears)`, and `esc` clears it; the
+next `esc` goes back). The filter matches everything a row can show,
 whether or not the pane has room for it: the time, how the call ended, the
 method, the address with its host or target, the gRPC service with its
-package, and the request's name. `H` or `esc` goes back to the collections.
+package, and the request's name. `H` goes back to the collections, and so
+does `esc` once no filter is kept.
 An empty history says `No history yet. Send a request to see it here.`
 
 `enter` shows the entry: the request pane shows the request as it was sent,
@@ -926,14 +940,14 @@ back, as after a send (a stream with the messages recorded). Values are shown
 as stored, secrets already replaced by `***`. Nothing can be edited or sent
 there: the first line has no `ctrl+s send`, the bottom line hints no key that
 sends, and asking for either says
-`A history entry cannot be edited; o re-opens it`. With the focus in the
+`A history entry cannot be edited; o reopens it`. With the focus in the
 request or the response pane the bottom line starts `o reopen  H back`: `o`
-re-opens the entry shown, as it does in the list, and `H` goes back to the
+reopens the entry shown, as it does in the list, and `H` goes back to the
 list, showing it again if the sidebar had gone back to the collections.
 Showing an entry follows the same rules as opening a request: edits to the
 open request are saved first, and an open stream asks first.
 
-`o` re-opens the entry. When the request it was sent from is still there and
+`o` reopens the entry. When the request it was sent from is still there and
 still saved exactly as it was when it was sent, that request itself is
 opened, and the bottom line says
 `Opened "<name>": it has not changed since this call`. Edits to it that are
@@ -966,8 +980,8 @@ The keys that act while a field is edited are listed in
 ### Small windows and NO_COLOR
 
 The window must be at least 80 columns by 24 rows; a smaller one shows only a
-message asking for a larger window, and every key except `q` and `ctrl+c` is
-ignored until it is resized. Quitting there still saves the open request
+message asking for a larger window (and saying `Press q to quit.`), and every
+key except `q` and `ctrl+c` is ignored until it is resized. Quitting there still saves the open request
 first. When it cannot be saved, the question
 `"<name>" could not be saved: <reason>. Discard it?` and
 `y discard   n cancel` appear
@@ -976,12 +990,13 @@ under the message (cut to the window's width): `y` quits without the edits,
 The question of the environment editor and of the settings is shown the
 same way, with its own keys, `s`, `d` and `esc`.
 
-With `NO_COLOR` set to a non-empty value no colour and no text attribute is
-used. Nothing is shown by colour alone, so the screen reads the same: the
+With `NO_COLOR` set to a non-empty value no colour is used, and the only
+text attributes are those of a search match: reverse video, and underlined too
+for the match in hand. Nothing is shown by colour alone, so the screen reads
+the same: the
 focused pane's title starts with `▶`, the active tab is in brackets, the
 selected row starts with `>`, and the title of the request pane counts the
-variables that have no value (their underline is an attribute, so it goes
-with the colour).
+variables that have no value (their underline goes with the colour).
 
 ### The theme
 
@@ -1063,10 +1078,10 @@ Keys of the sidebar while it shows the history.
 | `pgup` | history | select the entry a page up |
 | `pgdown` | history | select the entry a page down |
 | `enter` | history | view the entry: the request sent and what came back |
-| `o` | history | re-open the entry: the request it was sent from when that is unchanged, or else a copy |
+| `o` | history | reopen the entry: the request it was sent from when that is unchanged, or else a copy |
 | `/` | history | filter by time, status, address or request name; esc clears |
 | `H` | history | go back to the collections |
-| `esc` | history | back to the collections |
+| `esc` | history | clear the filter kept with enter; with none, back to the collections |
 
 #### Request
 
@@ -1089,7 +1104,7 @@ Keys of the request pane.
 | `ctrl+p` | request | pick a gRPC method |
 | `ctrl+g` | request | replace the gRPC message with a template |
 | `v` | request | reveal or hide the focused secret |
-| `o` | request | re-open the history entry shown, as o does in the history |
+| `o` | request | reopen the history entry shown, as o does in the history |
 | `H` | request | go back to the history from the entry shown |
 
 #### Response
@@ -1115,13 +1130,15 @@ Keys of the response pane.
 | `N` | response | go to the previous match of the search kept |
 | `esc` | response | clear the search kept; with none, stop looking up the method |
 | `y` | response | copy what the tab shows |
-| `o` | response | re-open the history entry whose response is shown, as o does in the history |
+| `o` | response | reopen the history entry whose response is shown, as o does in the history |
 | `H` | response | go back to the history from the response of an entry |
 
 #### Text fields
 
 Editing keys of the name prompts and the filter, and of every one-line field.
-Any other key types its text. A word ends at a space. Terminals send the
+Any other key types its text. A word ends at a space and at each of
+`/ ? & = . : # @ - _`, as it does when a request's fields are edited
+(a hidden value is one word). Terminals send the
 word keys in different forms, so each is bound in all of them: `alt` or
 `ctrl` with an arrow, and `alt+b` and `alt+f`, which is what option with an
 arrow sends in the macOS Terminal.
@@ -1454,8 +1471,9 @@ call. The call is not completed (exit code 3) when the connection fails
 (`could not connect to <target>: connection refused`, `: no such host` or
 `: <cause>`, worded as for REST, with the request's target), the call times out
 (`timed out after <timeout>`), is cancelled (`cancelled`), the message is not
-valid (`invalid message: <reason>`), or the service or method cannot be
-found.
+valid (`invalid message: <reason>`; it is checked against the method's
+input type, which is known only after the method has been looked up on the
+server, so the call is recorded), or the service or method cannot be found.
 
 `body` prints the response message as JSON, indented, and nothing else:
 
@@ -1660,14 +1678,20 @@ creates it, and a workspace that cannot be read completes nothing.
   when they succeed.
 - **1**: the response is still printed (for `body` of a gRPC error status,
   only the one line on standard error).
-- **2** covers every case in which nothing is sent: an unknown command or
+- **2** covers every case in which nothing is sent, that is, in which the
+  request is refused before any connection is made: an unknown command or
   flag, a bad `--var` or `--output`, a request or environment that does not
   exist, a request that cannot be sent as it is saved
-  (`api/draft has no URL; …`), a variable with no value, an
+  (`api/draft has no URL; …`), a variable with no value, a request that is
+  refused before it is sent (a URL for another scheme or that is not one, a
+  method that is not a token, a body that is not valid JSON), an
   invalid file, or a workspace that cannot be opened; see
   [when nothing is sent](#when-nothing-is-sent). It is also the exit code of
   a stream that ended with `OK` after a line of standard input was rejected.
-- **3**: connection refused, timeout, cancelled, and so on.
+- **3**: connection refused, timeout, cancelled, and so on. A gRPC message
+  that is not valid JSON for the method is 3 too, and is recorded in the
+  history: the method's input type is only known once the server has been
+  asked for the method, so by then a connection was attempted.
 
 ### Standard input and output
 
@@ -1684,11 +1708,12 @@ creates it, and a workspace that cannot be read completes nothing.
 ## History and redaction
 
 Every request that `pigeon run` or the interface sends is recorded in the
-workspace's `history/` directory; the interface [lists and re-opens](#history)
+workspace's `history/` directory; the interface [lists and reopens](#history)
 past requests. A request that could not be completed (a refused connection, a
 timeout, a gRPC method that cannot be discovered) is recorded too, with its
-error and, when a REST response had begun, with what arrived of it; a request that was never sent, because a variable is missing or the
-reference is wrong, is not. A stream is recorded once, when it ends. Pass
+error and, when a REST response had begun, with what arrived of it; a request
+that was never sent, because a variable is missing, the reference is wrong or
+the request is refused before it is sent (`Not sent:` in the interface), is not. A stream is recorded once, when it ends. Pass
 `--no-history` to record nothing for one run.
 
 An entry holds the request as saved (variables unresolved), the request as
@@ -1715,7 +1740,7 @@ stream messages, including a binary body and the decoded value of a gRPC
 The saved request keeps its `{{variables}}` as written, so use a variable for
 a credential. A credential typed literally into a request (a bearer token, a
 password, an API key value) is replaced by `***` in history, so a request
-re-opened from history as a copy needs it typed again; and since the copy
+reopened from history as a copy needs it typed again; and since the copy
 kept is then not the request as saved, `o` always makes a copy of such a
 request. The same holds for a password typed into the URL: the copy has
 `***` where the password was, and it must be typed again. One written as a
@@ -1851,8 +1876,8 @@ taken for a host and a port, unless a port is what follows. `data:8080` and
 after the colon, and then the end, `/`, `?` or `#`.
 
 A URL that is not one at all, such as `host:port/x` or `http://`, is not
-sent either. The interface says `Not sent: Invalid url "host:port/x"` and
-`pigeon run` prints `pigeon: invalid url "host:port/x"`: the URL is quoted
+sent either. The interface says `Not sent: Invalid URL "host:port/x"` and
+`pigeon run` prints `pigeon: invalid URL "host:port/x"`: the URL is quoted
 as it was typed, not with the `http://` that was tried in front.
 
 ### Emoji or wide characters push a border out of line

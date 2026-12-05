@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"os/exec"
 	"slices"
@@ -16,7 +17,7 @@ import (
 // Options configures the interface.
 type Options struct {
 	Backend Backend
-	// NoColor draws without any colour or text attribute.
+	// NoColor draws without any colour; only search matches keep an attribute.
 	NoColor bool
 	// Clipboard copies text to the clipboard; nil uses the terminal's
 	// OSC 52 escape and the system clipboard.
@@ -128,12 +129,22 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 	case configMsg:
 		m.gotConfig(msg)
 	case errMsg:
-		m.busy = m.busy && !msg.change
-		m.fail(msg.err)
+		return m.gotErr(msg), nil
 	default:
 		return m.more(msg)
 	}
 	return m, nil
+}
+
+// gotErr shows why a backend call failed. A name that is taken opens the
+// prompt it was typed in again, with what was typed.
+func (m Model) gotErr(msg errMsg) Model {
+	m.busy = m.busy && !msg.change
+	m.fail(msg.err)
+	if msg.retry != nil && errors.Is(msg.err, store.ErrExists) {
+		m, _ = m.openDialog(msg.retry)
+	}
+	return m
 }
 
 // more handles the messages of the request editor and the response.
@@ -334,11 +345,15 @@ func (m Model) tooSmallKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		}
 		return m, nil
 	}
-	if msg.String() == "q" && !m.typing() {
+	if msg.String() == "q" && m.quitsWhenSmall() {
 		return m.quit()
 	}
 	return m, nil
 }
+
+// quitsWhenSmall reports whether q quits in a window too small: it does
+// unless it is typed into a field.
+func (m Model) quitsWhenSmall() bool { return !m.typing() }
 
 // tooSmall is what a window below the smallest size shows: a message
 // asking for a larger one and, when a question is pending, the question
@@ -346,10 +361,14 @@ func (m Model) tooSmallKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 // every cell is painted.
 func (m Model) tooSmall() string {
 	rows := []string{fmt.Sprintf("pigeon needs a window of at least %d×%d (now %d×%d)", minWidth, minHeight, m.width, m.height)}
-	if m.width <= 0 || m.height <= 0 {
-		return rows[0]
+	d, asked := m.dlg.(asker)
+	if !asked && m.quitsWhenSmall() {
+		rows = append(rows, "Press "+keyFor(actQuit)+" to quit.")
 	}
-	if d, ok := m.dlg.(asker); ok {
+	if m.width <= 0 || m.height <= 0 {
+		return strings.Join(rows, "\n")
+	}
+	if asked {
 		rows = append(rows, d.question(), m.st.hints(dialogHints(d.context()), "   "))
 	}
 	out := make([]string, m.height)

@@ -60,6 +60,7 @@ func TestValidateDraftKeepsEveryOtherRule(t *testing.T) {
 		{"no name", rest(func(r *core.Request) { r.Name = "" }), []string{"name is required"}},
 		{"bad kind", rest(func(r *core.Request) { r.Kind = "x" }), []string{"kind must be rest or grpc"}},
 		{"no method", rest(func(r *core.Request) { r.REST.Method = "" }), []string{"rest: method is required"}},
+		{"blank method", rest(func(r *core.Request) { r.REST.Method = "  " }), []string{"rest: method is required"}},
 		{"bad tls", grpc(func(r *core.Request) { r.GRPC.TLS = "x" }), []string{`grpc: unknown tls mode "x"`}},
 		{"bad auth", rest(func(r *core.Request) { r.Auth.Type = "x" }), []string{`auth: unknown type "x"`}},
 		{"rest missing spec", core.Request{Name: "x", Kind: core.KindREST, Auth: core.Auth{Type: core.AuthNone}},

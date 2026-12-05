@@ -117,6 +117,44 @@ func (failingDiscovery) Discover(context.Context, core.GRPCSpec) (*rpc.Catalog, 
 	return nil, errors.New("cannot discover")
 }
 
+// TestEngineDoesNotRecordARequestThatCouldNotBeBuilt: a request that was
+// refused before it was sent (a method that is not a token, a URL for another
+// scheme, a body that is not JSON) is not a call, so it is not in the history.
+func TestEngineDoesNotRecordARequestThatCouldNotBeBuilt(t *testing.T) {
+	for _, reason := range []core.Reason{core.ReasonInvalid, core.ReasonInvalidBody, core.ReasonScheme} {
+		s := newStore(t)
+		ref := secretRequest(t, s)
+		fake := &fakeSender{res: core.Result{Kind: core.KindREST, Err: "refused before sending", Reason: reason}}
+		e := newRecorder(s, fake, nil)
+		_, res, err := e.Send(context.Background(), engine.SendOptions{Ref: ref})
+		require.NoError(t, err)
+		require.Equal(t, reason, res.Reason)
+		require.NoError(t, e.Record(engine.Prepared{Ref: ref}, res, nil))
+		got, err := s.History(0)
+		require.NoError(t, err)
+		require.Empty(t, got, reason)
+	}
+}
+
+// TestEngineRecordsTheMethodAsSent: the request sent and the history say
+// PURGE for a method saved as " purge "; the saved request keeps its text.
+func TestEngineRecordsTheMethodAsSent(t *testing.T) {
+	s := newStore(t)
+	col := seed(t, s, core.Collection{})
+	r := restReq("m", "https://x/")
+	r.REST.Method = " purge "
+	ref := create(t, s, col, r)
+	fake := &fakeSender{res: echoResult()}
+	_, _, err := newRecorder(s, fake, nil).Send(context.Background(), engine.SendOptions{Ref: ref})
+	require.NoError(t, err)
+	require.Equal(t, "PURGE", fake.got.REST.Method)
+	got, err := s.History(0)
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	require.Equal(t, "PURGE", got[0].Sent.REST.Method)
+	require.Equal(t, " purge ", got[0].Saved.REST.Method)
+}
+
 func TestEngineNoHistory(t *testing.T) {
 	s := newStore(t)
 	ref := secretRequest(t, s)

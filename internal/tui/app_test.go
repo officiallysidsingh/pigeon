@@ -24,14 +24,20 @@ func TestViewUsesAltScreen(t *testing.T) {
 func TestTooSmallMessage(t *testing.T) {
 	m := start(t, Options{Backend: newFake()}, 79, 24)
 	assert.Equal(t, "pigeon needs a window of at least 80×24 (now 79×24)", strings.TrimRight(ansi.Strip(lines(m)[0]), " "))
+	assert.Equal(t, "Press q to quit.", strings.TrimRight(ansi.Strip(lines(m)[1]), " "))
 	assert.Len(t, lines(m), 24, "every row is painted")
 
 	m = press(t, m, "tab", "?")
 	assert.Equal(t, PaneSidebar, m.focus)
 	assert.False(t, m.help)
 
-	assert.True(t, send(t, m, keyMsg("q")).quit)
+	assert.True(t, send(t, m, keyMsg("q")).quit, "as the message says")
 	assert.True(t, send(t, m, keyMsg("ctrl+c")).quit)
+
+	// where q would type, the message does not promise it
+	typing := send(t, press(t, plain(t, newFake()), "N"), tea.WindowSizeMsg{Width: 79, Height: 24}).m
+	assert.Equal(t, "pigeon needs a window of at least 80×24 (now 79×24)", strings.TrimRight(ansi.Strip(lines(typing)[0]), " "))
+	assert.Empty(t, strings.TrimRight(ansi.Strip(lines(typing)[1]), " "))
 
 	m = send(t, m, tea.WindowSizeMsg{Width: 80, Height: 24}).m
 	assert.Contains(t, view(m), "Collections")
@@ -39,7 +45,7 @@ func TestTooSmallMessage(t *testing.T) {
 
 func TestTinyWindowsDoNotPanic(t *testing.T) {
 	m := New(Options{Backend: newFake()})
-	assert.Equal(t, "pigeon needs a window of at least 80×24 (now 0×0)", view(m))
+	assert.Equal(t, "pigeon needs a window of at least 80×24 (now 0×0)\nPress q to quit.", view(m))
 	for _, size := range [][2]int{{0, 0}, {1, 1}, {80, 1}, {1, 24}, {80, 24}, {300, 100}} {
 		m = send(t, m, tea.WindowSizeMsg{Width: size[0], Height: size[1]}).m
 		m = press(t, m, "?")

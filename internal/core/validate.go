@@ -56,7 +56,7 @@ func validateREST(s *RESTSpec, draft bool) []string {
 		s = &RESTSpec{Body: Body{Type: BodyNone}}
 	}
 	var p []string
-	if s.Method == "" {
+	if strings.TrimSpace(s.Method) == "" {
 		p = append(p, "rest: method is required")
 	}
 	if s.URL == "" && !draft {

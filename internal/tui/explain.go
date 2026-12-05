@@ -87,7 +87,7 @@ func explain(f failure) explanation {
 	case reason == core.ReasonScheme:
 		return explanation{label: labelNotSent, text: sentence(core.ErrURLScheme.Error()) + "."}
 	case reason == core.ReasonInvalid:
-		return explanation{label: labelNotSent, text: sentence(clean(f.res.Err))}
+		return explanation{label: labelNotSent, text: withStop(sentence(clean(f.res.Err)))}
 	}
 	return explanation{label: labelFailed, text: clean(f.res.Err)}
 }
@@ -143,6 +143,9 @@ func (f failure) unreachable(reason core.Reason) string {
 // port of a URL, or a gRPC target. It is empty when there is none.
 func (f failure) host() string { return clean(core.Host(f.spec)) }
 
+// noTargetSentence is what a gRPC request with no server address is told.
+const noTargetSentence = "The request has no server address. Select the target line and press enter."
+
 // notSent says why nothing was sent, and for what the user can put right
 // in the interface, where.
 func (f failure) notSent() string {
@@ -153,6 +156,8 @@ func (f failure) notSent() string {
 	switch {
 	case errors.Is(f.err, errPickMethod):
 		return "Pick a method first (" + keyFor(actPick) + ")."
+	case errors.Is(f.err, errNoTarget):
+		return noTargetSentence
 	case errors.As(f.err, &missing):
 		return unresolvedText(missing.Names)
 	case !errors.As(f.err, &invalid):
@@ -160,7 +165,7 @@ func (f failure) notSent() string {
 	case f.spec.REST != nil && f.spec.REST.URL == "":
 		return "The request has no URL. Select the URL line and press enter."
 	case f.spec.GRPC != nil && f.spec.GRPC.Target == "":
-		return "The request has no server address. Select the target line and press enter."
+		return noTargetSentence
 	}
 	return sentence(clean(strings.Join(invalid.Plain(), "; ")))
 }
@@ -179,6 +184,14 @@ func unresolvedText(names []string) string {
 // each as it is written in a request.
 func noValueFor(names []string) string {
 	return clean((&core.MissingVariablesError{Names: names}).Error())
+}
+
+// withStop is s with a full stop at its end, unless it has one.
+func withStop(s string) string {
+	if strings.HasSuffix(s, ".") {
+		return s
+	}
+	return s + "."
 }
 
 // sentence is s starting with a capital letter.

@@ -141,7 +141,7 @@ auth:
 | --- | --- | --- |
 | `name` | The display name. Required to send. | none |
 | `kind` | `rest`. Required. | none |
-| `rest.method` | The HTTP method, any text. | `GET` |
+| `rest.method` | The HTTP method: a word of letters, digits and the punctuation that HTTP allows in one (RFC 9110, a token). Spaces around it are ignored and it is sent in upper case: `get` is sent as `GET`, ` purge ` as `PURGE`. A method with a space inside or another character is not sent. The file keeps what was typed. | `GET` |
 | `rest.url` | The address, with `{{variables}}`. It must be an `http` or `https` URL with a host once variables are filled in. Required to send. | none |
 | `rest.params` | Query parameters added to the URL, a list of pairs. | none |
 | `rest.headers` | Request headers, a list of pairs. `User-Agent: pigeon/<version>` and `Accept-Encoding: gzip` are sent unless an enabled header of the same name is listed. | none |
@@ -390,15 +390,18 @@ the version `"v": 1` first. This is the shape of a line, shortened:
 
 - `result.reason` is written only for a call that did not complete for one of
   these reasons, which the interface words itself: `timeout`, `canceled`,
-  `refused`, `no_host`, `connect`, `invalid`, `invalid_body`, `scheme`. A
+  `refused`, `no_host`, `connect`. A request that is refused before it is
+  sent is not in the history at all. A
   line without it, as every line written before it existed, is read as having
   none; `err` holds the error text either way.
 
 - `saved` is the request as saved, with `{{variables}}` unresolved; `sent` is
   the resolved request, with `http://` in front of a URL that named no
-  scheme. A credential typed literally into the request, and the password
+  scheme and the method as it was sent (without spaces around it, in upper
+  case: a method saved as ` purge ` is `PURGE` in `sent` and as typed in
+  `saved`). A credential typed literally into the request, and the password
   of a URL such as `http://user:password@host/`, is `***`
-  in both, so a request re-opened from history needs it typed again; using a
+  in both, so a request reopened from history needs it typed again; using a
   variable avoids this.
 - Durations are integers: nanoseconds (`duration_ns`, `timeout_ns`). Times are
   RFC 3339 with nanoseconds.

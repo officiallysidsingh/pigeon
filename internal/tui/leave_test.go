@@ -307,9 +307,9 @@ func TestLeavingAGRPCDraftSavesIt(t *testing.T) {
 	require.True(t, m.modified())
 	require.Empty(t, work(m).GRPC.Target+work(m).GRPC.Service+work(m).GRPC.Method)
 
-	// sending says a method is missing, and the draft is saved
+	// sending says the server address is missing, and the draft is saved
 	sent := press(t, m, "ctrl+s")
-	assert.Equal(t, []string{"Not sent:", "Pick a method first (ctrl+p)."}, trimAll(responsePane(sent)))
+	assert.Equal(t, []string{"Not sent:", "The request has no server address. Select the target line and press", "enter."}, trimAll(responsePane(sent)))
 	assert.False(t, sent.modified())
 
 	// the picker opens and says why nothing can be discovered

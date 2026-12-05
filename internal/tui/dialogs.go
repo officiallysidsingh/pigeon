@@ -271,6 +271,9 @@ type changeSpec struct {
 	// note, when set, is what the footer says once run has been done; it
 	// is asked after run, in the same command.
 	note func() string
+	// retry is the prompt that asked for the change, opened again when a
+	// name it took is refused as taken.
+	retry dialog
 	// hides puts the history away once the change starts: not before the
 	// open request has been saved, so that a save refused leaves it shown.
 	hides bool
@@ -282,7 +285,7 @@ func change(b Backend, c changeSpec, gen int) tea.Cmd {
 	return func() tea.Msg {
 		ref, err := c.run()
 		if err != nil {
-			return errMsg{err: err, change: true}
+			return errMsg{err: err, change: true, retry: c.retry}
 		}
 		t := reload(b, ref, c.open, gen)
 		t.change, t.from, t.fresh = true, c.from, c.fresh
@@ -402,7 +405,8 @@ func (d promptDialog) name(text string) string {
 // collectionName is the name of the collection that text, typed for a new
 // folder, asks for instead: what follows the slash it starts with.
 func collectionName(text string) (string, bool) {
-	return strings.CutPrefix(strings.TrimLeft(text, " "), "/")
+	col, ok := strings.CutPrefix(strings.TrimLeft(text, " "), "/")
+	return strings.TrimSpace(col), ok
 }
 
 // creating is p as a prompt that makes something new.
@@ -416,16 +420,18 @@ func (d promptDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	case "esc":
 		m = m.closeDialog()
 	case "enter":
-		v := d.field.Value()
+		v := strings.TrimSpace(d.field.Value())
 		if strings.TrimSpace(d.name(v)) == "" {
 			m.message = typeAName
 			return m, nil
 		}
 		m = m.closeDialog()
-		if v == d.initial {
+		if v == strings.TrimSpace(d.initial) {
 			return m, nil
 		}
-		return m.startChange(d.submit(d.field.Value()))
+		c := d.submit(v)
+		c.retry = d
+		return m.startChange(c)
 	default:
 		var cmd tea.Cmd
 		d.field, cmd = d.field.Update(msg)
@@ -680,8 +686,7 @@ func (moveDialog) caret() *tea.Cursor { return nil }
 func (m Model) newRequest() (Model, tea.Cmd) {
 	r, ok := m.selected()
 	if !ok {
-		m.message = "create a collection first (N)"
-		return m, nil
+		return m.nothingSelected(), nil
 	}
 	m, _ = m.openDialog(kindDialog{parent: containerOf(r)})
 	return m, nil

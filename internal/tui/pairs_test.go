@@ -63,9 +63,51 @@ func TestPairsAddToggleDelete(t *testing.T) {
 	assert.Empty(t, work(m).REST.Params)
 	assert.Equal(t, ">No rows. Press a to add one.", paneLines(m)[3])
 
-	// a does nothing outside a table
-	m = press(t, m, "up", "a")
+	// a does nothing where the tab shown is not a table
+	m = press(t, m, "]", "]")
+	assert.Equal(t, "Auth", m.open.ed.tabs()[m.open.ed.tab].name)
+	m = press(t, m, "a")
 	assert.Empty(t, work(m).REST.Params)
+	assert.Empty(t, work(m).REST.Headers)
+}
+
+// TestAddRowFromAnywhereOnATableTab: while a tab that is a table is shown, a
+// adds a row wherever the focus is, as the placeholder says: on the first
+// line, below the focused row, or at the end of the table.
+func TestAddRowFromAnywhereOnATableTab(t *testing.T) {
+	f := sampleFake()
+	m := openREST(t, f, "orders-api/list-orders")
+	m = press(t, m, "]", "]") // Headers, the focus still on the method
+	assert.Equal(t, " No rows. Press a to add one.", paneLines(m)[3])
+	assert.Contains(t, footer(m), "a add")
+	m = press(t, m, "a")
+	m = typeText(t, m, "X-One")
+	m = press(t, m, "enter")
+	assert.Equal(t, []core.Pair{{Name: "X-One", Enabled: true}}, work(m).REST.Headers)
+
+	// from the URL line, a row goes to the end of the table
+	m = press(t, m, "a")
+	m = typeText(t, m, "X-Two")
+	m = press(t, m, "enter", "up", "up")
+	assert.Equal(t, stop{kind: stopField, what: wURL}, m.open.ed.at())
+	m = press(t, m, "a")
+	m = typeText(t, m, "X-Three")
+	m = press(t, m, "enter")
+	require.Len(t, work(m).REST.Headers, 3)
+	assert.Equal(t, "X-Three", work(m).REST.Headers[2].Name)
+	assert.Equal(t, stop{kind: stopRow, what: wHeaders, i: 2}, m.open.ed.at())
+}
+
+// TestAddKeyStillTypesInAField: a printable key typed while a one-line
+// field is edited is text, not the key of an action.
+func TestAddKeyStillTypesInAField(t *testing.T) {
+	f := sampleFake()
+	m := openREST(t, f, "orders-api/list-orders")
+	m = press(t, m, "]", "]", "down", "enter") // editing the URL
+	m = typeText(t, m, "a")
+	assert.True(t, m.typing())
+	assert.Empty(t, work(m).REST.Headers)
+	assert.True(t, strings.HasSuffix(work(m).REST.URL, "a"), work(m).REST.URL)
 }
 
 func TestTabLabelCounts(t *testing.T) {

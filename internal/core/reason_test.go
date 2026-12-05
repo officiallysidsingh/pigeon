@@ -27,6 +27,13 @@ func TestReasonUnreachable(t *testing.T) {
 	}
 }
 
+func TestReasonNotSent(t *testing.T) {
+	for r, want := range map[Reason]bool{ReasonInvalid: true, ReasonInvalidBody: true, ReasonScheme: true,
+		ReasonRefused: false, ReasonNoHost: false, ReasonConnect: false, ReasonTimeout: false, ReasonCanceled: false, "": false} {
+		assert.Equal(t, want, r.NotSent(), r)
+	}
+}
+
 func TestValidationErrorPlain(t *testing.T) {
 	e := &ValidationError{Problems: []string{"name is required", "rest: url is required", "grpc: target is required",
 		`auth: unknown type "x"`}}
@@ -121,7 +128,7 @@ func TestParseURL(t *testing.T) {
 	// anything else that is no URL is quoted as it was typed, not as it was tried
 	for _, in := range []string{"", "http://", "http://[::1", "/relative", "a b", "//", "host:port/x"} {
 		_, err := ParseURL(in)
-		require.EqualError(t, err, `invalid url "`+in+`"`, in)
+		require.EqualError(t, err, `invalid URL "`+in+`"`, in)
 		require.NotErrorIs(t, err, ErrURLScheme, in)
 	}
 }

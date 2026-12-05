@@ -15,7 +15,7 @@ import (
 // an error. The response is printed exactly as received. A REST call that
 // failed after its response began prints what arrived, then the error.
 func (a *app) render(mode string, res core.Result) error {
-	code := exitFor(res.Outcome())
+	code := exitForResult(res)
 	switch {
 	case mode == "json":
 		if err := writeJSON(a, res); err != nil {

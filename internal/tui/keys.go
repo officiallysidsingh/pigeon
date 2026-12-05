@@ -104,7 +104,7 @@ const (
 	actHistDown    = "select the older entry"
 	actHistFilter  = "filter by time, status, address or request name; esc clears"
 	actHistBack    = "go back to the collections"
-	actHistEsc     = "back to the collections"
+	actHistEsc     = "clear the filter kept with enter; with none, back to the collections"
 	actFirst       = "select the first row"
 	actLast        = "select the last row"
 	actRowPageUp   = "move the selection up a page"
@@ -114,10 +114,10 @@ const (
 	actHistPageUp  = "select the entry a page up"
 	actHistPageDn  = "select the entry a page down"
 	actHistView    = "view the entry: the request sent and what came back"
-	actHistReopen  = "re-open the entry: the request it was sent from when that is unchanged, or else a copy"
-	actEntryReopen = "re-open the history entry shown, as o does in the history"
+	actHistReopen  = "reopen the entry: the request it was sent from when that is unchanged, or else a copy"
+	actEntryReopen = "reopen the history entry shown, as o does in the history"
 	actEntryBack   = "go back to the history from the entry shown"
-	actRespReopen  = "re-open the history entry whose response is shown, as o does in the history"
+	actRespReopen  = "reopen the history entry whose response is shown, as o does in the history"
 	actRespBack    = "go back to the history from the response of an entry"
 )
 
@@ -166,7 +166,7 @@ var Keys = []KeyBinding{
 	{Keys: []string{"o"}, Pane: paneHistory, Action: actHistReopen, Hint: "reopen", Rank: 21, When: onEntry},
 	{Keys: []string{"/"}, Pane: paneHistory, Action: actHistFilter, Hint: "filter", Rank: 23},
 	{Keys: []string{"H"}, Pane: paneHistory, Action: actHistBack, Hint: "back", Rank: 24},
-	{Keys: []string{"esc"}, Pane: paneHistory, Action: actHistEsc},
+	{Keys: []string{"esc"}, Pane: paneHistory, Action: actHistEsc, Hint: "clear filter", Rank: 15, When: histFilterKept},
 	{Keys: []string{"up", "k"}, Pane: paneRequest, Action: actRowUp},
 	{Keys: []string{"down", "j"}, Pane: paneRequest, Action: actRowDown},
 	{Keys: []string{"["}, Pane: paneRequest, Action: actTabPrev},
@@ -274,7 +274,7 @@ var actions = map[string]handler{
 	actHistDown:    func(m Model) (Model, tea.Cmd) { return m.histMove(1) },
 	actHistFilter:  Model.startHistFilter,
 	actHistBack:    Model.hideHistory,
-	actHistEsc:     Model.leaveHistory,
+	actHistEsc:     Model.clearHistFilter,
 	actFirst:       func(m Model) (Model, tea.Cmd) { return m.moveTo(0), nil },
 	actLast:        func(m Model) (Model, tea.Cmd) { return m.moveTo(len(m.rows) - 1), nil },
 	actRowPageUp:   func(m Model) (Model, tea.Cmd) { return m.moveTo(m.cursor - m.listHeight()), nil },

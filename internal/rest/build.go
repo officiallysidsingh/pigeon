@@ -18,11 +18,6 @@ import (
 	"github.com/officiallysidsingh/pigeon/internal/core"
 )
 
-var methods = map[string]bool{
-	"GET": true, "POST": true, "PUT": true, "PATCH": true,
-	"DELETE": true, "HEAD": true, "OPTIONS": true,
-}
-
 // payload is an encoded request body.
 type payload struct {
 	// data holds the body unless file is set.
@@ -36,11 +31,13 @@ type payload struct {
 }
 
 // Build turns a resolved REST spec into an HTTP request bound to ctx. It
-// makes no connection. A URL that names no scheme, such as
+// makes no connection. Any method that is an HTTP token is sent, in upper
+// case; anything else is refused. A URL that names no scheme, such as
 // localhost:8080/health, is sent over http. A file body is opened here and
 // closed by the transport when the request finishes.
 func Build(ctx context.Context, spec core.RESTSpec) (*http.Request, error) {
-	if !methods[spec.Method] {
+	spec.Method = core.NormalizeMethod(spec.Method)
+	if !core.IsToken(spec.Method) {
 		return nil, fmt.Errorf("unsupported method %q", spec.Method)
 	}
 	u, err := buildURL(spec)

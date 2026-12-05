@@ -135,7 +135,7 @@ func (m Model) unresolvedCount() string {
 	case 0:
 		return ""
 	case 1:
-		return m.st.unresolved.Render("1 unresolved variable")
+		return m.st.unresolved.Render("1 variable with no value")
 	}
-	return m.st.unresolved.Render(fmt.Sprintf("%d unresolved variables", n))
+	return m.st.unresolved.Render(fmt.Sprintf("%d variables with no value", n))
 }

@@ -168,6 +168,18 @@ func TestRunGRPCTransportFailure(t *testing.T) {
 	require.Empty(t, h.err.String())
 }
 
+// TestRunGRPCInvalidMessageIsAFailedCall: a message is checked against the
+// method's input type, which is only known once the server has been asked
+// for the method, so a message that is not valid is a call that was
+// attempted: exit 3, and in the history.
+func TestRunGRPCInvalidMessageIsAFailedCall(t *testing.T) {
+	h := grpcHarness(t, core.Result{Kind: core.KindGRPC, Err: "invalid message: proto: syntax error (line 1:2)"})
+	require.Equal(t, cli.ExitTransport, h.run("run", "demo/rpc"))
+	entries, err := h.st.History(0)
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+}
+
 func TestRunGRPCNoResponseIsTransport(t *testing.T) {
 	h := grpcHarness(t, core.Result{Kind: core.KindGRPC})
 	require.Equal(t, cli.ExitTransport, h.run("run", "demo/rpc"))

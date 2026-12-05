@@ -228,7 +228,7 @@ func (d envEditor) cancelEdit() envEditor {
 // still empty is removed.
 func (d envEditor) stopEdit() envEditor {
 	if d.focus == 0 {
-		d.name = d.edit.value()
+		d.name = strings.TrimSpace(d.edit.value())
 	} else {
 		d.table = d.table.set(d.edit.value()).settle(d.edit.fresh)
 	}
@@ -444,7 +444,7 @@ func (d envNamePrompt) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 			m.message = typeAName
 			return m, nil
 		}
-		return m.keepDialog(m.newEnvEditor(d.gen, "", core.Environment{Name: d.field.Value()})), nil
+		return m.keepDialog(m.newEnvEditor(d.gen, "", core.Environment{Name: strings.TrimSpace(d.field.Value())})), nil
 	}
 	var cmd tea.Cmd
 	d.field, cmd = d.field.Update(msg)

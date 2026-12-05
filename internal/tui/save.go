@@ -35,11 +35,20 @@ func (m Model) modified() bool {
 	return ok && !sameRequest(e.work, e.saved)
 }
 
+// plainProblems are problems the engine words as a field of the file, said
+// as someone looking at the request would.
+var plainProblems = map[string]string{
+	"method is required": "the method cannot be empty",
+}
+
 // problems is the text the footer shows for a request that cannot be
 // saved or sent as it is: its first problem, without the section of the
 // file the engine names it by, and how many more there are.
 func problems(v *core.ValidationError) string {
 	text := v.Plain()[0]
+	if plain, ok := plainProblems[text]; ok {
+		text = plain
+	}
 	if n := len(v.Problems) - 1; n > 0 {
 		text += fmt.Sprintf(" (+%d more)", n)
 	}

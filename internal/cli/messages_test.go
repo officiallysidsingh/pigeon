@@ -426,6 +426,18 @@ func TestRunStreamCannotOpenNamesTheTarget(t *testing.T) {
 	h.fails(cli.ExitTransport, "could not connect to x:1: no route", "run", "demo/chat")
 }
 
+// TestRunBrokenEnvironmentAndCollectionFiles: an environment or collection
+// file that cannot be read is worded like a request file.
+func TestRunBrokenEnvironmentAndCollectionFiles(t *testing.T) {
+	h := newHarness(t)
+	h.addEnvironments("e")
+	h.putFile("environments/e.yaml", "version: 1\nname: e\nmetod: x\n")
+	h.fails(cli.ExitUsage, `environments/e.yaml, line 3: unknown field "metod"`, "run", "demo/get", "--env", "e", "--var", "path=x")
+	h.putFile("collections/demo/collection.yaml", "version: 1\nname: demo\nmetod: x\n")
+	h.fails(cli.ExitUsage, `collections/demo/collection.yaml, line 3: unknown field "metod"`, "run", "demo/get", "--var", "path=x")
+	require.NotContains(t, h.err.String(), h.root)
+}
+
 func TestRunBrokenFiles(t *testing.T) {
 	const fields = "version: 1\nname: bad\nkind: rest\nrest:\n  metod: GET\n"
 	h := newHarness(t)

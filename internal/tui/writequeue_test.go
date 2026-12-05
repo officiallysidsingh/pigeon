@@ -36,12 +36,12 @@ func TestStreamWritesInOrder(t *testing.T) {
 	m, next = drive(t, m, next)
 	assert.Nil(t, next)
 	assert.Equal(t, []string{`send {"text":"a"}`, `send {"text":"a"}`, "close"}, s.ops)
-	assert.Equal(t, " sending side closed", trimRight(footer(m)))
+	assert.Equal(t, " Sending side closed", trimRight(footer(m)))
 
 	// once closing is asked for, sending is refused
 	m, cmds = keys(t, m, "ctrl+s")
 	assert.Empty(t, cmds)
-	assert.Equal(t, " sending side closed", trimRight(footer(m)))
+	assert.Equal(t, " Sending side closed", trimRight(footer(m)))
 	assert.Len(t, s.ops, 3)
 	s.Cancel()
 	_ = settle(t, m, read)
@@ -52,7 +52,7 @@ func TestInvalidMessageInTheQueue(t *testing.T) {
 	s.sendErrs = []error{&rpc.MessageError{Detail: "bad"}}
 	m, cmds := keys(t, m, "ctrl+s", "ctrl+s", "ctrl+d")
 	m, next := drive(t, m, cmds[0])
-	assert.Equal(t, " invalid message: bad", trimRight(footer(m)))
+	assert.Equal(t, " The message is not valid JSON for this method.", trimRight(footer(m)), "no position known")
 	m, next = drive(t, m, next)
 	m, _ = drive(t, m, next)
 	assert.Equal(t, []string{"send {}", "send {}", "close"}, s.ops, "the queue goes on")

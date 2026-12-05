@@ -332,6 +332,21 @@ func (m Model) startHistFilter() (Model, tea.Cmd) {
 	return m, nil
 }
 
+// histFilterKept reports whether the history is filtered and the keys are
+// the history's again.
+func histFilterKept(m Model) bool { return m.hist.on && m.hist.filter != "" && !m.hist.filtering }
+
+// clearHistFilter is esc in the history. It clears the filter that was kept
+// with enter, and with none it does what esc does there: it goes back to the
+// collections.
+func (m Model) clearHistFilter() (Model, tea.Cmd) {
+	if !histFilterKept(m) {
+		return m.leaveHistory()
+	}
+	m.hist.filter = ""
+	return m, nil
+}
+
 // histFilterKey edits the history's filter: enter keeps it, esc clears it.
 func (m Model) histFilterKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	switch msg.String() {
@@ -355,7 +370,7 @@ func (m Model) historyBody(w int) []string {
 	case m.hist.filtering:
 		out = append(out, " "+m.hist.field.View())
 	case m.hist.filter != "":
-		out = append(out, " /"+clean(m.hist.filter))
+		out = append(out, m.keptRow(m.hist.filter, actHistEsc, w))
 	}
 	lines := m.historyLines()
 	note := ""

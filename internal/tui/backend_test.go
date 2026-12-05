@@ -2,8 +2,10 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -181,6 +183,156 @@ func TestBackendMethodOf(t *testing.T) {
 	require.ErrorContains(t, err, `environment "nowhere" not found`)
 }
 
+// TestBackendWordsAFileThatCannotBeRead: what the interface shows of a file it
+// cannot read is what the command line says: the file below the workspace,
+// the line and the problem, not the YAML library's text or the full path.
+func TestBackendWordsAFileThatCannotBeRead(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "ws")
+	st, err := store.Open(root)
+	require.NoError(t, err)
+	b := NewBackend(&engine.Engine{Store: st})
+	col, err := b.CreateCollection("c")
+	require.NoError(t, err)
+	ref, err := b.CreateRequest(col, core.NewREST("broken"))
+	require.NoError(t, err)
+	bad := "version: 1\nname: broken\nkind: rest\nrest:\n  metod: GET\n"
+	want := `collections/c/broken.yaml, line 5: unknown field "metod"`
+	files := map[string]string{"collections/c/broken.yaml": bad,
+		"collections/c/collection.yaml": "version: 1\nname: c\nmetod: x\n",
+		"environments/e.yaml":           "version: 1\nname: e\nmetod: x\n",
+		"config.yaml":                   "version: 1\nmetod: x\n"}
+	for p, content := range files {
+		require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(root, p)), 0o700))
+		require.NoError(t, os.WriteFile(filepath.Join(root, p), []byte(content), 0o600))
+	}
+	_, err = b.LoadRequest(ref)
+	require.EqualError(t, err, want)
+	var file *store.FileError
+	assert.ErrorAs(t, err, &file, "the cause is kept")
+
+	_, err = b.LoadCollection(col)
+	assert.EqualError(t, err, `collections/c/collection.yaml, line 3: unknown field "metod"`)
+	_, err = b.LoadEnvironment("e")
+	assert.EqualError(t, err, `environments/e.yaml, line 3: unknown field "metod"`)
+	_, err = b.Config()
+	assert.EqualError(t, err, `config.yaml, line 2: unknown field "metod"`)
+
+	tree, err := b.Tree()
+	require.NoError(t, err)
+	require.Len(t, tree, 1)
+	assert.EqualError(t, tree[0].Err, `collections/c/collection.yaml, line 3: unknown field "metod"`)
+	require.Len(t, tree[0].Children, 1)
+	assert.EqualError(t, tree[0].Children[0].Err, want)
+
+	_, err = b.LoadRequest("c/none")
+	assert.EqualError(t, err, "collections/c/none.yaml: not found")
+	assert.ErrorIs(t, err, store.ErrNotFound)
+}
+
+// brokenWorkspace is a workspace with a collection c whose request g is a
+// gRPC call and whose request r is a REST one, with an environment e, the
+// collection file and the folder file all holding a key no field has.
+func brokenWorkspace(t *testing.T) (b Backend, root string, refs map[string]store.Ref) {
+	t.Helper()
+	root = filepath.Join(t.TempDir(), "ws")
+	st, err := store.Open(root)
+	require.NoError(t, err)
+	b = NewBackend(&engine.Engine{Store: st, RPC: &rpc.Client{}, REST: &fakeRest{}})
+	col, err := b.CreateCollection("c")
+	require.NoError(t, err)
+	dir, err := b.CreateFolder(col, "f")
+	require.NoError(t, err)
+	g := core.NewGRPC("g")
+	g.GRPC.Target, g.GRPC.Service, g.GRPC.Method = "127.0.0.1:1", echoService, "Count"
+	gref, err := b.CreateRequest(dir, g)
+	require.NoError(t, err)
+	r := core.NewREST("r")
+	r.REST.URL = "http://127.0.0.1:1/"
+	rref, err := b.CreateRequest(dir, r)
+	require.NoError(t, err)
+	require.NoError(t, b.SaveEnvironment("", core.Environment{Name: "e"}))
+	return b, root, map[string]store.Ref{"g": gref, "r": rref, "col": col, "dir": dir}
+}
+
+func breakFile(t *testing.T, root, rel, content string) {
+	t.Helper()
+	require.NoError(t, os.WriteFile(filepath.Join(root, rel), []byte(content), 0o600))
+}
+
+// assertPlain checks err is worded as the command line words a file: the
+// path below the workspace, and no Go, YAML library or absolute path.
+func assertPlain(t *testing.T, err error, want, name string) {
+	t.Helper()
+	require.Error(t, err, name)
+	assert.Equal(t, want, err.Error(), name)
+	for _, bad := range []string{"yaml:", "store.", "construct errors", t.TempDir()[:4]} {
+		assert.NotContains(t, err.Error(), bad, name)
+	}
+}
+
+func TestBackendWordsABrokenEnvironmentOrContainerWhenSending(t *testing.T) {
+	ctx := context.Background()
+	b, root, refs := brokenWorkspace(t)
+	bad := "version: 1\nname: e\nmetod: x\n"
+	breakFile(t, root, "environments/e.yaml", bad)
+	want := `environments/e.yaml, line 3: unknown field "metod"`
+
+	_, err := b.Send(ctx, refs["r"], "e")
+	assertPlain(t, err, want, "Send")
+	_, err = b.Resolver(refs["r"], "e")
+	assertPlain(t, err, want, "Resolver")
+	_, err = b.MethodOf(ctx, refs["g"], "e")
+	assertPlain(t, err, want, "MethodOf")
+	_, err = b.Catalog(ctx, refs["g"], "e")
+	assertPlain(t, err, want, "Catalog")
+	assertPlain(t, b.ForgetCatalog(refs["g"], "e"), want, "ForgetCatalog")
+	_, err = b.OpenStream(ctx, refs["g"], "e")
+	assertPlain(t, err, want, "OpenStream")
+	assertPlain(t, b.RecordFailure(refs["g"], "e", errors.New("x")), want, "RecordFailure")
+	_, err = b.Environments()
+	assert.NoError(t, err)
+
+	breakFile(t, root, "collections/c/collection.yaml", "version: 1\nname: c\nmetod: x\n")
+	wantCol := `collections/c/collection.yaml, line 3: unknown field "metod"`
+	_, err = b.AuthSource(refs["r"])
+	assertPlain(t, err, wantCol, "AuthSource")
+	_, err = b.Send(ctx, refs["r"], "")
+	assertPlain(t, err, wantCol, "Send with a broken collection")
+}
+
+// fakeRest answers every request with 200.
+type fakeRest struct{}
+
+func (fakeRest) Send(context.Context, core.Request) core.Result {
+	return core.Result{Kind: core.KindREST, REST: &core.RESTResult{Status: 200}}
+}
+
+func TestBackendRecordFailure(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "ws"))
+	require.NoError(t, err)
+	b := NewBackend(&engine.Engine{Store: st, RPC: &rpc.Client{}})
+	col, err := b.CreateCollection("c")
+	require.NoError(t, err)
+	g := core.NewGRPC("g")
+	g.GRPC.Target, g.GRPC.Service, g.GRPC.Method = "127.0.0.1:1", echoService, "Count"
+	ref, err := b.CreateRequest(col, g)
+	require.NoError(t, err)
+
+	cause := core.WithReason(core.ReasonRefused, errors.New("connect to 127.0.0.1:1: refused"))
+	require.NoError(t, b.RecordFailure(ref, "", cause))
+	h, err := st.History(10)
+	require.NoError(t, err)
+	require.Len(t, h, 1)
+	assert.Equal(t, string(ref), h[0].Ref)
+	assert.Equal(t, "connect to 127.0.0.1:1: refused", h[0].Result.Err)
+	assert.Equal(t, core.ReasonRefused, h[0].Result.Reason)
+
+	require.ErrorContains(t, b.RecordFailure(ref, "nowhere", cause), `environment "nowhere" not found`)
+	h, err = st.History(10)
+	require.NoError(t, err)
+	assert.Len(t, h, 1, "a request that could not be prepared is not recorded")
+}
+
 func TestBackendOpenStream(t *testing.T) {
 	_, target, dial := rpctest.StartServer(t, rpctest.WithReflection())
 	st, err := store.Open(filepath.Join(t.TempDir(), "ws"))
@@ -216,4 +368,20 @@ func TestBackendOpenStream(t *testing.T) {
 
 	_, err = b.OpenStream(context.Background(), ref, "nowhere")
 	require.ErrorContains(t, err, `environment "nowhere" not found`)
+}
+
+// TestScreenWordsABrokenEnvironmentWhenSending: what the response pane and
+// the request pane's title say of an environment file that cannot be read.
+func TestScreenWordsABrokenEnvironmentWhenSending(t *testing.T) {
+	b, root, refs := brokenWorkspace(t)
+	breakFile(t, root, "environments/e.yaml", "version: 1\nname: e\nmetod: x\n")
+	m := plain(t, b)
+	m.env = "e"
+	m = press(t, selectRef(t, m, refs["r"]), "enter", "ctrl+s")
+	screen := strings.Join(lines(m), "\n")
+	flat := strings.Join(strings.Fields(screen), " ")
+	assert.Contains(t, flat, `environments/e.yaml, line 3: unknown field "metod"`)
+	for _, bad := range []string{"yaml:", "store.", "construct errors", root} {
+		assert.NotContains(t, flat, bad)
+	}
 }

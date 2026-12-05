@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
 	"github.com/officiallysidsingh/pigeon/internal/engine"
@@ -45,6 +46,10 @@ type Backend interface {
 	// MethodOf discovers the method the saved gRPC request at ref calls,
 	// with the variables of env, from the cache when it can.
 	MethodOf(ctx context.Context, ref store.Ref, env string) (rpc.Method, error)
+	// RecordFailure puts the gRPC request at ref, which could not be sent
+	// because err stopped it in discovery, in the history as a call that did
+	// not complete. A request that cannot be prepared is not recorded.
+	RecordFailure(ref store.Ref, env string, err error) error
 	// OpenStream opens a stream of the saved gRPC request at ref, which
 	// calls a streaming method, with the variables of env. An error means
 	// nothing was opened.
@@ -83,12 +88,83 @@ type storeBackend struct {
 // e.
 func NewBackend(e *engine.Engine) Backend { return storeBackend{e.Store, e} }
 
+// fileProblem is the error of a file that could not be read, in the words
+// the command line uses for it: the file below the workspace, the line and
+// the problem. It keeps the error it stands for.
+type fileProblem struct {
+	text string
+	err  error
+}
+
+func (e *fileProblem) Error() string { return e.text }
+func (e *fileProblem) Unwrap() error { return e.err }
+
+// plain is err in the words of the command line when it is a file that
+// could not be read, and err as it is otherwise.
+func (b storeBackend) plain(err error) error {
+	var file *store.FileError
+	if errors.As(err, &file) {
+		return &fileProblem{text: b.Where(file), err: err}
+	}
+	return err
+}
+
+// Environments lists the names of the environments.
+func (b storeBackend) Environments() ([]string, error) {
+	names, err := b.Store.Environments()
+	return names, b.plain(err)
+}
+
 // Config reads config.yaml.
-func (b storeBackend) Config() (store.Config, error) { return b.LoadConfig() }
+func (b storeBackend) Config() (store.Config, error) {
+	c, err := b.LoadConfig()
+	return c, b.plain(err)
+}
+
+// LoadRequest reads the request at ref.
+func (b storeBackend) LoadRequest(ref store.Ref) (core.Request, error) {
+	r, err := b.Store.LoadRequest(ref)
+	return r, b.plain(err)
+}
+
+// LoadCollection reads the collection at ref.
+func (b storeBackend) LoadCollection(ref store.Ref) (core.Collection, error) {
+	c, err := b.Store.LoadCollection(ref)
+	return c, b.plain(err)
+}
+
+// LoadFolder reads the folder at ref.
+func (b storeBackend) LoadFolder(ref store.Ref) (core.Folder, error) {
+	f, err := b.Store.LoadFolder(ref)
+	return f, b.plain(err)
+}
+
+// LoadEnvironment reads the environment called name.
+func (b storeBackend) LoadEnvironment(name string) (core.Environment, error) {
+	e, err := b.Store.LoadEnvironment(name)
+	return e, b.plain(err)
+}
+
+// Tree reads the workspace's tree; a file of it that cannot be read is the
+// error of its node.
+func (b storeBackend) Tree() ([]store.Node, error) {
+	nodes, err := b.Store.Tree()
+	b.plainNodes(nodes)
+	return nodes, b.plain(err)
+}
+
+// plainNodes words the error of every node of nodes and below.
+func (b storeBackend) plainNodes(nodes []store.Node) {
+	for i := range nodes {
+		nodes[i].Err = b.plain(nodes[i].Err)
+		b.plainNodes(nodes[i].Children)
+	}
+}
 
 // AuthSource asks the store where the auth ref would inherit is set.
 func (b storeBackend) AuthSource(ref store.Ref) (store.AuthSource, error) {
-	return b.AuthSourceAbove(ref)
+	src, err := b.AuthSourceAbove(ref)
+	return src, b.plain(err)
 }
 
 // SaveEnvironment writes e in place of the environment called old, in one
@@ -99,13 +175,14 @@ func (b storeBackend) SaveEnvironment(old string, e core.Environment) error {
 
 // Resolver asks the engine for what resolving the request at ref takes.
 func (b storeBackend) Resolver(ref store.Ref, env string) (engine.Resolver, error) {
-	return b.engine.Resolver(ref, env)
+	r, err := b.engine.Resolver(ref, env)
+	return r, b.plain(err)
 }
 
 // Send sends the request at ref through the engine, which records it.
 func (b storeBackend) Send(ctx context.Context, ref store.Ref, env string) (core.Result, error) {
 	_, res, err := b.engine.Send(ctx, engine.SendOptions{Ref: ref, Env: env})
-	return res, err
+	return res, b.plain(err)
 }
 
 // Sent prepares the request at ref and replaces its secrets.
@@ -121,7 +198,7 @@ func (b storeBackend) Sent(ref store.Ref, env string) core.Request {
 func (b storeBackend) Catalog(ctx context.Context, ref store.Ref, env string) (*rpc.Catalog, error) {
 	p, err := b.engine.Prepare(engine.SendOptions{Ref: ref, Env: env})
 	if err != nil {
-		return nil, err
+		return nil, b.plain(err)
 	}
 	return b.engine.Catalog(ctx, p)
 }
@@ -130,7 +207,7 @@ func (b storeBackend) Catalog(ctx context.Context, ref store.Ref, env string) (*
 func (b storeBackend) ForgetCatalog(ref store.Ref, env string) error {
 	p, err := b.engine.Prepare(engine.SendOptions{Ref: ref, Env: env})
 	if err != nil {
-		return err
+		return b.plain(err)
 	}
 	return b.engine.Forget(p)
 }
@@ -139,16 +216,27 @@ func (b storeBackend) ForgetCatalog(ref store.Ref, env string) error {
 func (b storeBackend) MethodOf(ctx context.Context, ref store.Ref, env string) (rpc.Method, error) {
 	p, err := b.engine.Prepare(engine.SendOptions{Ref: ref, Env: env})
 	if err != nil {
-		return rpc.Method{}, err
+		return rpc.Method{}, b.plain(err)
 	}
 	return b.engine.Method(ctx, p)
+}
+
+// RecordFailure records the failure err of the gRPC request at ref as the
+// engine records any call that did not complete.
+func (b storeBackend) RecordFailure(ref store.Ref, env string, err error) error {
+	p, perr := b.engine.Prepare(engine.SendOptions{Ref: ref, Env: env})
+	if perr != nil {
+		return b.plain(perr)
+	}
+	res := core.Result{Kind: core.KindGRPC, Err: err.Error(), Reason: core.ReasonOf(err)}
+	return b.engine.Record(p, res, nil)
 }
 
 // OpenStream opens a stream of the request at ref through the engine.
 func (b storeBackend) OpenStream(ctx context.Context, ref store.Ref, env string) (Stream, error) {
 	p, s, err := b.engine.OpenStream(ctx, engine.SendOptions{Ref: ref, Env: env})
 	if err != nil {
-		return nil, err
+		return nil, b.plain(err)
 	}
 	return engineStream{Session: s, engine: b.engine, prepared: p}, nil
 }

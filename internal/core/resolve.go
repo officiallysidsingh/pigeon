@@ -17,7 +17,7 @@ type Resolved struct {
 // returns a *MissingVariablesError naming all of them. The returned request's
 // Auth is the expanded effective auth; "inherit" counts as "none". A REST URL
 // that names no scheme gets http:// (see AssumeHTTP), so the request returned
-// holds the URL that is used.
+// holds the URL that is used, and the method as it is sent (NormalizeMethod).
 func Resolve(r Request, effective Auth, s Scope) (Resolved, error) {
 	var c collector
 	expand := func(in string) string {
@@ -33,6 +33,7 @@ func Resolve(r Request, effective Auth, s Scope) (Resolved, error) {
 		return Resolved{}, &MissingVariablesError{Names: c.missing}
 	}
 	if out.REST != nil {
+		out.REST.Method = NormalizeMethod(out.REST.Method)
 		if _, err := ParseURL(out.REST.URL); err == nil {
 			out.REST.URL = AssumeHTTP(out.REST.URL)
 		}

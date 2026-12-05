@@ -90,7 +90,7 @@ func (m Model) openSettings() (Model, tea.Cmd) {
 	case !ok:
 		return m, nil
 	case !r.container():
-		m.message = "settings are for collections and folders"
+		m.message = "Settings are for collections and folders"
 		return m, nil
 	}
 	m.settingsGen++
@@ -212,7 +212,7 @@ func (m Model) gotSettingsSaved(msg settingsSavedMsg) (Model, tea.Cmd) {
 	case open:
 		m = m.closeDialog()
 	}
-	m.message = `saved the settings of "` + clean(msg.name) + `"`
+	m.message = `Saved the settings of "` + clean(msg.name) + `"`
 	m, tree := m.gotTree(msg.tree)
 	m.forgetKnown()
 	reread := tea.Batch(tree, m.sourceCmd())

@@ -73,7 +73,7 @@ func TestHistoryEntryIsReadOnly(t *testing.T) {
 		assert.Equal(t, before, got.open.ed.work, "%v", keys)
 		assert.False(t, got.editing(), "%v", keys)
 	}
-	assert.Equal(t, " A history entry cannot be edited; o re-opens it", trimRight(footer(press(t, m, "enter"))))
+	assert.Equal(t, " A history entry cannot be edited; o reopens it", trimRight(footer(press(t, m, "enter"))))
 	next, cmd := m.Update(keyMsg("ctrl+s"))
 	assert.Nil(t, cmd, "nothing is sent")
 	assert.Contains(t, footer(next.(Model)), "A history entry cannot be edited")
@@ -216,7 +216,7 @@ func TestReopenFailures(t *testing.T) {
 	assert.Contains(t, footer(m), "read-only")
 
 	m = press(t, plain(t, sampleFake()), "H", "o", "enter")
-	assert.Nil(t, m.open, "nothing to re-open or view in an empty history")
+	assert.Nil(t, m.open, "nothing to reopen or view in an empty history")
 }
 
 func TestHistoryEntryWithoutColour(t *testing.T) {
@@ -464,7 +464,7 @@ func TestReopenStaysInHistoryWhenTheSaveFails(t *testing.T) {
 	f.history = []core.HistoryEntry{sameEntry(f, createOrder)}
 	m := press(t, clearMethod(t, openREST(t, f, createOrder)), "shift+tab", "H", "o")
 	assert.True(t, m.hist.on, "the history is still shown")
-	assert.Contains(t, footer(m), " Method is required")
+	assert.Contains(t, footer(m), " The method cannot be empty")
 	assert.True(t, m.failed)
 	assert.Equal(t, createOrder, m.open.ref)
 
@@ -502,7 +502,7 @@ func TestDuplicateDuringAStreamWithEdits(t *testing.T) {
 
 // TestURLPasswordInHistory: the password in a URL's user information is
 // never drawn from the history, in the list, the entry or its failure, and
-// re-opening such an entry makes a copy, as it does for any credential
+// reopening such an entry makes a copy, as it does for any credential
 // typed into a request: what the history kept is not the request.
 func TestURLPasswordInHistory(t *testing.T) {
 	const address = "http://ann:p%40ss-w0rd@127.0.0.1:1/ping"

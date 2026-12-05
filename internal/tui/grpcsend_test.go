@@ -154,12 +154,41 @@ func TestUnaryNeedsAMethod(t *testing.T) {
 	assert.Equal(t, []string{"Not sent:", "Pick a method first (ctrl+p)."}, trimAll(responsePane(m)))
 }
 
+// TestSendAsksForTheAddressBeforeTheMethod: a gRPC request with nothing
+// filled in needs its server address first, then a method.
+func TestSendAsksForTheAddressBeforeTheMethod(t *testing.T) {
+	f := grpcFake()
+	f.reqs[notifyRef].GRPC.Service, f.reqs[notifyRef].GRPC.Target = "", ""
+	m := openREST(t, f, notifyRef)
+	f.calls = nil
+	m = press(t, m, "ctrl+s")
+	assert.Empty(t, f.calls)
+	assert.Equal(t, []string{"Not sent:", "The request has no server address. Select the target line and press", "enter."},
+		trimAll(responsePane(m)))
+	g := f.reqs[notifyRef].GRPC
+	g.Target = "localhost:50051"
+	m = press(t, openREST(t, f, notifyRef), "ctrl+s")
+	assert.Equal(t, []string{"Not sent:", "Pick a method first (ctrl+p)."}, trimAll(responsePane(m)))
+}
+
 func TestUnaryDiscoveryFailure(t *testing.T) {
 	f := grpcFake()
 	f.methodErr = errors.New(`unknown method "\x1b[2JNope"`)
 	m := callPlain(t, f)
 	assert.Equal(t, []string{"Not sent:", `unknown method "\x1b[2JNope"`}, trimAll(responsePane(m)))
 	assert.Zero(t, count(f.calls, "Send"))
+}
+
+// TestUnaryFailureToConnectIsRecorded: a call that was attempted and could
+// not connect is in the history, as the command line records it.
+func TestUnaryFailureToConnectIsRecorded(t *testing.T) {
+	f := grpcFake()
+	f.methodErr = core.WithReason(core.ReasonRefused, errors.New("connect to 127.0.0.1:1: refused"))
+	m := callPlain(t, f)
+	assert.Equal(t, 1, count(f.calls, "RecordFailure go-notify/notify"))
+	assert.Contains(t, f.calls, "RecordFailure go-notify/notify  connect to 127.0.0.1:1: refused")
+	assert.Zero(t, count(f.calls, "Send"))
+	assert.Equal(t, "Failed:", strings.TrimSpace(responsePane(m)[0]), "as the pane says it")
 }
 
 func TestUnaryTransportFailure(t *testing.T) {

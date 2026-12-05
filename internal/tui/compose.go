@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 
 	tea "charm.land/bubbletea/v2"
@@ -11,10 +12,10 @@ import (
 
 // readOnlyText is what the footer says when a field other than the message
 // is edited while a stream is open.
-const readOnlyText = "cancel the stream (ctrl+x) to edit the request"
+const readOnlyText = "Cancel the stream (ctrl+x) to edit the request"
 
 // writtenMsg reports one write to the stream of send number gen: a
-// message sent, or the sending side closed.
+// message sent, or the Sending side closed.
 type writtenMsg struct {
 	gen   int
 	close bool
@@ -30,11 +31,11 @@ type writeOp struct {
 
 // singleMessageText is what the footer says when a server stream is asked
 // to send or close: it takes its one request message only.
-const singleMessageText = "this method takes a single request message"
+const singleMessageText = "This method takes a single request message"
 
 // sendClosedText is what the footer says once the sending side is closed,
 // or closing it is asked for.
-const sendClosedText = "sending side closed"
+const sendClosedText = "Sending side closed"
 
 // sendMessage queues the message being composed to be sent on the open
 // stream; the text stays to be edited. A server stream takes no more than
@@ -108,13 +109,23 @@ func (m Model) gotWritten(msg writtenMsg) (Model, tea.Cmd) {
 		m.message = sendClosedText
 	case msg.err == nil:
 	case errors.As(msg.err, &me):
-		m.message, m.failed = "invalid message: "+clean(me.Detail), true
+		m.message, m.failed = invalidMessageText(me), true
 	case errors.Is(msg.err, rpc.ErrStreamClosed):
 		m.message, m.failed = "the stream has ended", true
 	default:
 		m.fail(msg.err)
 	}
 	return m.nextWrite()
+}
+
+// invalidMessageText says that a message is not valid JSON for the method,
+// and where, without repeating the parser's words, which quote the text.
+func invalidMessageText(me *rpc.MessageError) string {
+	text := "The message is not valid JSON for this method"
+	if me.Line > 0 {
+		text += fmt.Sprintf(" (line %d, column %d)", me.Line, me.Column)
+	}
+	return text + "."
 }
 
 // readOnly says, while a history entry is shown or a stream is open, that

@@ -424,14 +424,14 @@ func (m Model) clearFilter() (Model, tea.Cmd) {
 // before the way to clear it is said shorter.
 const minFilterShown = 12
 
-// keptFilterRow is the filter as the tree shows it once kept, w cells wide:
-// the text, cut when long, then how to clear it, in fewer words when the
-// text would be cut to less than minFilterShown cells.
-func (m Model) keptFilterRow(w int) string {
-	text := "/" + clean(m.filter)
-	how := "  (" + keyFor(actClearFilter) + " clears)"
+// keptRow is a filter as a pane shows it once kept, w cells wide: the text,
+// cut when long, then how to clear it (the key of action), in fewer words
+// when the text would be cut to less than minFilterShown cells.
+func (m Model) keptRow(filter, action string, w int) string {
+	text := "/" + clean(filter)
+	how := "  (" + keyFor(action) + " clears)"
 	if room := w - 1 - len(how); displayWidth(text) > room && room < minFilterShown {
-		how = "  (" + keyFor(actClearFilter) + ")"
+		how = "  (" + keyFor(action) + ")"
 	}
 	return " " + truncate(text, w-1-len(how)) + m.st.dim.Render(how)
 }
@@ -556,7 +556,7 @@ func (m Model) sidebarBody(w int) []string {
 	case m.filtering:
 		out = append(out, " "+m.filterField.View())
 	case m.filter != "":
-		out = append(out, m.keptFilterRow(w))
+		out = append(out, m.keptRow(m.filter, actClearFilter, w))
 	}
 	if len(m.rows) == 0 {
 		text := "No collections yet. Press N to create one."

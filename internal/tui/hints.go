@@ -196,8 +196,12 @@ func canActivate(m Model) bool {
 // onTable reports whether the focus is on a table that can be changed: on
 // one of its rows, or on the line an empty one shows.
 func onTable(m Model) bool {
-	s, ok := focusedStop(m)
-	return ok && editable(m) && (s.kind == stopRow || s.kind == stopEmpty)
+	e, ok := m.ed()
+	if !ok || !editable(m) {
+		return false
+	}
+	_, shown := e.shownTable()
+	return shown
 }
 
 // onTableRow reports whether the focus is on a row of a table that can be

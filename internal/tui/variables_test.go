@@ -55,15 +55,15 @@ func TestUnresolvedVariableHighlighted(t *testing.T) {
 	}
 	assert.NotContains(t, v, st.variable.Render("{{$uuid}}"), "a reference the engine leaves alone is not marked")
 	assert.NotContains(t, v, st.missing("{{$uuid}}"))
-	assert.Contains(t, ansiStrip(requestTop(m)), "3 unresolved variables")
-	assert.Contains(t, requestTop(m), st.unresolved.Render("3 unresolved variables"))
+	assert.Contains(t, ansiStrip(requestTop(m)), "3 variables with no value")
+	assert.Contains(t, requestTop(m), st.unresolved.Render("3 variables with no value"))
 
 	m = press(t, m, "ctrl+e", "down", "enter")
 	assert.Contains(t, f.calls, "Resolver orders-api/list-orders local", "a new environment reloads them")
 	v = view(m)
 	assert.Contains(t, v, st.variable.Render("{{host}}"))
 	assert.Contains(t, v, st.missing("{{path}}"))
-	assert.Contains(t, ansiStrip(requestTop(m)), "2 unresolved variables")
+	assert.Contains(t, ansiStrip(requestTop(m)), "2 variables with no value")
 
 	m = press(t, m, "ctrl+e", "down", "down", "enter")
 	assert.NotContains(t, ansiStrip(requestTop(m)), "unresolved")
@@ -73,7 +73,7 @@ func TestUnresolvedVariableHighlighted(t *testing.T) {
 func TestUnresolvedVariablesInEveryField(t *testing.T) {
 	f := varsFake()
 	m := openREST(t, f, listOrders)
-	assert.Contains(t, requestTop(m), "3 unresolved variables")
+	assert.Contains(t, requestTop(m), "3 variables with no value")
 	m.st = newStyles(false) // colour, to see the marks
 	m = press(t, m, "]")
 	assert.Contains(t, view(m), m.st.missing("{{ missing }}"), "a parameter's value")
@@ -86,13 +86,13 @@ func TestUnresolvedVariablesInEveryField(t *testing.T) {
 	m = press(t, openREST(t, g, listOrders), "[", "[")
 	m.st = newStyles(false)
 	assert.Contains(t, view(m), m.st.missing("{{token}}"), "an auth field, which a single reference does not mask")
-	assert.Contains(t, requestTop(m), "4 unresolved variables")
+	assert.Contains(t, requestTop(m), "4 variables with no value")
 
 	// while a field is being edited its text is not marked
 	m = press(t, m, "down", "down", "down", "enter")
 	assert.NotContains(t, view(m), m.st.missing("{{token}}"))
 	m = press(t, m, "ctrl+u", "enter")
-	assert.Contains(t, requestTop(m), "3 unresolved variables")
+	assert.Contains(t, requestTop(m), "3 variables with no value")
 }
 
 func TestUnresolvedVariablesInGRPC(t *testing.T) {
@@ -103,7 +103,7 @@ func TestUnresolvedVariablesInGRPC(t *testing.T) {
 	r.GRPC.Message = `{"a": "{{msg}}"}`
 	f.reqs["go-notify/notify"] = r
 	m := openREST(t, f, "go-notify/notify")
-	assert.Contains(t, requestTop(m), "3 unresolved variables")
+	assert.Contains(t, requestTop(m), "3 variables with no value")
 	m.st = newStyles(false)
 	assert.Contains(t, view(m), m.st.missing("{{target}}"))
 	assert.Contains(t, view(press(t, m, "]")), m.st.missing("{{md}}"))
@@ -115,7 +115,7 @@ func TestOneUnresolvedVariable(t *testing.T) {
 	r.REST.URL = "https://{{only}}"
 	f.reqs[listOrders] = r
 	m := openREST(t, f, listOrders)
-	assert.Contains(t, requestTop(m), "─ 1 unresolved variable ┐")
+	assert.Contains(t, requestTop(m), "─ 1 variable with no value ┐")
 }
 
 func TestVariablesThatCannotBeLoaded(t *testing.T) {
@@ -162,13 +162,13 @@ func TestUnresolvedCountsInheritedAuthAndEdits(t *testing.T) {
 	f := sampleFake()
 	f.collections["orders-api"] = core.Collection{Name: "orders-api", Auth: core.Auth{Type: core.AuthBearer, Token: "{{col_tok}}"}}
 	m := openREST(t, f, listOrders)
-	assert.Contains(t, requestTop(m), "─ 1 unresolved variable ┐", "the token the collection's auth needs")
+	assert.Contains(t, requestTop(m), "─ 1 variable with no value ┐", "the token the collection's auth needs")
 	assert.Contains(t, f.calls, "Resolver orders-api/list-orders ")
 
 	m = press(t, m, "down", "enter", "end")
 	m = typeText(t, m, "/{{id}}")
 	m = press(t, m, "enter")
-	assert.Contains(t, requestTop(m), "2 unresolved variables", "the request as edited is counted")
+	assert.Contains(t, requestTop(m), "2 variables with no value", "the request as edited is counted")
 }
 
 // resolverCalls counts the variable look-ups f was asked for.
@@ -191,12 +191,12 @@ func TestTypingAsksTheBackendNothing(t *testing.T) {
 	for i, r := range "{{q}}{{id}}" {
 		m = press(t, m, string(r))
 		if i == 4 {
-			assert.Contains(t, requestTop(m), "4 unresolved variables", "after {{q}}")
+			assert.Contains(t, requestTop(m), "4 variables with no value", "after {{q}}")
 		}
 	}
 	m = press(t, m, "enter")
 	assert.Equal(t, 1, resolverCalls(f), "typing looks up nothing")
-	assert.Contains(t, requestTop(m), "4 unresolved variables")
+	assert.Contains(t, requestTop(m), "4 variables with no value")
 	assert.Contains(t, view(m), m.st.missing("{{q}}"))
 	assert.Contains(t, view(m), m.st.variable.Render("{{id}}"))
 }
