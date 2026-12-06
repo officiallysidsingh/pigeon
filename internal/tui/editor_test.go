@@ -16,12 +16,24 @@ import (
 )
 
 // openREST opens ref in a plain 100×30 interface over f and gives the
-// request pane focus.
+// request pane focus, on its first stop: the method of a REST request. A
+// request opens on its URL (TestARequestOpensOnItsURL); the tests that
+// start here count their keys from the first stop.
 func openREST(t *testing.T, f *fakeBackend, ref store.Ref) Model {
 	t.Helper()
 	m := press(t, selectRef(t, plain(t, f), ref), "enter", "tab")
 	require.NotNil(t, m.open)
 	require.Equal(t, ref, m.open.ref)
+	return onFirstStop(t, m)
+}
+
+// onFirstStop is m with the focus of the request pane on its first stop.
+func onFirstStop(t *testing.T, m Model) Model {
+	t.Helper()
+	e, ok := m.ed()
+	require.True(t, ok)
+	e.focus = 0
+	m.setEd(e)
 	return m
 }
 
@@ -394,8 +406,7 @@ func TestRequestPaneCompactKeepsSevenRows(t *testing.T) {
 	m = press(t, selectRef(t, m, "orders-api/create-order"), "enter", "tab")
 	assert.Equal(t, 7, m.contentHeight())
 	rows := rawPaneLines(m)
-	assert.True(t, strings.HasPrefix(rows[0], " >"), rows[0])
-	assert.Contains(t, rows[0], "https://example.test/orders")
+	assert.Contains(t, rows[0], ">https://example.test/orders", "the first line, the mark on the URL")
 	assert.Contains(t, rows[1], "Params")
 	assert.Contains(t, rows[2], "Type")
 }
@@ -433,4 +444,18 @@ func TestResizeAcrossRoomyWhileEditingTheBody(t *testing.T) {
 		assert.Equal(t, m.layout.Request.H-2-y, e.edit.area.ta.Height(), "height %d", h)
 		assertCursorAfter(t, m, "{}", "{}")
 	}
+}
+
+func TestARequestOpensOnItsURL(t *testing.T) {
+	m := press(t, selectRef(t, plain(t, sampleFake()), "orders-api/list-orders"), "enter", "tab")
+	s, _ := focusedStop(m)
+	assert.Equal(t, wURL, s.what, "what is changed most is one key away from the list")
+	left, _ := focusedStop(press(t, m, "left"))
+	assert.Equal(t, wMethod, left.what, "and the method is one to the left")
+}
+
+func TestAGRPCRequestOpensOnItsTarget(t *testing.T) {
+	m := press(t, selectRef(t, plain(t, sampleFake()), "go-notify/notify"), "enter", "tab")
+	s, _ := focusedStop(m)
+	assert.Equal(t, wTarget, s.what)
 }

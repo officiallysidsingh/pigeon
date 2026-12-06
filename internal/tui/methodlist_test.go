@@ -112,7 +112,7 @@ func TestCustomOpensTheMethodField(t *testing.T) {
 }
 
 func TestMethodListDoesNotOpenInAHistoryEntry(t *testing.T) {
-	m := press(t, viewing(t, historyFake()), "tab")
+	m := press(t, viewing(t, historyFake()), "tab", "left")
 	s, _ := focusedStop(m)
 	require.Equal(t, stopMethod, s.kind)
 	for _, key := range []string{"enter", "i", "space"} {

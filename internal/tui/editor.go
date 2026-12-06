@@ -85,9 +85,19 @@ type editor struct {
 	undo        *removed // the row last deleted from a table of this tab
 }
 
-// newEditor is the editor for r, just loaded.
+// urlStop is where the URL is among the stops of a REST request: after
+// the method. The target of a gRPC request is its first stop.
+const urlStop = 1
+
+// newEditor is the editor for r, just loaded, the focus on what is changed
+// most: the URL of a REST request, right of its method, or the target of a
+// gRPC request.
 func newEditor(r core.Request) editor {
-	return editor{saved: cloneRequest(r), work: cloneRequest(r)}
+	e := editor{saved: cloneRequest(r), work: cloneRequest(r)}
+	if !e.grpc() {
+		e.focus = urlStop
+	}
+	return e
 }
 
 // grpc reports whether the request being edited is a gRPC request.
