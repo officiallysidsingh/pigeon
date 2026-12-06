@@ -190,6 +190,10 @@ var dialogTitles = map[string]string{
 	"picker-failed":    "Pick a method (failed)",
 	"picker-no-target": "Pick a method (no server)",
 	"method":           "Method",
+	"browser":          "Choose a file",
+	"browser-busy":     "Choose a file (reading)",
+	"browser-failed":   "Choose a file (unreadable)",
+	"browser-empty":    "Choose a file (empty)",
 	"template":         "Template",
 	"leave":            "Open stream",
 	"env-picker":       "Environment (list)",
@@ -225,6 +229,7 @@ var hintCells = map[string]string{
 	"":            "any text", // type to filter
 	"↑/↓":         "`up` / `down`",
 	"←/→":         "`left` / `right`",
+	"←":           "`left`",
 	"←/→ or r/g":  "`left` / `right` / `r` / `g`",
 	"esc, q or ?": "`esc` / `q` / `?`",
 }
