@@ -1,8 +1,9 @@
 name: CI
 
+# Not run on a push to main: a ruleset there requires a pull request whose
+# checks passed on a branch that is up to date, so main only ever gets code
+# these jobs have already tested.
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
   # Called by the release workflow so a release runs the same gates.
