@@ -85,6 +85,9 @@ func isDir(path string) bool {
 // readDir lists dir for browser number gen: directories first, each group
 // by name, dotfiles only when hidden is set. Links are followed.
 func readDir(gen int, dir string, hidden bool) dirMsg {
+	if abs, _ := filepath.Abs(dir); abs != "" {
+		dir = abs // the path chosen is whole, whatever the browser was started with
+	}
 	found, err := os.ReadDir(dir)
 	if err != nil {
 		return dirMsg{gen: gen, dir: dir, err: err}
@@ -174,16 +177,26 @@ func (d fileBrowser) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		return m, nil
 	case k == "left" || k == "backspace":
 		return d.read(m, filepath.Dir(d.dir), filepath.Base(d.dir))
-	case d.err != nil || len(d.entries) == 0:
+	case d.err != nil:
+		return m, nil
+	case k == "H":
+		d.hidden = !d.hidden
+		return d.read(m, d.dir, d.marked().name)
+	case len(d.entries) == 0:
 		return m, nil
 	case k == "enter" || k == "right":
 		return d.open(m)
-	case k == "H":
-		d.hidden = !d.hidden
-		return d.read(m, d.dir, d.entries[d.cursor].name)
 	}
 	d.cursor = d.moved(k)
 	return m.keepDialog(d), nil
+}
+
+// marked is the entry with the mark, if there is any.
+func (d fileBrowser) marked() fileEntry {
+	if len(d.entries) == 0 {
+		return fileEntry{}
+	}
+	return d.entries[d.cursor]
 }
 
 // moved is where the mark is after key k.
@@ -209,7 +222,7 @@ func (d fileBrowser) moved(k string) int {
 // open enters the directory marked, or chooses the file marked: its path
 // goes into the cell as one edit.
 func (d fileBrowser) open(m Model) (Model, tea.Cmd) {
-	e := d.entries[d.cursor]
+	e := d.marked()
 	path := filepath.Join(d.dir, e.name)
 	switch {
 	case e.broken:
@@ -287,14 +300,16 @@ func (d fileBrowser) line(st styles, e fileEntry, w int) string {
 func (fileBrowser) typing() bool { return false }
 
 // context is the browser's entry in DialogHints: while it reads its first
-// directory, with a directory it could not read or that is empty, or with
-// entries.
+// directory, with a directory it could not read, with one that shows
+// nothing, or with entries.
 func (d fileBrowser) context() string {
 	switch {
 	case d.loading:
 		return "browser-busy"
-	case d.err != nil || len(d.entries) == 0:
+	case d.err != nil:
 		return "browser-failed"
+	case len(d.entries) == 0:
+		return "browser-empty"
 	}
 	return "browser"
 }

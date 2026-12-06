@@ -378,6 +378,7 @@ var DialogHints = []HintSet{
 	{Context: "browser", Hints: []string{"↑/↓ move", "enter open", "← parent", "H hidden", "esc close"}},
 	{Context: "browser-busy", Hints: []string{"esc close"}},
 	{Context: "browser-failed", Hints: []string{"← parent", "esc close"}},
+	{Context: "browser-empty", Hints: []string{"H hidden", "← parent", "esc close"}},
 	{Context: "template", Hints: []string{"y replace", "n keep"}},
 	{Context: "leave", Hints: []string{"y cancel", "n stay"}},
 	{Context: "env-picker", Hints: []string{"type to filter", "↑/↓ choose", "enter select", "ctrl+n new", "ctrl+t edit",

@@ -1292,8 +1292,11 @@ not listed for a dialog is not used by it.
 | `H` | Choose a file | show or hide the names that start with a dot |
 | `esc` | Choose a file | close the browser, nothing changed |
 | `esc` | Choose a file (reading) | close the browser |
-| `left` | Choose a file (nothing to list) | go to the parent directory |
-| `esc` | Choose a file (nothing to list) | close the browser |
+| `left` | Choose a file (unreadable) | go to the parent directory |
+| `esc` | Choose a file (unreadable) | close the browser |
+| `H` | Choose a file (empty) | show or hide the names that start with a dot |
+| `left` | Choose a file (empty) | go to the parent directory |
+| `esc` | Choose a file (empty) | close the browser |
 | `y` | Delete | delete the item |
 | `n` | Delete | cancel (any other key does too) |
 | `Y` | Delete (not empty) | delete the item and everything in it |
@@ -1399,8 +1402,10 @@ not listed for a dialog is not used by it.
   on the `File` cell of a multipart part). Its title is the directory shown.
 - **Choose a file (reading)**: The file browser, while it reads its first
   directory.
-- **Choose a file (nothing to list)**: The file browser, in a directory that
-  is empty or cannot be read.
+- **Choose a file (unreadable)**: The file browser, in a directory that
+  cannot be read.
+- **Choose a file (empty)**: The file browser, in a directory that shows
+  nothing: it is empty, or holds only names that start with a dot.
 - **Delete**: The delete question (`d`), for a request or an empty collection
   or folder.
 - **Delete (not empty)**: The delete question, for a collection or folder with

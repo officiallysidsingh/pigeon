@@ -365,6 +365,26 @@ func TestGoldenFileBrowser(t *testing.T) {
 	m = send(t, press(t, m, "down"), windowSize(80, 24)).m
 	d := browserOf(t, m)
 	d.dir = "/home/u" // the directory of the test changes from run to run
-	t.Chdir(here) // where the golden file is
+	t.Chdir(here)     // where the golden file is
 	teatest.RequireEqualOutput(t, []byte(view(m.keepDialog(d))))
+}
+
+func TestBrowserShowsDotfilesOfADirectoryWithNothingElse(t *testing.T) {
+	home := tree(t)
+	require.NoError(t, os.Mkdir(filepath.Join(home, "conf"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(home, "conf", ".env"), nil, 0o600))
+	m, _ := browsing(t, onFileBody(t, ""))
+	m = press(t, markOn(t, m, "conf"), "enter")
+	assert.Contains(t, view(m), "Nothing here.")
+	assert.Equal(t, "browser-empty", browserOf(t, m).context())
+	assert.Equal(t, "H hidden  ← parent  esc close", footerNote(m))
+	m = press(t, m, "H")
+	assert.Equal(t, []string{".env"}, names(browserOf(t, m)))
+	assert.Empty(t, names(browserOf(t, press(t, m, "H"))))
+}
+
+func TestBrowserPathsAreAbsolute(t *testing.T) {
+	home := tree(t)
+	assert.Equal(t, home, readDir(1, "", false).dir, "even with nowhere to start")
+	assert.Equal(t, filepath.Join(home, "docs"), readDir(1, "docs", false).dir)
 }
