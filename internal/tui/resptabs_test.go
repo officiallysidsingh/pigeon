@@ -107,3 +107,15 @@ func TestNoTabBarStopWithoutTabs(t *testing.T) {
 	assert.False(t, onRespTabs(stream))
 	assert.NotContains(t, footer(stream), "←/→ tabs")
 }
+
+func TestScrollingTheBodyLeavesTheTabs(t *testing.T) {
+	for _, key := range []string{"pgdown", "G"} {
+		m, _ := answeredTall(t)
+		m = press(t, m, "up")
+		require.True(t, onRespTabs(m))
+		m = press(t, m, key)
+		assert.False(t, onRespTabs(m), key)
+		top := responsePane(m)[1]
+		assert.NotEqual(t, top, responsePane(press(t, m, "up"))[1], "%s: up scrolls again", key)
+	}
+}

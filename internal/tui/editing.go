@@ -103,6 +103,11 @@ func (m Model) activate() (Model, tea.Cmd) {
 	case m.viewingHistory() && m.readOnly():
 		return m, nil
 	}
+	return m.activateStop(e)
+}
+
+// activateStop is activate for a stop that holds a value.
+func (m Model) activateStop(e editor) (Model, tea.Cmd) {
 	switch e.at().kind {
 	case stopChoice, stopToggle:
 		return m.withEditor(editor.space)

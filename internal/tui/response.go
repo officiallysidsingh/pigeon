@@ -220,8 +220,9 @@ func (p pager) scroll(how string) pager {
 }
 
 // scrollResponse scrolls the tab of the response shown: a stream's
-// messages, or a page.
+// messages, or a page. The focus comes back from the tabs to what scrolls.
 func (m Model) scrollResponse(how string) Model {
+	m.resp.onTabs = false
 	switch {
 	case m.resp.stream.phase != streamNone && m.resp.tab == 0:
 		m.resp.stream.view = m.resp.stream.view.scroll(how)
