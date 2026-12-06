@@ -37,12 +37,12 @@ func TestPairsAddToggleDelete(t *testing.T) {
 	m = press(t, m, "enter")
 	assert.Equal(t, []core.Pair{{Name: "page", Value: "{{n}}", Enabled: true}}, work(m).REST.Params)
 	assert.Equal(t, pairRow(true, "page", "{{n}}", 1), paneLines(m)[3])
-	assert.Equal(t, " Body  [Params (1)]  Headers   Auth   Settings", paneLines(m)[1])
+	assert.Equal(t, "  Body  [Params (1)]  Headers   Auth   Settings", paneLines(m)[1])
 
 	m = press(t, m, "space")
 	assert.False(t, work(m).REST.Params[0].Enabled)
 	assert.Equal(t, pairRow(false, "page", "{{n}}", 1), paneLines(m)[3])
-	assert.Equal(t, " Body  [Params]  Headers   Auth   Settings", paneLines(m)[1])
+	assert.Equal(t, "  Body  [Params]  Headers   Auth   Settings", paneLines(m)[1])
 
 	// a adds a row below and edits its first cell
 	m = press(t, m, "a", "n", "enter")
@@ -117,7 +117,7 @@ func TestTabLabelCounts(t *testing.T) {
 	r.REST.Headers = []core.Pair{{Name: "X", Enabled: true}, {Name: "Y", Enabled: true}, {Name: "Z"}}
 	f.reqs["orders-api/list-orders"] = r
 	m := openREST(t, f, "orders-api/list-orders")
-	assert.Equal(t, "[Body]  Params (1)   Headers (2)   Auth   Settings", paneLines(m)[1])
+	assert.Equal(t, " [Body]  Params (1)   Headers (2)   Auth   Settings", paneLines(m)[1])
 	m = press(t, m, "]", "]", "down", "down")
 	assert.Equal(t, []string{pairRow(true, "X", "", 0), pairRow(true, "Y", "", -1), pairRow(false, "Z", "", -1)},
 		paneLines(m)[3:6])

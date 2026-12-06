@@ -243,6 +243,9 @@ func (m Model) turnResponse(n int) Model {
 // syncResponse fits the response's pagers to the pane.
 func (m *Model) syncResponse() {
 	w, h := m.layout.Response.W-3, m.layout.Response.H-3
+	if m.layout.Roomy {
+		h-- // the blank line under the tabs
+	}
 	head := len(m.partialHead(w))
 	pages := make([]bodyView, len(m.resp.view.pages))
 	for i, p := range m.resp.view.pages {
@@ -276,16 +279,11 @@ func (m Model) responseBody(w int) []string {
 		}
 		return out
 	}
-	out := []string{m.responseTabs()}
+	var rows []string
 	if r.tab == 0 {
-		for _, l := range m.partialHead(w - 1) {
-			out = append(out, " "+l)
-		}
+		rows = m.partialHead(w - 1)
 	}
-	for _, l := range r.view.pages[r.tab].View(m.st) {
-		out = append(out, " "+l)
-	}
-	return out
+	return m.tabsUnder(append(rows, r.view.pages[r.tab].View(m.st)...))
 }
 
 // position says which part of a long response is in view, for the bottom
@@ -353,20 +351,50 @@ func (r response) failure() failure {
 
 // responseTabs is the response's tab bar.
 func (m Model) responseTabs() string {
-	cells := make([]string, len(m.resp.view.labels))
-	for t, label := range m.resp.view.labels {
-		cells[t] = m.tabCell(label, t == m.resp.tab)
-	}
-	return strings.Join(cells, " ")
+	return m.tabLine(m.resp.view.labels, m.resp.tab, false, m.layout.Response.W-2)
 }
 
-// tabCell draws a tab's label; the active one is in brackets, with colour
-// and without.
-func (m Model) tabCell(label string, active bool) string {
-	if !active {
-		return m.st.tabOff.Render(" " + label + " ")
+// tabsUnder is the tabs of the response and what is drawn under them: the
+// rows, each after a blank cell, below a blank line when the pane is roomy.
+func (m Model) tabsUnder(rows []string) []string {
+	out := []string{m.responseTabs()}
+	if m.layout.Roomy {
+		out = append(out, "")
 	}
-	return m.st.tabOn.Render("[" + label + "]")
+	for _, l := range rows {
+		out = append(out, " "+l)
+	}
+	return out
+}
+
+// tabLine is a row of tabs, w cells wide: a gutter, which shows > when the
+// row has the focus, then the labels three cells apart, the first right
+// after the gutter as a row's label is. The active tab is bold and
+// underlined, on the selection's ground when the row has the focus.
+// Without colour it is in brackets instead, and every label has a cell
+// either side for them. Tabs too wide for w are drawn two cells apart
+// before anything is cut.
+func (m Model) tabLine(labels []string, active int, focused bool, w int) string {
+	cells := make([]string, len(labels))
+	for t, label := range labels {
+		before := " "
+		if t == 0 && !m.st.plain {
+			before = ""
+		}
+		switch {
+		case t != active:
+			cells[t] = m.st.tabOff.Render(before + label + " ")
+		case m.st.plain:
+			cells[t] = "[" + label + "]"
+		default:
+			cells[t] = before + m.st.element(m.st.tabOn.Render(label), focused) + " "
+		}
+	}
+	line := gutter(focused) + strings.Join(cells, " ")
+	if displayWidth(line) > w {
+		line = gutter(focused) + strings.Join(cells, "")
+	}
+	return fit(line, w)
 }
 
 // status is the response pane's title on the right: the status, the time

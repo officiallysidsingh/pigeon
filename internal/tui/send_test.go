@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -44,9 +45,37 @@ func render(m Model) string {
 	return view(m) + "\n" + view(next.(Model))
 }
 
-// responsePane is the text inside the response pane's border, or nothing
-// in a window too small to have panes.
+// responsePane is what the response pane says: the text inside its border
+// without the blank line a roomy pane puts under its tabs, so the row after
+// the tabs is the first of the body whatever the window's height; or
+// nothing in a window too small to have panes. TestRoomyResponseHasALineUnderItsTabs
+// checks where the rows are drawn.
 func responsePane(m Model) []string {
+	rows := rawResponsePane(m)
+	if m.layout.Roomy && len(rows) > 1 && (m.resp.answered() || m.resp.stream.phase != streamNone) && !m.resp.sending {
+		rows = slices.Delete(rows, 1, 2)
+	}
+	return rows
+}
+
+// respRow is the row of the screen that row i of responsePane is drawn on.
+func respRow(m Model, i int) int {
+	if m.layout.Roomy && i > 0 {
+		i++
+	}
+	return m.layout.Response.Y + 1 + i
+}
+
+// pageHeight is how many rows of a response's page the pane shows.
+func pageHeight(m Model) int {
+	if m.layout.Roomy {
+		return m.layout.Response.H - 4
+	}
+	return m.layout.Response.H - 3
+}
+
+// rawResponsePane is the text inside the response pane's border, as drawn.
+func rawResponsePane(m Model) []string {
 	var out []string
 	l := m.layout.Response
 	if m.layout.TooSmall {
@@ -84,7 +113,7 @@ func TestSendShowsResponse(t *testing.T) {
 	assert.Contains(t, f.calls, "Send orders-api/create-order local")
 	assert.Equal(t, "┌─ ▶ Response "+strings.Repeat("─", 32)+" 201 Created · 48ms · 212 B ┐", responseTop(m))
 	assert.Equal(t, []string{
-		"[Body]  Headers (1)",
+		" [Body]  Headers (1)",
 		" {",
 		`   "id": "ord_81f2",`,
 		`   "status": "pending"`,
@@ -92,10 +121,10 @@ func TestSendShowsResponse(t *testing.T) {
 	}, responsePane(m))
 
 	m = press(t, m, "]")
-	assert.Equal(t, []string{" Body  [Headers (1)]", " Content-Type: application/json"}, responsePane(m))
+	assert.Equal(t, []string{"  Body  [Headers (1)]", " Content-Type: application/json"}, responsePane(m))
 
 	m = press(t, m, "[")
-	assert.Equal(t, "[Body]  Headers (1)", responsePane(m)[0])
+	assert.Equal(t, " [Body]  Headers (1)", responsePane(m)[0])
 	assert.Contains(t, footer(m), "] tab")
 }
 
@@ -338,7 +367,7 @@ func TestResponseScroll(t *testing.T) {
 	m = press(t, m, "up")
 	assert.Equal(t, "line xxx", first(m))
 	m = press(t, m, "k", "pgdown")
-	assert.Equal(t, "line "+strings.Repeat("x", 33), first(m))
+	assert.Equal(t, "line "+strings.Repeat("x", 3*pageHeight(m)), first(m))
 	m = press(t, m, "pgup")
 	assert.Equal(t, "line", first(m))
 	m = press(t, m, "end")
@@ -469,11 +498,11 @@ func TestNewResponseOpensOnTheFirstTab(t *testing.T) {
 	f := sampleFake()
 	f.result = created()
 	m := press(t, sendPlain(t, f), "]")
-	require.Equal(t, " Body  [Headers (1)]", responsePane(m)[0])
+	require.Equal(t, "  Body  [Headers (1)]", responsePane(m)[0])
 	f.result = core.Result{Kind: core.KindREST, Duration: time.Millisecond, REST: &core.RESTResult{Status: 500,
 		StatusText: "Internal Server Error", Body: []byte("boom"), Size: 4}}
 	m = press(t, m, "ctrl+s")
-	assert.Equal(t, []string{"[Body]  Headers", " boom"}, responsePane(m))
+	assert.Equal(t, []string{" [Body]  Headers", " boom"}, responsePane(m))
 
 	// a send that is still running already forgot the tab
 	m = press(t, m, "]")
@@ -484,10 +513,10 @@ func TestNewResponseOpensOnTheFirstTab(t *testing.T) {
 	g := grpcFake()
 	g.result = grpcNotFound()
 	c := press(t, callPlain(t, g), "[")
-	require.Equal(t, " Message   Headers  [Trailers (2)]", responsePane(c)[0])
+	require.Equal(t, "  Message   Headers  [Trailers (2)]", responsePane(c)[0])
 	g.result = grpcOK()
 	c = press(t, c, "ctrl+s")
-	assert.Equal(t, "[Message]  Headers (1)   Trailers", responsePane(c)[0])
+	assert.Equal(t, " [Message]  Headers (1)   Trailers", responsePane(c)[0])
 
 	// a gRPC request with no method says so on the first tab too
 	c = press(t, c, "]")

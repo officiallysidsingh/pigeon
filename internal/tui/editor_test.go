@@ -67,7 +67,7 @@ func TestOpenRequestPopulatesEditor(t *testing.T) {
 	assert.Equal(t, f.reqs["orders-api/create-order"], m.open.ed.saved)
 	rows := paneLines(m)
 	assert.Equal(t, ">‹ POST › https://example.test/orders"+strings.Repeat(" ", 23)+"ctrl+s send", rows[0])
-	assert.Equal(t, "[Body]  Params   Headers   Auth   Settings", rows[1])
+	assert.Equal(t, " [Body]  Params   Headers   Auth   Settings", rows[1])
 	assert.Equal(t, " Type             none", rows[2])
 	assert.Contains(t, lines(m)[1], "▶ Request · Create order")
 	assert.Contains(t, footer(m), "enter edit")
@@ -166,17 +166,17 @@ func TestEditingAFieldBackKeepsTheOriginal(t *testing.T) {
 func TestRequestTabs(t *testing.T) {
 	m := openREST(t, sampleFake(), "orders-api/list-orders")
 	for _, want := range []string{
-		" Body  [Params]  Headers   Auth   Settings",
-		" Body   Params  [Headers]  Auth   Settings",
-		" Body   Params   Headers  [Auth]  Settings",
-		" Body   Params   Headers   Auth  [Settings]",
-		"[Body]  Params   Headers   Auth   Settings",
+		"  Body  [Params]  Headers   Auth   Settings",
+		"  Body   Params  [Headers]  Auth   Settings",
+		"  Body   Params   Headers  [Auth]  Settings",
+		"  Body   Params   Headers   Auth  [Settings]",
+		" [Body]  Params   Headers   Auth   Settings",
 	} {
 		m = press(t, m, "]")
 		assert.Equal(t, want, paneLines(m)[1])
 	}
 	m = press(t, m, "[")
-	assert.Equal(t, " Body   Params   Headers   Auth  [Settings]", paneLines(m)[1])
+	assert.Equal(t, "  Body   Params   Headers   Auth  [Settings]", paneLines(m)[1])
 
 	// changing tab from a row of a tab goes to the first row of the next
 	m = press(t, m, "down", "down", "down", "]")

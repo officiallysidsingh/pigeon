@@ -168,7 +168,7 @@ func (m Model) editorBody(e editor, w, h int) []string {
 	}
 	end := min(e.offset+h-m.paneContent(), len(content))
 	out := make([]string, m.paneContent(), h)
-	out[m.headY()], out[m.tabsY()] = m.headLine(e, w), m.tabBar(e)
+	out[m.headY()], out[m.tabsY()] = m.headLine(e, w), m.tabBar(e, w)
 	out = append(out, content[min(e.offset, end):end]...)
 	for i, l := range out {
 		if l != "" {
@@ -243,14 +243,14 @@ func (m Model) cell(e editor, i int, s string) string {
 	return m.st.element(s, focused)
 }
 
-// tabBar is the second line: the tabs, the active one marked.
-func (m Model) tabBar(e editor) string {
+// tabBar is the line of the tabs, w cells wide, the active one marked.
+func (m Model) tabBar(e editor, w int) string {
 	tabs := e.tabs()
-	cells := make([]string, len(tabs))
+	labels := make([]string, len(tabs))
 	for t, spec := range tabs {
-		cells[t] = m.tabCell(tabLabel(e.work, spec), tab(t) == e.tab)
+		labels[t] = tabLabel(e.work, spec)
 	}
-	return strings.Join(cells, " ")
+	return m.tabLine(labels, int(e.tab), false, w)
 }
 
 // tabLabel is the label of the tab spec: its name, with the number of

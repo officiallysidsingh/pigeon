@@ -130,9 +130,10 @@ func TestHistoryEntryOfAStream(t *testing.T) {
 	f.history = []core.HistoryEntry{e, fail}
 	m := press(t, viewing(t, f), "tab", "tab")
 	resp := strings.Join(responsePane(m), "\n")
-	for _, want := range []string{"#1", "↑", `"text": "hi"`, "#3"} {
+	for _, want := range []string{"#1", "↑", `"text": "hi"`, "#2"} {
 		assert.Contains(t, resp, want)
 	}
+	assert.Contains(t, strings.Join(responsePane(press(t, m, "G")), "\n"), "#3", "the last message is a scroll away")
 	assert.Contains(t, strings.Join(responsePane(press(t, m, "G")), "\n"), `"text": "again"`)
 	assert.Contains(t, responseTop(m), "OK")
 	m = press(t, m, "]", "]")

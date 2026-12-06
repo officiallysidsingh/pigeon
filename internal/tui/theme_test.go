@@ -774,16 +774,17 @@ func TestMarkdownColoursMeetContrast(t *testing.T) {
 }
 
 // TestSignalsDoNotRestOnColourAlone checks the marks that go with a colour
-// signal in colour mode too: brackets on the active tab, ▶ on the focused
-// pane and an underline under a variable with no value.
+// signal in colour mode too: bold and an underline on the active tab, ▶ on
+// the focused pane and an underline under a variable with no value.
 func TestSignalsDoNotRestOnColourAlone(t *testing.T) {
 	f := varsFake()
 	f.result = created()
 	m := start(t, Options{Backend: f}, 100, 30)
 	m = press(t, m, "down", "down", "down", "down", "down", "enter", "ctrl+s")
 	v := ansi.Strip(view(m))
-	assert.Contains(t, v, "[Body]  Params", "the request's active tab")
-	assert.Contains(t, v, "│[Body]  Headers (1)", "the response's active tab")
+	assert.Contains(t, v, " Body   Params", "the request's tabs, with no brackets in colour")
+	assert.Contains(t, v, "│ Body   Headers (1)", "the response's tabs")
+	assert.Equal(t, 2, strings.Count(view(m), "\x1b[1;4;38;2;203;166;247;4mB"), "the active tab of each pane is bold and underlined")
 	assert.Contains(t, v, "┌─ ▶ Collections ")
 	assert.NotContains(t, v, "▶ Request")
 	m = press(t, m, "tab")

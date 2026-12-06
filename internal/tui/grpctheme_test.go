@@ -121,8 +121,8 @@ func tabRows(m Model) [2]string {
 
 // TestTabRowsAt80 checks every set of tabs in the narrowest window: the
 // REST and gRPC request's, and the response's for REST, gRPC and a stream.
-// With colour the active tab is in brackets as it is without, the row is
-// the same text in both, and nothing of it is cut.
+// Without colour the active tab is in brackets; with colour the row is the
+// same text with blanks where the brackets were, and nothing of it is cut.
 func TestTabRowsAt80(t *testing.T) {
 	rows := map[bool]map[string][2]string{}
 	for _, noColor := range []bool{true, false} {
@@ -143,14 +143,14 @@ func TestTabRowsAt80(t *testing.T) {
 	}
 	require.Len(t, rows[true], 10)
 	for name, plain := range rows[true] {
-		assert.Equal(t, plain, rows[false][name], name)
-		for _, row := range plain {
+		for i, row := range plain {
+			assert.Equal(t, strings.TrimRight(strings.NewReplacer("[", " ", "]", " ").Replace(row), " ")[1:], rows[false][name][i], name)
 			assert.Regexp(t, `\[[A-Z][a-z]+( \(\d+\))?\]`, row, "%s: the active tab is in brackets", name)
 			assert.NotContains(t, row, "…", name)
-			assert.LessOrEqual(t, displayWidth(row), 80-24-2, name)
+			assert.LessOrEqual(t, displayWidth(row), 80-24-2-margin, name)
 		}
 	}
-	assert.Equal(t, [2]string{" Body  [Params]  Headers   Auth   Settings", "[Body]  Headers (1)"}, rows[false]["REST request params"])
-	assert.Equal(t, [2]string{"[Message]  Metadata   Auth   Settings", " Message   Headers  [Trailers (2)]"},
-		rows[false]["gRPC error status trailers"])
+	assert.Equal(t, [2]string{"  Body  [Params]  Headers   Auth   Settings", " [Body]  Headers (1)"}, rows[true]["REST request params"])
+	assert.Equal(t, [2]string{" [Message]  Metadata   Auth   Settings", "  Message   Headers  [Trailers (2)]"},
+		rows[true]["gRPC error status trailers"])
 }

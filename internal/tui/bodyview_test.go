@@ -37,7 +37,7 @@ func TestBottomBorderShowsPosition(t *testing.T) {
 	f := sampleFake()
 	f.result = restBody(numberedLines(250001))
 	m := sendPlain(t, f)
-	h := m.layout.Response.H - 3
+	h := pageHeight(m)
 	assert.Contains(t, bottomBorder(m), fmt.Sprintf(" 1-%d of 250,001 ┘", h), "right-aligned in the border")
 	m = press(t, m, "down")
 	assert.Contains(t, bottomBorder(m), fmt.Sprintf(" 2-%d of 250,001 ┘", h+1))
@@ -114,7 +114,7 @@ func TestCutLinesAreMarked(t *testing.T) {
 
 func TestCutMarkersAreDim(t *testing.T) {
 	m := press(t, openAndSend(t, restBody(strings.Repeat("x", 300))), "w")
-	row := lines(m)[m.layout.Response.Y+2]
+	row := lines(m)[respRow(m, 1)]
 	assert.Contains(t, row, m.st.dim.Render("…"))
 }
 

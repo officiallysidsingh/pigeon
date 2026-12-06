@@ -3,7 +3,7 @@
 │  ▾ go-notify          ││                                                                         │
 │    gRPC Notify        ││  GET      https://example.test/orders/1                     ctrl+s send │
 │  ▾ orders-api         ││                                                                         │
-│    ▾ v1               ││ [Body]  Params   Headers   Auth   Settings                              │
+│    ▾ v1               ││  [Body]  Params   Headers   Auth   Settings                             │
 │>     GET  Get order   ││                                                                         │
 │    GET  List orders   ││  Type             none                                                  │
 │    POST Create order  ││                                                                         │
