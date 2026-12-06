@@ -31,7 +31,7 @@ environments and history are plain files in one directory.
  pigeon                                                                 env: local (ctrl+e)  ? help
 ┌─ ▶ Collections ───────┐┌─ Request · Create order ────────────────────────────────────────────────┐
 │  ▾ go-notify          ││                                                                         │
-│    gRPC Notify        ││  POST     {{base_url}}/v1/orders                            ctrl+s send │
+│    gRPC Notify        ││  POST ▾     {{base_url}}/v1/orders                          ctrl+s send │
 │  ▾ orders-api         ││                                                                         │
 │    ▾ v1               ││  [Body]  Params   Headers (2)   Auth   Settings                         │
 │      GET  Get order   ││                                                                         │
