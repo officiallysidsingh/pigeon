@@ -235,7 +235,7 @@ func draftIn(t *testing.T) (Model, *store.Store) {
 	require.NotNil(t, m.open)
 	require.Equal(t, store.Ref("c/draft"), m.open.ref)
 	require.Equal(t, PaneRequest, m.focus)
-	m = press(t, m, "enter", "down", "right", "down", "enter")
+	m = press(t, m, "enter", "down", "down", "right", "down", "enter")
 	m = press(t, typeText(t, m, "{}"), "esc")
 	require.Equal(t, "{}", work(m).REST.Body.Content)
 	require.Empty(t, work(m).REST.URL)

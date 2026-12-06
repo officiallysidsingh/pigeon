@@ -130,9 +130,10 @@ func TestHistoryEntryOfAStream(t *testing.T) {
 	f.history = []core.HistoryEntry{e, fail}
 	m := press(t, viewing(t, f), "tab", "tab")
 	resp := strings.Join(responsePane(m), "\n")
-	for _, want := range []string{"#1", "↑", `"text": "hi"`, "#3"} {
+	for _, want := range []string{"#1", "↑", `"text": "hi"`, "#2"} {
 		assert.Contains(t, resp, want)
 	}
+	assert.Contains(t, strings.Join(responsePane(press(t, m, "G")), "\n"), "#3", "the last message is a scroll away")
 	assert.Contains(t, strings.Join(responsePane(press(t, m, "G")), "\n"), `"text": "again"`)
 	assert.Contains(t, responseTop(m), "OK")
 	m = press(t, m, "]", "]")
@@ -332,7 +333,7 @@ func TestReopenSavesTheOpenRequestBeforeComparing(t *testing.T) {
 	const createOrder = store.Ref("orders-api/create-order")
 	f := sampleFake()
 	f.history = []core.HistoryEntry{sameEntry(f, createOrder)}
-	m := press(t, openREST(t, f, createOrder), "down", "enter")
+	m := press(t, openREST(t, f, createOrder), "right", "enter")
 	m = press(t, typeText(t, m, "/v2"), "enter", "shift+tab", "H", "o")
 	assert.Equal(t, "https://example.test/orders/v2", f.reqs[createOrder].REST.URL)
 	assert.Equal(t, store.Ref("orders-api/create-order-(from-history)"), m.open.ref)
@@ -392,7 +393,7 @@ func TestHistoryEntryHasNoSendHint(t *testing.T) {
 	req := press(t, list, "tab")
 	resp := press(t, req, "tab")
 	assert.Equal(t, " enter view  o reopen  / filter  H back  tab pane  ? help  q quit", trimRight(footer(list)))
-	assert.Equal(t, " o reopen  H back  [ ] tabs  tab pane  ctrl+e env  ? help  q quit", trimRight(footer(req)))
+	assert.Equal(t, " o reopen  H back  [ ] tabs  ←/→ move  tab pane  ctrl+e env  ? help  q quit", trimRight(footer(req)))
 	assert.Equal(t, " o reopen  H back  [ ] tabs  z expand  w unwrap  / search  y copy  tab pane  ? help  q quit", trimRight(footer(resp)))
 	for name, m := range map[string]Model{"list": list, "request": req, "response": resp} {
 		v := strings.ToLower(view(m))

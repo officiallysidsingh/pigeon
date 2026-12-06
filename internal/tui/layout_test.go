@@ -24,6 +24,7 @@ func TestComputeLayout(t *testing.T) {
 			Footer:   Rect{X: 0, Y: 23, W: 80, H: 1},
 		}},
 		{name: "medium", w: 100, h: 30, want: Layout{
+			Roomy:    true,
 			Header:   Rect{X: 0, Y: 0, W: 100, H: 1},
 			Sidebar:  Rect{X: 0, Y: 1, W: 25, H: 28},
 			Request:  Rect{X: 25, Y: 1, W: 75, H: 14},
@@ -38,6 +39,7 @@ func TestComputeLayout(t *testing.T) {
 			Footer:   Rect{X: 0, Y: 24, W: 120, H: 1},
 		}},
 		{name: "wide", w: 200, h: 60, want: Layout{
+			Roomy:    true,
 			Header:   Rect{X: 0, Y: 0, W: 200, H: 1},
 			Sidebar:  Rect{X: 0, Y: 1, W: 40, H: 58},
 			Request:  Rect{X: 40, Y: 1, W: 160, H: 29},
@@ -45,6 +47,7 @@ func TestComputeLayout(t *testing.T) {
 			Footer:   Rect{X: 0, Y: 59, W: 200, H: 1},
 		}},
 		{name: "expanded", w: 100, h: 30, expanded: true, want: Layout{
+			Roomy:    true,
 			Header:   Rect{X: 0, Y: 0, W: 100, H: 1},
 			Response: Rect{X: 0, Y: 1, W: 100, H: 28},
 			Footer:   Rect{X: 0, Y: 29, W: 100, H: 1},
@@ -56,4 +59,11 @@ func TestComputeLayout(t *testing.T) {
 			require.Equal(t, tt.want, ComputeLayout(tt.w, tt.h, tt.expanded))
 		})
 	}
+}
+
+func TestLayoutIsRoomyFromThirtyRows(t *testing.T) {
+	require.False(t, ComputeLayout(80, 29, false).Roomy)
+	require.True(t, ComputeLayout(80, 30, false).Roomy)
+	require.True(t, ComputeLayout(80, 30, true).Roomy)
+	require.False(t, ComputeLayout(79, 30, false).Roomy)
 }

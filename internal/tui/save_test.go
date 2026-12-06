@@ -21,7 +21,7 @@ func setURL(t *testing.T, m Model, url string) Model {
 	t.Helper()
 	for f := m.open.ed.focus; f != 1; f = m.open.ed.focus {
 		if f == 0 {
-			m = press(t, m, "down")
+			m = press(t, m, "right")
 		} else {
 			m = press(t, m, "up")
 		}
@@ -36,7 +36,7 @@ func setURL(t *testing.T, m Model, url string) Model {
 func clearMethod(t *testing.T, m Model) Model {
 	t.Helper()
 	for m.open.ed.focus != 0 {
-		m = press(t, m, "up")
+		m = press(t, m, "up", "left")
 	}
 	m = press(t, m, "enter", "ctrl+u", "enter")
 	require.Empty(t, work(m).REST.Method)
@@ -65,7 +65,8 @@ func TestEditURLMarksModified(t *testing.T) {
 
 	// the marker is peach
 	c := start(t, Options{Backend: f}, 100, 30)
-	c = press(t, selectRef(t, c, "orders-api/list-orders"), "enter", "tab", "right")
+	c = press(t, selectRef(t, c, "orders-api/list-orders"), "enter", "tab", "right", "enter")
+	c = press(t, typeText(t, c, "x"), "enter")
 	assert.Contains(t, lines(c)[1], rgb(Mocha.Peach)+"m●")
 	assert.Contains(t, strings.Join(lines(c)[2:9], "\n"), rgb(Mocha.Peach)+"m●")
 }
@@ -73,7 +74,7 @@ func TestEditURLMarksModified(t *testing.T) {
 func TestSaveOnSwitchAndQuit(t *testing.T) {
 	f := sampleFake()
 	m := openREST(t, f, "orders-api/list-orders")
-	m = press(t, m, "right") // POST
+	m = press(t, typeText(t, press(t, m, "enter", "ctrl+u"), "POST"), "enter")
 	m = setURL(t, m, "https://example.test/new")
 	f.calls = nil
 

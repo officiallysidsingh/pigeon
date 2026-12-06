@@ -93,7 +93,7 @@ func newStyles(noColor bool) styles {
 		focusTitle:   fg(t.Mauve).Bold(true),
 		dialogBorder: fg(t.Lavender),
 		dialogTitle:  fg(t.Lavender).Bold(true),
-		tabOn:        fg(t.Mauve).Bold(true),
+		tabOn:        fg(t.Mauve).Bold(true).Underline(true),
 		tabOff:       fg(t.Overlay2),
 		variable:     fg(t.Flamingo),
 		modified:     fg(t.Peach),

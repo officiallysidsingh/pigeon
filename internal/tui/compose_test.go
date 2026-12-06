@@ -112,7 +112,7 @@ func TestCloseSendFailure(t *testing.T) {
 func TestFieldsReadOnlyWhileStreaming(t *testing.T) {
 	m, s, f := chatStream(t, "{}")
 	const note = " Cancel the stream (ctrl+x) to edit the request"
-	for _, keys := range [][]string{{"enter"}, {"ctrl+p"}, {"down", "enter"}, {"]", "down", "down", "a"},
+	for _, keys := range [][]string{{"enter"}, {"ctrl+p"}, {"right", "enter"}, {"]", "down", "down", "a"},
 		{"[", "down", "down", "space"}, {"[", "down", "down", "down", "down", "enter"}} {
 		next := press(t, m, keys...)
 		assert.Equal(t, note, trimRight(footer(next)), "%v", keys)
@@ -121,7 +121,7 @@ func TestFieldsReadOnlyWhileStreaming(t *testing.T) {
 		assert.Nil(t, next.dlg, "%v", keys)
 	}
 	moved := press(t, m, "]", "down", "down")
-	assert.Equal(t, 2, moved.open.ed.focus, "moving about still works")
+	assert.Equal(t, rowStops, moved.open.ed.focus, "moving about still works")
 
 	// the message can be edited without saving; a template waits for the end
 	m = press(t, m, "down", "down", "enter", "end")

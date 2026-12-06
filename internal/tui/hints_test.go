@@ -46,6 +46,8 @@ func hintContexts() []hintContext {
 	const (
 		tail     = "tab pane  ? help  q quit"
 		reqTail  = "[ ] tabs  tab pane  ctrl+e env  ? help  q quit"
+		headTail = "[ ] tabs  ←/→ move  tab pane  ctrl+e env  ? help  q quit" // on the first line
+		barTail  = "←/→ tabs  tab pane  ctrl+e env  ? help  q quit"           // on the tab bar
 		sideHead = "enter open  n new  N new folder  / filter  H history  "
 		boxHead  = "enter open/close  n new  N new folder  / filter  H history  "
 		stream   = "ctrl+s send message  ctrl+d done sending  ctrl+x cancel  "
@@ -61,7 +63,13 @@ func hintContexts() []hintContext {
 			boxHead + "e settings  " + tail + "  r rename  d delete"},
 		{"request, nothing open", func(t *testing.T) Model { return press(t, plain(t, sampleFake()), "tab") },
 			"tab pane  ctrl+e env  ? help  q quit"},
-		{"request, REST, plain row", rest, "ctrl+s send  enter edit  " + reqTail},
+		{"request, REST, plain row", rest, "ctrl+s send  enter edit  " + headTail},
+		{"request, REST, first line, the URL", func(t *testing.T) Model { return press(t, rest(t), "right") },
+			"ctrl+s send  enter edit  " + headTail},
+		{"request, REST, tab bar", func(t *testing.T) Model { return press(t, rest(t), "down") },
+			"ctrl+s send  enter open  " + barTail},
+		{"request, gRPC, tab bar", func(t *testing.T) Model { return press(t, grpc(t), "down", "right") },
+			"ctrl+s send  enter open  a add  ctrl+p method  ctrl+g template  " + barTail},
 		{"request, REST, the body's text", func(t *testing.T) Model { return jsonBody(t, sampleFake()) },
 			"ctrl+s send  enter edit  " + reqTail + "  ctrl+o editor"},
 		{"request, an empty table", func(t *testing.T) Model { return press(t, rest(t), "]", "down", "down") },
@@ -74,17 +82,17 @@ func hintContexts() []hintContext {
 		{"request, a row just removed, on a row", func(t *testing.T) Model {
 			return press(t, rest(t), "]", "down", "down", "a", "n", "enter", "a", "n", "enter", "x", "up", "down")
 		}, "ctrl+s send  enter edit  a add  x remove  space on/off  u undo  " + reqTail},
-		{"request, gRPC", grpc, "ctrl+s send  enter edit  ctrl+p method  ctrl+g template  " + reqTail},
+		{"request, gRPC", grpc, "ctrl+s send  enter edit  ctrl+p method  ctrl+g template  " + headTail},
 		{"request, gRPC, on a table row", func(t *testing.T) Model { return press(t, grpc(t), "]", "down", "down", "a", "n", "enter") },
 			"ctrl+s send  enter edit  a add  x remove  space on/off  ctrl+p method  ctrl+g template  " + reqTail},
 		{"request, a send in flight", func(t *testing.T) Model { return sending(t, rest(t)) },
-			"ctrl+x cancel  enter edit  " + reqTail},
+			"ctrl+x cancel  enter edit  " + headTail},
 		{"sidebar, a send in flight", func(t *testing.T) Model { return press(t, sending(t, rest(t)), "shift+tab") },
 			"ctrl+x cancel  " + sideHead + tail + "  r rename  c duplicate  m move  d delete"},
 		{"response, a send in flight", func(t *testing.T) Model { return press(t, sending(t, rest(t)), "tab") },
 			"ctrl+x cancel  " + tail},
 		{"request, a stream open", func(t *testing.T) Model { m, _, _ := chatStream(t, "{}"); return m },
-			stream + reqTail},
+			stream + headTail},
 		{"request, a stream open, the message", func(t *testing.T) Model {
 			m, _, _ := chatStream(t, "{}")
 			return press(t, m, "down", "down")
@@ -97,6 +105,8 @@ func hintContexts() []hintContext {
 			m, _ := openStream(t, streamFake("Count", newFakeStream()))
 			return m
 		}, "ctrl+x cancel  z expand  " + tail},
+		{"response, tab bar", func(t *testing.T) Model { return press(t, answered(t), "up") },
+			"enter open  g/G top/end  ←/→ tabs  z expand  w unwrap  / search  y copy  " + tail},
 		{"response", answered, "[ ] tabs  ↑/↓ scroll  g/G top/end  z expand  w unwrap  / search  y copy  " + tail},
 		{"response, zoomed", func(t *testing.T) Model { return press(t, answered(t), "z") },
 			"[ ] tabs  ↑/↓ scroll  g/G top/end  z restore  w unwrap  / search  y copy  " + tail},
@@ -111,7 +121,7 @@ func hintContexts() []hintContext {
 		{"history list, empty", func(t *testing.T) Model { return press(t, plain(t, sampleFake()), "H") },
 			"/ filter  H back  ? help  q quit"},
 		{"request, a history entry", func(t *testing.T) Model { return press(t, plain(t, historyFake()), "H", "enter", "tab") },
-			"o reopen  H back  " + reqTail},
+			"o reopen  H back  " + headTail},
 		{"response, a history entry", func(t *testing.T) Model {
 			return press(t, plain(t, historyFake()), "H", "down", "down", "enter", "tab", "tab")
 		}, "o reopen  H back  [ ] tabs  z expand  " + tail},
@@ -127,9 +137,9 @@ func hintContexts() []hintContext {
 		}, "esc clear filter  N new collection  / filter  H history  " + tail},
 		{"request, gRPC, no method chosen", func(t *testing.T) Model {
 			return openREST(t, withNotify(func(r *core.Request) { r.GRPC.Service, r.GRPC.Method = "", "" }), notifyRef)
-		}, "ctrl+s send  enter edit  ctrl+p method  " + reqTail},
-		{"request, gRPC, the method", func(t *testing.T) Model { return press(t, grpc(t), "down") },
-			"ctrl+s send  enter edit  ctrl+p method  ctrl+g template  " + reqTail},
+		}, "ctrl+s send  enter edit  ctrl+p method  " + headTail},
+		{"request, gRPC, the method", func(t *testing.T) Model { return press(t, grpc(t), "right") },
+			"ctrl+s send  enter edit  ctrl+p method  ctrl+g template  " + headTail},
 		{"request, a choice row", func(t *testing.T) Model { return press(t, rest(t), "down", "down") },
 			"ctrl+s send  enter change  " + reqTail},
 		{"request, a checkbox row", func(t *testing.T) Model { return press(t, rest(t), "[", "down", "down", "down") },
@@ -195,15 +205,15 @@ func hintContexts() []hintContext {
 		{"request, a client stream open", func(t *testing.T) Model {
 			m, _ := openStream(t, streamFake("Collect", newFakeStream()))
 			return press(t, m, "shift+tab")
-		}, stream + reqTail},
+		}, stream + headTail},
 		{"request, a server stream open", func(t *testing.T) Model {
 			m, _ := openStream(t, streamFake("Count", newFakeStream()))
 			return press(t, m, "shift+tab")
-		}, "ctrl+x cancel  " + reqTail},
+		}, "ctrl+x cancel  " + headTail},
 		{"request, a stream half-closed", func(t *testing.T) Model {
 			m, _, _ := chatStream(t, "{}")
 			return halfClosed(t, m)
-		}, "ctrl+x cancel  " + reqTail},
+		}, "ctrl+x cancel  " + headTail},
 		{"response, a stream half-closed", func(t *testing.T) Model {
 			m, _, _ := chatStream(t, "{}")
 			return press(t, halfClosed(t, m), "tab")
@@ -423,7 +433,7 @@ func TestKeyFor(t *testing.T) {
 // stream finishes.
 func TestHeadLineNamesTheSendKeyOnlyWhenItSends(t *testing.T) {
 	head := func(m Model) string {
-		return cut(lines(m)[m.layout.Request.Y+1], m.layout.Request.X+1, m.layout.Request.X+m.layout.Request.W-1)
+		return cut(lines(m)[paneRow(m, 0)], m.layout.Request.X+1, m.layout.Request.X+m.layout.Request.W-1)
 	}
 	open := openREST(t, sampleFake(), "orders-api/create-order")
 	assert.True(t, strings.HasSuffix(head(open), " ctrl+s send "), head(open))

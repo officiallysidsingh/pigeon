@@ -61,29 +61,30 @@ const (
 	actCopy        = "duplicate"
 	actMove        = "move (pick a destination folder)"
 	actDelete      = "delete, after a confirmation naming the item"
-	actRowUp       = "move to the row above"
-	actRowDown     = "move to the row below"
+	actRowUp       = "move to the row above; to the tab bar from the first row, and on to the first line"
+	actRowDown     = "move to the row below; to the tab bar from the first line"
 	actTabPrev     = "previous tab"
 	actTabNext     = "next tab"
 	actActivate    = "edit the field, or change the setting"
 	actSpace       = "toggle the row or setting"
-	actLeft        = "previous method or choice; the cell to the left"
-	actRight       = "next method or choice; the cell to the right"
+	actLeft        = "left on the first line; previous tab on the tab bar; previous choice or cell"
+	actRight       = "right on the first line; next tab on the tab bar; next choice or cell"
 	actAddRow      = "add a row below and edit its name"
 	actDelRow      = "delete the row"
 	actUndoRow     = "put back the row just deleted"
 	actSend        = "send the request, saving it first; on a stream, the message"
 	actCancel      = "cancel the request being sent, or the stream"
-	actScrollUp    = "scroll up"
-	actScrollDn    = "scroll down"
+	actScrollUp    = "scroll up; from the top, go to the tabs"
+	actScrollDn    = "scroll down; from the tabs, back to the response"
 	actPageUp      = "scroll up a page"
 	actPageDown    = "scroll down a page"
 	actTop         = "go to the top"
 	actBottom      = "go to the end"
-	actScrollL     = "scroll left"
-	actScrollR     = "scroll right"
+	actScrollL     = "scroll left; previous tab on the tabs"
+	actScrollR     = "scroll right; next tab on the tabs"
 	actRespPrev    = "previous response tab"
 	actRespNext    = "next response tab"
+	actRespOpen    = "back to the response from its tabs"
 	actZoom        = "expand the response to the whole window, or restore it"
 	actWrap        = "wrap long lines of the response, or cut them, for this session"
 	actSearch      = "search the tab for text; enter keeps the search, esc clears it"
@@ -170,11 +171,11 @@ var Keys = []KeyBinding{
 	{Keys: []string{"up", "k"}, Pane: paneRequest, Action: actRowUp},
 	{Keys: []string{"down", "j"}, Pane: paneRequest, Action: actRowDown},
 	{Keys: []string{"["}, Pane: paneRequest, Action: actTabPrev},
-	{Keys: []string{"]"}, Pane: paneRequest, Action: actTabNext, Hint: "tabs", HintKeys: "[ ]", Rank: 50, When: requestShown},
+	{Keys: []string{"]"}, Pane: paneRequest, Action: actTabNext, Hint: "tabs", HintKeys: "[ ]", Rank: 50, When: offTabBar},
 	{Keys: []string{"enter", "i"}, Pane: paneRequest, Action: actActivate, Hint: "edit", Rank: 20, When: canActivate, HintIn: activateHint},
 	{Keys: []string{"space"}, Pane: paneRequest, Action: actSpace, Hint: "on/off", Rank: 32, When: onMarkedRow},
-	{Keys: []string{"left"}, Pane: paneRequest, Action: actLeft},
-	{Keys: []string{"right"}, Pane: paneRequest, Action: actRight},
+	{Keys: []string{"left"}, Pane: paneRequest, Action: actLeft, Hint: "move", HintKeys: "←/→", Rank: 50, When: onHeadLine},
+	{Keys: []string{"right"}, Pane: paneRequest, Action: actRight, Hint: "tabs", HintKeys: "←/→", Rank: 50, When: onTabBar},
 	{Keys: []string{"a"}, Pane: paneRequest, Action: actAddRow, Hint: "add", Rank: 30, When: onTable},
 	{Keys: []string{"x"}, Pane: paneRequest, Action: actDelRow, Hint: "remove", Rank: 31, When: onTableRow},
 	{Keys: []string{"u"}, Pane: paneRequest, Action: actUndoRow, Hint: "undo", Rank: 33, When: canUndoRow},
@@ -187,15 +188,16 @@ var Keys = []KeyBinding{
 	{Keys: []string{"H"}, Pane: paneRequest, Action: actEntryBack, Hint: "back", Rank: 24,
 		When: Model.viewingHistory, InHelp: Model.viewingHistory},
 	{Keys: []string{"up", "k"}, Pane: paneResponse, Action: actScrollUp},
-	{Keys: []string{"down", "j"}, Pane: paneResponse, Action: actScrollDn, Hint: "scroll", HintKeys: "↑/↓", Rank: 51, When: canScroll},
+	{Keys: []string{"down", "j"}, Pane: paneResponse, Action: actScrollDn, Hint: "scroll", HintKeys: "↑/↓", Rank: 51, When: scrollsNow},
 	{Keys: []string{"pgup"}, Pane: paneResponse, Action: actPageUp},
 	{Keys: []string{"pgdown"}, Pane: paneResponse, Action: actPageDown},
 	{Keys: []string{"home", "g"}, Pane: paneResponse, Action: actTop},
 	{Keys: []string{"end", "G"}, Pane: paneResponse, Action: actBottom, Hint: "top/end", HintKeys: "g/G", Rank: 52, When: canScroll},
 	{Keys: []string{"left"}, Pane: paneResponse, Action: actScrollL},
-	{Keys: []string{"right"}, Pane: paneResponse, Action: actScrollR, Hint: "sideways", HintKeys: "←/→", Rank: 52, When: canPan},
+	{Keys: []string{"right"}, Pane: paneResponse, Action: actScrollR, Hint: "sideways", HintKeys: "←/→", Rank: 52, When: canPanOrTurn, HintIn: sideHint},
 	{Keys: []string{"["}, Pane: paneResponse, Action: actRespPrev},
-	{Keys: []string{"]"}, Pane: paneResponse, Action: actRespNext, Hint: "tabs", HintKeys: "[ ]", Rank: 50, When: hasTabs},
+	{Keys: []string{"]"}, Pane: paneResponse, Action: actRespNext, Hint: "tabs", HintKeys: "[ ]", Rank: 50, When: offRespTabs},
+	{Keys: []string{"enter"}, Pane: paneResponse, Action: actRespOpen, Hint: "open", Rank: 20, When: onRespTabs},
 	{Keys: []string{"z"}, Pane: paneResponse, Action: actZoom, Hint: "expand", Rank: 53, When: canZoom, HintIn: zoomHint},
 	{Keys: []string{"esc"}, Pane: paneResponse, Action: actClearSearch, Hint: "clear search", Rank: 15, When: searchKept},
 	{Keys: []string{"n"}, Pane: paneResponse, Action: actSearchNext, Hint: "next/prev", HintKeys: "n/N", Rank: 16, When: searchKept},
@@ -244,14 +246,15 @@ var actions = map[string]handler{
 	actUndoRow:     func(m Model) (Model, tea.Cmd) { return m.withEditor(editor.undoRow) },
 	actSend:        Model.send,
 	actCancel:      Model.cancelSend,
-	actScrollUp:    scrolling("up"),
-	actScrollDn:    scrolling("down"),
+	actScrollUp:    Model.respUp,
+	actScrollDn:    Model.respDown,
+	actRespOpen:    Model.respOpen,
 	actPageUp:      scrolling("pgup"),
 	actPageDown:    scrolling("pgdown"),
 	actTop:         scrolling("top"),
 	actBottom:      scrolling("bottom"),
-	actScrollL:     scrolling("left"),
-	actScrollR:     scrolling("right"),
+	actScrollL:     func(m Model) (Model, tea.Cmd) { return m.respSide(-1) },
+	actScrollR:     func(m Model) (Model, tea.Cmd) { return m.respSide(1) },
 	actRespPrev:    func(m Model) (Model, tea.Cmd) { return m.turnTab(-1) },
 	actRespNext:    func(m Model) (Model, tea.Cmd) { return m.turnTab(1) },
 	actZoom:        func(m Model) (Model, tea.Cmd) { return m.toggleExpanded(), nil },

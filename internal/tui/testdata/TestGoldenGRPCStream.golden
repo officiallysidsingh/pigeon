@@ -1,20 +1,21 @@
  pigeon                                                                 env: local (ctrl+e)  ? help 
 ┌─ Collections ─────────┐┌─ ▶ Request · Notify ────────────────────────────────────────────────────┐
-│  ▾ go-notify          ││ localhost:50051                     notify.v1.Notifier/Send ctrl+s send │
-│>   gRPC Notify        ││[Message]  Metadata   Auth   Settings                                    │
-│  ▾ orders-api         ││>{                                                                       │
-│    ▾ v1               ││   "text": "hello"                                                       │
-│      GET  Get order   ││ }                                                                       │
-│    GET  List orders   ││                                                                         │
-│    POST Create order  ││                                                                         │
-│                       ││                                                                         │
+│  ▾ go-notify          ││                                                                         │
+│>   gRPC Notify        ││  localhost:50051                    notify.v1.Notifier/Send ctrl+s send │
+│  ▾ orders-api         ││                                                                         │
+│    ▾ v1               ││  [Message]  Metadata   Auth   Settings                                  │
+│      GET  Get order   ││                                                                         │
+│    GET  List orders   ││ >{                                                                      │
+│    POST Create order  ││    "text": "hello"                                                      │
+│                       ││  }                                                                      │
 │                       ││                                                                         │
 │                       ││                                                                         │
 │                       ││                                                                         │
 │                       ││                                                                         │
 │                       │└─────────────────────────────────────────────────────────────────────────┘
 │                       │┌─ Response ────────────────────────────────────── streaming · 4 messages ┐
-│                       ││[Messages]                                                               │
+│                       ││ [Messages]                                                              │
+│                       ││                                                                         │
 │                       ││ #1  10:00:00.120  ↑                                                     │
 │                       ││   {                                                                     │
 │                       ││     "text": "hello"                                                     │
@@ -25,6 +26,5 @@
 │                       ││     "text": "hello",                                                    │
 │                       ││     "metadataKeys": [                                                   │
 │                       ││       "user-agent"                                                      │
-│                       ││     ]                                                                   │
 └───────────────────────┘└────────────────────────────────────────────────────── messages 1-2 of 4 ┘
  ctrl+s send message  ctrl+d done sending  ctrl+x cancel  enter edit  [ ] tabs  ? help  q quit      

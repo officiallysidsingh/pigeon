@@ -344,7 +344,7 @@ func TestPickerSavesFirst(t *testing.T) {
 }
 
 func TestEnterOnTheMethodOpensThePicker(t *testing.T) {
-	m := press(t, openREST(t, grpcFake(), notifyRef), "down", "enter")
+	m := press(t, openREST(t, grpcFake(), notifyRef), "right", "enter")
 	_, open := m.dlg.(methodPicker)
 	assert.True(t, open)
 }

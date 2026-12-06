@@ -41,6 +41,7 @@ const (
 	wProtoFiles
 	wImportPaths
 	wGRPCTimeout
+	wTabs // the tabs themselves, where left and right change tab
 )
 
 // labels are the names shown before the rows that have one.
@@ -147,12 +148,12 @@ type choice struct {
 	set    func(r *core.Request, v string)
 }
 
-// methods are the methods the method row cycles through.
+// methods are the usual methods of a REST request, each with a colour of
+// its own.
 var methods = []string{"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
 
 // choices are the settings picked from a list.
 var choices = map[what]choice{
-	wMethod: {methods, texts[wMethod].get, func(r *core.Request, v string) { r.REST.Method = v }},
 	wBodyType: {[]string{"none", "json", "text", "form", "multipart", "file"},
 		func(r core.Request) string { return string(r.REST.Body.Type) },
 		func(r *core.Request, v string) { r.REST.Body.Type = core.BodyType(v) }},

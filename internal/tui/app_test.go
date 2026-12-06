@@ -133,7 +133,8 @@ func TestFooterShowsHintsForPane(t *testing.T) {
 		for _, b := range Keys {
 			hint := b.Keys[0] + " " + b.Hint
 			if b.Hint != "" && b.HintIn == nil && !slices.Contains(hints, hint) {
-				assert.NotContains(t, f, hint)
+				// as a whole hint: "enter open" is not in "enter open/close"
+				assert.NotContains(t, f+"  ", "  "+hint+"  ")
 			}
 		}
 		m = press(t, m, "tab")

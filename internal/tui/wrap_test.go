@@ -189,7 +189,7 @@ func TestWrapAHugeResponseThroughTheModel(t *testing.T) {
 	assert.Contains(t, bottomBorder(m), " 1-1 of 1 ┘")
 	m = press(t, m, "G")
 	rows := responsePane(m)
-	assert.Equal(t, 1+m.layout.Response.H-3, len(rows))
+	assert.Equal(t, 1+pageHeight(m), len(rows))
 	assert.True(t, strings.HasPrefix(rows[1], " ↪ a"))
 }
 

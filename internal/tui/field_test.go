@@ -321,7 +321,7 @@ func TestFieldCursorKeys(t *testing.T) {
 	// in the URL: ctrl+e goes to the end and the environment picker stays
 	// closed, and what is typed next goes where the cursor is
 	m := openREST(t, withEnvs(sampleFake(), "local"), "orders-api/create-order")
-	m = press(t, m, "down", "enter", "ctrl+a")
+	m = press(t, m, "right", "enter", "ctrl+a")
 	m = typeText(t, m, "<")
 	m = press(t, m, "ctrl+e")
 	assert.Nil(t, m.dlg, "the picker does not open while a field is edited")
@@ -412,7 +412,7 @@ func TestWordKeysStopInsideAURL(t *testing.T) {
 
 func TestEscRestoresTheField(t *testing.T) {
 	m := openREST(t, sampleFake(), "orders-api/create-order")
-	m = press(t, m, "down", "enter")
+	m = press(t, m, "right", "enter")
 	assert.Equal(t, " enter done  esc cancel  ctrl+s send", trimRight(footer(m)))
 	m = typeText(t, m, "/more")
 	assert.True(t, m.modified())
@@ -493,7 +493,7 @@ func TestEscRestoresTheFieldInDialogs(t *testing.T) {
 // TestEditHintsAct presses every key the footer hints while a one-line
 // field is being edited: each does something that shows or starts a command.
 func TestEditHintsAct(t *testing.T) {
-	m := press(t, openREST(t, sampleFake(), "orders-api/create-order"), "down", "enter")
+	m := press(t, openREST(t, sampleFake(), "orders-api/create-order"), "right", "enter")
 	m = typeText(t, m, "x")
 	for _, hint := range m.footerHints() {
 		k, _ := SplitHint(hint)

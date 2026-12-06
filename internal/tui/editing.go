@@ -91,13 +91,23 @@ func (e editor) write(v string) (editor, error) {
 	return e, err
 }
 
-// activate does what enter does on the focused stop: start editing a text,
-// or change a choice or a toggle.
+// activate does what enter does on the focused stop: go into the tab from
+// the tab bar, start editing a text, or change a choice or a toggle.
 func (m Model) activate() (Model, tea.Cmd) {
 	e, ok := m.ed()
-	if !ok || (m.viewingHistory() && m.readOnly()) {
+	switch {
+	case !ok:
+		return m, nil
+	case e.at().kind == stopTabs:
+		return m.withEditor(func(e editor) editor { return e.move(1) })
+	case m.viewingHistory() && m.readOnly():
 		return m, nil
 	}
+	return m.activateStop(e)
+}
+
+// activateStop is activate for a stop that holds a value.
+func (m Model) activateStop(e editor) (Model, tea.Cmd) {
 	switch e.at().kind {
 	case stopChoice, stopToggle:
 		return m.withEditor(editor.space)

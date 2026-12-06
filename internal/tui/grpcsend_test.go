@@ -48,15 +48,15 @@ func TestUnaryResultTabs(t *testing.T) {
 	m = press(t, m, "ctrl+s", "tab")
 	assert.Equal(t, []string{"MethodOf go-notify/notify local", "Send go-notify/notify local"}, f.calls)
 	assert.Equal(t, "┌─ ▶ Response "+strings.Repeat("─", 49)+" OK · 12ms ┐", responseTop(m))
-	assert.Equal(t, []string{"[Message]  Headers (1)   Trailers", " {", `   "text": "hi"`, " }"}, responsePane(m))
+	assert.Equal(t, []string{" [Message]  Headers (1)   Trailers", " {", `   "text": "hi"`, " }"}, responsePane(m))
 	m = press(t, m, "]")
-	assert.Equal(t, []string{" Message  [Headers (1)]  Trailers", " content-type: application/grpc"}, responsePane(m))
+	assert.Equal(t, []string{"  Message  [Headers (1)]  Trailers", " content-type: application/grpc"}, responsePane(m))
 	m = press(t, m, "]")
-	assert.Equal(t, []string{" Message   Headers (1)  [Trailers]", " No trailers."}, responsePane(m))
+	assert.Equal(t, []string{"  Message   Headers (1)  [Trailers]", " No trailers."}, responsePane(m))
 	m = press(t, m, "]")
-	assert.Equal(t, "[Message]  Headers (1)   Trailers", responsePane(m)[0])
+	assert.Equal(t, " [Message]  Headers (1)   Trailers", responsePane(m)[0])
 	m = press(t, m, "[")
-	assert.Equal(t, " Message   Headers (1)  [Trailers]", responsePane(m)[0])
+	assert.Equal(t, "  Message   Headers (1)  [Trailers]", responsePane(m)[0])
 
 	c := start(t, Options{Backend: f}, 100, 30)
 	c = press(t, selectRef(t, c, notifyRef), "enter", "ctrl+s")
@@ -70,7 +70,7 @@ func TestErrorStatusShowsDetails(t *testing.T) {
 	m := callPlain(t, f)
 	assert.Contains(t, responseTop(m), " NOT_FOUND · 3ms ┐")
 	assert.Equal(t, []string{
-		"[Message]  Headers   Trailers (2)",
+		" [Message]  Headers   Trailers (2)",
 		` order \x1b[2J1 missing`,
 		"",
 		" {",
@@ -81,7 +81,7 @@ func TestErrorStatusShowsDetails(t *testing.T) {
 		` not \x07json`,
 	}, responsePane(m))
 	m = press(t, m, "[")
-	assert.Equal(t, []string{" Message   Headers  [Trailers (2)]", ` x-trace: t\x1b1`, " x-b: 2"}, responsePane(m))
+	assert.Equal(t, []string{"  Message   Headers  [Trailers (2)]", ` x-trace: t\x1b1`, " x-b: 2"}, responsePane(m))
 	assert.NotContains(t, view(m), "\x1b")
 
 	c := start(t, Options{Backend: f}, 100, 30)
@@ -230,8 +230,8 @@ func TestOpeningAnotherRequestForgetsTheTab(t *testing.T) {
 	f := grpcFake()
 	f.result = grpcOK()
 	m := press(t, callPlain(t, f), "[")
-	require.Equal(t, " Message   Headers (1)  [Trailers]", responsePane(m)[0])
+	require.Equal(t, "  Message   Headers (1)  [Trailers]", responsePane(m)[0])
 	f.result = created()
 	m = press(t, m, "tab", "tab", "down", "down", "down", "down", "down", "enter", "ctrl+s", "tab")
-	assert.Equal(t, "[Body]  Headers (1)", responsePane(m)[0])
+	assert.Equal(t, " [Body]  Headers (1)", responsePane(m)[0])
 }

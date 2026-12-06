@@ -400,11 +400,7 @@ func (m Model) streamBody() []string {
 	case r.stream.view.size() == 0:
 		rows = m.noMessagesYet()
 	}
-	out := []string{m.responseTabs()}
-	for _, l := range rows {
-		out = append(out, " "+l)
-	}
-	return out
+	return m.tabsUnder(rows)
 }
 
 // noMessagesYet is what a stream with no messages shows while it goes on:

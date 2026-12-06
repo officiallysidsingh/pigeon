@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"charm.land/bubbles/v2/viewport"
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
@@ -31,7 +32,8 @@ type response struct {
 	spec      core.Request
 	cancelled bool
 	view      respView
-	tab       int // the page shown
+	tab       int  // the page shown
+	onTabs    bool // the focus is on the tabs, where left and right change tab
 	stream    streamState
 	search    searchState
 }
@@ -218,8 +220,9 @@ func (p pager) scroll(how string) pager {
 }
 
 // scrollResponse scrolls the tab of the response shown: a stream's
-// messages, or a page.
+// messages, or a page. The focus comes back from the tabs to what scrolls.
 func (m Model) scrollResponse(how string) Model {
+	m.resp.onTabs = false
 	switch {
 	case m.resp.stream.phase != streamNone && m.resp.tab == 0:
 		m.resp.stream.view = m.resp.stream.view.scroll(how)
@@ -229,6 +232,51 @@ func (m Model) scrollResponse(how string) Model {
 		m.resp.view.pages = pages
 	}
 	return m
+}
+
+// responseAtTop reports whether the tab shown is scrolled to its top.
+func (m Model) responseAtTop() bool {
+	if m.resp.stream.phase != streamNone && m.resp.tab == 0 {
+		return m.resp.stream.view.top == 0
+	}
+	return m.resp.view.pages[m.resp.tab].top == 0
+}
+
+// respUp does what up does in the response pane: scroll up, or, from the
+// top of a response that has tabs, go to them.
+func (m Model) respUp() (Model, tea.Cmd) {
+	switch {
+	case onRespTabs(m):
+	case hasTabs(m) && m.responseAtTop():
+		m.resp.onTabs = true
+	default:
+		m = m.scrollResponse("up")
+	}
+	return m, nil
+}
+
+// respDown does what down does there: scroll down, or come back from the
+// tabs to the body.
+func (m Model) respDown() (Model, tea.Cmd) {
+	if onRespTabs(m) {
+		return m.respOpen()
+	}
+	return m.scrollResponse("down"), nil
+}
+
+// respOpen comes back from the tabs to the body.
+func (m Model) respOpen() (Model, tea.Cmd) {
+	m.resp.onTabs = false
+	return m, nil
+}
+
+// respSide does what left (n = -1) or right (n = 1) does there: change tab
+// on the tabs, scroll sideways elsewhere.
+func (m Model) respSide(n int) (Model, tea.Cmd) {
+	if onRespTabs(m) {
+		return m.turnTab(n)
+	}
+	return m.scrollResponse(map[int]string{-1: "left", 1: "right"}[n]), nil
 }
 
 // turnResponse shows the response's tab n places away.
@@ -243,6 +291,9 @@ func (m Model) turnResponse(n int) Model {
 // syncResponse fits the response's pagers to the pane.
 func (m *Model) syncResponse() {
 	w, h := m.layout.Response.W-3, m.layout.Response.H-3
+	if m.layout.Roomy {
+		h-- // the blank line under the tabs
+	}
 	head := len(m.partialHead(w))
 	pages := make([]bodyView, len(m.resp.view.pages))
 	for i, p := range m.resp.view.pages {
@@ -276,16 +327,11 @@ func (m Model) responseBody(w int) []string {
 		}
 		return out
 	}
-	out := []string{m.responseTabs()}
+	var rows []string
 	if r.tab == 0 {
-		for _, l := range m.partialHead(w - 1) {
-			out = append(out, " "+l)
-		}
+		rows = m.partialHead(w - 1)
 	}
-	for _, l := range r.view.pages[r.tab].View(m.st) {
-		out = append(out, " "+l)
-	}
-	return out
+	return m.tabsUnder(append(rows, r.view.pages[r.tab].View(m.st)...))
 }
 
 // position says which part of a long response is in view, for the bottom
@@ -353,20 +399,50 @@ func (r response) failure() failure {
 
 // responseTabs is the response's tab bar.
 func (m Model) responseTabs() string {
-	cells := make([]string, len(m.resp.view.labels))
-	for t, label := range m.resp.view.labels {
-		cells[t] = m.tabCell(label, t == m.resp.tab)
-	}
-	return strings.Join(cells, " ")
+	return m.tabLine(m.resp.view.labels, m.resp.tab, m.focus == PaneResponse && onRespTabs(m), m.layout.Response.W-2)
 }
 
-// tabCell draws a tab's label; the active one is in brackets, with colour
-// and without.
-func (m Model) tabCell(label string, active bool) string {
-	if !active {
-		return m.st.tabOff.Render(" " + label + " ")
+// tabsUnder is the tabs of the response and what is drawn under them: the
+// rows, each after a blank cell, below a blank line when the pane is roomy.
+func (m Model) tabsUnder(rows []string) []string {
+	out := []string{m.responseTabs()}
+	if m.layout.Roomy {
+		out = append(out, "")
 	}
-	return m.st.tabOn.Render("[" + label + "]")
+	for _, l := range rows {
+		out = append(out, " "+l)
+	}
+	return out
+}
+
+// tabLine is a row of tabs, w cells wide: a gutter, which shows > when the
+// row has the focus, then the labels three cells apart, the first right
+// after the gutter as a row's label is. The active tab is bold and
+// underlined, on the selection's ground when the row has the focus.
+// Without colour it is in brackets instead, and every label has a cell
+// either side for them. Tabs too wide for w are drawn two cells apart
+// before anything is cut.
+func (m Model) tabLine(labels []string, active int, focused bool, w int) string {
+	cells := make([]string, len(labels))
+	for t, label := range labels {
+		before := " "
+		if t == 0 && !m.st.plain {
+			before = ""
+		}
+		switch {
+		case t != active:
+			cells[t] = m.st.tabOff.Render(before + label + " ")
+		case m.st.plain:
+			cells[t] = "[" + label + "]"
+		default:
+			cells[t] = before + m.st.element(m.st.tabOn.Render(label), focused) + " "
+		}
+	}
+	line := gutter(focused) + strings.Join(cells, " ")
+	if displayWidth(line) > w {
+		line = gutter(focused) + strings.Join(cells, "")
+	}
+	return fit(line, w)
 }
 
 // status is the response pane's title on the right: the status, the time

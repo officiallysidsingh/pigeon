@@ -5,22 +5,37 @@ import (
 	"strconv"
 	"strings"
 
-	"charm.land/lipgloss/v2"
-
 	"github.com/officiallysidsingh/pigeon/internal/core"
 )
 
 // The request pane's geometry, in cells from the left inside its border:
 // every element has a one-cell gutter before it, which shows > when the
-// element has the focus.
+// element has the focus. All of it is drawn after a margin.
 const (
-	methodX     = 1          // the method, after its gutter
-	methodW     = 7          // as wide as OPTIONS
-	urlX        = 10         // the URL, after the method, a space and its gutter
-	labelW      = 16         // as wide as Follow redirects
-	valueX      = labelW + 2 // a labelled row's value
-	paneContent = 2          // the first content line, after the first line and the tabs
+	margin  = 1          // the blank cells before everything in the pane
+	methodX = 1          // the method, after its gutter
+	methodW = 7          // as wide as OPTIONS
+	urlX    = 10         // the URL, after the method, a space and its gutter
+	labelW  = 16         // as wide as Follow redirects
+	valueX  = labelW + 2 // a labelled row's value
 )
+
+// headY, tabsY and paneContent are the rows of the first line, of the tabs
+// and of the first content line inside the pane. A roomy pane has a blank
+// line before each of them.
+func (m Model) headY() int { return m.spaced(0) }
+
+func (m Model) tabsY() int { return m.spaced(1) }
+
+func (m Model) paneContent() int { return m.spaced(2) }
+
+// spaced is the row of the part of the pane that n parts come before.
+func (m Model) spaced(n int) int {
+	if m.layout.Roomy {
+		return 2*n + 1
+	}
+	return n
+}
 
 // sendLabel names the key that sends, at the end of the first line, and
 // headSpare is what the first line takes besides the URL.
@@ -50,7 +65,7 @@ func (st styles) element(s string, focused bool) string {
 // line are on line 0.
 func (e editor) lineOf(i int) int {
 	stops, n := e.stops(), 0
-	for j := headStops; j < i; j++ {
+	for j := rowStops; j < i; j++ {
 		n += e.height(stops[j])
 	}
 	return n
@@ -73,19 +88,24 @@ func (e editor) height(s stop) int {
 func (e editor) contentLines() int { return e.lineOf(len(e.stops())) }
 
 // place is where the stop s, in cell col of a table, is drawn: its x, its
-// row inside the pane, and its width, w being the pane's inside width.
+// row inside the pane, and its width.
 func (m Model) place(e editor, s stop, col int) (x, y, width int) {
-	w := m.layout.Request.W - 2
+	x, y, width = m.placeIn(e, s, col, m.layout.Request.W-2-margin)
+	return x + margin, y, width
+}
+
+// placeIn is place inside the margin, where the pane is w cells wide.
+func (m Model) placeIn(e editor, s stop, col, w int) (x, y, width int) {
 	switch s.what {
 	case wMethod:
-		return methodX, 0, methodW
+		return methodX, m.headY(), methodW
 	case wURL:
-		return urlX, 0, w - headSpare
+		return urlX, m.headY(), w - headSpare
 	case wTarget:
 		tw, _ := grpcHead(e.work, w)
-		return 1, 0, tw
+		return 1, m.headY(), tw
 	}
-	y = paneContent + e.lineOf(m.stopIndex(e, s)) - e.offset
+	y = m.paneContent() + e.lineOf(m.stopIndex(e, s)) - e.offset
 	if headed(s) {
 		y++
 	}
@@ -110,7 +130,7 @@ func (m Model) areaHeight(e editor) int {
 }
 
 // contentHeight is how many content lines the request pane shows.
-func (m Model) contentHeight() int { return m.layout.Request.H - 2 - paneContent }
+func (m Model) contentHeight() int { return m.layout.Request.H - 2 - m.paneContent() }
 
 // syncEditor keeps the focused stop in view and fits the widget being
 // edited to where it is drawn.
@@ -132,19 +152,28 @@ func (m *Model) syncEditor() {
 }
 
 // editorBody is the request pane's content for e, w cells wide and h
-// high.
+// high: the first line, the tabs and the active tab's content, after the
+// margin, with a blank line before each when the pane is roomy.
 func (m Model) editorBody(e editor, w, h int) []string {
 	if m.focus != PaneRequest {
 		e.focus = -1 // nothing is marked in a pane without focus
 	}
-	out := []string{m.headLine(e, w), m.tabBar(e)}
+	w -= margin
 	stops := e.stops()
 	var content []string
-	for i := headStops; i < len(stops); i++ {
+	for i := rowStops; i < len(stops); i++ {
 		content = append(content, m.stopLines(e, i, w)...)
 	}
-	end := min(e.offset+h-paneContent, len(content))
-	return append(out, content[min(e.offset, end):end]...)
+	end := min(e.offset+h-m.paneContent(), len(content))
+	out := make([]string, m.paneContent(), h)
+	out[m.headY()], out[m.tabsY()] = m.headLine(e, w), m.tabBar(e, w)
+	out = append(out, content[min(e.offset, end):end]...)
+	for i, l := range out {
+		if l != "" {
+			out[i] = strings.Repeat(" ", margin) + l
+		}
+	}
+	return out
 }
 
 // headLine is the first line: the method and the URL, or the target and
@@ -165,30 +194,14 @@ func (m Model) headLine(e editor, w int) string {
 }
 
 // restHead is the method and the URL of the first line of a REST request,
-// w cells wide. The method with the focus is drawn as a choice, between
-// arrows, where it can be changed with left and right: it then takes the
-// two blank cells before the URL as well.
+// w cells wide.
 func (m Model) restHead(e editor, w int) string {
 	if e.grpc() {
 		return ""
 	}
 	method := e.work.REST.Method
-	look := m.st.method(method)
 	url := m.cell(e, 1, fit(m.headText(e, wURL), w-headSpare))
-	if e.focus != 0 || e.edit.on || m.viewingHistory() {
-		return m.cell(e, 0, fit(look.Render(clean(method)), methodW)) + " " + gutter(e.focus == 1) + url
-	}
-	return m.st.element(fit(methodChoice(look, clean(method)), methodW+2), true) + url
-}
-
-// methodChoice is method between the arrows of a choice, in its colour,
-// with a space each side when the method's column has room for them and
-// cut to what is left of it otherwise.
-func methodChoice(look lipgloss.Style, method string) string {
-	if displayWidth(method)+4 <= methodW+2 {
-		return "‹ " + look.Render(method) + " ›"
-	}
-	return "‹" + look.Render(truncate(method, methodW)) + "›"
+	return m.cell(e, 0, fit(m.st.method(method).Render(clean(method)), methodW)) + " " + gutter(e.focus == 1) + url
 }
 
 // headText is the text of w, the URL or the target, as the first line
@@ -212,14 +225,14 @@ func (m Model) cell(e editor, i int, s string) string {
 	return m.st.element(s, focused)
 }
 
-// tabBar is the second line: the tabs, the active one marked.
-func (m Model) tabBar(e editor) string {
+// tabBar is the line of the tabs, w cells wide, the active one marked.
+func (m Model) tabBar(e editor, w int) string {
 	tabs := e.tabs()
-	cells := make([]string, len(tabs))
+	labels := make([]string, len(tabs))
 	for t, spec := range tabs {
-		cells[t] = m.tabCell(tabLabel(e.work, spec), tab(t) == e.tab)
+		labels[t] = tabLabel(e.work, spec)
 	}
-	return strings.Join(cells, " ")
+	return m.tabLine(labels, int(e.tab), e.focus == tabsStop, w)
 }
 
 // tabLabel is the label of the tab spec: its name, with the number of

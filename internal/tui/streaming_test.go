@@ -34,16 +34,16 @@ func TestServerStreamAppendsAndFollows(t *testing.T) {
 	assert.Equal(t, 1, count(f.calls, "OpenStream go-notify/notify local"))
 	assert.Zero(t, count(f.calls, "Send"))
 	assert.Contains(t, responseTop(m), " streaming · 0 messages ┐")
-	assert.Equal(t, []string{"[Messages]", " No messages yet. ctrl+x cancels"}, responsePane(m))
+	assert.Equal(t, []string{" [Messages]", " No messages yet. ctrl+x cancels"}, responsePane(m))
 
 	s.emit(numbered(1))
 	m, read = pump(t, m, read, 1)
 	assert.Contains(t, responseTop(m), " streaming · 1 messages ┐")
-	assert.Equal(t, append([]string{"[Messages]"}, inPane(entry(1))...), responsePane(m))
+	assert.Equal(t, append([]string{" [Messages]"}, inPane(entry(1))...), responsePane(m))
 
 	s.emit(numbered(2))
 	m, read = pump(t, m, read, 1)
-	assert.Equal(t, append(append([]string{"[Messages]"}, inPane(entry(1))...), append([]string{""}, inPane(entry(2))...)...),
+	assert.Equal(t, append(append([]string{" [Messages]"}, inPane(entry(1))...), append([]string{""}, inPane(entry(2))...)...),
 		responsePane(m))
 
 	// the view follows the newest message
@@ -54,7 +54,7 @@ func TestServerStreamAppendsAndFollows(t *testing.T) {
 	rows := responsePane(m)
 	assert.Equal(t, inPane(entry(20)), rows[len(rows)-4:])
 	assert.Contains(t, responseTop(m), " streaming · 20 messages ┐")
-	assert.Equal(t, "[Messages]", rows[0], "only the messages while streaming")
+	assert.Equal(t, " [Messages]", rows[0], "only the messages while streaming")
 	assert.Equal(t, view(m), view(press(t, m, "]")))
 
 	s.end(core.Result{Kind: core.KindGRPC, Duration: 1500 * time.Millisecond, GRPC: &core.GRPCResult{Code: "OK",
@@ -63,10 +63,15 @@ func TestServerStreamAppendsAndFollows(t *testing.T) {
 	assert.False(t, m.streaming())
 	assert.True(t, s.drained())
 	assert.Contains(t, responseTop(m), " OK · 20 messages · 1.5s ┐")
-	assert.Equal(t, "[Messages]  Headers (1)   Trailers (1)", responsePane(m)[0])
-	assert.Equal(t, []string{" Messages  [Headers (1)]  Trailers (1)", " h: 1"}, responsePane(press(t, m, "]")))
-	assert.Equal(t, []string{" Messages   Headers (1)  [Trailers (1)]", " t: 2"}, responsePane(press(t, m, "[")))
+	assert.Equal(t, " [Messages]  Headers (1)   Trailers (1)", responsePane(m)[0])
+	assert.Equal(t, []string{"  Messages  [Headers (1)]  Trailers (1)", " h: 1"}, responsePane(press(t, m, "]")))
+	assert.Equal(t, []string{"  Messages   Headers (1)  [Trailers (1)]", " t: 2"}, responsePane(press(t, m, "[")))
 	assert.Equal(t, inPane(entry(20)), responsePane(m)[len(responsePane(m))-4:], "the messages stay")
+
+	assert.False(t, onRespTabs(press(t, m, "up")), "up scrolls the messages before it reaches the tabs")
+	top := press(t, m, "g", "up")
+	assert.True(t, onRespTabs(top), "from their top it goes to the tabs")
+	assert.Equal(t, 1, press(t, top, "right").resp.tab)
 }
 
 // inPane is lines as the response pane shows them, after its gutter.
@@ -231,7 +236,7 @@ func TestStreamEndedLocally(t *testing.T) {
 	s.end(core.Result{Kind: core.KindGRPC, Err: "connect to localhost:50051: \x1b[31mrefused"})
 	m = settle(t, m, read).m
 	assert.Contains(t, responseTop(m), " ended · 0 messages ┐")
-	assert.Equal(t, []string{"[Messages]", " Failed:", ` connect to localhost:50051: \x1b[31mrefused`}, responsePane(m))
+	assert.Equal(t, []string{" [Messages]", " Failed:", ` connect to localhost:50051: \x1b[31mrefused`}, responsePane(m))
 	assert.Equal(t, view(m), view(press(t, m, "]")), "no other tabs")
 	assert.Equal(t, " Nothing to copy", trimRight(footer(press(t, m, "y"))))
 
@@ -239,7 +244,7 @@ func TestStreamEndedLocally(t *testing.T) {
 	m, read = openStream(t, streamFake("Count", s))
 	s.closeWithoutDone()
 	m = settle(t, m, read).m
-	assert.Equal(t, []string{"[Messages]", " Failed:", " the stream ended without a status"}, responsePane(m))
+	assert.Equal(t, []string{" [Messages]", " Failed:", " the stream ended without a status"}, responsePane(m))
 }
 
 func TestCancelStream(t *testing.T) {
@@ -346,7 +351,7 @@ func TestStreamEndedWithNoMessages(t *testing.T) {
 	m, read := openStream(t, streamFake("Collect", s))
 	s.end(core.Result{Kind: core.KindGRPC, GRPC: &core.GRPCResult{Code: "OK"}})
 	m = settle(t, m, read).m
-	assert.Equal(t, []string{"[Messages]  Headers   Trailers", " No messages."}, responsePane(m))
+	assert.Equal(t, []string{" [Messages]  Headers   Trailers", " No messages."}, responsePane(m))
 }
 
 func TestFailedOpenTooLateIsDropped(t *testing.T) {

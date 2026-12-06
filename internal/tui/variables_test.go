@@ -165,7 +165,7 @@ func TestUnresolvedCountsInheritedAuthAndEdits(t *testing.T) {
 	assert.Contains(t, requestTop(m), "─ 1 variable with no value ┐", "the token the collection's auth needs")
 	assert.Contains(t, f.calls, "Resolver orders-api/list-orders ")
 
-	m = press(t, m, "down", "enter", "end")
+	m = press(t, m, "right", "enter", "end")
 	m = typeText(t, m, "/{{id}}")
 	m = press(t, m, "enter")
 	assert.Contains(t, requestTop(m), "2 variables with no value", "the request as edited is counted")
@@ -186,7 +186,7 @@ func TestTypingAsksTheBackendNothing(t *testing.T) {
 	f := varsFake()
 	m := openREST(t, f, listOrders)
 	require.Equal(t, 1, resolverCalls(f))
-	m = press(t, m, "down", "enter", "end")
+	m = press(t, m, "right", "enter", "end")
 	m.st = newStyles(false)
 	for i, r := range "{{q}}{{id}}" {
 		m = press(t, m, string(r))

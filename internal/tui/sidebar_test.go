@@ -228,13 +228,13 @@ func TestOpenRequest(t *testing.T) {
 	assert.Equal(t, store.Ref("orders-api/list-orders"), m.open.ref)
 	assert.Equal(t, "List orders", m.open.req.Name)
 	assert.Contains(t, lines(m)[1], "Request · List orders")
-	assert.True(t, strings.HasPrefix(requestPane(m), " GET      https://example.test/orders "), requestPane(m))
+	assert.True(t, strings.HasPrefix(paneLines(m)[0], " GET      https://example.test/orders "), requestPane(m))
 
 	m = press(t, m, "k", "k", "k", "k", "k", "enter")
-	assert.True(t, strings.HasPrefix(requestPane(m), " localhost:50051 "), requestPane(m))
+	assert.True(t, strings.HasPrefix(paneLines(m)[0], " localhost:50051 "), requestPane(m))
 	assert.Contains(t, lines(m)[1], "Request · Notify")
 	m = press(t, m, "j", "enter")
-	assert.True(t, strings.HasPrefix(requestPane(m), " dns:///api:443 "), requestPane(m))
+	assert.True(t, strings.HasPrefix(paneLines(m)[0], " dns:///api:443 "), requestPane(m))
 	assert.Contains(t, paneLines(m)[0], "pick a method ctrl+s send")
 	assert.Contains(t, lines(m)[1], "Request · Pick")
 

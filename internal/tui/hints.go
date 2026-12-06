@@ -95,6 +95,8 @@ func openHint(m Model) string {
 func activateHint(m Model) string {
 	s, _ := focusedStop(m)
 	switch s.kind {
+	case stopTabs:
+		return "open"
 	case stopToggle:
 		return "toggle"
 	case stopChoice:
@@ -185,12 +187,32 @@ func focusedStop(m Model) (stop, bool) {
 func canActivate(m Model) bool {
 	s, ok := focusedStop(m)
 	switch {
+	case ok && s.kind == stopTabs:
+		return true
 	case !ok || m.viewingHistory() || s.kind == stopEmpty:
 		return false
 	case m.streaming():
 		return s.kind == stopText
 	}
 	return true
+}
+
+// onTabBar reports whether the focus is on the request pane's tab bar, where
+// left and right change tab.
+func onTabBar(m Model) bool {
+	s, ok := focusedStop(m)
+	return ok && s.kind == stopTabs
+}
+
+// offTabBar reports whether a request is shown with the focus elsewhere
+// than on its tab bar: where the tabs are hinted by their keys of anywhere.
+func offTabBar(m Model) bool { return requestShown(m) && !onTabBar(m) }
+
+// onHeadLine reports whether the focus is on the first line of the request
+// pane, where left and right move between its two stops.
+func onHeadLine(m Model) bool {
+	e, ok := m.ed()
+	return ok && e.focus < headStops
 }
 
 // onTable reports whether the focus is on a table that can be changed: on
@@ -284,6 +306,30 @@ func canCancel(m Model) bool { return m.resp.sending || m.resp.stream.phase == s
 
 // hasTabs reports whether the response has more than one tab to turn to.
 func hasTabs(m Model) bool { return m.resp.answered() && len(m.resp.view.pages) > 1 }
+
+// onRespTabs reports whether the focus is on the response's tabs. It is not
+// once they are gone, whatever was left behind.
+func onRespTabs(m Model) bool { return m.resp.onTabs && hasTabs(m) }
+
+// offRespTabs reports whether the response has tabs with the focus
+// elsewhere: where they are hinted by their keys of anywhere.
+func offRespTabs(m Model) bool { return hasTabs(m) && !onRespTabs(m) }
+
+// canPanOrTurn reports whether left and right do something in the response
+// pane: change tab on the tabs, or scroll a cut line sideways.
+func canPanOrTurn(m Model) bool { return onRespTabs(m) || canPan(m) }
+
+// scrollsNow reports whether up and down scroll the response: it has more
+// lines than the pane shows and the focus is not on its tabs.
+func scrollsNow(m Model) bool { return canScroll(m) && !onRespTabs(m) }
+
+// sideHint is what left and right are hinted as there.
+func sideHint(m Model) string {
+	if onRespTabs(m) {
+		return "tabs"
+	}
+	return "sideways"
+}
 
 // canScroll reports whether the response's tab has more lines than the
 // pane shows.

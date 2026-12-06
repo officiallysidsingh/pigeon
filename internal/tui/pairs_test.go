@@ -37,12 +37,12 @@ func TestPairsAddToggleDelete(t *testing.T) {
 	m = press(t, m, "enter")
 	assert.Equal(t, []core.Pair{{Name: "page", Value: "{{n}}", Enabled: true}}, work(m).REST.Params)
 	assert.Equal(t, pairRow(true, "page", "{{n}}", 1), paneLines(m)[3])
-	assert.Equal(t, " Body  [Params (1)]  Headers   Auth   Settings", paneLines(m)[1])
+	assert.Equal(t, "  Body  [Params (1)]  Headers   Auth   Settings", paneLines(m)[1])
 
 	m = press(t, m, "space")
 	assert.False(t, work(m).REST.Params[0].Enabled)
 	assert.Equal(t, pairRow(false, "page", "{{n}}", 1), paneLines(m)[3])
-	assert.Equal(t, " Body  [Params]  Headers   Auth   Settings", paneLines(m)[1])
+	assert.Equal(t, "  Body  [Params]  Headers   Auth   Settings", paneLines(m)[1])
 
 	// a adds a row below and edits its first cell
 	m = press(t, m, "a", "n", "enter")
@@ -88,7 +88,7 @@ func TestAddRowFromAnywhereOnATableTab(t *testing.T) {
 	// from the URL line, a row goes to the end of the table
 	m = press(t, m, "a")
 	m = typeText(t, m, "X-Two")
-	m = press(t, m, "enter", "up", "up")
+	m = press(t, m, "enter", "up", "up", "up", "up", "right")
 	assert.Equal(t, stop{kind: stopField, what: wURL}, m.open.ed.at())
 	m = press(t, m, "a")
 	m = typeText(t, m, "X-Three")
@@ -103,7 +103,7 @@ func TestAddRowFromAnywhereOnATableTab(t *testing.T) {
 func TestAddKeyStillTypesInAField(t *testing.T) {
 	f := sampleFake()
 	m := openREST(t, f, "orders-api/list-orders")
-	m = press(t, m, "]", "]", "down", "enter") // editing the URL
+	m = press(t, m, "]", "]", "right", "enter") // editing the URL
 	m = typeText(t, m, "a")
 	assert.True(t, m.typing())
 	assert.Empty(t, work(m).REST.Headers)
@@ -117,7 +117,7 @@ func TestTabLabelCounts(t *testing.T) {
 	r.REST.Headers = []core.Pair{{Name: "X", Enabled: true}, {Name: "Y", Enabled: true}, {Name: "Z"}}
 	f.reqs["orders-api/list-orders"] = r
 	m := openREST(t, f, "orders-api/list-orders")
-	assert.Equal(t, "[Body]  Params (1)   Headers (2)   Auth   Settings", paneLines(m)[1])
+	assert.Equal(t, " [Body]  Params (1)   Headers (2)   Auth   Settings", paneLines(m)[1])
 	m = press(t, m, "]", "]", "down", "down")
 	assert.Equal(t, []string{pairRow(true, "X", "", 0), pairRow(true, "Y", "", -1), pairRow(false, "Z", "", -1)},
 		paneLines(m)[3:6])
@@ -131,7 +131,7 @@ func TestHeadersHighlightVariables(t *testing.T) {
 	f.collections["orders-api"] = core.Collection{Variables: []core.Variable{{Name: "token"}}}
 	m := start(t, Options{Backend: f}, 100, 30)
 	m = press(t, selectRef(t, m, "orders-api/list-orders"), "enter", "tab", "]", "]")
-	assert.Contains(t, lines(m)[5], rgb(Mocha.Flamingo)+"m{{token}}")
+	assert.Contains(t, lines(m)[paneRow(m, 3)], rgb(Mocha.Flamingo)+"m{{token}}")
 }
 
 func TestLongTablesScroll(t *testing.T) {
@@ -147,9 +147,9 @@ func TestLongTablesScroll(t *testing.T) {
 		m = press(t, m, "down")
 	}
 	rows := paneLines(m)
-	require.Len(t, rows, 12)
-	assert.Equal(t, pairRow(true, "H14", "", 0), rows[11])
-	assert.Equal(t, pairRow(true, "H05", "", -1), rows[2])
+	require.Len(t, rows, 9)
+	assert.Equal(t, pairRow(true, "H14", "", 0), rows[8])
+	assert.Equal(t, pairRow(true, "H08", "", -1), rows[2])
 
 	// editing a cell down there puts the cursor in it
 	m = press(t, m, "enter", "end")
@@ -567,7 +567,7 @@ func TestTabOutsideEditingStillChangesPane(t *testing.T) {
 	assert.Equal(t, PaneSidebar, press(t, m, "shift+tab").focus)
 
 	// in a field that is not a cell neither key does anything
-	u := press(t, openREST(t, sampleFake(), "orders-api/create-order"), "down", "enter")
+	u := press(t, openREST(t, sampleFake(), "orders-api/create-order"), "right", "enter")
 	for _, k := range []string{"tab", "shift+tab"} {
 		next, cmd := u.Update(keyMsg(k))
 		assert.Nil(t, cmd, k)
@@ -775,7 +775,7 @@ func TestRowWithNoNameSaysItIsNotSent(t *testing.T) {
 	// a part with only a file, and dimmed where there is colour
 	p := press(t, onTableOf(t, false, []string{"down", "down", "right", "down"}), "a", "tab", "tab")
 	p = press(t, typeText(t, p, "f.txt"), "enter")
-	assert.Contains(t, strings.Join(paneLines(p), "\n"), " [x]  no name, not s… ", "cut to the narrower cell")
+	assert.Contains(t, strings.Join(paneLines(p), "\n"), " [x]  no name, not … ", "cut to the narrower cell")
 	assert.Equal(t, []core.Part{{File: "f.txt", Enabled: true}}, work(p).REST.Body.Parts)
 	c := start(t, Options{Backend: sampleFake()}, 100, 30)
 	c = press(t, selectRef(t, c, "orders-api/create-order"), "enter", "tab", "]", "down", "down", "a", "tab")

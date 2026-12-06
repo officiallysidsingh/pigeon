@@ -74,7 +74,7 @@ func TestPasteIgnoredWithoutAField(t *testing.T) {
 
 func TestPasteIsTrimmedInOneLineFields(t *testing.T) {
 	m := openREST(t, sampleFake(), "orders-api/create-order")
-	m = press(t, m, "down", "enter", "ctrl+u")
+	m = press(t, m, "right", "enter", "ctrl+u")
 	m = paste(t, m, "  \n https://example.test/a\nb \r\n\t ")
 	assert.Equal(t, "https://example.test/a b", work(m).REST.URL)
 
@@ -106,7 +106,7 @@ func TestPasteNeverRunsACommand(t *testing.T) {
 	assert.False(t, got.help)
 
 	// on the URL line too
-	got = paste(t, press(t, m, "up"), "/qax?\n")
+	got = paste(t, press(t, m, "up", "up", "right"), "/qax?\n")
 	assert.Equal(t, "https://example.test/orders/qax?", work(got).REST.URL)
 
 	// a choice, a checkbox, an empty table and the body's text take none

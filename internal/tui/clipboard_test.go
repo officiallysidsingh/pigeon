@@ -27,7 +27,7 @@ func TestExpandResponse(t *testing.T) {
 	rows := lines(m)
 	require.Len(t, rows, 30)
 	assert.True(t, strings.HasPrefix(rows[1], "┌─ ▶ Response "), rows[1])
-	assert.Equal(t, "│ {", strings.TrimRight(rows[3], " │"))
+	assert.Equal(t, "│ {", strings.TrimRight(rows[respRow(m, 1)], " │"))
 	for i, r := range rows {
 		assert.Equal(t, 100, displayWidth(r), "row %d", i)
 	}
@@ -130,7 +130,7 @@ func TestCopyFollowsTheTab(t *testing.T) {
 	assert.Equal(t, "h: 1", clip.got[1])
 	assert.Equal(t, " Copied 1 header", trimRight(footer(m)))
 	m = press(t, m, "]")
-	assert.Equal(t, []string{" Message   Headers (1)  [Trailers]", " No trailers."}, responsePane(m))
+	assert.Equal(t, []string{"  Message   Headers (1)  [Trailers]", " No trailers."}, responsePane(m))
 	assert.NotContains(t, footer(m), "y copy")
 	m = press(t, m, "y")
 	assert.Len(t, clip.got, 2)
