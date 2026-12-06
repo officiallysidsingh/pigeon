@@ -189,6 +189,7 @@ var dialogTitles = map[string]string{
 	"picker-busy":      "Pick a method (discovering)",
 	"picker-failed":    "Pick a method (failed)",
 	"picker-no-target": "Pick a method (no server)",
+	"method":           "Method",
 	"template":         "Template",
 	"leave":            "Open stream",
 	"env-picker":       "Environment (list)",

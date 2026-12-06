@@ -69,17 +69,15 @@ func TestRequestPaneArrows(t *testing.T) {
 
 func TestArrowsNoLongerCycleTheMethod(t *testing.T) {
 	m := openREST(t, sampleFake(), "orders-api/list-orders")
-	assert.True(t, strings.HasPrefix(paneLines(m)[0], ">GET      https://"), paneLines(m)[0])
-	m = press(t, m, "right", "left", "left", "space")
+	assert.True(t, strings.HasPrefix(paneLines(m)[0], ">GET ▾      https://"), paneLines(m)[0])
+	m = press(t, m, "right", "left", "left")
 	assert.Equal(t, "GET", work(m).REST.Method)
 	assert.False(t, m.modified())
 
 	// a method typed by hand is kept
-	m = press(t, m, "enter", "ctrl+u")
-	m = typeText(t, m, "PURGE")
-	m = press(t, m, "enter")
+	m = typeMethod(t, m, "PURGE")
 	assert.Equal(t, "PURGE", work(m).REST.Method)
-	assert.True(t, strings.HasPrefix(paneLines(m)[0], ">PURGE    https://"), paneLines(m)[0])
+	assert.True(t, strings.HasPrefix(paneLines(m)[0], ">PURGE ▾    https://"), paneLines(m)[0])
 }
 
 func TestTabBarShowsItsFocus(t *testing.T) {
@@ -158,4 +156,33 @@ func TestPasteOnTheTabBarIsIgnored(t *testing.T) {
 	assert.False(t, m.typing())
 	assert.Equal(t, before, work(m))
 	assert.Equal(t, tabsStop, shown(t, m).focus)
+}
+
+func TestMethodIsDrawnWithAnArrowWhereItCanBeChanged(t *testing.T) {
+	m := openREST(t, sampleFake(), "orders-api/create-order")
+	assert.True(t, strings.HasPrefix(paneLines(m)[0], ">POST ▾     https://"), paneLines(m)[0])
+	e := shown(t, m)
+	x, _, w := m.place(e, stop{kind: stopField, what: wURL}, 0)
+	assert.Equal(t, margin+12, x)
+	assert.Equal(t, m.layout.Request.W-2-margin-headSpare, w)
+	x, _, w = m.place(e, e.stops()[0], 0)
+	assert.Equal(t, margin+1, x)
+	assert.Equal(t, methodW, w, "the field of a custom method opens over the method, not over its arrow")
+
+	hist := press(t, viewing(t, historyFake()), "tab")
+	require.Equal(t, PaneRequest, hist.focus)
+	assert.NotContains(t, paneLines(hist)[0], "▾")
+	col := func(m Model) int { return displayWidth(strings.SplitN(paneLines(m)[0], "https://", 2)[0]) }
+	assert.Equal(t, col(m), col(hist), "the URL does not move")
+}
+
+func TestMethodStopIsNotAField(t *testing.T) {
+	m := openREST(t, sampleFake(), "orders-api/create-order")
+	s, _ := focusedStop(m)
+	assert.Equal(t, stop{kind: stopMethod, what: wMethod}, s)
+	assert.Contains(t, footer(m), "enter change")
+	before := work(m)
+	m = send(t, m, tea.PasteMsg{Content: "x"}).m
+	assert.False(t, m.typing(), "a paste onto the method is ignored")
+	assert.Equal(t, before, work(m))
 }

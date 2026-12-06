@@ -50,7 +50,7 @@ directory that does not exist is created.
  pigeon                                                                 env: local (ctrl+e)  ? help
 ┌─ ▶ Collections ───────┐┌─ Request · Get order ───────────────────────────────────────────────────┐
 │  ▾ go-notify          ││                                                                         │
-│    gRPC Notify        ││  GET      https://example.test/orders/1                     ctrl+s send │
+│    gRPC Notify        ││  GET ▾      https://example.test/orders/1                   ctrl+s send │
 │  ▾ orders-api         ││                                                                         │
 │    ▾ v1               ││  [Body]  Params   Headers   Auth   Settings                             │
 │>     GET  Get order   ││                                                                         │
@@ -229,7 +229,7 @@ request does not ask and leaves the stream alone.
 ```
 ┌─ Request · Create order ────────────────────────────────────────────────┐
 │                                                                         │
-│  POST     {{base_url}}/v1/orders                            ctrl+s send │
+│  POST ▾     {{base_url}}/v1/orders                          ctrl+s send │
 │                                                                         │
 │  [Body]  Params   Headers (2)   Auth   Settings                         │
 │                                                                         │
@@ -319,11 +319,17 @@ URL, a table cell, a field of a tab) starts editing it, with the pasted text
 after what is there. Anywhere else a paste with nothing being edited is
 ignored: pasted text never runs a command.
 
-On the method, `enter` lets you type it: any word made
+On the method, which is followed by a dimmed `▾`, `enter`, `i` or `space`
+opens **Method**, a list of GET, POST, PUT, PATCH, DELETE, HEAD and OPTIONS,
+then `Custom…`, with the request's method chosen. `up`/`down` (or `k`/`j`)
+move, `enter` picks, and `esc` closes the list with nothing changed.
+`Custom…` lets you type any other method: any word made
 of letters, digits and the characters ``! # $ % & ' * + - . ^ _ ` | ~`` is
 sent, in upper case (`purge` is sent as `PURGE`). Spaces and other
-characters are refused with `Not sent: Unsupported method`. `left` and
-`right` do not change it: they move along the first line. On a type or a
+characters are refused with `Not sent: Unsupported method`. A method typed
+this way is listed too, above `Custom…`. A history entry has no `▾` and no
+list. `left` and
+`right` do not change the method: they move along the first line. On a type or a
 yes/no setting, `enter` or `space` changes it (`left`/`right` too, for a
 type). A table has a dimmed line of headings over its columns, `Name` and
 `Value` (and `File` for the parts of a multipart body); the focus never
@@ -1123,8 +1129,8 @@ Keys of the request pane.
 | `down` / `j` | request | move to the row below; to the tab bar from the first line |
 | `[` | request | previous tab |
 | `]` | request | next tab |
-| `enter` / `i` | request | edit the field, or change the setting |
-| `space` | request | toggle the row or setting |
+| `enter` / `i` | request | edit the field, pick the method, or change the setting |
+| `space` | request | toggle the row or setting; pick the method |
 | `left` | request | left on the first line; previous tab on the tab bar; previous choice or cell |
 | `right` | request | right on the first line; next tab on the tab bar; next choice or cell |
 | `a` | request | add a row below and edit its name |
@@ -1235,6 +1241,9 @@ not listed for a dialog is not used by it.
 | `up` / `down` | Move | choose the destination (`k` and `j` work too) |
 | `enter` | Move | move the item |
 | `esc` | Move | cancel |
+| `up` / `down` | Method | choose a method (`k` and `j` work too) |
+| `enter` | Method | pick the method, or type one after `Custom…` |
+| `esc` | Method | close the list, nothing changed |
 | `y` | Delete | delete the item |
 | `n` | Delete | cancel (any other key does too) |
 | `Y` | Delete (not empty) | delete the item and everything in it |
@@ -1335,6 +1344,7 @@ not listed for a dialog is not used by it.
   (`N`).
 - **New request (REST or gRPC)**: The REST or gRPC choice (`n`).
 - **Move**: The move dialog (`m`).
+- **Method**: The method list (`enter` on the method of a REST request).
 - **Delete**: The delete question (`d`), for a request or an empty collection
   or folder.
 - **Delete (not empty)**: The delete question, for a collection or folder with

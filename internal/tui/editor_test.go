@@ -66,11 +66,11 @@ func TestOpenRequestPopulatesEditor(t *testing.T) {
 	assert.Equal(t, f.reqs["orders-api/create-order"], work(m))
 	assert.Equal(t, f.reqs["orders-api/create-order"], m.open.ed.saved)
 	rows := paneLines(m)
-	assert.Equal(t, ">POST     https://example.test/orders"+strings.Repeat(" ", 23)+"ctrl+s send", rows[0])
+	assert.Equal(t, ">POST ▾     https://example.test/orders"+strings.Repeat(" ", 21)+"ctrl+s send", rows[0])
 	assert.Equal(t, " [Body]  Params   Headers   Auth   Settings", rows[1])
 	assert.Equal(t, " Type             none", rows[2])
 	assert.Contains(t, lines(m)[1], "▶ Request · Create order")
-	assert.Contains(t, footer(m), "enter edit")
+	assert.Contains(t, footer(m), "enter change")
 }
 
 func TestRequestPaneKeysWithNothingOpen(t *testing.T) {
@@ -201,7 +201,7 @@ func TestSettingsTab(t *testing.T) {
 func TestFocusStaysInsideThePane(t *testing.T) {
 	m := openREST(t, sampleFake(), "orders-api/list-orders")
 	m = press(t, m, "up", "k")
-	assert.True(t, strings.HasPrefix(paneLines(m)[0], ">GET      https://"), paneLines(m)[0])
+	assert.True(t, strings.HasPrefix(paneLines(m)[0], ">GET ▾      https://"), paneLines(m)[0])
 	m = press(t, m, "j", "j", "j", "j")
 	assert.Equal(t, ">Type             ‹ none ›", paneLines(m)[2])
 	// the method takes no space
@@ -271,7 +271,7 @@ const (
 func TestEmptyURLShowsAPlaceholder(t *testing.T) {
 	f := draftFake()
 	m := openREST(t, f, "orders-api/draft")
-	assert.Equal(t, ">GET      "+urlPlaceholder+strings.Repeat(" ", 3)+"ctrl+s send", paneLines(m)[0])
+	assert.Equal(t, ">GET ▾      "+urlPlaceholder+strings.Repeat(" ", 1)+"ctrl+s send", paneLines(m)[0])
 	assert.Empty(t, work(m).REST.URL, "the placeholder is not the value")
 	assert.False(t, m.modified())
 
@@ -292,7 +292,7 @@ func TestEmptyURLShowsAPlaceholder(t *testing.T) {
 	assert.False(t, m.modified())
 
 	// it is never saved, and goes once there is a value
-	press(t, typeText(t, press(t, m, "left", "enter", "ctrl+u"), "POST"), "enter", "ctrl+s")
+	press(t, typeMethod(t, press(t, m, "left"), "POST"), "ctrl+s")
 	assert.Equal(t, "POST", f.reqs["orders-api/draft"].REST.Method, "the draft was saved")
 	assert.Empty(t, f.reqs["orders-api/draft"].REST.URL)
 	assert.NotContains(t, requestPane(openREST(t, sampleFake(), "orders-api/create-order")), "Enter a URL")

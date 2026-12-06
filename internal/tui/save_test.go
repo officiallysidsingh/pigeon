@@ -38,7 +38,7 @@ func clearMethod(t *testing.T, m Model) Model {
 	for m.open.ed.focus != 0 {
 		m = press(t, m, "up", "left")
 	}
-	m = press(t, m, "enter", "ctrl+u", "enter")
+	m = typeMethod(t, m, "")
 	require.Empty(t, work(m).REST.Method)
 	return m
 }
@@ -74,7 +74,7 @@ func TestEditURLMarksModified(t *testing.T) {
 func TestSaveOnSwitchAndQuit(t *testing.T) {
 	f := sampleFake()
 	m := openREST(t, f, "orders-api/list-orders")
-	m = press(t, typeText(t, press(t, m, "enter", "ctrl+u"), "POST"), "enter")
+	m = typeMethod(t, m, "POST")
 	m = setURL(t, m, "https://example.test/new")
 	f.calls = nil
 

@@ -228,7 +228,7 @@ func TestOpenRequest(t *testing.T) {
 	assert.Equal(t, store.Ref("orders-api/list-orders"), m.open.ref)
 	assert.Equal(t, "List orders", m.open.req.Name)
 	assert.Contains(t, lines(m)[1], "Request · List orders")
-	assert.True(t, strings.HasPrefix(paneLines(m)[0], " GET      https://example.test/orders "), requestPane(m))
+	assert.True(t, strings.HasPrefix(paneLines(m)[0], " GET ▾      https://example.test/orders "), requestPane(m))
 
 	m = press(t, m, "k", "k", "k", "k", "k", "enter")
 	assert.True(t, strings.HasPrefix(paneLines(m)[0], " localhost:50051 "), requestPane(m))
@@ -267,7 +267,7 @@ func TestSanitisesNames(t *testing.T) {
 	assert.Contains(t, v, `GE\x e\x1b[2J\nn`)
 	m = press(t, m, "j", "enter")
 	assert.Contains(t, lines(m)[1], `Request · e\x1b[2J\nn`)
-	assert.Contains(t, requestPane(m), `GE\x1bT  https://x.test/\x1b[1m`)
+	assert.Contains(t, requestPane(m), `GE\x1bT ▾  https://x.test/\x1b[1m`)
 	assert.NotContains(t, view(m), "\x1b")
 }
 

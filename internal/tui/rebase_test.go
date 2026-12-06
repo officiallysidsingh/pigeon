@@ -18,7 +18,7 @@ func TestRenameFolderKeepsOpenRequest(t *testing.T) {
 	require.NotNil(t, m.open)
 	assert.Equal(t, store.Ref("orders-api/version-1/get-order"), m.open.ref)
 	assert.Contains(t, lines(m)[1], "Request · Get order")
-	assert.Contains(t, requestPane(m), " GET      https://example.test/orders/1 ")
+	assert.Contains(t, requestPane(m), " GET ▾      https://example.test/orders/1 ")
 }
 
 func TestMoveFolderKeepsOpenRequest(t *testing.T) {

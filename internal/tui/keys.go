@@ -65,8 +65,8 @@ const (
 	actRowDown     = "move to the row below; to the tab bar from the first line"
 	actTabPrev     = "previous tab"
 	actTabNext     = "next tab"
-	actActivate    = "edit the field, or change the setting"
-	actSpace       = "toggle the row or setting"
+	actActivate    = "edit the field, pick the method, or change the setting"
+	actSpace       = "toggle the row or setting; pick the method"
 	actLeft        = "left on the first line; previous tab on the tab bar; previous choice or cell"
 	actRight       = "right on the first line; next tab on the tab bar; next choice or cell"
 	actAddRow      = "add a row below and edit its name"
@@ -238,7 +238,7 @@ var actions = map[string]handler{
 	actTabPrev:     func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.turn(-1) }) },
 	actTabNext:     func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.turn(1) }) },
 	actActivate:    Model.activate,
-	actSpace:       func(m Model) (Model, tea.Cmd) { return m.withEditor(editor.space) },
+	actSpace:       Model.space,
 	actLeft:        func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.side(-1) }) },
 	actRight:       func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.side(1) }) },
 	actAddRow:      Model.addRow,
@@ -371,6 +371,7 @@ var DialogHints = []HintSet{
 	{Context: "picker-busy", Hints: []string{"esc close"}},
 	{Context: "picker-failed", Hints: []string{"ctrl+r retry", "esc close"}},
 	{Context: "picker-no-target", Hints: []string{"esc close"}},
+	{Context: "method", Hints: []string{"↑/↓ choose", "enter pick", "esc close"}},
 	{Context: "template", Hints: []string{"y replace", "n keep"}},
 	{Context: "leave", Hints: []string{"y cancel", "n stay"}},
 	{Context: "env-picker", Hints: []string{"type to filter", "↑/↓ choose", "enter select", "ctrl+n new", "ctrl+t edit",

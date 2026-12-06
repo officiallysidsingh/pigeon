@@ -97,6 +97,8 @@ func activateHint(m Model) string {
 	switch s.kind {
 	case stopTabs:
 		return "open"
+	case stopMethod:
+		return "change"
 	case stopToggle:
 		return "toggle"
 	case stopChoice:
