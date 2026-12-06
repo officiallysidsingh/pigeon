@@ -279,8 +279,9 @@ the pane is the active tab:
   for the timeout it had; until then the request keeps that one.
 
 The arrow keys move the focus the way they point, and what has it starts
-with `>`. On the first line `left`/`right` move between the method and the
-URL. `down` (or `j`) from either goes to the tab bar, where `left`/`right`
+with `>`. A request opens with the focus on its URL, the text changed most
+(on the target, for gRPC). On the first line `left`/`right` move between the
+method and the URL. `down` (or `j`) from either goes to the tab bar, where `left`/`right`
 change tab, going round at the ends, and the bottom line shows `←/→ tabs`.
 `down` again, or `enter`, goes into the tab, and `up`/`down` (or `k`/`j`)
 move between its rows. `up` from the first row is the tab bar again, and
@@ -437,12 +438,14 @@ followed (one that leads nowhere says `broken link` and cannot be opened).
 `right` enters a directory, `left` or `backspace` goes to its parent, and
 `enter` on a file chooses it: its full path goes into the cell, and the
 browser closes. `esc` closes it with nothing changed. Names that start with
-a dot are hidden until `H` is pressed; `H` again hides them.
+a dot are hidden until `H` is pressed; `H` again hides them, and while they
+are shown a line under the list says so.
 
 The browser starts in the directory of the path already in the cell when
 that path is absolute and its directory exists, otherwise in your home
 directory, or the directory pigeon was started in when there is none. A
-directory that cannot be read shows why; `left` still goes back.
+directory that cannot be read shows why (the title has its path); `left`
+still goes back.
 
 `i` types the path instead, as in any other field. That is the way to enter
 a path with a `{{variable}}` in it, or one relative to the directory pigeon
