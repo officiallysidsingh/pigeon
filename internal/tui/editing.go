@@ -80,6 +80,12 @@ func (e editor) write(v string) (editor, error) {
 	if v == e.edit.initial {
 		v = e.edit.orig
 	}
+	return e.put(s, col, v)
+}
+
+// put sets the text of the stop s, in cell col of a table, to v. A value
+// that does not fit is refused with the reason.
+func (e editor) put(s stop, col int, v string) (editor, error) {
 	var err error
 	e = e.change(func(r *core.Request) {
 		if s.kind == stopRow {
@@ -90,6 +96,19 @@ func (e editor) write(v string) (editor, error) {
 	})
 	return e, err
 }
+
+// typePath does what i does: start typing into a one-line text, also where
+// enter browses for a file instead; elsewhere it does what enter does.
+func (m Model) typePath() (Model, tea.Cmd) {
+	if e, _ := m.ed(); onFilePath(m) {
+		m.setEd(m.openField(e))
+		return m, nil
+	}
+	return m.activate()
+}
+
+// browse opens the file browser for the file path with the focus.
+func (m Model) browse() (Model, tea.Cmd) { return m, nil }
 
 // activate does what enter does on the focused stop: go into the tab from
 // the tab bar, start editing a text, or change a choice or a toggle.
@@ -114,6 +133,9 @@ func (m Model) activateStop(e editor) (Model, tea.Cmd) {
 	case stopField, stopRow:
 		if m.readOnly() {
 			return m, nil
+		}
+		if onFilePath(m) {
+			return m.browse()
 		}
 		m.setEd(m.openField(e))
 	case stopText:

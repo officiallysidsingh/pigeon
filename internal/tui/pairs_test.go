@@ -173,7 +173,7 @@ func TestFormAndMultipartTables(t *testing.T) {
 
 	m = press(t, m, "up", "right")
 	assert.Equal(t, core.BodyMultipart, work(m).REST.Body.Type)
-	m = press(t, m, "down", "a", "n", "enter", "right", "right", "enter")
+	m = press(t, m, "down", "a", "n", "enter", "right", "right", "i")
 	m = typeText(t, m, "/tmp/a.png")
 	m = press(t, m, "enter", "right", "space")
 	assert.Equal(t, []core.Part{{Name: "n", File: "/tmp/a.png"}}, work(m).REST.Body.Parts)
@@ -186,7 +186,7 @@ func TestFormAndMultipartTables(t *testing.T) {
 
 	m = press(t, m, "up", "right")
 	assert.Equal(t, core.BodyFile, work(m).REST.Body.Type)
-	m = press(t, m, "down", "enter")
+	m = press(t, m, "down", "i")
 	m = typeText(t, m, "body.json")
 	m = press(t, m, "enter")
 	assert.Equal(t, "body.json", work(m).REST.Body.File)
@@ -683,13 +683,13 @@ func TestTabWalksEveryTable(t *testing.T) {
 			row, col int
 			rows     int
 		}{
-			{"back from the first cell", join([]string{"up", "up", "enter", "shift+tab"}), 0, 0, 3},
-			{"on from the first cell", join([]string{"up", "up", "enter", "tab"}), 1 / cols, 1 % cols, 3},
-			{"back from a middle row", join([]string{"up", "enter", "shift+tab"}), 0, last, 3},
-			{"on from a middle row", join([]string{"up"}, end, []string{"enter", "tab"}), 2, 0, 3},
-			{"back from the last row", join([]string{"enter", "shift+tab"}), 1, last, 3},
-			{"on from the last row", join(end, []string{"enter", "tab"}), 3, 0, 4},
-			{"back from a row tab added", join(end, []string{"enter", "tab", "shift+tab"}), 2, last, 3},
+			{"back from the first cell", join([]string{"up", "up", "i", "shift+tab"}), 0, 0, 3},
+			{"on from the first cell", join([]string{"up", "up", "i", "tab"}), 1 / cols, 1 % cols, 3},
+			{"back from a middle row", join([]string{"up", "i", "shift+tab"}), 0, last, 3},
+			{"on from a middle row", join([]string{"up"}, end, []string{"i", "tab"}), 2, 0, 3},
+			{"back from the last row", join([]string{"i", "shift+tab"}), 1, last, 3},
+			{"on from the last row", join(end, []string{"i", "tab"}), 3, 0, 4},
+			{"back from a row tab added", join(end, []string{"i", "tab", "shift+tab"}), 2, last, 3},
 			{"back from a row a added", join([]string{"a", "shift+tab"}), 2, last, 3},
 			{"on from a row added in the middle", join([]string{"up", "up", "a"}, repeat("tab", cols)), 1, 0, 3},
 			{"back from a row added in the middle", join([]string{"up", "up", "a", "shift+tab"}), 0, last, 3},

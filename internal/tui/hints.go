@@ -94,15 +94,15 @@ func openHint(m Model) string {
 // checkbox, changes a choice, and edits anything else.
 func activateHint(m Model) string {
 	s, _ := focusedStop(m)
-	switch s.kind {
-	case stopTabs:
+	switch {
+	case s.kind == stopTabs:
 		return "open"
-	case stopMethod:
+	case s.kind == stopMethod, s.kind == stopChoice:
 		return "change"
-	case stopToggle:
+	case s.kind == stopToggle:
 		return "toggle"
-	case stopChoice:
-		return "change"
+	case onFilePath(m):
+		return "browse"
 	}
 	return "edit"
 }
@@ -215,6 +215,18 @@ func offTabBar(m Model) bool { return requestShown(m) && !onTabBar(m) }
 func onHeadLine(m Model) bool {
 	e, ok := m.ed()
 	return ok && e.focus < headStops
+}
+
+// onFilePath reports whether the focus is on the path of a file, of a
+// request that can be changed: the file of a file body, or the File cell of
+// a multipart part. There enter browses for the file and i types its path.
+func onFilePath(m Model) bool {
+	e, ok := m.ed()
+	if !ok || !editable(m) {
+		return false
+	}
+	s := e.at()
+	return s.what == wBodyFile || (s.kind == stopRow && s.what == wParts && e.col == 2)
 }
 
 // onTable reports whether the focus is on a table that can be changed: on

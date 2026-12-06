@@ -65,7 +65,8 @@ const (
 	actRowDown     = "move to the row below; to the tab bar from the first line"
 	actTabPrev     = "previous tab"
 	actTabNext     = "next tab"
-	actActivate    = "edit the field, pick the method, or change the setting"
+	actActivate    = "edit the field, pick the method, browse for a file, or change the setting"
+	actType        = "type into the field, also where enter browses for a file; elsewhere as enter"
 	actSpace       = "toggle the row or setting; pick the method"
 	actLeft        = "left on the first line; previous tab on the tab bar; previous choice or cell"
 	actRight       = "right on the first line; next tab on the tab bar; next choice or cell"
@@ -172,7 +173,8 @@ var Keys = []KeyBinding{
 	{Keys: []string{"down", "j"}, Pane: paneRequest, Action: actRowDown},
 	{Keys: []string{"["}, Pane: paneRequest, Action: actTabPrev},
 	{Keys: []string{"]"}, Pane: paneRequest, Action: actTabNext, Hint: "tabs", HintKeys: "[ ]", Rank: 50, When: offTabBar},
-	{Keys: []string{"enter", "i"}, Pane: paneRequest, Action: actActivate, Hint: "edit", Rank: 20, When: canActivate, HintIn: activateHint},
+	{Keys: []string{"enter"}, Pane: paneRequest, Action: actActivate, Hint: "edit", Rank: 20, When: canActivate, HintIn: activateHint},
+	{Keys: []string{"i"}, Pane: paneRequest, Action: actType, Hint: "type", Rank: 21, When: onFilePath},
 	{Keys: []string{"space"}, Pane: paneRequest, Action: actSpace, Hint: "on/off", Rank: 32, When: onMarkedRow},
 	{Keys: []string{"left"}, Pane: paneRequest, Action: actLeft, Hint: "move", HintKeys: "←/→", Rank: 50, When: onHeadLine},
 	{Keys: []string{"right"}, Pane: paneRequest, Action: actRight, Hint: "tabs", HintKeys: "←/→", Rank: 50, When: onTabBar},
@@ -238,6 +240,7 @@ var actions = map[string]handler{
 	actTabPrev:     func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.turn(-1) }) },
 	actTabNext:     func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.turn(1) }) },
 	actActivate:    Model.activate,
+	actType:        Model.typePath,
 	actSpace:       Model.space,
 	actLeft:        func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.side(-1) }) },
 	actRight:       func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.side(1) }) },
