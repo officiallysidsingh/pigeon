@@ -21,12 +21,18 @@ const (
 	maxSidebar = 40
 )
 
+// roomyHeight is the window height from which the panes are drawn roomy:
+// with blank lines around their parts. A shorter window keeps every line
+// for content.
+const roomyHeight = 30
+
 // Rect is a rectangle of terminal cells.
 type Rect struct{ X, Y, W, H int }
 
 // Layout is where every part of the interface goes in a window.
 type Layout struct {
 	TooSmall                                   bool
+	Roomy                                      bool // the window is high enough for blank lines around the parts of a pane
 	Sidebar, Request, Response, Header, Footer Rect
 }
 
@@ -41,6 +47,7 @@ func ComputeLayout(width, height int, expanded bool) Layout {
 	}
 	body := height - 2
 	l := Layout{
+		Roomy:  height >= roomyHeight,
 		Header: Rect{X: 0, Y: 0, W: width, H: 1},
 		Footer: Rect{X: 0, Y: height - 1, W: width, H: 1},
 	}

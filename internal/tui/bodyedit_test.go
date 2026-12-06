@@ -57,7 +57,7 @@ func TestBodyTextArea(t *testing.T) {
 	m := openREST(t, f, "orders-api/create-order")
 	m = press(t, m, "down", "down", "down", "i")
 	assert.True(t, m.typing())
-	assertCursorAfter(t, m, "│>one", "│>")
+	assertCursorAfter(t, m, "│ >one", "│ >")
 
 	// up and down move between lines; q and the pane keys type
 	m = press(t, m, "down", "end")
@@ -215,7 +215,7 @@ func TestVeryLongBodyIsEditedOutside(t *testing.T) {
 	m = press(t, m, "down", "down", "down", "enter")
 	assert.False(t, m.typing())
 	assert.Contains(t, footer(m), "too long to edit here; ctrl+o opens your editor")
-	assert.Len(t, paneLines(m), 12)
+	assert.Len(t, rawPaneLines(m), 12)
 }
 
 func TestAreaRoundTripDecidesEditability(t *testing.T) {

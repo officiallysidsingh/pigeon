@@ -423,7 +423,7 @@ func TestKeyFor(t *testing.T) {
 // stream finishes.
 func TestHeadLineNamesTheSendKeyOnlyWhenItSends(t *testing.T) {
 	head := func(m Model) string {
-		return cut(lines(m)[m.layout.Request.Y+1], m.layout.Request.X+1, m.layout.Request.X+m.layout.Request.W-1)
+		return cut(lines(m)[paneRow(m, 0)], m.layout.Request.X+1, m.layout.Request.X+m.layout.Request.W-1)
 	}
 	open := openREST(t, sampleFake(), "orders-api/create-order")
 	assert.True(t, strings.HasSuffix(head(open), " ctrl+s send "), head(open))

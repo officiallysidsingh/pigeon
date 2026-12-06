@@ -25,8 +25,37 @@ func openREST(t *testing.T, f *fakeBackend, ref store.Ref) Model {
 	return m
 }
 
-// paneLines is the request pane's text, one row each.
-func paneLines(m Model) []string { return strings.Split(requestPane(m), "\n") }
+// rawPaneLines is the request pane's text, one row each, as drawn.
+func rawPaneLines(m Model) []string { return strings.Split(requestPane(m), "\n") }
+
+// paneLines is what the request pane says, one row each: its text without
+// the margin and without the blank lines a roomy pane puts around the first
+// line and the tabs. The first row is the first line, the second the tabs
+// and the rest the tab's content, whatever the window's height.
+// TestRequestPaneRoomy and TestRequestPaneCompactKeepsSevenRows check where
+// those rows are drawn.
+func paneLines(m Model) []string {
+	rows := rawPaneLines(m)
+	if _, ok := m.ed(); !ok || m.open.err != nil {
+		return rows
+	}
+	var out []string
+	for i, r := range rows {
+		if m.layout.Roomy && (i == 0 || i == 2 || i == 4) {
+			continue
+		}
+		out = append(out, ansi.Cut(r, margin, max(displayWidth(r), margin)))
+	}
+	return out
+}
+
+// paneRow is the row of the screen that row i of paneLines is drawn on.
+func paneRow(m Model, i int) int {
+	if i < 2 {
+		return m.layout.Request.Y + 1 + m.spaced(i)
+	}
+	return m.layout.Request.Y + 1 + m.paneContent() + i - 2
+}
 
 // work is the open request's working copy.
 func work(m Model) core.Request { return m.open.ed.work }
@@ -37,7 +66,7 @@ func TestOpenRequestPopulatesEditor(t *testing.T) {
 	assert.Equal(t, f.reqs["orders-api/create-order"], work(m))
 	assert.Equal(t, f.reqs["orders-api/create-order"], m.open.ed.saved)
 	rows := paneLines(m)
-	assert.Equal(t, ">‹ POST › https://example.test/orders"+strings.Repeat(" ", 24)+"ctrl+s send", rows[0])
+	assert.Equal(t, ">‹ POST › https://example.test/orders"+strings.Repeat(" ", 23)+"ctrl+s send", rows[0])
 	assert.Equal(t, "[Body]  Params   Headers   Auth   Settings", rows[1])
 	assert.Equal(t, " Type             none", rows[2])
 	assert.Contains(t, lines(m)[1], "▶ Request · Create order")
@@ -211,7 +240,7 @@ func TestVariablesColoured(t *testing.T) {
 	f.collections["orders-api"] = core.Collection{Variables: []core.Variable{{Name: "base"}}}
 	m := start(t, Options{Backend: f}, 100, 30)
 	m = press(t, selectRef(t, m, "orders-api/list-orders"), "enter")
-	row := lines(m)[2]
+	row := lines(m)[paneRow(m, 0)]
 	assert.Contains(t, row, rgb(Mocha.Flamingo)+"m{{base}}")
 	assert.NotContains(t, row, rgb(Mocha.Flamingo)+"m/orders")
 }
@@ -265,7 +294,7 @@ const (
 func TestEmptyURLShowsAPlaceholder(t *testing.T) {
 	f := draftFake()
 	m := openREST(t, f, "orders-api/draft")
-	assert.Equal(t, ">‹ GET ›  "+urlPlaceholder+strings.Repeat(" ", 4)+"ctrl+s send", paneLines(m)[0])
+	assert.Equal(t, ">‹ GET ›  "+urlPlaceholder+strings.Repeat(" ", 3)+"ctrl+s send", paneLines(m)[0])
 	assert.Empty(t, work(m).REST.URL, "the placeholder is not the value")
 	assert.False(t, m.modified())
 
@@ -295,7 +324,7 @@ func TestEmptyURLShowsAPlaceholder(t *testing.T) {
 func TestEmptyTargetShowsAPlaceholder(t *testing.T) {
 	f := draftFake()
 	m := openREST(t, f, "go-notify/blank")
-	assert.Equal(t, ">"+targetPlaceholder+strings.Repeat(" ", 15)+"pick a method ctrl+s send", paneLines(m)[0])
+	assert.Equal(t, ">"+targetPlaceholder+strings.Repeat(" ", 14)+"pick a method ctrl+s send", paneLines(m)[0])
 	assert.Empty(t, work(m).GRPC.Target)
 	assert.False(t, m.modified())
 
@@ -381,4 +410,50 @@ func TestACommandLeavingABadTimeoutPutsItBack(t *testing.T) {
 	assert.False(t, after.editing())
 	assert.Equal(t, 5*time.Second, work(after).GRPC.Timeout)
 	assert.Contains(t, footer(after), "Not a duration. Examples: 30s, 2m, 500ms")
+}
+
+func TestRequestPaneCompactKeepsSevenRows(t *testing.T) {
+	m := start(t, Options{Backend: sampleFake(), NoColor: true}, 80, 24)
+	m = press(t, selectRef(t, m, "orders-api/create-order"), "enter", "tab")
+	assert.Equal(t, 7, m.contentHeight())
+	rows := rawPaneLines(m)
+	assert.True(t, strings.HasPrefix(rows[0], " >"), rows[0])
+	assert.Contains(t, rows[0], "https://example.test/orders")
+	assert.Contains(t, rows[1], "Params")
+	assert.Contains(t, rows[2], "Type")
+}
+
+func TestRequestPaneRoomy(t *testing.T) {
+	m := openREST(t, sampleFake(), "orders-api/create-order")
+	rows := rawPaneLines(m)
+	assert.Empty(t, rows[0])
+	assert.True(t, strings.HasPrefix(rows[1], " >"), rows[1])
+	assert.Contains(t, rows[1], "https://example.test/orders")
+	assert.Empty(t, rows[2])
+	assert.Contains(t, rows[3], "Params")
+	assert.Empty(t, rows[4])
+	assert.Contains(t, rows[5], "Type")
+	assert.Equal(t, 7, m.contentHeight())
+}
+
+func TestRoomyCursorFollowsTheField(t *testing.T) {
+	m := openREST(t, sampleFake(), "orders-api/list-orders")
+	m = press(t, m, "down", "enter")
+	assertCursorAfter(t, m, "https://example.test/orders", "https://example.test/orders")
+	assert.Equal(t, m.layout.Request.Y+2, m.View().Cursor.Y)
+}
+
+func TestResizeAcrossRoomyWhileEditingTheBody(t *testing.T) {
+	m := openREST(t, sampleFake(), "orders-api/create-order")
+	m = press(t, m, "down", "down", "right", "down", "enter")
+	require.True(t, m.open.ed.edit.multi)
+	m = typeText(t, m, "{}")
+	for _, h := range []int{24, 30} {
+		m = send(t, m, tea.WindowSizeMsg{Width: 100, Height: h}).m
+		e := m.open.ed
+		require.True(t, e.edit.multi, "height %d", h)
+		_, y, _ := m.place(e, e.edit.at, 0)
+		assert.Equal(t, m.layout.Request.H-2-y, e.edit.area.ta.Height(), "height %d", h)
+		assertCursorAfter(t, m, "{}", "{}")
+	}
 }

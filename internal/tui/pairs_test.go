@@ -131,7 +131,7 @@ func TestHeadersHighlightVariables(t *testing.T) {
 	f.collections["orders-api"] = core.Collection{Variables: []core.Variable{{Name: "token"}}}
 	m := start(t, Options{Backend: f}, 100, 30)
 	m = press(t, selectRef(t, m, "orders-api/list-orders"), "enter", "tab", "]", "]")
-	assert.Contains(t, lines(m)[5], rgb(Mocha.Flamingo)+"m{{token}}")
+	assert.Contains(t, lines(m)[paneRow(m, 3)], rgb(Mocha.Flamingo)+"m{{token}}")
 }
 
 func TestLongTablesScroll(t *testing.T) {
@@ -147,9 +147,9 @@ func TestLongTablesScroll(t *testing.T) {
 		m = press(t, m, "down")
 	}
 	rows := paneLines(m)
-	require.Len(t, rows, 12)
-	assert.Equal(t, pairRow(true, "H14", "", 0), rows[11])
-	assert.Equal(t, pairRow(true, "H05", "", -1), rows[2])
+	require.Len(t, rows, 9)
+	assert.Equal(t, pairRow(true, "H14", "", 0), rows[8])
+	assert.Equal(t, pairRow(true, "H08", "", -1), rows[2])
 
 	// editing a cell down there puts the cursor in it
 	m = press(t, m, "enter", "end")
@@ -775,7 +775,7 @@ func TestRowWithNoNameSaysItIsNotSent(t *testing.T) {
 	// a part with only a file, and dimmed where there is colour
 	p := press(t, onTableOf(t, false, []string{"down", "down", "right", "down"}), "a", "tab", "tab")
 	p = press(t, typeText(t, p, "f.txt"), "enter")
-	assert.Contains(t, strings.Join(paneLines(p), "\n"), " [x]  no name, not s… ", "cut to the narrower cell")
+	assert.Contains(t, strings.Join(paneLines(p), "\n"), " [x]  no name, not … ", "cut to the narrower cell")
 	assert.Equal(t, []core.Part{{File: "f.txt", Enabled: true}}, work(p).REST.Body.Parts)
 	c := start(t, Options{Backend: sampleFake()}, 100, 30)
 	c = press(t, selectRef(t, c, "orders-api/create-order"), "enter", "tab", "]", "down", "down", "a", "tab")

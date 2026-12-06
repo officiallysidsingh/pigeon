@@ -12,15 +12,32 @@ import (
 
 // The request pane's geometry, in cells from the left inside its border:
 // every element has a one-cell gutter before it, which shows > when the
-// element has the focus.
+// element has the focus. All of it is drawn after a margin.
 const (
-	methodX     = 1          // the method, after its gutter
-	methodW     = 7          // as wide as OPTIONS
-	urlX        = 10         // the URL, after the method, a space and its gutter
-	labelW      = 16         // as wide as Follow redirects
-	valueX      = labelW + 2 // a labelled row's value
-	paneContent = 2          // the first content line, after the first line and the tabs
+	margin  = 1          // the blank cells before everything in the pane
+	methodX = 1          // the method, after its gutter
+	methodW = 7          // as wide as OPTIONS
+	urlX    = 10         // the URL, after the method, a space and its gutter
+	labelW  = 16         // as wide as Follow redirects
+	valueX  = labelW + 2 // a labelled row's value
 )
+
+// headY, tabsY and paneContent are the rows of the first line, of the tabs
+// and of the first content line inside the pane. A roomy pane has a blank
+// line before each of them.
+func (m Model) headY() int { return m.spaced(0) }
+
+func (m Model) tabsY() int { return m.spaced(1) }
+
+func (m Model) paneContent() int { return m.spaced(2) }
+
+// spaced is the row of the part of the pane that n parts come before.
+func (m Model) spaced(n int) int {
+	if m.layout.Roomy {
+		return 2*n + 1
+	}
+	return n
+}
 
 // sendLabel names the key that sends, at the end of the first line, and
 // headSpare is what the first line takes besides the URL.
@@ -73,19 +90,24 @@ func (e editor) height(s stop) int {
 func (e editor) contentLines() int { return e.lineOf(len(e.stops())) }
 
 // place is where the stop s, in cell col of a table, is drawn: its x, its
-// row inside the pane, and its width, w being the pane's inside width.
+// row inside the pane, and its width.
 func (m Model) place(e editor, s stop, col int) (x, y, width int) {
-	w := m.layout.Request.W - 2
+	x, y, width = m.placeIn(e, s, col, m.layout.Request.W-2-margin)
+	return x + margin, y, width
+}
+
+// placeIn is place inside the margin, where the pane is w cells wide.
+func (m Model) placeIn(e editor, s stop, col, w int) (x, y, width int) {
 	switch s.what {
 	case wMethod:
-		return methodX, 0, methodW
+		return methodX, m.headY(), methodW
 	case wURL:
-		return urlX, 0, w - headSpare
+		return urlX, m.headY(), w - headSpare
 	case wTarget:
 		tw, _ := grpcHead(e.work, w)
-		return 1, 0, tw
+		return 1, m.headY(), tw
 	}
-	y = paneContent + e.lineOf(m.stopIndex(e, s)) - e.offset
+	y = m.paneContent() + e.lineOf(m.stopIndex(e, s)) - e.offset
 	if headed(s) {
 		y++
 	}
@@ -110,7 +132,7 @@ func (m Model) areaHeight(e editor) int {
 }
 
 // contentHeight is how many content lines the request pane shows.
-func (m Model) contentHeight() int { return m.layout.Request.H - 2 - paneContent }
+func (m Model) contentHeight() int { return m.layout.Request.H - 2 - m.paneContent() }
 
 // syncEditor keeps the focused stop in view and fits the widget being
 // edited to where it is drawn.
@@ -132,19 +154,28 @@ func (m *Model) syncEditor() {
 }
 
 // editorBody is the request pane's content for e, w cells wide and h
-// high.
+// high: the first line, the tabs and the active tab's content, after the
+// margin, with a blank line before each when the pane is roomy.
 func (m Model) editorBody(e editor, w, h int) []string {
 	if m.focus != PaneRequest {
 		e.focus = -1 // nothing is marked in a pane without focus
 	}
-	out := []string{m.headLine(e, w), m.tabBar(e)}
+	w -= margin
 	stops := e.stops()
 	var content []string
 	for i := headStops; i < len(stops); i++ {
 		content = append(content, m.stopLines(e, i, w)...)
 	}
-	end := min(e.offset+h-paneContent, len(content))
-	return append(out, content[min(e.offset, end):end]...)
+	end := min(e.offset+h-m.paneContent(), len(content))
+	out := make([]string, m.paneContent(), h)
+	out[m.headY()], out[m.tabsY()] = m.headLine(e, w), m.tabBar(e)
+	out = append(out, content[min(e.offset, end):end]...)
+	for i, l := range out {
+		if l != "" {
+			out[i] = strings.Repeat(" ", margin) + l
+		}
+	}
+	return out
 }
 
 // headLine is the first line: the method and the URL, or the target and

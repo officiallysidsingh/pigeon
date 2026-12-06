@@ -34,7 +34,7 @@ func TestGRPCEditorPopulates(t *testing.T) {
 	m := openREST(t, f, notifyRef)
 	assert.Equal(t, f.reqs[notifyRef], work(m))
 	rows := paneLines(m)
-	assert.Equal(t, ">localhost:50051"+strings.Repeat(" ", 21)+"notify.v1.Notifier/Send ctrl+s send", rows[0])
+	assert.Equal(t, ">localhost:50051"+strings.Repeat(" ", 20)+"notify.v1.Notifier/Send ctrl+s send", rows[0])
 	assert.Equal(t, "[Message]  Metadata   Auth   Settings", rows[1])
 	assert.Equal(t, " Empty. Press enter to type.", rows[2])
 	assert.Contains(t, lines(m)[1], "▶ Request · Notify")
@@ -55,16 +55,16 @@ func TestGRPCEditorPopulates(t *testing.T) {
 
 func TestGRPCHeadWithoutAMethod(t *testing.T) {
 	m := openREST(t, withNotify(func(r *core.Request) { r.GRPC.Service, r.GRPC.Method = "", "" }), notifyRef)
-	assert.Equal(t, ">localhost:50051"+strings.Repeat(" ", 31)+"pick a method ctrl+s send", paneLines(m)[0])
+	assert.Equal(t, ">localhost:50051"+strings.Repeat(" ", 30)+"pick a method ctrl+s send", paneLines(m)[0])
 	// the method takes no typing and no choice
 	m = press(t, m, "down", "space", "left", "right")
 	assert.False(t, m.typing())
 	assert.False(t, m.modified())
-	assert.Equal(t, " localhost:50051"+strings.Repeat(" ", 30)+">pick a method ctrl+s send", paneLines(m)[0])
+	assert.Equal(t, " localhost:50051"+strings.Repeat(" ", 29)+">pick a method ctrl+s send", paneLines(m)[0])
 
 	c := start(t, Options{Backend: withNotify(func(r *core.Request) { r.GRPC.Service = "" })}, 100, 30)
 	c = press(t, selectRef(t, c, notifyRef), "enter")
-	assert.Contains(t, lines(c)[2], rgb(Mocha.Overlay2)+"mpick a method", "pick a method is dimmed")
+	assert.Contains(t, lines(c)[paneRow(c, 0)], rgb(Mocha.Overlay2)+"mpick a method", "pick a method is dimmed")
 }
 
 func TestGRPCMethodNameStaysVisible(t *testing.T) {
@@ -72,11 +72,11 @@ func TestGRPCMethodNameStaysVisible(t *testing.T) {
 	m := start(t, Options{Backend: withNotify(func(r *core.Request) { r.GRPC.Service = service }), NoColor: true}, 80, 24)
 	m = press(t, selectRef(t, m, notifyRef), "enter", "tab")
 	row := paneLines(m)[0]
-	assert.Equal(t, ">localhost:50051  …tificationService/Send ctrl+s send", row)
+	assert.Equal(t, ">localhost:500…  …tificationService/Send ctrl+s send", row)
 
 	c := start(t, Options{Backend: sampleFake()}, 100, 30)
 	c = press(t, selectRef(t, c, notifyRef), "enter")
-	assert.Contains(t, lines(c)[2], rgb(Mocha.Sapphire)+"mnotify.v1.Notifier/Send", "the method is sapphire")
+	assert.Contains(t, lines(c)[paneRow(c, 0)], rgb(Mocha.Sapphire)+"mnotify.v1.Notifier/Send", "the method is sapphire")
 }
 
 func TestGRPCEditTarget(t *testing.T) {
@@ -115,13 +115,13 @@ func TestGRPCMessageTab(t *testing.T) {
 func TestGRPCMessageColoured(t *testing.T) {
 	m := start(t, Options{Backend: withNotify(func(r *core.Request) { r.GRPC.Message = `{"to": "x"}` })}, 100, 30)
 	m = press(t, selectRef(t, m, notifyRef), "enter")
-	assert.Contains(t, lines(m)[4], rgb(Mocha.Green)+`m"x"`, "strings are green")
+	assert.Contains(t, lines(m)[paneRow(m, 2)], rgb(Mocha.Green)+`m"x"`, "strings are green")
 
 	// a very large message is shown as it is
 	big := `{"to": "` + strings.Repeat("x", maxDisplayMessage) + `"}`
 	m = start(t, Options{Backend: withNotify(func(r *core.Request) { r.GRPC.Message = big })}, 100, 30)
 	m = press(t, selectRef(t, m, notifyRef), "enter")
-	assert.NotContains(t, lines(m)[4], rgb(Mocha.Green))
+	assert.NotContains(t, lines(m)[paneRow(m, 2)], rgb(Mocha.Green)+`m"x`)
 }
 
 func TestGRPCMessageInTheExternalEditor(t *testing.T) {
@@ -217,8 +217,7 @@ func TestGRPCSettingsTab(t *testing.T) {
 		"      b.proto",
 		" Import paths",
 		"     >api",
-		" Timeout          none for streams, 30s for unary",
-	}, paneLines(m)[2:])
+	}, paneLines(m)[2:], "the timeout is below what a roomy pane of 14 rows shows")
 	m = press(t, m, "up", "x")
 	assert.Equal(t, []string{"{{protos}}/notify.proto"}, work(m).GRPC.Discovery.ProtoFiles)
 
