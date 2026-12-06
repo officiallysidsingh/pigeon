@@ -112,7 +112,7 @@ func TestCustomOpensTheMethodField(t *testing.T) {
 }
 
 func TestMethodListDoesNotOpenInAHistoryEntry(t *testing.T) {
-	m := press(t, viewing(t, historyFake()), "tab")
+	m := press(t, viewing(t, historyFake()), "tab", "left")
 	s, _ := focusedStop(m)
 	require.Equal(t, stopMethod, s.kind)
 	for _, key := range []string{"enter", "i", "space"} {
@@ -158,4 +158,17 @@ func TestTypingAMethodKeepsTheFirstLineInPlace(t *testing.T) {
 	assert.Equal(t, col(m), col(typing), "the URL does not move")
 	assert.Equal(t, displayWidth(paneLines(m)[0]), displayWidth(paneLines(typing)[0]))
 	assert.NotContains(t, paneLines(typing)[0], "▾")
+}
+
+func TestMethodListIsANarrowBox(t *testing.T) {
+	m := press(t, onMethod(t), "enter")
+	assert.Equal(t, methodListWidth, m.dialogBoxWidth())
+	var top string
+	for _, line := range strings.Split(view(m), "\n") {
+		if i := strings.Index(line, "┌─ Method "); i >= 0 {
+			top = line[i : strings.Index(line, "┐")+len("┐")]
+		}
+	}
+	assert.Equal(t, 40, displayWidth(top), "the box is as wide as its hints need, not a full dialog")
+	assert.Contains(t, view(m), "↑/↓ choose · enter pick · esc close", "and the hints are still on one line")
 }

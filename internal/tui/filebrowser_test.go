@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -345,16 +346,50 @@ func TestBrowserTitleIsCutFromTheLeft(t *testing.T) {
 	assert.LessOrEqual(t, displayWidth(title), 72-4)
 }
 
-func TestBrowserInColour(t *testing.T) {
-	tree(t)
+// colourBrowser is the browser open in colour, in a w by h window, on the
+// path of a file body.
+func colourBrowser(t *testing.T, w, h int) Model {
+	t.Helper()
 	f := sampleFake()
 	r := f.reqs["orders-api/list-orders"]
 	r.REST.Body = core.Body{Type: core.BodyFile}
 	f.reqs["orders-api/list-orders"] = r
-	m := start(t, Options{Backend: f}, 100, 30)
-	m = press(t, selectRef(t, m, "orders-api/list-orders"), "enter", "tab", "down", "down", "down", "enter", "down")
+	m := start(t, Options{Backend: f}, w, h)
+	m = press(t, selectRef(t, m, "orders-api/list-orders"), "enter", "tab")
+	for s, _ := focusedStop(m); s.what != wBodyFile; s, _ = focusedStop(m) {
+		m = press(t, m, "down")
+	}
+	m = press(t, m, "enter")
 	browserOf(t, m)
+	return m
+}
+
+func TestBrowserInColour(t *testing.T) {
+	tree(t)
+	m := press(t, colourBrowser(t, 100, 30), "down")
 	assert.Contains(t, view(m), m.st.key.Render("docs/"), "a directory is in the key colour")
+}
+
+func TestBrowserCellsHaveABackground(t *testing.T) {
+	home := tree(t)
+	require.NoError(t, os.Mkdir(filepath.Join(home, "empty"), 0o755))
+	for _, size := range [][2]int{{80, 24}, {100, 30}} {
+		m := colourBrowser(t, size[0], size[1])
+		reading := m
+		d := browserOf(t, m)
+		d.loading = true
+		reading = reading.keepDialog(d)
+		for name, m := range map[string]Model{
+			"list":       m,
+			"dotfiles":   press(t, m, "H"),
+			"unreadable": press(t, markOn(t, m, "locked"), "enter"),
+			"empty":      press(t, markOn(t, m, "empty"), "enter"),
+			"broken":     press(t, markOn(t, m, "broken"), "enter"),
+			"reading":    reading,
+		} {
+			assertPainted(t, fmt.Sprintf("browser, %s %v", name, size), m, size[0], size[1])
+		}
+	}
 }
 
 func TestGoldenFileBrowser(t *testing.T) {
@@ -387,4 +422,28 @@ func TestBrowserPathsAreAbsolute(t *testing.T) {
 	home := tree(t)
 	assert.Equal(t, home, readDir(1, "", false).dir, "even with nowhere to start")
 	assert.Equal(t, filepath.Join(home, "docs"), readDir(1, "docs", false).dir)
+}
+
+func TestBrowserSaysWhenDotfilesAreShown(t *testing.T) {
+	tree(t)
+	m, _ := browsing(t, onFileBody(t, ""))
+	assert.NotContains(t, view(m), dotfilesText)
+	m = press(t, m, "H")
+	assert.Contains(t, view(m), dotfilesText)
+	assert.Contains(t, view(press(t, markOn(t, m, "docs"), "enter")), dotfilesText, "in the next directory too")
+	assert.NotContains(t, view(press(t, m, "H")), dotfilesText)
+}
+
+func TestBrowserReadErrorLeavesThePathToTheTitle(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads every directory")
+	}
+	home := tree(t)
+	m, _ := browsing(t, onFileBody(t, ""))
+	m = press(t, markOn(t, m, "locked"), "enter")
+	d := browserOf(t, m)
+	_, body := d.view(m.st, 72)
+	assert.Equal(t, " Cannot read this directory: permission denied", body[1])
+	assert.NotContains(t, strings.Join(body, "\n"), home, "the path is in the title only")
+	assert.Equal(t, "it broke", readError(errors.New("it broke")), "any other error is said as it is")
 }

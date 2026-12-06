@@ -400,7 +400,7 @@ func TestHistoryEntryHasNoSendHint(t *testing.T) {
 		assert.NotContains(t, v, "send", name)
 		assert.NotContains(t, v, "ctrl+s", name)
 	}
-	assert.Equal(t, ">POST       https://api.test/orders", paneLines(req)[0], "nothing after the address")
+	assert.Equal(t, " POST      >https://api.test/orders", paneLines(req)[0], "nothing after the address")
 
 	// narrower, what goes last is not o or H
 	narrow := press(t, start(t, Options{Backend: f, NoColor: true}, 80, 24), "H", "enter", "tab")

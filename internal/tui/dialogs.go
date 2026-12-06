@@ -217,7 +217,8 @@ const (
 	fullWidth   = 1 << 16
 )
 
-// wideDialog is a dialog that asks for a box wider than dialogWidth.
+// wideDialog is a dialog that asks for a box of its own width, not
+// dialogWidth.
 type wideDialog interface{ boxWidth() int }
 
 // dialogBoxWidth is how wide the dialog box is in the window: what it asks

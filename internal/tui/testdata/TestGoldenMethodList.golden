@@ -3,19 +3,19 @@
 │  ▾ go-notify         ││ >POST ▾     https://example.test/orders  ctrl+s send │
 │    gRPC Notify       ││  [Body]  Params   Headers   Auth   Settings          │
 │  ▾ orders-api        ││  Type             none                               │
-│    ▾ v1   ┌─ Method ─────────────────────────────────────────────┐           │
-│      GET  │                                                      │           │
-│    GET  Li│   GET                                                │           │
-│>   POST Cr│   POST                                               │           │
-│           │ > PUT                                                │           │
-│           │   PATCH                                              │           │
-│           │   DELETE                                             │───────────┘
-│           │   HEAD                                               │───────────┐
-│           │   OPTIONS                                            │           │
-│           │   Custom…                                            │           │
-│           │                                                      │           │
-│           │ ↑/↓ choose · enter pick · esc close                  │           │
-│           └──────────────────────────────────────────────────────┘           │
+│    ▾ v1           ┌─ Method ─────────────────────────────┐                   │
+│      GET  Get orde│                                      │                   │
+│    GET  List order│   GET                                │                   │
+│>   POST Create ord│   POST                               │                   │
+│                   │ > PUT                                │                   │
+│                   │   PATCH                              │                   │
+│                   │   DELETE                             │───────────────────┘
+│                   │   HEAD                               │───────────────────┐
+│                   │   OPTIONS                            │                   │
+│                   │   Custom…                            │                   │
+│                   │                                      │                   │
+│                   │ ↑/↓ choose · enter pick · esc close  │                   │
+│                   └──────────────────────────────────────┘                   │
 │                      ││                                                      │
 │                      ││                                                      │
 │                      ││                                                      │

@@ -2,6 +2,8 @@ package tui
 
 import (
 	"cmp"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -25,8 +27,22 @@ const (
 	browserWidth = 76
 )
 
-// brokenText is said of a link that leads nowhere.
-const brokenText = "broken link"
+// brokenText is said of a link that leads nowhere, and dotfilesText under
+// the list while the names that start with a dot are shown.
+const (
+	brokenText   = "broken link"
+	dotfilesText = "Showing names that start with a dot (H hides them)."
+)
+
+// readError says why a directory could not be read, without its path:
+// that is the browser's title.
+func readError(err error) string {
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		return "Cannot read this directory: " + pe.Err.Error()
+	}
+	return err.Error()
+}
 
 // fileEntry is one entry of a directory, links followed.
 type fileEntry struct {
@@ -251,6 +267,9 @@ func (fileBrowser) boxWidth() int { return browserWidth }
 // a directory ends with a slash and a file has its size.
 func (d fileBrowser) view(st styles, w int) (string, []string) {
 	body := append([]string{""}, d.list(st, w)...)
+	if d.hidden && !d.loading {
+		body = append(body, "", " "+st.dim.Render(dotfilesText))
+	}
 	title := "Choose a file"
 	if d.dir != "" {
 		title = truncateLeft(clean(d.dir), w-4)
@@ -265,7 +284,7 @@ func (d fileBrowser) list(st styles, w int) []string {
 		return []string{" " + st.dim.Render("Reading…")}
 	case d.err != nil:
 		var out []string
-		for _, l := range wrapWords(clean(d.err.Error()), w-1) {
+		for _, l := range wrapWords(clean(readError(d.err)), w-1) {
 			out = append(out, " "+st.err.Render(l))
 		}
 		return out

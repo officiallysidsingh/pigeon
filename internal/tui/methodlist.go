@@ -12,6 +12,10 @@ import (
 // method's field, for a method the list does not have.
 const customLabel = "Custom…"
 
+// methodListWidth is the width of the method's list: its hints on one
+// line, and no wider.
+const methodListWidth = 40
+
 // methodList picks the method of the REST request shown: the usual
 // methods, the request's own when it is not one of them, then Custom….
 type methodList struct {
@@ -90,6 +94,8 @@ func (d methodList) view(st styles, w int) (string, []string) {
 	}
 	return "Method", append(body, "", hintLine(st, "method", " · "))
 }
+
+func (methodList) boxWidth() int { return methodListWidth }
 
 func (methodList) typing() bool { return false }
 
