@@ -66,7 +66,7 @@ func TestOpenRequestPopulatesEditor(t *testing.T) {
 	assert.Equal(t, f.reqs["orders-api/create-order"], work(m))
 	assert.Equal(t, f.reqs["orders-api/create-order"], m.open.ed.saved)
 	rows := paneLines(m)
-	assert.Equal(t, ">‹ POST › https://example.test/orders"+strings.Repeat(" ", 23)+"ctrl+s send", rows[0])
+	assert.Equal(t, ">POST     https://example.test/orders"+strings.Repeat(" ", 23)+"ctrl+s send", rows[0])
 	assert.Equal(t, " [Body]  Params   Headers   Auth   Settings", rows[1])
 	assert.Equal(t, " Type             none", rows[2])
 	assert.Contains(t, lines(m)[1], "▶ Request · Create order")
@@ -82,32 +82,9 @@ func TestRequestPaneKeysWithNothingOpen(t *testing.T) {
 	}
 }
 
-func TestMethodCycle(t *testing.T) {
-	m := openREST(t, sampleFake(), "orders-api/list-orders")
-	m = press(t, m, "right")
-	assert.Equal(t, "POST", work(m).REST.Method)
-	m = press(t, m, "right", "right", "right", "right", "right")
-	assert.Equal(t, "OPTIONS", work(m).REST.Method)
-	m = press(t, m, "right")
-	assert.Equal(t, "GET", work(m).REST.Method)
-	m = press(t, m, "left")
-	assert.Equal(t, "OPTIONS", work(m).REST.Method)
-	assert.True(t, strings.HasPrefix(paneLines(m)[0], ">‹OPTIONS›"), paneLines(m)[0])
-
-	// a method typed by hand is kept, and cycling from it starts over
-	m = press(t, m, "enter", "ctrl+u")
-	m = typeText(t, m, "PROPFIND")
-	m = press(t, m, "enter")
-	assert.Equal(t, "PROPFIND", work(m).REST.Method)
-	m = press(t, m, "right")
-	assert.Equal(t, "GET", work(m).REST.Method)
-	m = press(t, m, "enter", "ctrl+u", "enter", "left")
-	assert.Equal(t, "GET", work(m).REST.Method)
-}
-
 func TestEditURL(t *testing.T) {
 	m := openREST(t, sampleFake(), "orders-api/list-orders")
-	m = press(t, m, "down")
+	m = press(t, m, "right")
 	assert.Contains(t, paneLines(m)[0], " >https://example.test/orders")
 	assert.Nil(t, m.View().Cursor)
 
@@ -155,7 +132,7 @@ func TestEditingAFieldBackKeepsTheOriginal(t *testing.T) {
 	r.REST.URL = "https://x.test/\tq"
 	f.reqs["orders-api/list-orders"] = r
 	m := openREST(t, f, "orders-api/list-orders")
-	m = press(t, m, "down", "enter", "end")
+	m = press(t, m, "right", "enter", "end")
 	assert.Equal(t, "https://x.test/\tq", work(m).REST.URL, "moving the cursor changes nothing")
 	m = typeText(t, m, "z")
 	assert.Equal(t, `https://x.test/\tqz`, work(m).REST.URL)
@@ -224,7 +201,7 @@ func TestSettingsTab(t *testing.T) {
 func TestFocusStaysInsideThePane(t *testing.T) {
 	m := openREST(t, sampleFake(), "orders-api/list-orders")
 	m = press(t, m, "up", "k")
-	assert.True(t, strings.HasPrefix(paneLines(m)[0], ">‹ GET ›"))
+	assert.True(t, strings.HasPrefix(paneLines(m)[0], ">GET      https://"), paneLines(m)[0])
 	m = press(t, m, "j", "j", "j", "j")
 	assert.Equal(t, ">Type             ‹ none ›", paneLines(m)[2])
 	// the method takes no space
@@ -269,7 +246,7 @@ func TestRequestPaneFits(t *testing.T) {
 
 func TestEditorFollowsTheWindow(t *testing.T) {
 	m := openREST(t, sampleFake(), "orders-api/list-orders")
-	m = press(t, m, "down", "enter")
+	m = press(t, m, "right", "enter")
 	m = send(t, m, tea.WindowSizeMsg{Width: 80, Height: 24}).m
 	assertCursorAfter(t, m, "https://example.test/orders", "https://example.test/orders")
 	assert.Equal(t, 80, displayWidth(lines(m)[1]))
@@ -294,7 +271,7 @@ const (
 func TestEmptyURLShowsAPlaceholder(t *testing.T) {
 	f := draftFake()
 	m := openREST(t, f, "orders-api/draft")
-	assert.Equal(t, ">‹ GET ›  "+urlPlaceholder+strings.Repeat(" ", 3)+"ctrl+s send", paneLines(m)[0])
+	assert.Equal(t, ">GET      "+urlPlaceholder+strings.Repeat(" ", 3)+"ctrl+s send", paneLines(m)[0])
 	assert.Empty(t, work(m).REST.URL, "the placeholder is not the value")
 	assert.False(t, m.modified())
 
@@ -303,7 +280,7 @@ func TestEmptyURLShowsAPlaceholder(t *testing.T) {
 
 	// while the empty field is edited the placeholder stays, dimmed, behind
 	// the cursor, and goes with the first character
-	m = press(t, m, "down", "enter")
+	m = press(t, m, "right", "enter")
 	require.True(t, m.typing())
 	assert.Contains(t, paneLines(m)[0], urlPlaceholder)
 	assert.Empty(t, work(m).REST.URL)
@@ -315,7 +292,7 @@ func TestEmptyURLShowsAPlaceholder(t *testing.T) {
 	assert.False(t, m.modified())
 
 	// it is never saved, and goes once there is a value
-	press(t, m, "up", "right", "ctrl+s")
+	press(t, typeText(t, press(t, m, "left", "enter", "ctrl+u"), "POST"), "enter", "ctrl+s")
 	assert.Equal(t, "POST", f.reqs["orders-api/draft"].REST.Method, "the draft was saved")
 	assert.Empty(t, f.reqs["orders-api/draft"].REST.URL)
 	assert.NotContains(t, requestPane(openREST(t, sampleFake(), "orders-api/create-order")), "Enter a URL")
@@ -438,7 +415,7 @@ func TestRequestPaneRoomy(t *testing.T) {
 
 func TestRoomyCursorFollowsTheField(t *testing.T) {
 	m := openREST(t, sampleFake(), "orders-api/list-orders")
-	m = press(t, m, "down", "enter")
+	m = press(t, m, "right", "enter")
 	assertCursorAfter(t, m, "https://example.test/orders", "https://example.test/orders")
 	assert.Equal(t, m.layout.Request.Y+2, m.View().Cursor.Y)
 }

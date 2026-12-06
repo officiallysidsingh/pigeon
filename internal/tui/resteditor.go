@@ -5,8 +5,6 @@ import (
 	"strconv"
 	"strings"
 
-	"charm.land/lipgloss/v2"
-
 	"github.com/officiallysidsingh/pigeon/internal/core"
 )
 
@@ -67,7 +65,7 @@ func (st styles) element(s string, focused bool) string {
 // line are on line 0.
 func (e editor) lineOf(i int) int {
 	stops, n := e.stops(), 0
-	for j := headStops; j < i; j++ {
+	for j := rowStops; j < i; j++ {
 		n += e.height(stops[j])
 	}
 	return n
@@ -163,7 +161,7 @@ func (m Model) editorBody(e editor, w, h int) []string {
 	w -= margin
 	stops := e.stops()
 	var content []string
-	for i := headStops; i < len(stops); i++ {
+	for i := rowStops; i < len(stops); i++ {
 		content = append(content, m.stopLines(e, i, w)...)
 	}
 	end := min(e.offset+h-m.paneContent(), len(content))
@@ -196,30 +194,14 @@ func (m Model) headLine(e editor, w int) string {
 }
 
 // restHead is the method and the URL of the first line of a REST request,
-// w cells wide. The method with the focus is drawn as a choice, between
-// arrows, where it can be changed with left and right: it then takes the
-// two blank cells before the URL as well.
+// w cells wide.
 func (m Model) restHead(e editor, w int) string {
 	if e.grpc() {
 		return ""
 	}
 	method := e.work.REST.Method
-	look := m.st.method(method)
 	url := m.cell(e, 1, fit(m.headText(e, wURL), w-headSpare))
-	if e.focus != 0 || e.edit.on || m.viewingHistory() {
-		return m.cell(e, 0, fit(look.Render(clean(method)), methodW)) + " " + gutter(e.focus == 1) + url
-	}
-	return m.st.element(fit(methodChoice(look, clean(method)), methodW+2), true) + url
-}
-
-// methodChoice is method between the arrows of a choice, in its colour,
-// with a space each side when the method's column has room for them and
-// cut to what is left of it otherwise.
-func methodChoice(look lipgloss.Style, method string) string {
-	if displayWidth(method)+4 <= methodW+2 {
-		return "‹ " + look.Render(method) + " ›"
-	}
-	return "‹" + look.Render(truncate(method, methodW)) + "›"
+	return m.cell(e, 0, fit(m.st.method(method).Render(clean(method)), methodW)) + " " + gutter(e.focus == 1) + url
 }
 
 // headText is the text of w, the URL or the target, as the first line
@@ -250,7 +232,7 @@ func (m Model) tabBar(e editor, w int) string {
 	for t, spec := range tabs {
 		labels[t] = tabLabel(e.work, spec)
 	}
-	return m.tabLine(labels, int(e.tab), false, w)
+	return m.tabLine(labels, int(e.tab), e.focus == tabsStop, w)
 }
 
 // tabLabel is the label of the tab spec: its name, with the number of

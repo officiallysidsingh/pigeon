@@ -67,8 +67,8 @@ const (
 	actTabNext     = "next tab"
 	actActivate    = "edit the field, or change the setting"
 	actSpace       = "toggle the row or setting"
-	actLeft        = "previous method or choice; the cell to the left"
-	actRight       = "next method or choice; the cell to the right"
+	actLeft        = "left on the first line; previous tab on the tab bar; previous choice or cell"
+	actRight       = "right on the first line; next tab on the tab bar; next choice or cell"
 	actAddRow      = "add a row below and edit its name"
 	actDelRow      = "delete the row"
 	actUndoRow     = "put back the row just deleted"
@@ -170,11 +170,11 @@ var Keys = []KeyBinding{
 	{Keys: []string{"up", "k"}, Pane: paneRequest, Action: actRowUp},
 	{Keys: []string{"down", "j"}, Pane: paneRequest, Action: actRowDown},
 	{Keys: []string{"["}, Pane: paneRequest, Action: actTabPrev},
-	{Keys: []string{"]"}, Pane: paneRequest, Action: actTabNext, Hint: "tabs", HintKeys: "[ ]", Rank: 50, When: requestShown},
+	{Keys: []string{"]"}, Pane: paneRequest, Action: actTabNext, Hint: "tabs", HintKeys: "[ ]", Rank: 50, When: offTabBar},
 	{Keys: []string{"enter", "i"}, Pane: paneRequest, Action: actActivate, Hint: "edit", Rank: 20, When: canActivate, HintIn: activateHint},
 	{Keys: []string{"space"}, Pane: paneRequest, Action: actSpace, Hint: "on/off", Rank: 32, When: onMarkedRow},
-	{Keys: []string{"left"}, Pane: paneRequest, Action: actLeft},
-	{Keys: []string{"right"}, Pane: paneRequest, Action: actRight},
+	{Keys: []string{"left"}, Pane: paneRequest, Action: actLeft, Hint: "move", HintKeys: "←/→", Rank: 50, When: onHeadLine},
+	{Keys: []string{"right"}, Pane: paneRequest, Action: actRight, Hint: "tabs", HintKeys: "←/→", Rank: 50, When: onTabBar},
 	{Keys: []string{"a"}, Pane: paneRequest, Action: actAddRow, Hint: "add", Rank: 30, When: onTable},
 	{Keys: []string{"x"}, Pane: paneRequest, Action: actDelRow, Hint: "remove", Rank: 31, When: onTableRow},
 	{Keys: []string{"u"}, Pane: paneRequest, Action: actUndoRow, Hint: "undo", Rank: 33, When: canUndoRow},

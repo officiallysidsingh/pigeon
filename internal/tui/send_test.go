@@ -159,7 +159,7 @@ func TestSendWhileEditing(t *testing.T) {
 	f := sampleFake()
 	f.result = created()
 	m := openREST(t, f, "orders-api/create-order")
-	m = press(t, m, "down", "enter", "end")
+	m = press(t, m, "right", "enter", "end")
 	m = typeText(t, m, "/2")
 	m = press(t, m, "ctrl+s")
 	assert.True(t, m.typing(), "still editing")

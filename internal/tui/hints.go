@@ -95,6 +95,8 @@ func openHint(m Model) string {
 func activateHint(m Model) string {
 	s, _ := focusedStop(m)
 	switch s.kind {
+	case stopTabs:
+		return "open"
 	case stopToggle:
 		return "toggle"
 	case stopChoice:
@@ -185,12 +187,32 @@ func focusedStop(m Model) (stop, bool) {
 func canActivate(m Model) bool {
 	s, ok := focusedStop(m)
 	switch {
+	case ok && s.kind == stopTabs:
+		return true
 	case !ok || m.viewingHistory() || s.kind == stopEmpty:
 		return false
 	case m.streaming():
 		return s.kind == stopText
 	}
 	return true
+}
+
+// onTabBar reports whether the focus is on the request pane's tab bar, where
+// left and right change tab.
+func onTabBar(m Model) bool {
+	s, ok := focusedStop(m)
+	return ok && s.kind == stopTabs
+}
+
+// offTabBar reports whether a request is shown with the focus elsewhere
+// than on its tab bar: where the tabs are hinted by their keys of anywhere.
+func offTabBar(m Model) bool { return requestShown(m) && !onTabBar(m) }
+
+// onHeadLine reports whether the focus is on the first line of the request
+// pane, where left and right move between its two stops.
+func onHeadLine(m Model) bool {
+	e, ok := m.ed()
+	return ok && e.focus < headStops
 }
 
 // onTable reports whether the focus is on a table that can be changed: on

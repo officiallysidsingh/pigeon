@@ -47,6 +47,7 @@ const (
 	stopEmpty                  // an empty table, where a adds the first row
 	stopText                   // the body's text, edited in a text area
 	stopPick                   // the gRPC method, picked from those discovered
+	stopTabs                   // the tab bar, where left and right change tab
 )
 
 // stop is one place the focus can be in the request pane.
@@ -60,6 +61,13 @@ type stop struct {
 // the target and the gRPC method.
 const headStops = 2
 
+// tabsStop is the stop of the tab bar, after those of the first line, and
+// rowStops the first stop of the active tab, after it.
+const (
+	tabsStop = headStops
+	rowStops = tabsStop + 1
+)
+
 // editor is the state of the request pane for an open request: the
 // request as last loaded or saved, the working copy being edited, and
 // where the focus is.
@@ -67,6 +75,7 @@ type editor struct {
 	saved, work core.Request
 	tab         tab
 	focus       int // index into stops
+	head        int // the stop of the first line that last had the focus
 	col         int // the cell, in a table
 	offset      int // the first content line shown
 	edit        editing
@@ -92,12 +101,13 @@ func (e editor) tabs() []tabSpec {
 }
 
 // stops lists every place the focus can go, in order: the two stops of the
-// first line, then the rows of the active tab.
+// first line, the tab bar, then the rows of the active tab.
 func (e editor) stops() []stop {
 	out := []stop{{kind: stopField, what: wMethod}, {kind: stopField, what: wURL}}
 	if e.grpc() {
 		out = []stop{{kind: stopField, what: wTarget}, {kind: stopPick, what: wRPC}}
 	}
+	out = append(out, stop{kind: stopTabs, what: wTabs})
 	return append(out, e.tabs()[e.tab].stops(e.work)...)
 }
 
@@ -169,11 +179,22 @@ func (e editor) fix() editor {
 	return e
 }
 
-// move moves the focus n stops, staying inside the pane. In a table the
-// cell stays the same.
+// move does what up (n = -1) or down (n = 1) does: it moves the focus a
+// stop, staying inside the pane. The two stops of the first line are side
+// by side, so down from either goes to the tab bar and up from the tab bar
+// comes back to the one left. In a table the cell stays the same.
 func (e editor) move(n int) editor {
-	if i := e.focus + n; i >= 0 && i < len(e.stops()) {
-		e.focus, e.revealed = i, false
+	to := e.focus + n
+	switch {
+	case e.focus < headStops && n > 0:
+		e.head, to = e.focus, tabsStop
+	case e.focus < headStops:
+		to = e.focus
+	case to < tabsStop:
+		to = e.head
+	}
+	if to < len(e.stops()) && to != e.focus {
+		e.focus, e.revealed = to, false
 	}
 	if s := e.at(); s.kind == stopRow {
 		return e.moveCell(0)
@@ -181,20 +202,26 @@ func (e editor) move(n int) editor {
 	return e
 }
 
+// across moves the focus between the two stops of the first line.
+func (e editor) across(n int) editor {
+	e.focus = max(min(e.focus+n, headStops-1), 0)
+	return e
+}
+
 // turn shows the tab n places away. Focus in a tab goes to the first row
-// of the new one; on the first line it stays. A row deleted in the tab
-// left can no longer be put back.
+// of the new one; on the first line and on the tab bar it stays. A row
+// deleted in the tab left can no longer be put back.
 func (e editor) turn(n int) editor {
 	count := tab(len(e.tabs()))
 	e.tab = (e.tab + tab(n) + count) % count
-	if e.focus >= headStops {
-		e.focus, e.col, e.revealed = headStops, 0, false
+	if e.focus >= rowStops {
+		e.focus, e.col, e.revealed = rowStops, 0, false
 	}
 	e.offset, e.undo = 0, nil
 	return e
 }
 
-// cycle changes the focused choice, or the method, by n values. The
+// cycle changes the focused choice by n values. The
 // tables shown may change with it, so a deleted row can no longer be put
 // back.
 func (e editor) cycle(n int) editor {
@@ -227,10 +254,16 @@ func (e editor) space() editor {
 	return e.flip()
 }
 
-// side does what left (n = -1) or right (n = 1) does: move between the
-// cells of a table, or cycle the method or a choice.
+// side does what left (n = -1) or right (n = 1) does: move along the first
+// line, change tab on the tab bar, move between the cells of a table, or
+// change a choice.
 func (e editor) side(n int) editor {
-	if e.at().kind == stopRow {
+	switch {
+	case e.focus < headStops:
+		return e.across(n)
+	case e.focus == tabsStop:
+		return e.turn(n)
+	case e.at().kind == stopRow:
 		return e.moveCell(n)
 	}
 	return e.cycle(n)

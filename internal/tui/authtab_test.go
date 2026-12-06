@@ -127,27 +127,21 @@ func TestFocusedChoiceHasArrows(t *testing.T) {
 	assert.Contains(t, ansi.Strip(requestPane(colour)), ">Type             ‹ none ›")
 }
 
-func TestFocusedMethodHasArrows(t *testing.T) {
+// TestMethodIsDrawnWithoutArrows checks the method on the first line: left
+// and right move along the line and no longer change it, so it has no
+// arrows around it.
+func TestMethodIsDrawnWithoutArrows(t *testing.T) {
 	m := openREST(t, sampleFake(), "orders-api/create-order")
 	head := func(m Model) string { return cut(paneLines(m)[0], 0, 28) }
-	assert.Equal(t, ">‹ POST › https://example.te", head(m))
-	assert.Equal(t, " POST    >https://example.te", head(press(t, m, "down")), "not focused")
+	assert.Equal(t, ">POST     https://example.te", head(m))
+	assert.Equal(t, " POST    >https://example.te", head(press(t, m, "right")), "not focused")
 	assert.Equal(t, " POST     https://example.te", head(press(t, m, "tab")), "nor in a pane without the focus")
-	assert.Equal(t, ">‹ PUT ›  https://example.te", head(press(t, m, "right")))
-	assert.Equal(t, ">‹ PATCH ›https://example.te", head(press(t, m, "right", "right")))
-	assert.Equal(t, ">‹DELETE› https://example.te", head(press(t, m, "right", "right", "right")), "a long one has no room for the spaces")
-	for range 5 {
-		m = press(t, m, "right")
-	}
-	assert.Equal(t, ">‹OPTIONS›https://example.te", head(m))
 	for i, r := range lines(m) {
 		assert.Equal(t, 100, displayWidth(r), "row %d", i)
 	}
 
-	// while it is typed it is a field, as before
-	typing := press(t, m, "enter")
-	assert.NotContains(t, paneLines(typing)[0], "‹")
-	// a method typed that is longer still is cut, arrows kept
-	typing = press(t, typeText(t, press(t, typing, "ctrl+u"), "PROPFINDER"), "enter")
-	assert.True(t, strings.HasPrefix(paneLines(typing)[0], ">‹PROPFI…›https://"), paneLines(typing)[0])
+	// a method typed that is longer than its column is cut
+	typing := press(t, typeText(t, press(t, m, "enter", "ctrl+u"), "PROPFINDER"), "enter")
+	assert.True(t, strings.HasPrefix(paneLines(typing)[0], ">PROPFI…  https://"), paneLines(typing)[0])
+	assert.Equal(t, "PROPFINDER", work(typing).REST.Method)
 }

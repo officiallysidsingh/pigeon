@@ -88,7 +88,7 @@ func TestAddRowFromAnywhereOnATableTab(t *testing.T) {
 	// from the URL line, a row goes to the end of the table
 	m = press(t, m, "a")
 	m = typeText(t, m, "X-Two")
-	m = press(t, m, "enter", "up", "up")
+	m = press(t, m, "enter", "up", "up", "up", "up", "right")
 	assert.Equal(t, stop{kind: stopField, what: wURL}, m.open.ed.at())
 	m = press(t, m, "a")
 	m = typeText(t, m, "X-Three")
@@ -103,7 +103,7 @@ func TestAddRowFromAnywhereOnATableTab(t *testing.T) {
 func TestAddKeyStillTypesInAField(t *testing.T) {
 	f := sampleFake()
 	m := openREST(t, f, "orders-api/list-orders")
-	m = press(t, m, "]", "]", "down", "enter") // editing the URL
+	m = press(t, m, "]", "]", "right", "enter") // editing the URL
 	m = typeText(t, m, "a")
 	assert.True(t, m.typing())
 	assert.Empty(t, work(m).REST.Headers)
@@ -567,7 +567,7 @@ func TestTabOutsideEditingStillChangesPane(t *testing.T) {
 	assert.Equal(t, PaneSidebar, press(t, m, "shift+tab").focus)
 
 	// in a field that is not a cell neither key does anything
-	u := press(t, openREST(t, sampleFake(), "orders-api/create-order"), "down", "enter")
+	u := press(t, openREST(t, sampleFake(), "orders-api/create-order"), "right", "enter")
 	for _, k := range []string{"tab", "shift+tab"} {
 		next, cmd := u.Update(keyMsg(k))
 		assert.Nil(t, cmd, k)
