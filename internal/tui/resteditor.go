@@ -15,7 +15,8 @@ const (
 	margin  = 1          // the blank cells before everything in the pane
 	methodX = 1          // the method, after its gutter
 	methodW = 7          // as wide as OPTIONS
-	urlX    = 10         // the URL, after the method, a space and its gutter
+	arrowW  = 2          // the arrow after a method that can be changed, and the cell between them
+	urlX    = 12         // the URL, after the method, its arrow, a space and its gutter
 	labelW  = 16         // as wide as Follow redirects
 	valueX  = labelW + 2 // a labelled row's value
 )
@@ -193,15 +194,29 @@ func (m Model) headLine(e editor, w int) string {
 	return gutter(e.focus == 0) + cells + " " + label + " "
 }
 
-// restHead is the method and the URL of the first line of a REST request,
-// w cells wide.
+// methodArrow follows a method that can be changed: enter lists the others.
+const methodArrow = "▾"
+
+// methodChanges reports whether the method of the request shown can be
+// changed: not in a history entry.
+func (m Model) methodChanges() bool {
+	e, ok := m.ed()
+	return ok && !e.grpc() && editable(m)
+}
+
+// restHead is the method, with its arrow where it can be changed, and the
+// URL of the first line of a REST request, w cells wide.
 func (m Model) restHead(e editor, w int) string {
 	if e.grpc() {
 		return ""
 	}
 	method := e.work.REST.Method
 	url := m.cell(e, 1, fit(m.headText(e, wURL), w-headSpare))
-	return m.cell(e, 0, fit(m.st.method(method).Render(clean(method)), methodW)) + " " + gutter(e.focus == 1) + url
+	label := m.st.method(method).Render(truncate(clean(method), methodW))
+	if m.methodChanges() {
+		label += " " + m.st.dim.Render(methodArrow)
+	}
+	return m.cell(e, 0, fit(label, methodW+arrowW)) + " " + gutter(e.focus == 1) + url
 }
 
 // headText is the text of w, the URL or the target, as the first line

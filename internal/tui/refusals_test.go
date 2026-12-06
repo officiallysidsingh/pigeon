@@ -51,20 +51,17 @@ func TestKeysThatCannotActSayWhy(t *testing.T) {
 func TestSidebarShowsTheUnsavedMethod(t *testing.T) {
 	m := openREST(t, sampleFake(), "orders-api/list-orders")
 	assert.Contains(t, sidebarText(m), "GET  List orders")
-	m = press(t, m, "enter", "ctrl+u")
-	m = press(t, typeText(t, m, "POST"), "enter")
+	m = typeMethod(t, m, "POST")
 	assert.Contains(t, sidebarText(m), "POST ● List orders", "the method typed, before it is saved")
 	assert.NotContains(t, sidebarText(m), "GET  ● List orders")
 	assert.Contains(t, sidebarText(m), "POST Create order", "other rows keep theirs")
 
 	// a method that cannot be drawn as it is typed is made safe
-	m = press(t, m, "enter", "ctrl+u")
-	m = press(t, typeText(t, m, "a\x1bb"), "enter")
+	m = typeMethod(t, m, "a\x1bb")
 	assert.NotContains(t, view(m), "\x1b")
 
 	// the label of the file comes back with the file's method
-	m = press(t, m, "enter", "ctrl+u")
-	m = press(t, typeText(t, m, "GET"), "enter")
+	m = typeMethod(t, m, "GET")
 	assert.Contains(t, sidebarText(m), "GET  List orders")
 
 	// a gRPC request keeps its label

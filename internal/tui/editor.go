@@ -48,6 +48,7 @@ const (
 	stopText                   // the body's text, edited in a text area
 	stopPick                   // the gRPC method, picked from those discovered
 	stopTabs                   // the tab bar, where left and right change tab
+	stopMethod                 // the REST method, picked from a list
 )
 
 // stop is one place the focus can be in the request pane.
@@ -103,7 +104,7 @@ func (e editor) tabs() []tabSpec {
 // stops lists every place the focus can go, in order: the two stops of the
 // first line, the tab bar, then the rows of the active tab.
 func (e editor) stops() []stop {
-	out := []stop{{kind: stopField, what: wMethod}, {kind: stopField, what: wURL}}
+	out := []stop{{kind: stopMethod, what: wMethod}, {kind: stopField, what: wURL}}
 	if e.grpc() {
 		out = []stop{{kind: stopField, what: wTarget}, {kind: stopPick, what: wRPC}}
 	}

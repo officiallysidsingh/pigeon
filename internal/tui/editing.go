@@ -124,6 +124,8 @@ func (m Model) activateStop(e editor) (Model, tea.Cmd) {
 		m.setEd(m.openArea(e))
 	case stopPick:
 		return m.pick()
+	case stopMethod:
+		return m.openMethodList()
 	}
 	return m, nil
 }

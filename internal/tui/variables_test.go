@@ -186,7 +186,7 @@ func TestTypingAsksTheBackendNothing(t *testing.T) {
 	f := varsFake()
 	m := openREST(t, f, listOrders)
 	require.Equal(t, 1, resolverCalls(f))
-	m = press(t, m, "right", "enter", "end")
+	m = press(t, m, "right", "enter", "home")
 	m.st = newStyles(false)
 	for i, r := range "{{q}}{{id}}" {
 		m = press(t, m, string(r))

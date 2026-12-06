@@ -1,7 +1,7 @@
  pigeon                                                                 env: local (ctrl+e)  ? help 
 ┌─ ▶ Collections ───────┐┌─ Request · Get order ───────────────────────────────────────────────────┐
 │  ▾ go-notify          ││                                                                         │
-│    gRPC Notify        ││  GET      https://example.test/orders/1                     ctrl+s send │
+│    gRPC Notify        ││  GET ▾      https://example.test/orders/1                   ctrl+s send │
 │  ▾ orders-api         ││                                                                         │
 │    ▾ v1               ││  [Body]  Params   Headers   Auth   Settings                             │
 │>     GET  Get order   ││                                                                         │

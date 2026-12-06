@@ -133,15 +133,15 @@ func TestFocusedChoiceHasArrows(t *testing.T) {
 func TestMethodIsDrawnWithoutArrows(t *testing.T) {
 	m := openREST(t, sampleFake(), "orders-api/create-order")
 	head := func(m Model) string { return cut(paneLines(m)[0], 0, 28) }
-	assert.Equal(t, ">POST     https://example.te", head(m))
-	assert.Equal(t, " POST    >https://example.te", head(press(t, m, "right")), "not focused")
-	assert.Equal(t, " POST     https://example.te", head(press(t, m, "tab")), "nor in a pane without the focus")
+	assert.Equal(t, ">POST ▾     https://example.", head(m))
+	assert.Equal(t, " POST ▾    >https://example.", head(press(t, m, "right")), "not focused")
+	assert.Equal(t, " POST ▾     https://example.", head(press(t, m, "tab")), "nor in a pane without the focus")
 	for i, r := range lines(m) {
 		assert.Equal(t, 100, displayWidth(r), "row %d", i)
 	}
 
 	// a method typed that is longer than its column is cut
-	typing := press(t, typeText(t, press(t, m, "enter", "ctrl+u"), "PROPFINDER"), "enter")
-	assert.True(t, strings.HasPrefix(paneLines(typing)[0], ">PROPFI…  https://"), paneLines(typing)[0])
+	typing := typeMethod(t, m, "PROPFINDER")
+	assert.True(t, strings.HasPrefix(paneLines(typing)[0], ">PROPFI… ▾  https://"), paneLines(typing)[0])
 	assert.Equal(t, "PROPFINDER", work(typing).REST.Method)
 }
