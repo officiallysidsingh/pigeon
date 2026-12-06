@@ -307,6 +307,30 @@ func canCancel(m Model) bool { return m.resp.sending || m.resp.stream.phase == s
 // hasTabs reports whether the response has more than one tab to turn to.
 func hasTabs(m Model) bool { return m.resp.answered() && len(m.resp.view.pages) > 1 }
 
+// onRespTabs reports whether the focus is on the response's tabs. It is not
+// once they are gone, whatever was left behind.
+func onRespTabs(m Model) bool { return m.resp.onTabs && hasTabs(m) }
+
+// offRespTabs reports whether the response has tabs with the focus
+// elsewhere: where they are hinted by their keys of anywhere.
+func offRespTabs(m Model) bool { return hasTabs(m) && !onRespTabs(m) }
+
+// canPanOrTurn reports whether left and right do something in the response
+// pane: change tab on the tabs, or scroll a cut line sideways.
+func canPanOrTurn(m Model) bool { return onRespTabs(m) || canPan(m) }
+
+// scrollsNow reports whether up and down scroll the response: it has more
+// lines than the pane shows and the focus is not on its tabs.
+func scrollsNow(m Model) bool { return canScroll(m) && !onRespTabs(m) }
+
+// sideHint is what left and right are hinted as there.
+func sideHint(m Model) string {
+	if onRespTabs(m) {
+		return "tabs"
+	}
+	return "sideways"
+}
+
 // canScroll reports whether the response's tab has more lines than the
 // pane shows.
 func canScroll(m Model) bool {

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"charm.land/bubbles/v2/viewport"
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
@@ -31,7 +32,8 @@ type response struct {
 	spec      core.Request
 	cancelled bool
 	view      respView
-	tab       int // the page shown
+	tab       int  // the page shown
+	onTabs    bool // the focus is on the tabs, where left and right change tab
 	stream    streamState
 	search    searchState
 }
@@ -231,6 +233,51 @@ func (m Model) scrollResponse(how string) Model {
 	return m
 }
 
+// responseAtTop reports whether the tab shown is scrolled to its top.
+func (m Model) responseAtTop() bool {
+	if m.resp.stream.phase != streamNone && m.resp.tab == 0 {
+		return m.resp.stream.view.top == 0
+	}
+	return m.resp.view.pages[m.resp.tab].top == 0
+}
+
+// respUp does what up does in the response pane: scroll up, or, from the
+// top of a response that has tabs, go to them.
+func (m Model) respUp() (Model, tea.Cmd) {
+	switch {
+	case onRespTabs(m):
+	case hasTabs(m) && m.responseAtTop():
+		m.resp.onTabs = true
+	default:
+		m = m.scrollResponse("up")
+	}
+	return m, nil
+}
+
+// respDown does what down does there: scroll down, or come back from the
+// tabs to the body.
+func (m Model) respDown() (Model, tea.Cmd) {
+	if onRespTabs(m) {
+		return m.respOpen()
+	}
+	return m.scrollResponse("down"), nil
+}
+
+// respOpen comes back from the tabs to the body.
+func (m Model) respOpen() (Model, tea.Cmd) {
+	m.resp.onTabs = false
+	return m, nil
+}
+
+// respSide does what left (n = -1) or right (n = 1) does there: change tab
+// on the tabs, scroll sideways elsewhere.
+func (m Model) respSide(n int) (Model, tea.Cmd) {
+	if onRespTabs(m) {
+		return m.turnTab(n)
+	}
+	return m.scrollResponse(map[int]string{-1: "left", 1: "right"}[n]), nil
+}
+
 // turnResponse shows the response's tab n places away.
 func (m Model) turnResponse(n int) Model {
 	if m.resp.answered() {
@@ -351,7 +398,7 @@ func (r response) failure() failure {
 
 // responseTabs is the response's tab bar.
 func (m Model) responseTabs() string {
-	return m.tabLine(m.resp.view.labels, m.resp.tab, false, m.layout.Response.W-2)
+	return m.tabLine(m.resp.view.labels, m.resp.tab, m.focus == PaneResponse && onRespTabs(m), m.layout.Response.W-2)
 }
 
 // tabsUnder is the tabs of the response and what is drawn under them: the

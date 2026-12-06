@@ -105,6 +105,8 @@ func hintContexts() []hintContext {
 			m, _ := openStream(t, streamFake("Count", newFakeStream()))
 			return m
 		}, "ctrl+x cancel  z expand  " + tail},
+		{"response, tab bar", func(t *testing.T) Model { return press(t, answered(t), "up") },
+			"enter open  g/G top/end  ←/→ tabs  z expand  w unwrap  / search  y copy  " + tail},
 		{"response", answered, "[ ] tabs  ↑/↓ scroll  g/G top/end  z expand  w unwrap  / search  y copy  " + tail},
 		{"response, zoomed", func(t *testing.T) Model { return press(t, answered(t), "z") },
 			"[ ] tabs  ↑/↓ scroll  g/G top/end  z restore  w unwrap  / search  y copy  " + tail},
