@@ -258,7 +258,9 @@ the pane is the active tab:
 - **Body**: the type (none, json, text, form, multipart or file), then the
   JSON or text in a text area, the form or the multipart parts in a table,
   or the path of the file to send. Changing the type keeps what the other
-  types held.
+  types held. On the path of a file, and on the `File` cell of a multipart
+  part, `enter` opens the file browser and `i` types the path instead (see
+  [Choosing a file](#choosing-a-file)).
 - **Params** and **Headers**: tables of name, value and an enabled mark.
   Two headers are sent without being listed: `User-Agent: pigeon/<version>`
   and `Accept-Encoding: gzip`. An enabled header of the same name replaces
@@ -407,6 +409,45 @@ leave it as it is and the bottom line says
 (or that it is too long). It is shown read-only, with tabs as spaces and
 other special characters made visible as text such as `\x1b`, and it is saved
 byte for byte as it is unless your editor returns different text.
+
+#### Choosing a file
+
+On the path of a file body and on the `File` cell of a multipart part,
+`enter` opens a browser instead of the field:
+
+```
+┌─ /home/u ────────────────────────────────────────────────────────────────┐
+│                                                                          │
+│   docs/                                                                  │
+│ > link-docs/                                                             │
+│   locked/                                                                │
+│   a.txt                                                              3 B │
+│   b.json                                                             2 B │
+│   broken                                                     broken link │
+│   link-a                                                             3 B │
+│                                                                          │
+│ ↑/↓ move · enter open · ← parent · H hidden · esc close                  │
+└──────────────────────────────────────────────────────────────────────────┘
+```
+
+The title is the directory shown, cut from the left when it is long.
+Directories come first and end with `/`; a file has its size, and a link is
+followed (one that leads nowhere says `broken link` and cannot be opened).
+`up`/`down` (or `k`/`j`), `pgup`/`pgdown` and `g`/`G` move. `enter` or
+`right` enters a directory, `left` or `backspace` goes to its parent, and
+`enter` on a file chooses it: its full path goes into the cell, and the
+browser closes. `esc` closes it with nothing changed. Names that start with
+a dot are hidden until `H` is pressed; `H` again hides them.
+
+The browser starts in the directory of the path already in the cell when
+that path is absolute and its directory exists, otherwise in your home
+directory, or the directory pigeon was started in when there is none. A
+directory that cannot be read shows why; `left` still goes back.
+
+`i` types the path instead, as in any other field. That is the way to enter
+a path with a `{{variable}}` in it, or one relative to the directory pigeon
+is started in. A paste on the cell starts typing too. A history entry has no
+browser.
 
 ### Editing a gRPC request
 
@@ -1129,7 +1170,8 @@ Keys of the request pane.
 | `down` / `j` | request | move to the row below; to the tab bar from the first line |
 | `[` | request | previous tab |
 | `]` | request | next tab |
-| `enter` / `i` | request | edit the field, pick the method, or change the setting |
+| `enter` | request | edit the field, pick the method, browse for a file, or change the setting |
+| `i` | request | type into the field, also where enter browses for a file; elsewhere as enter |
 | `space` | request | toggle the row or setting; pick the method |
 | `left` | request | left on the first line; previous tab on the tab bar; previous choice or cell |
 | `right` | request | right on the first line; next tab on the tab bar; next choice or cell |
@@ -1244,6 +1286,14 @@ not listed for a dialog is not used by it.
 | `up` / `down` | Method | choose a method (`k` and `j` work too) |
 | `enter` | Method | pick the method, or type one after `Custom…` |
 | `esc` | Method | close the list, nothing changed |
+| `up` / `down` | Choose a file | move (`k` and `j` work too; `pgup`/`pgdown` a page, `g`/`G` to the first and last) |
+| `enter` | Choose a file | enter the directory, or choose the file (`right` works too) |
+| `left` | Choose a file | go to the parent directory (`backspace` works too) |
+| `H` | Choose a file | show or hide the names that start with a dot |
+| `esc` | Choose a file | close the browser, nothing changed |
+| `esc` | Choose a file (reading) | close the browser |
+| `left` | Choose a file (nothing to list) | go to the parent directory |
+| `esc` | Choose a file (nothing to list) | close the browser |
 | `y` | Delete | delete the item |
 | `n` | Delete | cancel (any other key does too) |
 | `Y` | Delete (not empty) | delete the item and everything in it |
@@ -1345,6 +1395,12 @@ not listed for a dialog is not used by it.
 - **New request (REST or gRPC)**: The REST or gRPC choice (`n`).
 - **Move**: The move dialog (`m`).
 - **Method**: The method list (`enter` on the method of a REST request).
+- **Choose a file**: The file browser (`enter` on the path of a file body or
+  on the `File` cell of a multipart part). Its title is the directory shown.
+- **Choose a file (reading)**: The file browser, while it reads its first
+  directory.
+- **Choose a file (nothing to list)**: The file browser, in a directory that
+  is empty or cannot be read.
 - **Delete**: The delete question (`d`), for a request or an empty collection
   or folder.
 - **Delete (not empty)**: The delete question, for a collection or folder with
