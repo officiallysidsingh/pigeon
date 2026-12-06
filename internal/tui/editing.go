@@ -107,9 +107,6 @@ func (m Model) typePath() (Model, tea.Cmd) {
 	return m.activate()
 }
 
-// browse opens the file browser for the file path with the focus.
-func (m Model) browse() (Model, tea.Cmd) { return m, nil }
-
 // activate does what enter does on the focused stop: go into the tab from
 // the tab bar, start editing a text, or change a choice or a toggle.
 func (m Model) activate() (Model, tea.Cmd) {

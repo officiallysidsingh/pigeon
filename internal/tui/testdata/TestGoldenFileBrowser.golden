@@ -1,0 +1,24 @@
+ pigeon                                              env: none (ctrl+e)  ? help 
+┌─ Collections ────────┐┌─ ▶ Request · List orders ────────────────────────────┐
+│  ▾ go-notify         ││  GET ▾      https://example.test/orders  ctrl+s send │
+│    gRPC Notify       ││  [Body]  Params   Headers   Auth   Settings          │
+│  ▾ orders-api        ││  Type             file                               │
+│    ▾ v1              ││ >File                                                │
+│ ┌─ /home/u ────────────────────────────────────────────────────────────────┐ │
+│>│                                                                          │ │
+│ │   docs/                                                                  │ │
+│ │ > link-docs/                                                             │ │
+│ │   locked/                                                                │ │
+│ │   a.txt                                                              3 B │─┘
+│ │   b.json                                                             2 B │─┐
+│ │   broken                                                     broken link │ │
+│ │   link-a                                                             3 B │ │
+│ │                                                                          │ │
+│ │ ↑/↓ move · enter open · ← parent · H hidden · esc close                  │ │
+│ └──────────────────────────────────────────────────────────────────────────┘ │
+│                      ││                                                      │
+│                      ││                                                      │
+│                      ││                                                      │
+│                      ││                                                      │
+└──────────────────────┘└──────────────────────────────────────────────────────┘
+ ↑/↓ move  enter open  ← parent  H hidden  esc close                            

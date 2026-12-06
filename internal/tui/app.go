@@ -59,6 +59,7 @@ type Model struct {
 	tmpl        methodLookup // the method looked up for a template
 	lookupGen   int          // the number of the last look-up
 	treeGen     int          // the number of the tree shown
+	browseGen   int          // the number of the last listing of the file browser
 	envGen      int          // the number of the last environment picker
 	known       knownVars    // the variables the open request can see
 	settingsGen int          // the number of the last settings dialog
@@ -177,6 +178,8 @@ func (m Model) grpcMsg(msg tea.Msg) (Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case catalogMsg:
 		m = m.gotCatalog(msg)
+	case dirMsg:
+		m = m.gotDir(msg)
 	case templateMsg:
 		m = m.gotTemplate(msg)
 	case methodMsg:
