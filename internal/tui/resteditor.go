@@ -216,7 +216,8 @@ func (m Model) restHead(e editor, w int) string {
 	if m.methodChanges() {
 		label += " " + m.st.dim.Render(methodArrow)
 	}
-	return m.cell(e, 0, fit(label, methodW+arrowW)) + " " + gutter(e.focus == 1) + url
+	// the field a method is typed in is as wide as the method alone
+	return fit(m.cell(e, 0, fit(label, methodW+arrowW)), methodW+arrowW) + " " + gutter(e.focus == 1) + url
 }
 
 // headText is the text of w, the URL or the target, as the first line

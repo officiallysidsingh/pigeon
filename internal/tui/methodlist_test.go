@@ -150,3 +150,12 @@ func TestGoldenMethodList(t *testing.T) {
 	m := send(t, press(t, onMethod(t), "enter", "down"), windowSize(80, 24)).m
 	teatest.RequireEqualOutput(t, []byte(view(m)))
 }
+
+func TestTypingAMethodKeepsTheFirstLineInPlace(t *testing.T) {
+	m := onMethod(t)
+	col := func(m Model) int { return displayWidth(strings.SplitN(paneLines(m)[0], "https://", 2)[0]) }
+	typing := customMethod(t, m)
+	assert.Equal(t, col(m), col(typing), "the URL does not move")
+	assert.Equal(t, displayWidth(paneLines(m)[0]), displayWidth(paneLines(typing)[0]))
+	assert.NotContains(t, paneLines(typing)[0], "▾")
+}
