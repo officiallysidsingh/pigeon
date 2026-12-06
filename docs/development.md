@@ -158,8 +158,10 @@ output rules, but must compile cleanly. Generated code and
 
 ## Continuous integration
 
-`.github/workflows/ci.yaml` runs on pushes to `main` and on pull requests to
-it. Each job maps to a Make target, so a failure reproduces locally.
+`.github/workflows/ci.yaml` runs on pull requests to `main`, and again as
+the first step of a release. It does not run on a push to `main`: a ruleset
+there requires a pull request whose checks passed on an up-to-date branch.
+Each job maps to a Make target, so a failure reproduces locally.
 
 | Job | Runs | Local equivalent |
 | --- | --- | --- |
