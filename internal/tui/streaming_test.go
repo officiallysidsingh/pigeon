@@ -67,6 +67,11 @@ func TestServerStreamAppendsAndFollows(t *testing.T) {
 	assert.Equal(t, []string{"  Messages  [Headers (1)]  Trailers (1)", " h: 1"}, responsePane(press(t, m, "]")))
 	assert.Equal(t, []string{"  Messages   Headers (1)  [Trailers (1)]", " t: 2"}, responsePane(press(t, m, "[")))
 	assert.Equal(t, inPane(entry(20)), responsePane(m)[len(responsePane(m))-4:], "the messages stay")
+
+	assert.False(t, onRespTabs(press(t, m, "up")), "up scrolls the messages before it reaches the tabs")
+	top := press(t, m, "g", "up")
+	assert.True(t, onRespTabs(top), "from their top it goes to the tabs")
+	assert.Equal(t, 1, press(t, top, "right").resp.tab)
 }
 
 // inPane is lines as the response pane shows them, after its gutter.
