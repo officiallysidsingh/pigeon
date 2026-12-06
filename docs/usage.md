@@ -49,13 +49,18 @@ directory that does not exist is created.
 ```
  pigeon                                                                 env: local (ctrl+e)  ? help
 ┌─ ▶ Collections ───────┐┌─ Request · Get order ───────────────────────────────────────────────────┐
-│  ▾ go-notify          ││ GET      https://example.test/orders/1                      ctrl+s send │
-│    gRPC Notify        ││[Body]  Params   Headers   Auth   Settings                               │
-│  ▾ orders-api         ││ Type             none                                                   │
-│    ▾ v1               ││                                                                         │
+│  ▾ go-notify          ││                                                                         │
+│    gRPC Notify        ││  GET      https://example.test/orders/1                     ctrl+s send │
+│  ▾ orders-api         ││                                                                         │
+│    ▾ v1               ││  [Body]  Params   Headers   Auth   Settings                             │
 │>     GET  Get order   ││                                                                         │
-│    GET  List orders   ││                                                                         │
+│    GET  List orders   ││  Type             none                                                  │
 │    POST Create order  ││                                                                         │
+│                       ││                                                                         │
+│                       ││                                                                         │
+│                       ││                                                                         │
+│                       ││                                                                         │
+│                       ││                                                                         │
 │                       │└─────────────────────────────────────────────────────────────────────────┘
 │                       │┌─ Response ──────────────────────────────────────────────────────────────┐
 │                       ││ No response yet.                                                        │
@@ -223,13 +228,16 @@ request does not ask and leaves the stream alone.
 
 ```
 ┌─ Request · Create order ────────────────────────────────────────────────┐
-│ POST     {{base_url}}/v1/orders                             ctrl+s send │
-│[Body]  Params   Headers (2)   Auth   Settings                           │
-│ Type             json                                                   │
-│ {                                                                       │
-│   "item": "book",                                                       │
-│   "qty": 2                                                              │
-│ }                                                                       │
+│                                                                         │
+│  POST     {{base_url}}/v1/orders                            ctrl+s send │
+│                                                                         │
+│  [Body]  Params   Headers (2)   Auth   Settings                         │
+│                                                                         │
+│  Type             json                                                  │
+│  {                                                                      │
+│    "item": "book",                                                      │
+│    "qty": 2                                                             │
+│  }                                                                      │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -238,9 +246,14 @@ that sends the request (it is a reminder, not something to select, and its
 place is blank whenever `ctrl+s` would not send: while a send runs or a stream
 finishes, on a stream that takes no more messages, and in a history entry). A request
 with no URL yet shows `Enter a URL, e.g. https://api.example.com/users` there,
-dimmed, until you type one; it is never saved or sent. The second line holds the
-tabs, where `Params` and `Headers` show how many rows are enabled. `[` and
-`]` change tab. The rest of the pane is the active tab:
+dimmed, until you type one; it is never saved or sent. Below it is the tab
+bar, where `Params` and `Headers` show how many rows are enabled. The active
+tab is bold and underlined; without colour it is in brackets, as the drawings
+here show it. `[` and `]` change tab from anywhere in the pane, and so do
+`left` and `right` on the tab bar (see below). In a window of 30 rows or more
+a blank line stands above the first line, above the tab bar and below it; a
+shorter window leaves them out so that no row of the tab is lost. The rest of
+the pane is the active tab:
 
 - **Body**: the type (none, json, text, form, multipart or file), then the
   JSON or text in a text area, the form or the multipart parts in a table,
@@ -263,8 +276,13 @@ tabs, where `Params` and `Headers` show how many rows are enabled. `[` and
   `Not a duration. Examples: 30s, 2m, 500ms`. Put it right, or press `esc`
   for the timeout it had; until then the request keeps that one.
 
-`up`/`down` (or `k`/`j`) move between the method, the URL and the rows of
-the tab; the row with focus starts with `>`. `enter` or `i` edits the text
+The arrow keys move the focus the way they point, and what has it starts
+with `>`. On the first line `left`/`right` move between the method and the
+URL. `down` (or `j`) from either goes to the tab bar, where `left`/`right`
+change tab, going round at the ends, and the bottom line shows `←/→ tabs`.
+`down` again, or `enter`, goes into the tab, and `up`/`down` (or `k`/`j`)
+move between its rows. `up` from the first row is the tab bar again, and
+`up` from there the place on the first line you left. `enter` or `i` edits the text
 there, with the terminal's cursor in it. In a one-line field (the URL, a
 table cell, a field of a tab) `enter` stops editing and keeps the text, and
 `esc` stops and puts back what the field held when you started, so the
@@ -301,14 +319,11 @@ URL, a table cell, a field of a tab) starts editing it, with the pasted text
 after what is there. Anywhere else a paste with nothing being edited is
 ignored: pasted text never runs a command.
 
-On the method, `left`/`right` cycle through GET, POST, PUT, PATCH, DELETE,
-HEAD and OPTIONS, and `enter` lets you type any other method: any word made
+On the method, `enter` lets you type it: any word made
 of letters, digits and the characters ``! # $ % & ' * + - . ^ _ ` | ~`` is
 sent, in upper case (`purge` is sent as `PURGE`). Spaces and other
-characters are refused with `Not sent: Unsupported method`. While it has
-the focus it reads `‹ GET ›`, as every setting picked from a list does
-(`‹DELETE›` and `‹OPTIONS›`, without the spaces, where there is no room for
-them). On a type or a
+characters are refused with `Not sent: Unsupported method`. `left` and
+`right` do not change it: they move along the first line. On a type or a
 yes/no setting, `enter` or `space` changes it (`left`/`right` too, for a
 type). A table has a dimmed line of headings over its columns, `Name` and
 `Value` (and `File` for the parts of a multipart body); the focus never
@@ -394,10 +409,13 @@ marked `●` and checked the same way.
 
 ```
 ┌─ ▶ Request · Notify ────────────────────────────────────────────────────┐
-│ localhost:50051                     notify.v1.Notifier/Send ctrl+s send │
-│[Message]  Metadata   Auth   Settings                                    │
-│>{                                                                       │
-│   "text": "hello"                                                       │
+│                                                                         │
+│  localhost:50051                    notify.v1.Notifier/Send ctrl+s send │
+│                                                                         │
+│  [Message]  Metadata   Auth   Settings                                  │
+│                                                                         │
+│ >{                                                                      │
+│    "text": "hello"                                                      │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -407,7 +425,8 @@ target yet shows `host:port, e.g. localhost:50051` in its place, dimmed.
 When the pane is too
 narrow the method loses the start of its service, as `…Notifier/Send`, so
 that its own name stays visible. `enter` on the target edits it; `enter` on
-the method opens the picker. The tabs are:
+the method opens the picker. `left`/`right` move between the two, and `down`
+goes to the tab bar, as in a REST request. The tabs are:
 
 - **Message**: the request message as JSON, coloured, in the same text area
   as a REST body and under the same rule: a message the text area cannot hold
@@ -486,7 +505,12 @@ green, 3xx sky, 4xx peach, 5xx red), the time taken and the size, as in
 `201 Created · 48ms · 212 B`. The time is said in the unit that fits it:
 `48ms` below a second, `5.0s` from one second and `1m 05s` from a minute.
 Its tabs are **Body** and **Headers**
-(`[`/`]`); the active tab is the one in brackets. Every new response opens on
+(`[`/`]`); the active tab is bold and underlined, or in brackets without
+colour. `up` from the top of the response moves to the tabs, which then
+start with `>`: there `left`/`right` change tab, going round at the ends,
+and `down` or `enter` comes back to the response. Every other key of the
+pane works from the tabs as well. In a window of 30 rows or more a blank
+line stands under the tabs. Every new response opens on
 its first tab, whichever tab the last one was left on, so that a body or an
 error is never hidden behind the headers:
 
@@ -630,7 +654,8 @@ For a streaming method `ctrl+s` opens a stream (the title says
 
 ```
 ┌─ Response ────────────────────────────────────── streaming · 4 messages ┐
-│[Messages]                                                               │
+│ [Messages]                                                              │
+│                                                                         │
 │ #1  10:00:00.120  ↑                                                     │
 │   {                                                                     │
 │     "text": "hello"                                                     │
@@ -990,11 +1015,16 @@ under the message (cut to the window's width): `y` quits without the edits,
 The question of the environment editor and of the settings is shown the
 same way, with its own keys, `s`, `d` and `esc`.
 
+A window of fewer than 30 rows leaves out the blank lines that a taller one
+puts around the request's first line and tab bar and under the response's
+tabs; everything else is drawn the same.
+
 With `NO_COLOR` set to a non-empty value no colour is used, and the only
 text attributes are those of a search match: reverse video, and underlined too
 for the match in hand. Nothing is shown by colour alone, so the screen reads
 the same: the
-focused pane's title starts with `▶`, the active tab is in brackets, the
+focused pane's title starts with `▶`, the active tab is in brackets (in
+colour it is bold and underlined instead), the
 selected row starts with `>`, and the title of the request pane counts the
 variables that have no value (their underline goes with the colour).
 
@@ -1089,14 +1119,14 @@ Keys of the request pane.
 
 | Keys | Where | Action |
 | --- | --- | --- |
-| `up` / `k` | request | move to the row above |
-| `down` / `j` | request | move to the row below |
+| `up` / `k` | request | move to the row above; to the tab bar from the first row, and on to the first line |
+| `down` / `j` | request | move to the row below; to the tab bar from the first line |
 | `[` | request | previous tab |
 | `]` | request | next tab |
 | `enter` / `i` | request | edit the field, or change the setting |
 | `space` | request | toggle the row or setting |
-| `left` | request | previous method or choice; the cell to the left |
-| `right` | request | next method or choice; the cell to the right |
+| `left` | request | left on the first line; previous tab on the tab bar; previous choice or cell |
+| `right` | request | right on the first line; next tab on the tab bar; next choice or cell |
 | `a` | request | add a row below and edit its name |
 | `x` | request | delete the row |
 | `u` | request | put back the row just deleted |
@@ -1113,16 +1143,17 @@ Keys of the response pane.
 
 | Keys | Where | Action |
 | --- | --- | --- |
-| `up` / `k` | response | scroll up |
-| `down` / `j` | response | scroll down |
+| `up` / `k` | response | scroll up; from the top, go to the tabs |
+| `down` / `j` | response | scroll down; from the tabs, back to the response |
 | `pgup` | response | scroll up a page |
 | `pgdown` | response | scroll down a page |
 | `home` / `g` | response | go to the top |
 | `end` / `G` | response | go to the end |
-| `left` | response | scroll left |
-| `right` | response | scroll right |
+| `left` | response | scroll left; previous tab on the tabs |
+| `right` | response | scroll right; next tab on the tabs |
 | `[` | response | previous response tab |
 | `]` | response | next response tab |
+| `enter` | response | back to the response from its tabs |
 | `z` | response | expand the response to the whole window, or restore it |
 | `w` | response | wrap long lines of the response, or cut them, for this session |
 | `/` | response | search the tab for text; enter keeps the search, esc clears it |

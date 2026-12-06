@@ -30,17 +30,21 @@ environments and history are plain files in one directory.
 ```
  pigeon                                                                 env: local (ctrl+e)  ? help
 ┌─ ▶ Collections ───────┐┌─ Request · Create order ────────────────────────────────────────────────┐
-│  ▾ go-notify          ││ POST     {{base_url}}/v1/orders                             ctrl+s send │
-│    gRPC Notify        ││[Body]  Params   Headers (2)   Auth   Settings                           │
-│  ▾ orders-api         ││ Type             json                                                   │
-│    ▾ v1               ││ {                                                                       │
-│      GET  Get order   ││   "item": "book",                                                       │
-│    GET  List orders   ││   "qty": 2                                                              │
-│>   POST Create order  ││ }                                                                       │
+│  ▾ go-notify          ││                                                                         │
+│    gRPC Notify        ││  POST     {{base_url}}/v1/orders                            ctrl+s send │
+│  ▾ orders-api         ││                                                                         │
+│    ▾ v1               ││  [Body]  Params   Headers (2)   Auth   Settings                         │
+│      GET  Get order   ││                                                                         │
+│    GET  List orders   ││  Type             json                                                  │
+│>   POST Create order  ││  {                                                                      │
+│                       ││    "item": "book",                                                      │
+│                       ││    "qty": 2                                                             │
+│                       ││  }                                                                      │
 │                       ││                                                                         │
 │                       │└─────────────────────────────────────────────────────────────────────────┘
 │                       │┌─ Response ────────────────────────────────── 201 Created · 48ms · 212 B ┐
-│                       ││[Body]  Headers (6)                                                      │
+│                       ││ [Body]  Headers (6)                                                     │
+│                       ││                                                                         │
 │                       ││ {                                                                       │
 │                       ││   "id": "ord_81f2",                                                     │
 │                       ││   "status": "pending"                                                   │
