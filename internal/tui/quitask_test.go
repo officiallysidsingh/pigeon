@@ -31,6 +31,8 @@ func TestQuitAsksFirst(t *testing.T) {
 	assert.Contains(t, v, "Quit pigeon?")
 	assert.Contains(t, v, "y quit   n stay")
 	assert.Equal(t, " y quit  n stay", trimRight(footer(m)))
+	assert.False(t, m.typing(), "its keys are answers, not text")
+	assert.Nil(t, m.View().Cursor)
 }
 
 func TestQuitQuestionAnswers(t *testing.T) {
