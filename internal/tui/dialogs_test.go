@@ -359,19 +359,19 @@ func TestLetterKeysIgnoredWhileEditing(t *testing.T) {
 	assert.Equal(t, PaneSidebar, m.focus)
 	assert.False(t, m.help)
 	assert.Equal(t, store.Ref("go-notify"), m.sel)
-	assert.True(t, send(t, m, keyMsg("ctrl+c")).quit)
+	assert.True(t, confirmQuit(t, m, "ctrl+c").quit)
 
 	// a window too small ignores q while a field is being edited
 	small := send(t, m, tea.WindowSizeMsg{Width: 60, Height: 20}).m
 	assert.False(t, send(t, small, keyMsg("q")).quit)
-	assert.True(t, send(t, send(t, plain(t, f), tea.WindowSizeMsg{Width: 60, Height: 20}).m, keyMsg("q")).quit)
+	assert.True(t, confirmQuit(t, send(t, plain(t, f), tea.WindowSizeMsg{Width: 60, Height: 20}).m, "q").quit)
 	filtering := send(t, press(t, plain(t, f), "/"), tea.WindowSizeMsg{Width: 60, Height: 20}).m
 	assert.False(t, send(t, filtering, keyMsg("q")).quit)
 	for _, k := range []string{"n", "m", "d"} {
 		m := press(t, selectRef(t, plain(t, f), "orders-api/list-orders"), k)
 		require.NotNil(t, m.dlg)
 		small := send(t, m, tea.WindowSizeMsg{Width: 60, Height: 20}).m
-		assert.True(t, send(t, small, keyMsg("q")).quit, "%s dialog", k)
+		assert.True(t, confirmQuit(t, small, "q").quit, "%s dialog", k)
 	}
 }
 

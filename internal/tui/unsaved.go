@@ -42,7 +42,7 @@ func (q editsQuestion) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	case "d":
 		m = m.closeDialog()
 		if q.quit {
-			return m.quit()
+			return m.quitNow()
 		}
 	case "esc":
 		m = m.keepDialog(q.back)
@@ -58,6 +58,7 @@ func (q editsQuestion) save(m Model) (Model, tea.Cmd) {
 	m, cmd := q.back.save(m.keepDialog(q.back))
 	d, open := m.dlg.(guarded)
 	m.quitting = q.quit && open && d.busySaving()
+	m.quitAsked = m.quitting
 	return m, cmd
 }
 
@@ -93,16 +94,23 @@ func (editsQuestion) leadsTo(next dialog) bool {
 }
 
 // afterDialogSave goes on with a quit that waited for a dialog's save,
-// once it has worked; after a failed save the dialog stays, showing why.
+// once it has worked: it asks whether to quit, unless the save was itself
+// the answer to a question about quitting; after a failed save the dialog
+// stays, showing why.
 func (m Model) afterDialogSave(saved bool, cmd tea.Cmd) (Model, tea.Cmd) {
 	if !m.quitting {
 		return m, cmd
 	}
-	m.quitting = false
+	asked := m.quitAsked
+	m.quitting, m.quitAsked = false, false
 	if !saved {
 		return m, cmd
 	}
-	m, quit := m.quit()
+	next := Model.quit
+	if asked {
+		next = Model.quitNow
+	}
+	m, quit := next(m)
 	return m, tea.Batch(cmd, quit)
 }
 

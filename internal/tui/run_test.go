@@ -23,7 +23,7 @@ const (
 
 func TestRunQuits(t *testing.T) {
 	var out bytes.Buffer
-	err := Run(context.Background(), Options{Backend: sampleFake(), NoColor: true}, strings.NewReader("q"), &out)
+	err := Run(context.Background(), Options{Backend: sampleFake(), NoColor: true}, strings.NewReader("qy"), &out)
 	require.NoError(t, err)
 	assert.Contains(t, out.String(), altScreenOn)
 	assert.Contains(t, out.String(), altScreenOff)

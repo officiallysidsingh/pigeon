@@ -90,20 +90,20 @@ func TestSaveOnSwitchAndQuit(t *testing.T) {
 	// quitting saves
 	m = press(t, m, "tab")
 	m = setURL(t, m, "https://example.test/q")
-	res := send(t, m, keyMsg("q"))
+	res := confirmQuit(t, m, "q")
 	assert.True(t, res.quit)
 	assert.Equal(t, "https://example.test/q", f.reqs["orders-api/create-order"].REST.URL)
 
 	// and so does ctrl+c, even while editing
 	m = press(t, m, "enter")
 	m = typeText(t, m, "x")
-	res = send(t, m, keyMsg("ctrl+c"))
+	res = confirmQuit(t, m, "ctrl+c")
 	assert.True(t, res.quit)
 	assert.Equal(t, "https://example.test/qx", f.reqs["orders-api/create-order"].REST.URL)
 
 	// with nothing changed nothing is saved
 	f.calls = nil
-	assert.True(t, send(t, openREST(t, f, "orders-api/list-orders"), keyMsg("q")).quit)
+	assert.True(t, confirmQuit(t, openREST(t, f, "orders-api/list-orders"), "q").quit)
 	assert.Zero(t, count(f.calls, "SaveRequest"))
 }
 
@@ -168,8 +168,8 @@ func TestFailedSaveKeepsTheEdits(t *testing.T) {
 	assert.True(t, m.modified())
 	assert.False(t, m.busy)
 
-	// quitting asks
-	res := send(t, m, keyMsg("q"))
+	// quitting, once confirmed, asks about the edits it could not save
+	res := confirmQuit(t, m, "q")
 	assert.False(t, res.quit)
 	assert.Contains(t, view(res.m), `"List orders" could not be saved: disk \x1b[2Jfull. Discard it?`)
 }
@@ -334,7 +334,7 @@ func TestNewRowWithNoNameIsNeverSaved(t *testing.T) {
 		t.Run(name+", quit while the name is typed", func(t *testing.T) {
 			m, st, ref := open(t)
 			m = press(t, typeText(t, press(t, m, "a"), "x-a"), "enter", "a")
-			res := send(t, m, keyMsg("ctrl+c"))
+			res := confirmQuit(t, m, "ctrl+c")
 			require.True(t, res.quit)
 			saved, err := st.LoadRequest(ref)
 			require.NoError(t, err)
@@ -342,7 +342,7 @@ func TestNewRowWithNoNameIsNeverSaved(t *testing.T) {
 		})
 		t.Run(name+", quit with nothing else changed", func(t *testing.T) {
 			m, st, ref := open(t)
-			res := send(t, press(t, m, "a"), keyMsg("ctrl+c"))
+			res := confirmQuit(t, press(t, m, "a"), "ctrl+c")
 			require.True(t, res.quit, "there is nothing to save, and nothing to ask about")
 			saved, err := st.LoadRequest(ref)
 			require.NoError(t, err)

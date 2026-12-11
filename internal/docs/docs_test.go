@@ -170,6 +170,7 @@ func expectedKeyRows() []keyRow {
 // uses. TestEveryDialogHasATitle keeps it complete.
 var dialogTitles = map[string]string{
 	"filter":           "Filter",
+	"quit":             "Quit",
 	"search":           "Search",
 	"name":             "Rename / New environment",
 	"new-name":         "New request / New folder / New collection",

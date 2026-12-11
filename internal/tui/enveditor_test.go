@@ -483,8 +483,9 @@ func TestQuitWaitsForANewEnvironmentAndItsSelection(t *testing.T) {
 	m = press(t, next.(Model), "ctrl+c")
 	require.IsType(t, envEditor{}, m.dlg, "quitting waits for the save")
 	res := settle(t, m, save)
-	assert.True(t, res.quit)
+	asksToQuit(t, res.m)
 	assert.Equal(t, "local", f.cfg.Environment)
+	assert.True(t, send(t, res.m, keyMsg("y")).quit)
 }
 
 // TestEnvironmentEditorLetterKeys moves about the editor with k and j, as

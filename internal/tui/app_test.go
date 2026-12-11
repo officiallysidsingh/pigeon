@@ -31,8 +31,8 @@ func TestTooSmallMessage(t *testing.T) {
 	assert.Equal(t, PaneSidebar, m.focus)
 	assert.False(t, m.help)
 
-	assert.True(t, send(t, m, keyMsg("q")).quit, "as the message says")
-	assert.True(t, send(t, m, keyMsg("ctrl+c")).quit)
+	assert.True(t, confirmQuit(t, m, "q").quit, "as the message says")
+	assert.True(t, confirmQuit(t, m, "ctrl+c").quit)
 
 	// where q would type, the message does not promise it
 	typing := send(t, press(t, plain(t, newFake()), "N"), tea.WindowSizeMsg{Width: 79, Height: 24}).m
@@ -119,7 +119,7 @@ func TestHelpSwallowsOtherKeys(t *testing.T) {
 	m := press(t, plain(t, newFake()), "?", "tab")
 	assert.True(t, m.help)
 	assert.Equal(t, PaneSidebar, m.focus)
-	assert.True(t, send(t, m, keyMsg("ctrl+c")).quit)
+	assert.True(t, confirmQuit(t, m, "ctrl+c").quit)
 }
 
 func TestFooterShowsHintsForPane(t *testing.T) {
@@ -199,9 +199,9 @@ func TestNoColorEmitsNoEscapes(t *testing.T) {
 
 func TestQuit(t *testing.T) {
 	m := plain(t, newFake())
-	assert.True(t, send(t, m, keyMsg("q")).quit)
-	assert.True(t, send(t, m, keyMsg("ctrl+c")).quit)
-	assert.True(t, send(t, press(t, m, "tab"), keyMsg("q")).quit)
+	assert.True(t, confirmQuit(t, m, "q").quit)
+	assert.True(t, confirmQuit(t, m, "ctrl+c").quit)
+	assert.True(t, confirmQuit(t, press(t, m, "tab"), "q").quit)
 }
 
 func TestBackendErrorShownInFooter(t *testing.T) {
