@@ -82,7 +82,7 @@ func TestDefaultEngineErrors(t *testing.T) {
 func TestDefaultTUI(t *testing.T) {
 	for _, noColor := range []string{"", "1"} {
 		h := newHarness(t)
-		h.in = strings.NewReader("q")
+		h.in = strings.NewReader("qy")
 		h.env["NO_COLOR"] = noColor
 		d := h.deps()
 		d.RunTUI = cli.DefaultTUI(d)

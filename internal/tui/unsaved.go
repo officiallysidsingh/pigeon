@@ -95,7 +95,8 @@ func (editsQuestion) leadsTo(next dialog) bool {
 
 // afterDialogSave goes on with a quit that waited for a dialog's save,
 // once it has worked: it asks whether to quit, unless the save was itself
-// the answer to a question about quitting; after a failed save the dialog stays, showing why.
+// the answer to a question about quitting; after a failed save the dialog
+// stays, showing why.
 func (m Model) afterDialogSave(saved bool, cmd tea.Cmd) (Model, tea.Cmd) {
 	if !m.quitting {
 		return m, cmd
