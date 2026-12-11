@@ -11,13 +11,42 @@ import (
 // This file is the only one that tells the program to quit: every way out
 // saves the open request first, or asks before dropping its edits.
 
-// quit saves the open request and quits. A dialog with changes not saved
+// quit is what q and ctrl+c do: it asks whether to quit, unless quitting
+// has a question of its own to ask or a save to wait for, so that one quit
+// asks one question. A dialog that is open and has nothing to lose is
+// closed first.
+func (m Model) quit() (Model, tea.Cmd) {
+	m = m.cancelLookup()
+	if !m.quitAsks() {
+		return m.quitNow()
+	}
+	return m.closeDialog().ask(quitDialog{}), nil
+}
+
+// quitAsks reports whether quitNow would quit, or save and quit, with no
+// question and no wait of its own.
+func (m Model) quitAsks() bool {
+	if d, ok := m.dlg.(guarded); ok && (d.busySaving() || d.unsaved()) {
+		return false
+	}
+	if m.streamBusy() {
+		return false
+	}
+	if !m.modified() {
+		return true
+	}
+	e, _ := m.ed()
+	return !m.busy && e.work.ValidateDraft() == nil
+}
+
+// quitNow saves the open request and quits: what quitting does once it
+// has been asked for and confirmed. A dialog with changes not saved
 // is asked about first, and one that is saving is waited for; any other
 // dialog is closed. With a stream open it asks whether to cancel it, and
 // goes on once it has closed. A request with no URL or target yet is saved
 // like any other. When the request cannot be saved, or a change is still
 // running, it asks whether to drop the edits.
-func (m Model) quit() (Model, tea.Cmd) {
+func (m Model) quitNow() (Model, tea.Cmd) {
 	m = m.cancelLookup()
 	if d, ok := m.dlg.(guarded); ok {
 		switch {
@@ -30,7 +59,7 @@ func (m Model) quit() (Model, tea.Cmd) {
 	}
 	m = m.closeDialog()
 	if m.streamBusy() {
-		return m.leave(pendingAction{run: Model.quit, quit: true})
+		return m.leave(pendingAction{run: Model.quitNow, quit: true})
 	}
 	if !m.modified() {
 		return m, tea.Quit
@@ -48,19 +77,23 @@ func (m Model) quit() (Model, tea.Cmd) {
 // busyReason is why a request cannot be saved while a change runs.
 const busyReason = "another change is still running"
 
-// interrupt is ctrl+c: quit as q does, or, when a discard question is
-// already shown, quit without those edits. In a window too small to show
+// interrupt is ctrl+c: quit as q does, or, when the quit question is
+// already shown, quit; when a discard question is shown, quit without those
+// edits. In a window too small to show
 // the question as a dialog it stays asked: only y drops the edits.
 func (m Model) interrupt() (Model, tea.Cmd) {
 	_, asking := m.dlg.(discardDialog)
 	_, edits := m.dlg.(editsQuestion)
+	_, quitting := m.dlg.(quitDialog)
 	switch {
+	case quitting:
+		return m.closeDialog().quitNow()
 	case (asking || edits) && m.layout.TooSmall:
 		return m, nil
 	case asking:
 		return m, tea.Quit
 	case edits:
-		return m.closeDialog().quit()
+		return m.closeDialog().quitNow()
 	}
 	return m.quit()
 }

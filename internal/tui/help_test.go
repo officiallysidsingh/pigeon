@@ -209,8 +209,8 @@ func TestQClosesHelp(t *testing.T) {
 	assert.Contains(t, rows[len(rows)-1], "esc, q or ? close")
 	assert.Equal(t, " ↑/↓ scroll  esc, q or ? close", trimRight(footer(m)))
 
-	assert.True(t, send(t, m, keyMsg("ctrl+c")).quit, "ctrl+c still quits")
-	assert.True(t, send(t, res.m, keyMsg("q")).quit, "and so does q once help is closed")
+	assert.True(t, confirmQuit(t, m, "ctrl+c").quit, "ctrl+c still quits")
+	assert.True(t, confirmQuit(t, res.m, "q").quit, "and so does q once help is closed")
 }
 
 func TestHelpFitsAResize(t *testing.T) {

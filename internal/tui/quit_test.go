@@ -17,7 +17,7 @@ func TestQuitFromHelpSaves(t *testing.T) {
 	f := sampleFake()
 	m := openREST(t, f, "orders-api/list-orders")
 	m = setURL(t, m, "https://example.test/help")
-	res := send(t, press(t, m, "?"), keyMsg("ctrl+c"))
+	res := confirmQuit(t, press(t, m, "?"), "ctrl+c")
 	assert.True(t, res.quit)
 	assert.Equal(t, "https://example.test/help", f.reqs["orders-api/list-orders"].REST.URL)
 

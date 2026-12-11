@@ -83,7 +83,7 @@ func TestMutationKeysWaitForAChange(t *testing.T) {
 	assert.True(t, press(t, m, "/").filtering)
 	assert.True(t, press(t, m, "?").help)
 	assert.Equal(t, PaneRequest, press(t, m, "tab").focus)
-	assert.True(t, send(t, m, keyMsg("q")).quit)
+	assert.True(t, confirmQuit(t, m, "q").quit)
 }
 
 func TestDeletedWhileLoading(t *testing.T) {

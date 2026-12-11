@@ -265,7 +265,7 @@ func TestLeavingADraftSavesIt(t *testing.T) {
 
 func TestQuittingADraftSavesIt(t *testing.T) {
 	m, st := draftIn(t)
-	res := send(t, m, keyMsg("q"))
+	res := confirmQuit(t, m, "q")
 	assert.True(t, res.quit, "no discard question")
 	assert.Nil(t, res.m.dlg)
 	saved, err := st.LoadRequest("c/draft")
@@ -341,5 +341,5 @@ func TestLeavingAfterSwitchingToProtoFilesSavesIt(t *testing.T) {
 
 	// quitting right after the switch saves it too, with no question
 	m = press(t, openREST(t, sampleFake(), notifyRef), "[", "down", "down", "down", "enter")
-	assert.True(t, send(t, m, keyMsg("q")).quit)
+	assert.True(t, confirmQuit(t, m, "q").quit)
 }
