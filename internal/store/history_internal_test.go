@@ -112,3 +112,68 @@ func TestAppendHistoryTailCheckFails(t *testing.T) {
 		require.Empty(t, b, "nothing is written")
 	}
 }
+
+// seedDay writes lines of sent requests of refs to a day file of s.
+func seedDay(t *testing.T, s *Store, name string, refs ...string) string {
+	t.Helper()
+	p := filepath.Join(s.root, "history", name)
+	for i, ref := range refs {
+		e := core.HistoryEntry{ID: name + "-" + string(rune('a'+i)), Ref: ref, Sent: core.NewREST("r")}
+		e.At, _ = time.ParseInLocation(dayLayout+dayExt, name, time.Local)
+		require.NoError(t, s.AppendHistory(e))
+	}
+	return p
+}
+
+func TestDeleteHistoryEntryWriteFails(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "ws"))
+	require.NoError(t, err)
+	p := seedDay(t, s, "2000-01-01.jsonl", "c/a", "c/b")
+	before, err := os.ReadFile(p)
+	require.NoError(t, err)
+	real := createTemp
+	t.Cleanup(func() { createTemp = real })
+	createTemp = func(string, string) (tempFile, error) { return nil, errors.New("boom") }
+
+	err = s.DeleteHistoryEntry("2000-01-01.jsonl-a")
+	require.ErrorContains(t, err, "boom")
+	var file *FileError
+	require.ErrorAs(t, err, &file)
+	require.Equal(t, p, file.Path)
+	after, err := os.ReadFile(p)
+	require.NoError(t, err)
+	require.Equal(t, before, after)
+}
+
+func TestHistoryRemovalKeepsGoingAfterAFailure(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "ws"))
+	require.NoError(t, err)
+	days := []string{"2000-01-01.jsonl", "2000-01-02.jsonl", "2000-01-03.jsonl"}
+	for _, n := range days {
+		seedDay(t, s, n, "c/a")
+	}
+	real := removeFile
+	t.Cleanup(func() { removeFile = real })
+	removeFile = func(p string) error {
+		if filepath.Base(p) == "2000-01-02.jsonl" {
+			return errors.New("boom")
+		}
+		return os.Remove(p)
+	}
+
+	err = s.DeleteCollectionHistory("c")
+	require.ErrorContains(t, err, "boom")
+	require.ErrorContains(t, err, "2000-01-02.jsonl")
+	require.NoFileExists(t, filepath.Join(s.root, "history", days[0]))
+	require.FileExists(t, filepath.Join(s.root, "history", days[1]))
+	require.NoFileExists(t, filepath.Join(s.root, "history", days[2]))
+
+	for _, n := range days {
+		seedDay(t, s, n, "c/a")
+	}
+	err = s.ClearHistory()
+	require.ErrorContains(t, err, "boom")
+	require.NoFileExists(t, filepath.Join(s.root, "history", days[0]))
+	require.FileExists(t, filepath.Join(s.root, "history", days[1]))
+	require.NoFileExists(t, filepath.Join(s.root, "history", days[2]))
+}
