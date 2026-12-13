@@ -43,6 +43,8 @@ type historyState struct {
 	filter    string
 	filtering bool
 	field     field
+	// removing is set while entries are being counted or deleted.
+	removing bool
 }
 
 // keyPane is the pane whose keys work now: the history's, while the

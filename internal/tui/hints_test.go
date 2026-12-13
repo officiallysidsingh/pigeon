@@ -121,16 +121,16 @@ func hintContexts() []hintContext {
 		}, "[ ] tabs  z expand  w unwrap  / search  y copy  " + tail},
 		{"response, nothing yet", func(t *testing.T) Model { return press(t, plain(t, sampleFake()), "tab", "tab") }, tail},
 		{"history list", func(t *testing.T) Model { return press(t, plain(t, historyFake()), "H") },
-			"enter view  o reopen  / filter  H back  ? help  q quit"},
+			"enter view  o reopen  / filter  H back  ? help  q quit  d delete  D clear"},
 		{"history list, empty", func(t *testing.T) Model { return press(t, plain(t, sampleFake()), "H") },
-			"/ filter  H back  ? help  q quit"},
+			"/ filter  H back  ? help  q quit  D clear"},
 		{"request, a history entry", func(t *testing.T) Model { return press(t, plain(t, historyFake()), "H", "enter", "tab") },
 			"o reopen  H back  " + headTail},
 		{"response, a history entry", func(t *testing.T) Model {
 			return press(t, plain(t, historyFake()), "H", "down", "down", "enter", "tab", "tab")
 		}, "o reopen  H back  [ ] tabs  z expand  " + tail},
 		{"history list, an entry shown", func(t *testing.T) Model { return press(t, plain(t, historyFake()), "H", "enter") },
-			"enter view  o reopen  / filter  H back  tab pane  ? help  q quit"},
+			"enter view  o reopen  / filter  H back  tab pane  ? help  q quit  d delete  D clear"},
 		{"sidebar, a filter kept", func(t *testing.T) Model { return press(t, plain(t, sampleFake()), "/", "l", "i", "enter") },
 			"esc clear filter  " + sideHead + tail + "  r rename  c duplicate  m move  d delete"},
 		{"sidebar, a filter kept, on a folder", func(t *testing.T) Model {

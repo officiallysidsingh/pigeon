@@ -1,0 +1,24 @@
+ pigeon                                              env: none (ctrl+e)  ? help 
+┌─ ▶ History ──────────┐┌─ Request ────────────────────────────────────────────┐
+│── 2026-11-30 ──      ││ Press enter on a request to open it.                 │
+│> 14:05 500 POST /ord…││                                                      │
+│  09:41 OK Notifier/S…││                                                      │
+│── 2026-11-29 ──      ││                                                      │
+│  23:59 200 GET /orde…││                                                      │
+│                      ││                                                      │
+│           ┌─ Clear history ──────────────────────────────────────┐           │
+│           │                                                      │           │
+│           │ Delete all 3 history entries? This cannot be undone. │           │
+│           │                                                      │───────────┘
+│           │ Press Y (shift+y) to delete everything.              │───────────┐
+│           │                                                      │           │
+│           │ Y delete everything   n cancel                       │           │
+│           └──────────────────────────────────────────────────────┘           │
+│                      ││                                                      │
+│                      ││                                                      │
+│                      ││                                                      │
+│                      ││                                                      │
+│                      ││                                                      │
+│                      ││                                                      │
+└──────────────────────┘└──────────────────────────────────────────────────────┘
+ Y delete everything  n cancel                                                  

@@ -195,6 +195,10 @@ func (m Model) grpcMsg(msg tea.Msg) (Model, tea.Cmd) {
 		return m.gotWritten(msg)
 	case historyMsg:
 		m = m.gotHistory(msg)
+	case histRemovedMsg:
+		m = m.gotHistRemoved(msg)
+	case histCountedMsg:
+		m = m.gotHistCount(msg)
 	default:
 		return m.envMsg(msg)
 	}
