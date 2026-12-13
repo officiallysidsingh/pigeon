@@ -66,6 +66,7 @@ type Model struct {
 	hist        historyState // the history, when the sidebar shows it
 	busy        bool         // a change is in flight
 	quitting    bool         // a quit waits for a dialog's save
+	quitAsked   bool         // and a question about it was answered already
 	dlg         dialog
 
 	message string    // shown in the footer until the next key

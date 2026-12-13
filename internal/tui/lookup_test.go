@@ -110,7 +110,7 @@ func TestLateTemplateLeavesDialogsAlone(t *testing.T) {
 		{"delete", []string{"shift+tab", "d"}, confirmDialog{}},
 		{"rename", []string{"shift+tab", "r"}, promptDialog{}},
 		{"picker", []string{"ctrl+p"}, methodPicker{}},
-		{"discard", []string{"enter", "ctrl+u", "enter", "q"}, discardDialog{}},
+		{"discard", []string{"enter", "ctrl+u", "enter", "q", "y"}, discardDialog{}},
 	} {
 		f := withMessage(grpcFake(), `{"text": "mine"}`)
 		s := slow(f)
@@ -199,7 +199,7 @@ func TestLookupCancelledBySendSwitchAndQuit(t *testing.T) {
 	f := grpcFake()
 	s := slow(f)
 	m := s.startLookup(t, openREST(t, f, notifyRef))
-	res := send(t, m, keyMsg("q"))
+	res := confirmQuit(t, m, "q")
 	assert.True(t, res.quit)
 	_ = s.finish(t, res.m)
 	assert.True(t, s.cancelled())

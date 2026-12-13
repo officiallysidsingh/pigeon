@@ -95,9 +95,9 @@ func TestQuestionAboutADialogStaysInATinyWindow(t *testing.T) {
 
 func TestUnchangedDialogsDoNotAsk(t *testing.T) {
 	m := editEnv(t, plain(t, stagingFake()), 1)
-	assert.True(t, send(t, m, keyMsg("ctrl+c")).quit)
+	assert.True(t, confirmQuit(t, m, "ctrl+c").quit, "only whether to quit is asked")
 	m = openSettings(t, plain(t, sampleFake()), "orders-api")
-	assert.True(t, send(t, m, keyMsg("ctrl+c")).quit)
+	assert.True(t, confirmQuit(t, m, "ctrl+c").quit)
 	m = press(t, editEnv(t, plain(t, stagingFake()), 1), "down", "x", "esc")
 	assert.Contains(t, view(m), envQuestion, "esc asks the same question")
 	m = press(t, m, "d")
@@ -111,7 +111,10 @@ func TestQuitDuringASaveWaitsForIt(t *testing.T) {
 	res := send(t, next.(Model), keyMsg("ctrl+c"))
 	require.False(t, res.quit, "not while the save runs")
 	assert.Equal(t, " saving…", trimRight(footer(res.m)))
-	assert.True(t, settle(t, res.m, save).quit, "then it quits")
+	res = settle(t, res.m, save)
+	require.False(t, res.quit)
+	asksToQuit(t, res.m)
+	assert.True(t, send(t, res.m, keyMsg("y")).quit, "then it asks, and quits")
 	assert.Len(t, f.envs[0].Variables, 1)
 
 	f = stagingFake()
@@ -127,8 +130,9 @@ func TestQuitDuringASaveWaitsForIt(t *testing.T) {
 	g := sampleFake()
 	m = changedSettings(t, g, 100, 30)
 	next, save = m.Update(keyMsg("ctrl+s"))
-	m = send(t, next.(Model), keyMsg("ctrl+c")).m
-	assert.True(t, settle(t, m, save).quit)
+	m = settle(t, send(t, next.(Model), keyMsg("ctrl+c")).m, save).m
+	asksToQuit(t, m)
+	assert.True(t, send(t, m, keyMsg("y")).quit)
 }
 
 func TestWaitingQuitAsksAboutAChangedDialog(t *testing.T) {
@@ -275,8 +279,8 @@ func TestFailedSaveQuestionGivesTheReason(t *testing.T) {
 	// the write failed
 	f := sampleFake()
 	f.fail["SaveRequest"] = errors.New("open orders-api/list-orders.yaml: permission denied.")
-	failed := send(t, setURL(t, openREST(t, f, "orders-api/list-orders"), "https://example.test/x"), keyMsg("q"))
-	assert.False(t, failed.quit)
+	failed := confirmQuit(t, setURL(t, openREST(t, f, "orders-api/list-orders"), "https://example.test/x"), "q")
+	assert.False(t, failed.quit, "a write that fails after yes asks about the edits")
 	said := func(m Model) string {
 		return strings.Join(strings.Fields(strings.NewReplacer("│", " ", "\n", " ").Replace(dialogText(m))), " ")
 	}
@@ -298,7 +302,7 @@ func TestFailedSaveQuestionGivesTheReason(t *testing.T) {
 	g.fail["SaveRequest"] = errors.New(strings.Repeat("the disk is full and so on ", 30))
 	narrow := start(t, Options{Backend: g, NoColor: true}, 80, 24)
 	narrow = setURL(t, press(t, selectRef(t, narrow, "orders-api/list-orders"), "enter", "tab"), "https://example.test/x")
-	res := send(t, narrow, keyMsg("q"))
+	res := confirmQuit(t, narrow, "q")
 	require.IsType(t, discardDialog{}, res.m.dlg)
 	box = res.m.dialogBox()
 	assert.LessOrEqual(t, len(box), 4+discardLines+1)
@@ -358,7 +362,7 @@ func TestTextStillBeingTypedIsUnsaved(t *testing.T) {
 	assert.Contains(t, f.calls, "SaveEnvironment staging stagingX")
 
 	// an open field whose text is what it was is no change
-	same := send(t, press(t, editEnv(t, plain(t, stagingFake()), 1), "enter"), keyMsg("ctrl+c"))
+	same := confirmQuit(t, press(t, editEnv(t, plain(t, stagingFake()), 1), "enter"), "ctrl+c")
 	assert.True(t, same.quit)
 
 	// the settings: the description, an auth field and a cell of a variable
@@ -379,6 +383,6 @@ func TestTextStillBeingTypedIsUnsaved(t *testing.T) {
 		c := g.collections["orders-api"]
 		assert.Contains(t, c.Description+c.Auth.Token+c.Auth.Username+fmt.Sprint(c.Variables), "X", "%s: what was typed is written", name)
 	}
-	open := send(t, press(t, openSettings(t, plain(t, sampleFake()), "orders-api"), "enter"), keyMsg("ctrl+c"))
+	open := confirmQuit(t, press(t, openSettings(t, plain(t, sampleFake()), "orders-api"), "enter"), "ctrl+c")
 	assert.True(t, open.quit, "an open description not changed is no change")
 }

@@ -78,7 +78,7 @@ func TestHistoryEntryIsReadOnly(t *testing.T) {
 	assert.Nil(t, cmd, "nothing is sent")
 	assert.Contains(t, footer(next.(Model)), "A history entry cannot be edited")
 	assert.False(t, m.modified())
-	assert.True(t, send(t, m, keyMsg("q")).quit, "nothing to save")
+	assert.True(t, confirmQuit(t, m, "q").quit, "nothing to save")
 
 	// the tree reloading leaves the entry shown
 	m = send(t, m, reload(f, "", false, m.gen+1)).m

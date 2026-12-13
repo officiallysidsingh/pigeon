@@ -368,6 +368,7 @@ var DialogHints = []HintSet{
 	{Context: "stream-text", Hints: []string{"esc done", "ctrl+s send message", "ctrl+d done sending", "ctrl+x cancel",
 		"ctrl+o editor"}},
 	{Context: "busy-text", Hints: []string{"esc done", "ctrl+x cancel", "ctrl+o editor"}},
+	{Context: "quit", Hints: []string{"y quit", "n stay"}},
 	{Context: "discard", Hints: []string{"y discard", "n cancel"}},
 	{Context: "unsaved", Hints: []string{"s save", "d discard", "esc cancel"}},
 	{Context: "picker", Hints: []string{"type to filter", "↑/↓ choose", "enter pick", "ctrl+r rediscover", "esc close"}},

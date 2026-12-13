@@ -41,7 +41,8 @@ Four environment variables are read:
 
 `pigeon` with no arguments, and optionally `--home <dir>` or `--debug`,
 opens the interface in the terminal's alternate screen. Quitting with `q` or
-`ctrl+c` puts the terminal back as it was, and so does a crash. A workspace
+`ctrl+c`, which asks `Quit pigeon?` first, puts the terminal back as it was,
+and so does a crash. A workspace
 directory that does not exist is created.
 
 ### The layout
@@ -379,16 +380,28 @@ method was emptied: the bottom line shows the first problem and how many
 more there are, and you stay on the request with your edits. Renaming or
 moving the request, or a folder above it, keeps the edits.
 
-Quitting with `q` or `ctrl+c`, from any pane and from help, saves the open
-request first, finished or not. When it cannot be saved (its method was
-emptied, or the file cannot be written), quitting asks
+Quitting with `q` or `ctrl+c`, from any pane and from help, first asks
+**Quit**, `Quit pigeon?`, so that a key pressed by mistake does not end the
+session: `y` or `enter` quits, and `n` or `esc` stays, with nothing changed
+and nothing saved. `ctrl+c` again quits too. `q` asks only where it is not
+typed into a field; `ctrl+c` asks from anywhere, closing a dialog that has
+nothing to lose.
+
+After the answer the open request is saved, finished or not, and pigeon
+quits. Quitting asks one question, not two: when it has another to ask, that
+one is asked instead of `Quit pigeon?`, and its answer goes on quitting. So
+a request that is known not to be saveable (its method was emptied, or
+another change is still running) asks
 `"<name>" could not be saved: <reason>. Discard it?`, with the reason the
 bottom line gave: `y` quits without the edits, and
-`n` or any other key keeps them and stays. The environment editor and the
+`n` or any other key keeps them and stays. The same question follows
+`Quit pigeon?` only when the file turns out not to be writable, which cannot
+be known before trying. The environment editor and the
 settings dialogs can still save theirs, and ask about that instead; see
 [environments and variables](#environments-and-variables) and
-[collection and folder settings](#collection-and-folder-settings). `ctrl+c`
-always quits, after saving or asking as `q` does.
+[collection and folder settings](#collection-and-folder-settings); an open
+stream asks whether to cancel it. A quit that waits for one of those dialogs
+to finish saving asks `Quit pigeon?` once it has.
 
 `ctrl+o` on any other row says `Only text can be opened in the editor`.
 `ctrl+o` on the body's text, or while editing it, opens the text in your
@@ -859,8 +872,9 @@ of variables with their name, value and whether they are secret:
   goes on quitting, which
   may then ask about the open request; `esc` returns to the editor. Quitting
   while the environment is being saved waits for the save (the bottom line
-  says `saving…`), then quits, or, if the save failed, stays in the editor
-  showing why.
+  says `saving…`), then asks `Quit pigeon?`, or, if the save failed, stays in
+  the editor showing why. With no changes, `ctrl+c` closes the editor and
+  asks `Quit pigeon?`.
 
 Saving checks the environment first and highlights what is wrong: it needs a
 name, every variable needs a name that can be referred to (a letter or `_`,
@@ -1045,7 +1059,7 @@ every other pane, then the keys that work while a text field, a table cell
 or the text area is edited, then those that work anywhere. When it does not fit
 the window it scrolls: `up`/`down`, `pgup`/`pgdown` and `home`/`end` move it,
 and its last line says `↓ more` while there is more below. `esc`, `q` or `?`
-closes it; `q` quits only once help is closed, and `ctrl+c` quits from
+closes it; `q` asks to quit only once help is closed, and `ctrl+c` asks from
 anywhere. Help lists every key of every pane, whether or not the bottom line
 hints it at the moment, but `o` and `H` of the request and the response,
 which it lists only while a history entry is shown there.
@@ -1056,12 +1070,14 @@ The keys that act while a field is edited are listed in
 
 The window must be at least 80 columns by 24 rows; a smaller one shows only a
 message asking for a larger window (and saying `Press q to quit.`), and every
-key except `q` and `ctrl+c` is ignored until it is resized. Quitting there still saves the open request
-first. When it cannot be saved, the question
+key except `q` and `ctrl+c` is ignored until it is resized. Quitting there asks too:
+`Quit pigeon?` and `y quit   n stay` appear under the message, `y` quits and
+`n` stays (`enter` and `esc` do nothing there), and `ctrl+c` again quits. The
+open request is still saved first. When it cannot be saved, the question
 `"<name>" could not be saved: <reason>. Discard it?` and
 `y discard   n cancel` appear
 under the message (cut to the window's width): `y` quits without the edits,
-`n` keeps them, and pressing `q` or `ctrl+c` again leaves the question asked.
+`n` keeps them, and pressing `q` or `ctrl+c` again leaves that question asked.
 The question of the environment editor and of the settings is shown the
 same way, with its own keys, `s`, `d` and `esc`.
 
@@ -1324,6 +1340,8 @@ not listed for a dialog is not used by it.
 | `esc` | the body or message (call running) | stop editing, keeping the text |
 | `ctrl+x` | the body or message (call running) | cancel the request being sent, or the stream |
 | `ctrl+o` | the body or message (call running) | edit the text in your editor |
+| `y` | Quit | quit (`enter` and `ctrl+c` do too) |
+| `n` | Quit | stay (`esc` does too) |
 | `y` | Unsaved changes (request) | discard the changes and go on |
 | `n` | Unsaved changes (request) | keep the changes (any other key does too) |
 | `s` | Unsaved changes (environment, settings) | save the changes, then close |
@@ -1420,6 +1438,7 @@ not listed for a dialog is not used by it.
 - **the message (stream open)**: While the message is edited and an open stream takes messages.
 - **the body or message (call running)**: While the text is edited and a request is being sent, or a stream
   is open that takes no message: one the server alone writes to, or one whose sending side is closed.
+- **Quit**: The question asked before quitting (`q` or `ctrl+c`).
 - **Unsaved changes (request)**: The question about a request whose changes could not be saved,
   asked before quitting.
 - **Unsaved changes (environment, settings)**: The question about unsaved changes to an environment or to

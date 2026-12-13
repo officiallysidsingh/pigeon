@@ -1,0 +1,24 @@
+ pigeon                                              env: none (ctrl+e)  ? help 
+┌─ ▶ Collections ──────┐┌─ Request ────────────────────────────────────────────┐
+│> ▾ go-notify         ││ Press enter on a request to open it.                 │
+│    gRPC Notify       ││                                                      │
+│  ▾ orders-api        ││                                                      │
+│    ▾ v1              ││                                                      │
+│      GET  Get order  ││                                                      │
+│    GET  List orders  ││                                                      │
+│    POST Create order ││                                                      │
+│           ┌─ Quit ───────────────────────────────────────────────┐           │
+│           │                                                      │           │
+│           │ Quit pigeon?                                         │───────────┘
+│           │                                                      │───────────┐
+│           │ y quit   n stay                                      │           │
+│           └──────────────────────────────────────────────────────┘           │
+│                      ││                                                      │
+│                      ││                                                      │
+│                      ││                                                      │
+│                      ││                                                      │
+│                      ││                                                      │
+│                      ││                                                      │
+│                      ││                                                      │
+└──────────────────────┘└──────────────────────────────────────────────────────┘
+ y quit  n stay                                                                 

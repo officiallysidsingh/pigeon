@@ -193,7 +193,7 @@ func TestFilterIsATextField(t *testing.T) {
 	assert.Equal(t, "q?jN ", m.filter)
 	assert.Equal(t, PaneSidebar, m.focus)
 	assert.False(t, m.help)
-	assert.True(t, send(t, m, keyMsg("ctrl+c")).quit)
+	assert.True(t, confirmQuit(t, m, "ctrl+c").quit)
 }
 
 func TestBrokenFileMarker(t *testing.T) {

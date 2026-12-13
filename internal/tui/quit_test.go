@@ -17,7 +17,7 @@ func TestQuitFromHelpSaves(t *testing.T) {
 	f := sampleFake()
 	m := openREST(t, f, "orders-api/list-orders")
 	m = setURL(t, m, "https://example.test/help")
-	res := send(t, press(t, m, "?"), keyMsg("ctrl+c"))
+	res := confirmQuit(t, press(t, m, "?"), "ctrl+c")
 	assert.True(t, res.quit)
 	assert.Equal(t, "https://example.test/help", f.reqs["orders-api/list-orders"].REST.URL)
 
@@ -97,6 +97,35 @@ func TestDiscardQuestionInASmallWindow(t *testing.T) {
 	assert.Contains(t, view(grown), `"List orders" could not be saved: the method cannot be empty. Discard it?`)
 }
 
+func TestQuitQuestionInASmallWindow(t *testing.T) {
+	m := send(t, plain(t, sampleFake()), tea.WindowSizeMsg{Width: 60, Height: 10}).m
+	asked := press(t, m, "q")
+	rows := lines(asked)
+	require.Len(t, rows, 10)
+	assert.Equal(t, "pigeon needs a window of at least 80×24 (now 60×10)", strings.TrimRight(rows[0], " "))
+	assert.Equal(t, "Quit pigeon?", strings.TrimRight(rows[1], " "))
+	assert.Equal(t, "y quit   n stay", strings.TrimRight(rows[2], " "))
+	assert.NotContains(t, view(asked), "Press q to quit.")
+
+	assert.True(t, send(t, asked, keyMsg("y")).quit)
+	stay := press(t, asked, "n")
+	assert.Nil(t, stay.dlg)
+	assert.Equal(t, "Press q to quit.", strings.TrimRight(lines(stay)[1], " "))
+	// only the answers shown are keys there, as for every question
+	for _, k := range []string{"enter", "esc", "x"} {
+		assert.Equal(t, view(asked), view(press(t, asked, k)), k)
+	}
+	// growing the window shows the dialog
+	assert.Contains(t, view(send(t, asked, tea.WindowSizeMsg{Width: 100, Height: 30}).m), "─ Quit ─")
+}
+
+func TestCtrlCTwiceQuitsInASmallWindow(t *testing.T) {
+	m := send(t, plain(t, sampleFake()), tea.WindowSizeMsg{Width: 60, Height: 10}).m
+	asked := press(t, m, "ctrl+c")
+	asksToQuit(t, asked)
+	assert.True(t, send(t, asked, keyMsg("ctrl+c")).quit, "nothing is lost, so the second quits")
+}
+
 func TestDiscardQuestionInATinyWindow(t *testing.T) {
 	m := invalidDraft(t, Options{NoColor: true})
 	m = send(t, m, tea.WindowSizeMsg{Width: 20, Height: 3}).m
@@ -114,7 +143,8 @@ func TestSmallWindowIsPainted(t *testing.T) {
 	m = send(t, m, tea.WindowSizeMsg{Width: 60, Height: 10}).m
 	env := press(t, editEnv(t, start(t, Options{Backend: stagingFake()}, 100, 30), 1), "down", "x")
 	env = send(t, env, tea.WindowSizeMsg{Width: 60, Height: 10}).m
-	for _, state := range []Model{m, press(t, m, "q"), press(t, env, "q")} {
+	clean := send(t, start(t, Options{Backend: sampleFake()}, 100, 30), tea.WindowSizeMsg{Width: 60, Height: 10}).m
+	for _, state := range []Model{m, press(t, m, "q"), press(t, env, "q"), press(t, clean, "q")} {
 		rows := backgrounds(t, view(state))
 		require.Len(t, rows, 10)
 		for y, row := range rows {
