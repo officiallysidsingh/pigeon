@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -481,12 +482,14 @@ type confirmDialog struct {
 	typ      store.NodeType
 	folders  int
 	requests int
+	// history is set for a collection whose history goes with it.
+	history bool
 	// nudged is set once y was pressed where only Y deletes.
 	nudged bool
 }
 
 // full reports whether deleting removes more than the item itself.
-func (d confirmDialog) full() bool { return d.folders+d.requests > 0 }
+func (d confirmDialog) full() bool { return d.folders+d.requests > 0 || d.history }
 
 // key deletes on y, or on Y alone when there is something inside; y then
 // only makes the dialog say so, and any other key cancels.
@@ -504,12 +507,27 @@ func (d confirmDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		return m.closeDialog(), nil
 	}
 	m = m.closeDialog()
-	b, ref := m.backend, d.ref
-	return m.startChange(changeSpec{run: func() (store.Ref, error) { return "", b.Delete(ref) }, removes: ref})
+	b, ref, name := m.backend, d.ref, d.name
+	var kept *store.HistoryKeptError
+	run := func() (store.Ref, error) {
+		if err := b.Delete(ref); !errors.As(err, &kept) {
+			return "", err
+		}
+		return "", nil
+	}
+	note := func() string {
+		if kept == nil {
+			return ""
+		}
+		return `Collection "` + name + `" was deleted, but its history could not be: ` + friendly(kept.Err)
+	}
+	return m.startChange(changeSpec{run: run, note: note, removes: ref})
 }
 
 // sentences are the question in parts: what is deleted, with name for its
-// name; what goes with it, if anything; and that it cannot be undone.
+// name; what goes with it, if anything; and that it cannot be undone. The
+// history of a collection that has nothing else inside is said in the
+// first part.
 func (d confirmDialog) sentences(name string) []string {
 	what := "Delete " + [...]string{"collection", "folder", "request"}[d.typ] + ` "` + name + `"`
 	var inside []string
@@ -519,10 +537,19 @@ func (d confirmDialog) sentences(name string) []string {
 	if d.requests > 0 {
 		inside = append(inside, plural(d.requests, "request"))
 	}
-	if len(inside) == 0 {
+	switch {
+	case len(inside) == 0 && d.history:
+		return []string{what + " and its history?", cannotUndo}
+	case len(inside) == 0:
 		return []string{what + "?", cannotUndo}
+	case d.history:
+		inside = append(inside, "its history")
 	}
-	return []string{what, "with its " + strings.Join(inside, " and ") + "?", cannotUndo}
+	list := inside[0]
+	if last := len(inside) - 1; last > 0 {
+		list = strings.Join(inside[:last], ", ") + " and " + inside[last]
+	}
+	return []string{what, "with its " + list + "?", cannotUndo}
 }
 
 // cannotUndo ends the delete question.
@@ -792,18 +819,52 @@ func (m Model) move() (Model, tea.Cmd) {
 	return m, nil
 }
 
-// remove asks before deleting the selected item.
+// remove asks before deleting the selected item. A collection takes its
+// history with it, so that is counted first, in a command, and the
+// question is asked when the count arrives.
 func (m Model) remove() (Model, tea.Cmd) {
 	r, ok := m.selected()
-	if !ok {
+	switch {
+	case !ok:
 		return m.nothingSelected(), nil
+	case m.counting != "":
+		return m, nil
+	case r.typ != store.NodeCollection:
+		return m.askRemove(r, false), nil
 	}
-	d := confirmDialog{ref: r.ref, name: r.name, typ: r.typ}
+	m.counting = r.ref
+	b, ref := m.backend, r.ref
+	return m, func() tea.Msg {
+		n, err := b.CollectionHistoryCount(ref)
+		return collectionCountedMsg{ref: ref, history: n > 0 || err != nil}
+	}
+}
+
+// collectionCountedMsg says whether the collection at ref has history
+// that deleting it deletes, or may have: it could not be counted.
+type collectionCountedMsg struct {
+	ref     store.Ref
+	history bool
+}
+
+// gotCollectionCount asks before deleting the collection that was counted,
+// unless the selection has left it or another question is open.
+func (m Model) gotCollectionCount(msg collectionCountedMsg) Model {
+	m.counting = ""
+	if r, ok := m.selected(); ok && r.ref == msg.ref {
+		m = m.askRemove(r, msg.history)
+	}
+	return m
+}
+
+// askRemove asks before deleting r, with its history when history is set.
+func (m Model) askRemove(r row, history bool) Model {
+	d := confirmDialog{ref: r.ref, name: r.name, typ: r.typ, history: history}
 	if n := findNode(m.nodes, r.ref); n != nil {
 		d.folders, d.requests = contents(n.Children)
 	}
 	m, _ = m.openDialog(d)
-	return m, nil
+	return m
 }
 
 // findNode is the node at ref in nodes or below them, or nil.

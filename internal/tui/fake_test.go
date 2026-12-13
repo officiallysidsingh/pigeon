@@ -58,6 +58,8 @@ type fakeBackend struct {
 	folders     map[store.Ref]core.Folder
 	// history is what History returns, newest first.
 	history []core.HistoryEntry
+	// deleteErr, when set, is what Delete returns once it has deleted.
+	deleteErr error
 	// skipped, when set, is the error History returns with its entries.
 	skipped error
 	// total, when more than history holds, is what HistoryCount says.
@@ -315,7 +317,7 @@ func (f *fakeBackend) Delete(ref store.Ref) error {
 	}
 	s, i := find(&f.nodes, ref)
 	*s = slices.Delete(*s, i, i+1)
-	return nil
+	return f.deleteErr
 }
 
 func (f *fakeBackend) Config() (store.Config, error) {

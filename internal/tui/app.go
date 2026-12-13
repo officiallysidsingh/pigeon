@@ -64,6 +64,7 @@ type Model struct {
 	known       knownVars    // the variables the open request can see
 	settingsGen int          // the number of the last settings dialog
 	hist        historyState // the history, when the sidebar shows it
+	counting    store.Ref    // the collection whose history is counted, to ask before deleting it
 	busy        bool         // a change is in flight
 	quitting    bool         // a quit waits for a dialog's save
 	quitAsked   bool         // and a question about it was answered already
@@ -195,6 +196,8 @@ func (m Model) grpcMsg(msg tea.Msg) (Model, tea.Cmd) {
 		return m.gotWritten(msg)
 	case historyMsg:
 		m = m.gotHistory(msg)
+	case collectionCountedMsg:
+		m = m.gotCollectionCount(msg)
 	case histRemovedMsg:
 		m = m.gotHistRemoved(msg)
 	case histCountedMsg:
