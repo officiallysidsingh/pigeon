@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -368,6 +369,81 @@ func TestBackendOpenStream(t *testing.T) {
 
 	_, err = b.OpenStream(context.Background(), ref, "nowhere")
 	require.ErrorContains(t, err, `environment "nowhere" not found`)
+}
+
+// TestBackendOpenStreamFailureIsRecorded: a stream that could not be opened
+// is in the history as a call that did not complete, as pigeon run records
+// it; one that could not be prepared is not.
+func TestBackendOpenStreamFailureIsRecorded(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "ws"))
+	require.NoError(t, err)
+	b := NewBackend(&engine.Engine{Store: st, RPC: &rpc.Client{}})
+	col, err := b.CreateCollection("c")
+	require.NoError(t, err)
+	g := core.NewGRPC("g")
+	g.GRPC.Target, g.GRPC.Service, g.GRPC.Method = "127.0.0.1:1", echoService, "Count"
+	ref, err := b.CreateRequest(col, g)
+	require.NoError(t, err)
+
+	_, err = b.OpenStream(context.Background(), ref, "")
+	require.Error(t, err)
+	h, err2 := st.History(10)
+	require.NoError(t, err2)
+	require.Len(t, h, 1)
+	assert.Equal(t, string(ref), h[0].Ref)
+	assert.Equal(t, err.Error(), h[0].Result.Err)
+	assert.Equal(t, incomplete, entryStatus(h[0].Result))
+
+	_, err = b.OpenStream(context.Background(), ref, "nowhere")
+	require.ErrorContains(t, err, `environment "nowhere" not found`)
+	h, err = st.History(10)
+	require.NoError(t, err)
+	assert.Len(t, h, 1, "a request that could not be prepared is not recorded")
+}
+
+// TestBackendHistoryRemoval: the backend counts and deletes history in the
+// store, and words a day that cannot be read as the command line does.
+func TestBackendHistoryRemoval(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "ws")
+	st, err := store.Open(root)
+	require.NoError(t, err)
+	b := NewBackend(&engine.Engine{Store: st})
+	day := time.Date(2026, 11, 20, 12, 0, 0, 0, time.Local)
+	for i, ref := range []string{"c/a", "c/b", "d/a"} {
+		require.NoError(t, st.AppendHistory(core.HistoryEntry{ID: fmt.Sprint(i), At: day, Ref: ref, Sent: core.NewREST("r")}))
+	}
+	n, err := b.HistoryCount()
+	require.NoError(t, err)
+	assert.Equal(t, 3, n)
+	n, err = b.CollectionHistoryCount("c")
+	require.NoError(t, err)
+	assert.Equal(t, 2, n)
+	require.NoError(t, b.DeleteHistoryEntry("0"))
+	h, err := b.History(10)
+	require.NoError(t, err)
+	assert.Len(t, h, 2)
+
+	if os.Getuid() != 0 {
+		p := filepath.Join(root, "history", "2026-11-20.jsonl")
+		require.NoError(t, os.Chmod(p, 0))
+		const want = "history/2026-11-20.jsonl: "
+		_, err = b.History(10)
+		assert.ErrorContains(t, err, want)
+		assert.NotContains(t, err.Error(), root)
+		_, err = b.HistoryCount()
+		assert.NotContains(t, err.Error(), root)
+		_, err = b.CollectionHistoryCount("c")
+		assert.NotContains(t, err.Error(), root)
+		err = b.DeleteHistoryEntry("1")
+		assert.NotContains(t, err.Error(), root)
+		var skipped *store.HistorySkipped
+		assert.ErrorAs(t, err, &skipped)
+		require.NoError(t, os.Chmod(p, 0o600))
+	}
+	require.NoError(t, b.ClearHistory())
+	n, err = b.HistoryCount()
+	require.NoError(t, err)
+	assert.Zero(t, n)
 }
 
 // TestScreenWordsABrokenEnvironmentWhenSending: what the response pane and

@@ -70,8 +70,20 @@ type Backend interface {
 	// environment env takes, so that the variables with no value can be
 	// worked out, without the disk, for the request as edited.
 	Resolver(ref store.Ref, env string) (engine.Resolver, error)
-	// History lists up to limit history entries, newest first.
+	// History lists up to limit history entries, newest first. With a
+	// store.HistorySkipped error the entries are those of the days that
+	// could be read.
 	History(limit int) ([]core.HistoryEntry, error)
+	// HistoryCount is how many entries the history holds.
+	HistoryCount() (int, error)
+	// CollectionHistoryCount is how many of them were sent from the
+	// collection at ref, which deleting it deletes.
+	CollectionHistoryCount(ref store.Ref) (int, error)
+	// DeleteHistoryEntry deletes the entry with id; one already gone is
+	// no error.
+	DeleteHistoryEntry(id string) error
+	// ClearHistory deletes every entry.
+	ClearHistory() error
 	LoadCollection(ref store.Ref) (core.Collection, error)
 	SaveCollection(ref store.Ref, c core.Collection) error
 	LoadFolder(ref store.Ref) (core.Folder, error)
@@ -232,10 +244,43 @@ func (b storeBackend) RecordFailure(ref store.Ref, env string, err error) error 
 	return b.engine.Record(p, res, nil)
 }
 
-// OpenStream opens a stream of the request at ref through the engine.
+// Delete removes what is at ref. A collection takes its history with it.
+func (b storeBackend) Delete(ref store.Ref) error { return b.plain(b.Store.Delete(ref)) }
+
+// History lists the history, with a day that cannot be read worded as the
+// command line words it.
+func (b storeBackend) History(limit int) ([]core.HistoryEntry, error) {
+	entries, err := b.Store.History(limit)
+	return entries, b.plain(err)
+}
+
+// HistoryCount counts the history.
+func (b storeBackend) HistoryCount() (int, error) {
+	n, err := b.Store.HistoryCount()
+	return n, b.plain(err)
+}
+
+// CollectionHistoryCount counts the history of the collection at ref.
+func (b storeBackend) CollectionHistoryCount(ref store.Ref) (int, error) {
+	n, err := b.Store.CollectionHistoryCount(ref)
+	return n, b.plain(err)
+}
+
+// DeleteHistoryEntry deletes the entry with id.
+func (b storeBackend) DeleteHistoryEntry(id string) error {
+	return b.plain(b.Store.DeleteHistoryEntry(id))
+}
+
+// ClearHistory deletes every entry.
+func (b storeBackend) ClearHistory() error { return b.plain(b.Store.ClearHistory()) }
+
+// OpenStream opens a stream of the request at ref through the engine. One
+// that was prepared and then could not be opened is recorded as a call
+// that did not complete.
 func (b storeBackend) OpenStream(ctx context.Context, ref store.Ref, env string) (Stream, error) {
 	p, s, err := b.engine.OpenStream(ctx, engine.SendOptions{Ref: ref, Env: env})
 	if err != nil {
+		_ = b.RecordFailure(ref, env, err)
 		return nil, b.plain(err)
 	}
 	return engineStream{Session: s, engine: b.engine, prepared: p}, nil
