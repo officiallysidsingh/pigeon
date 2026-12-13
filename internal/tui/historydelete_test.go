@@ -252,7 +252,7 @@ func TestHistoryClearInASmallWindow(t *testing.T) {
 	assert.Contains(t, view(m), "Delete all 3 history entries? Y/n")
 	m = press(t, m, "y")
 	assert.Contains(t, view(m), "Delete all 3 history entries? Press Y (shift+y).")
-	m = press(t, m, "Y")
+	press(t, m, "Y")
 	assert.Equal(t, 1, count(f.calls, "ClearHistory"))
 }
 

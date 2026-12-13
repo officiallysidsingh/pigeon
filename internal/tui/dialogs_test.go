@@ -721,7 +721,7 @@ func TestDeleteEmptyCollectionWithHistoryNeedsY(t *testing.T) {
 	m = press(t, m, "y")
 	assert.Contains(t, view(m), needCapital)
 	assert.Zero(t, count(f.calls, "Delete empty"))
-	m = press(t, m, "Y")
+	press(t, m, "Y")
 	assert.Equal(t, 1, count(f.calls, "Delete empty"))
 }
 

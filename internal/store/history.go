@@ -143,6 +143,8 @@ func (s *Store) AppendHistory(e core.HistoryEntry) error {
 	if err != nil {
 		return err
 	}
+	s.history.Lock()
+	defer s.history.Unlock()
 	path := filepath.Join(s.root, historyDir, e.At.Local().Format(dayLayout)+dayExt)
 	if isSymlink(path) {
 		return &FileError{Path: path, Err: errors.New("is a symbolic link")}

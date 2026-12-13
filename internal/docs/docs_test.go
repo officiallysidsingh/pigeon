@@ -178,6 +178,7 @@ var dialogTitles = map[string]string{
 	"move":             "Move",
 	"delete":           "Delete",
 	"delete-all":       "Delete (not empty)",
+	"clear-history":    "Clear history",
 	"help":             "Help",
 	"edit":             "a request field",
 	"cell":             "a request table cell",

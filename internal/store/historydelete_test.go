@@ -1,12 +1,15 @@
 package store_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
@@ -246,4 +249,31 @@ func TestDeleteCollectionHistoryKept(t *testing.T) {
 	require.ErrorAs(t, err, new(*store.HistorySkipped))
 	require.Contains(t, err.Error(), "its history could not be deleted: ")
 	require.NoDirExists(t, filepath.Join(root, "collections", "c"), "the collection is gone all the same")
+}
+
+// TestDeleteDoesNotLoseAnAppend: an entry recorded while another is being
+// deleted from the same day is kept.
+func TestDeleteDoesNotLoseAnAppend(t *testing.T) {
+	s := open(t)
+	const n = 200
+	for i := range n {
+		appendAll(t, s, restEntry(fmt.Sprintf("old-%d", i), noon))
+	}
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		for i := range n {
+			assert.NoError(t, s.AppendHistory(restEntry(fmt.Sprintf("new-%d", i), noon)))
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		for i := range n {
+			assert.NoError(t, s.DeleteHistoryEntry(fmt.Sprintf("old-%d", i)))
+		}
+	}()
+	wg.Wait()
+	got := ids(t, s)
+	require.Len(t, got, n, "every new entry and no old one")
 }

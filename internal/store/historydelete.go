@@ -140,6 +140,8 @@ func rewriteDay(path string, lines [][]byte) error {
 // An id no entry has is no error, unless a day could not be read, which
 // may hold it: that is a HistorySkipped.
 func (s *Store) DeleteHistoryEntry(id string) error {
+	s.history.Lock()
+	defer s.history.Unlock()
 	var failed error
 	found := false
 	skipped, err := s.eachDay(func(path string, lines [][]byte) bool {
@@ -159,6 +161,8 @@ func (s *Store) DeleteHistoryEntry(id string) error {
 // collection. A day that cannot be read or written does not stop the
 // others.
 func (s *Store) DeleteCollectionHistory(collection Ref) error {
+	s.history.Lock()
+	defer s.history.Unlock()
 	var errs []error
 	skipped, err := s.eachDay(func(path string, lines [][]byte) bool {
 		if kept, changed := without(lines, inCollection(collection)); changed {
@@ -175,6 +179,8 @@ func (s *Store) DeleteCollectionHistory(collection Ref) error {
 // ClearHistory removes every day file, whatever its lines. A file that
 // cannot be removed does not stop the others.
 func (s *Store) ClearHistory() error {
+	s.history.Lock()
+	defer s.history.Unlock()
 	files, err := s.dayFiles()
 	if err != nil {
 		return err

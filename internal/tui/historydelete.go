@@ -13,15 +13,15 @@ import (
 )
 
 // histRemovedMsg carries the history as it was read after a removal of
-// visit number gen: err is why the removal failed, said after what, and
-// then is the ID of the entry to select.
+// visit number gen: err is why the removal failed, said after what. The
+// entry to select is then when it worked and stay when it failed.
 type histRemovedMsg struct {
-	gen     int
-	entries []core.HistoryEntry
-	listErr error
-	what    string
-	err     error
-	then    string
+	gen        int
+	entries    []core.HistoryEntry
+	listErr    error
+	what       string
+	err        error
+	then, stay string
 }
 
 // histCountedMsg carries how many entries the history of visit number gen
@@ -32,15 +32,16 @@ type histCountedMsg struct {
 	err error
 }
 
-// removeHistory runs remove and reads the history again, in a command.
-// Until it answers, d and D do nothing.
-func (m Model) removeHistory(remove func(Backend) error, what, then string) (Model, tea.Cmd) {
+// removeHistory runs remove and reads the history again, in a command;
+// then and stay are the entries to select when it worked and when it
+// failed. Until it answers, d and D do nothing.
+func (m Model) removeHistory(remove func(Backend) error, what, then, stay string) (Model, tea.Cmd) {
 	m.hist.removing = true
 	b, gen := m.backend, m.hist.gen
 	return m, func() tea.Msg {
 		err := remove(b)
 		entries, listErr := b.History(historyLimit)
-		return histRemovedMsg{gen: gen, entries: entries, listErr: listErr, what: what, err: err, then: then}
+		return histRemovedMsg{gen: gen, entries: entries, listErr: listErr, what: what, err: err, then: then, stay: stay}
 	}
 }
 
@@ -53,10 +54,12 @@ func (m Model) gotHistRemoved(msg histRemovedMsg) Model {
 	}
 	m.hist.removing = false
 	m = m.gotHistory(historyMsg{gen: msg.gen, entries: msg.entries, err: msg.listErr})
-	m.hist.cursor = max(slices.IndexFunc(msg.entries, func(e core.HistoryEntry) bool { return e.ID == msg.then }), 0)
+	sel := msg.then
 	if msg.err != nil {
+		sel = msg.stay
 		m.message, m.failed = msg.what+friendly(msg.err), true
 	}
+	m.hist.cursor = max(slices.IndexFunc(msg.entries, func(e core.HistoryEntry) bool { return e.ID == sel }), 0)
 	return m
 }
 
@@ -102,21 +105,9 @@ func (d histDeleteDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	if msg.String() != "y" {
 		return m, nil
 	}
-	id, then := d.id, d.then
-	var failed bool
-	remove := func(b Backend) error {
-		err := b.DeleteHistoryEntry(id)
-		failed = err != nil
-		return err
-	}
-	m, cmd := m.removeHistory(remove, "The entry could not be deleted: ", "")
-	return m, func() tea.Msg {
-		msg := cmd().(histRemovedMsg)
-		if msg.then = then; failed {
-			msg.then = id
-		}
-		return msg
-	}
+	id := d.id
+	remove := func(b Backend) error { return b.DeleteHistoryEntry(id) }
+	return m.removeHistory(remove, "The entry could not be deleted: ", d.then, id)
 }
 
 func (histDeleteDialog) question() string { return histDeleteText + " y/n" }
@@ -209,7 +200,7 @@ func (d histClearDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	default:
 		return m.closeDialog(), nil
 	}
-	return m.closeDialog().removeHistory(Backend.ClearHistory, "The history could not be cleared: ", "")
+	return m.closeDialog().removeHistory(Backend.ClearHistory, "The history could not be cleared: ", "", "")
 }
 
 // question is the question as a window too small for dialogs asks it.

@@ -194,6 +194,15 @@ func (m Model) grpcMsg(msg tea.Msg) (Model, tea.Cmd) {
 		return m.gotRecorded(msg)
 	case writtenMsg:
 		return m.gotWritten(msg)
+	default:
+		return m.histMsg(msg)
+	}
+	return m, nil
+}
+
+// histMsg handles the messages of the history and of its removal.
+func (m Model) histMsg(msg tea.Msg) (Model, tea.Cmd) {
+	switch msg := msg.(type) {
 	case historyMsg:
 		m = m.gotHistory(msg)
 	case collectionCountedMsg:

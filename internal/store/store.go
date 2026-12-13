@@ -5,6 +5,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"sync"
 )
 
 const (
@@ -17,6 +18,10 @@ const (
 // Store is a pigeon workspace on disk.
 type Store struct {
 	root string
+	// history is held while a day file is appended to, rewritten or
+	// removed, so that an entry recorded while another is deleted is not
+	// lost. It guards this process only.
+	history sync.Mutex
 }
 
 // Ref names a collection, folder or request: a slash separated path below

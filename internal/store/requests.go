@@ -72,11 +72,11 @@ func (s *Store) Duplicate(ref Ref) (Ref, error) {
 // A collection takes its history with it: when that cannot be deleted the
 // collection is gone all the same, and the error is a HistoryKeptError.
 func (s *Store) Delete(ref Ref) error {
-	p, _, err := s.locate(ref)
+	p, isDir, err := s.locate(ref)
 	if err != nil {
 		return err
 	}
-	if err := os.RemoveAll(p); err != nil || ref.depth() > 1 {
+	if err := os.RemoveAll(p); err != nil || !isDir || ref.depth() > 1 {
 		return err
 	}
 	if err := s.DeleteCollectionHistory(ref); err != nil {
