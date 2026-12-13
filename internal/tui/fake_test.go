@@ -58,6 +58,8 @@ type fakeBackend struct {
 	folders     map[store.Ref]core.Folder
 	// history is what History returns, newest first.
 	history []core.HistoryEntry
+	// skipped, when set, is the error History returns with its entries.
+	skipped error
 	// total, when more than history holds, is what HistoryCount says.
 	total int
 }
@@ -519,7 +521,7 @@ func (f *fakeBackend) History(limit int) ([]core.HistoryEntry, error) {
 	if err := f.called("History", fmt.Sprint(limit)); err != nil {
 		return nil, err
 	}
-	return slices.Clone(f.history[:min(limit, len(f.history))]), nil
+	return slices.Clone(f.history[:min(limit, len(f.history))]), f.skipped
 }
 
 // HistoryCount is how many entries the fake holds, or total when set.

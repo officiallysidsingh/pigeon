@@ -43,7 +43,9 @@ func skippedErr(files []*FileError) error {
 // could not be deleted with it: the collection is gone.
 type HistoryKeptError struct{ Err error }
 
-func (e *HistoryKeptError) Error() string { return "its history could not be deleted: " + e.Err.Error() }
+func (e *HistoryKeptError) Error() string {
+	return "its history could not be deleted: " + e.Err.Error()
+}
 
 // Unwrap returns why the history could not be deleted.
 func (e *HistoryKeptError) Unwrap() error { return e.Err }

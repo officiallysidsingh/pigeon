@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"errors"
+	"fmt"
 	"net/url"
 	"slices"
 	"strconv"
@@ -10,6 +12,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
+	"github.com/officiallysidsingh/pigeon/internal/store"
 )
 
 // PaneHistory names the keys of the sidebar while it shows the history:
@@ -77,7 +80,23 @@ func (m Model) gotHistory(msg historyMsg) Model {
 		return m
 	}
 	m.hist.loading, m.hist.entries, m.hist.err = false, msg.entries, msg.err
+	if text, ok := skippedText(msg.err); ok {
+		m.hist.err, m.message = nil, text
+	}
 	return m
+}
+
+// skippedText is what the bottom line says of a history read without the
+// days of err that could not be read; ok is false for any other error.
+func skippedText(err error) (text string, ok bool) {
+	var skipped *store.HistorySkipped
+	if !errors.As(err, &skipped) {
+		return "", false
+	}
+	if n := len(skipped.Files); n > 1 {
+		return fmt.Sprintf("%d days of history could not be read; the first: %s", n, friendly(err)), true
+	}
+	return "1 day of history could not be read: " + friendly(err), true
 }
 
 // histLine is one line of the history list: a date, or entry i.

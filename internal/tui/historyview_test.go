@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
+	"github.com/officiallysidsingh/pigeon/internal/store"
 )
 
 // restEntry is a history entry of a REST request named name, sent to url at
@@ -233,6 +234,23 @@ func TestHistoryStates(t *testing.T) {
 	f.history = nil
 	m = settle(t, m, stale).m
 	assert.Len(t, sidebar(m), 5, "the entries of the latest visit stay")
+}
+
+// TestHistoryShowsTheRestWhenADayIsSkipped: a day that cannot be read is
+// said in the bottom line, and the other days are listed.
+func TestHistoryShowsTheRestWhenADayIsSkipped(t *testing.T) {
+	f := historyFake()
+	day := &store.FileError{Path: "history/2026-11-28.jsonl", Err: errors.New("permission \x1b[31mdenied")}
+	f.skipped = &store.HistorySkipped{Files: []*store.FileError{day}}
+	m := press(t, wide(t, f), "H")
+	assert.Len(t, sidebar(m), 5, "the days that could be read")
+	assert.Equal(t, `1 day of history could not be read: history/2026-11-28.jsonl: permission \x1b[31mdenied`, m.message)
+	assert.Contains(t, footerNote(m), "1 day of history could not be read")
+
+	f.skipped = &store.HistorySkipped{Files: []*store.FileError{day, day}}
+	m = press(t, m, "H", "H")
+	assert.Len(t, sidebar(m), 5)
+	assert.True(t, strings.HasPrefix(m.message, "2 days of history could not be read; the first: history/2026-11-28.jsonl: "), m.message)
 }
 
 func TestHistoryFilter(t *testing.T) {
