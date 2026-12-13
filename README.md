@@ -66,7 +66,7 @@ This installs `pigeon` and its bash, zsh and fish completions. The binaries
 are also on the [releases page](https://github.com/officiallysidsingh/pigeon/releases),
 with their checksums.
 
-The other two ways build from source and need Go 1.27.4 or newer (the version
+The other two ways build from source and need Go 1.27.5 or newer (the version
 in `go.mod`).
 
 With `go install`:
