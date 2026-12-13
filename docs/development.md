@@ -7,7 +7,7 @@ pigeon supports Linux and macOS. For how the code is organised see
 
 | Tool | Version | Used for |
 | --- | --- | --- |
-| Go | 1.27.4 (the `go` line of `go.mod`) | everything |
+| Go | 1.27.5 (the `go` line of `go.mod`) | everything |
 | [golangci-lint](https://golangci-lint.run) | v2.15.0 (the version CI runs) | `make lint` |
 | `govulncheck` | v1.10.0, installed by `make tools` | `make vuln` |
 | [buf](https://buf.build/docs/installation) | 1.75.0 (the version CI runs) | `make proto`, `make proto-check` |
