@@ -69,12 +69,20 @@ func (s *Store) Duplicate(ref Ref) (Ref, error) {
 }
 
 // Delete removes a request, or a collection or folder with everything in it.
+// A collection takes its history with it: when that cannot be deleted the
+// collection is gone all the same, and the error is a HistoryKeptError.
 func (s *Store) Delete(ref Ref) error {
-	p, _, err := s.locate(ref)
+	p, isDir, err := s.locate(ref)
 	if err != nil {
 		return err
 	}
-	return os.RemoveAll(p)
+	if err := os.RemoveAll(p); err != nil || !isDir || ref.depth() > 1 {
+		return err
+	}
+	if err := s.DeleteCollectionHistory(ref); err != nil {
+		return &HistoryKeptError{Err: err}
+	}
+	return nil
 }
 
 // Rename gives a request, folder or collection a new display name and moves

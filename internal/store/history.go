@@ -143,6 +143,8 @@ func (s *Store) AppendHistory(e core.HistoryEntry) error {
 	if err != nil {
 		return err
 	}
+	s.history.Lock()
+	defer s.history.Unlock()
 	path := filepath.Join(s.root, historyDir, e.At.Local().Format(dayLayout)+dayExt)
 	if isSymlink(path) {
 		return &FileError{Path: path, Err: errors.New("is a symbolic link")}
@@ -195,29 +197,25 @@ func (s *Store) dayFiles() ([]dayFile, error) {
 // each stream message) is returned in the local time zone with no monotonic
 // reading, however it was written; a time that was never set is the zero
 // time. A line that cannot be read is skipped, and so is a line
-// of a newer format version or without the request that was sent.
+// of a newer format version or without the request that was sent. A day
+// file that cannot be read is skipped too: the entries of the others come
+// back with a HistorySkipped error that names it.
 func (s *Store) History(limit int) ([]core.HistoryEntry, error) {
-	files, err := s.dayFiles()
-	if err != nil {
-		return nil, err
-	}
 	var out []core.HistoryEntry
-	for _, f := range files {
-		path := filepath.Join(s.root, historyDir, f.name)
-		lines, err := readLines(path)
-		if err != nil {
-			return nil, &FileError{Path: path, Err: err}
-		}
-		for i := len(lines) - 1; i >= 0; i-- {
+	full := false
+	skipped, err := s.eachDay(func(_ string, lines [][]byte) bool {
+		for i := len(lines) - 1; i >= 0 && !full; i-- {
 			if e, ok := parseHistoryLine(lines[i]); ok {
 				out = append(out, e)
 			}
-			if limit > 0 && len(out) == limit {
-				return out, nil
-			}
+			full = limit > 0 && len(out) == limit
 		}
+		return !full
+	})
+	if err != nil {
+		return nil, err
 	}
-	return out, nil
+	return out, skippedErr(skipped)
 }
 
 // parseHistoryLine decodes one line; ok is false for one that is not a

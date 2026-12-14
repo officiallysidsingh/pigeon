@@ -58,6 +58,12 @@ type fakeBackend struct {
 	folders     map[store.Ref]core.Folder
 	// history is what History returns, newest first.
 	history []core.HistoryEntry
+	// deleteErr, when set, is what Delete returns once it has deleted.
+	deleteErr error
+	// skipped, when set, is the error History returns with its entries.
+	skipped error
+	// total, when more than history holds, is what HistoryCount says.
+	total int
 }
 
 func newFake() *fakeBackend {
@@ -311,7 +317,7 @@ func (f *fakeBackend) Delete(ref store.Ref) error {
 	}
 	s, i := find(&f.nodes, ref)
 	*s = slices.Delete(*s, i, i+1)
-	return nil
+	return f.deleteErr
 }
 
 func (f *fakeBackend) Config() (store.Config, error) {
@@ -517,7 +523,46 @@ func (f *fakeBackend) History(limit int) ([]core.HistoryEntry, error) {
 	if err := f.called("History", fmt.Sprint(limit)); err != nil {
 		return nil, err
 	}
-	return slices.Clone(f.history[:min(limit, len(f.history))]), nil
+	return slices.Clone(f.history[:min(limit, len(f.history))]), f.skipped
+}
+
+// HistoryCount is how many entries the fake holds, or total when set.
+func (f *fakeBackend) HistoryCount() (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return max(len(f.history), f.total), f.called("HistoryCount")
+}
+
+func (f *fakeBackend) CollectionHistoryCount(ref store.Ref) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n := 0
+	for _, e := range f.history {
+		if col, _, _ := strings.Cut(e.Ref, "/"); col == string(ref) {
+			n++
+		}
+	}
+	return n, f.called("CollectionHistoryCount", string(ref))
+}
+
+func (f *fakeBackend) DeleteHistoryEntry(id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.called("DeleteHistoryEntry", id); err != nil {
+		return err
+	}
+	f.history = slices.DeleteFunc(f.history, func(e core.HistoryEntry) bool { return e.ID == id })
+	return nil
+}
+
+func (f *fakeBackend) ClearHistory() error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.called("ClearHistory"); err != nil {
+		return err
+	}
+	f.history, f.total = nil, 0
+	return nil
 }
 
 func (f *fakeBackend) LoadCollection(ref store.Ref) (core.Collection, error) {

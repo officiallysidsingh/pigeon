@@ -194,6 +194,16 @@ stands on, and the selection is never on a cue. The history shows the same.
   `Y delete everything   n cancel`: `y` deletes nothing and makes the
   question say `Press Y (shift+y) to delete everything.`, and any other key
   cancels. An empty collection or folder is asked about as a request is.
+  Deleting a collection also deletes its [history](#history): every entry
+  sent from one of its requests. When it has any the question says so,
+  `Delete collection "api" with its 2 folders, 18 requests and its history?`
+  (or `Delete collection "api" and its history?` for an empty one), and takes
+  a capital `Y`. When the history cannot be counted the question says it goes
+  too. Entries are matched by the collection's name on disk as it is now, so
+  those sent before the collection was renamed stay. If the collection is
+  deleted and its history cannot be, the bottom line says so. Deleting a
+  request or a folder leaves the history alone: it is the only way back to a
+  request deleted by mistake.
 - **Settings** (`e`): opens the settings of the selected collection or folder;
   see [collection and folder settings](#collection-and-folder-settings).
 
@@ -1022,6 +1032,22 @@ method, the address with its host or target, the gRPC service with its
 package, and the request's name. `H` goes back to the collections, and so
 does `esc` once no filter is kept.
 An empty history says `No history yet. Send a request to see it here.`
+When a day of the history cannot be read, the other days are listed and the
+bottom line says `1 day of history could not be read: ` and why.
+
+`d` deletes the selected entry, after asking
+`Delete this entry? This cannot be undone.`: `y` deletes and any other key
+cancels. The entry that was below it is then selected, or the one above when
+it was the last. `D` deletes all the history, not only the 200 entries listed
+or those a filter shows: it asks **Clear history**,
+`Delete all 431 history entries? This cannot be undone.`, with the number
+there really are, and takes a capital `Y` as deleting a collection does.
+When a day cannot be read it goes too, and the question says so. With no
+history, `D` says `There is no history to clear.` Neither can be undone, and
+an entry that is shown in the panes when it is deleted stays there until you
+leave it. When something cannot be deleted the bottom line says why and the
+entries stay. Deleting a collection deletes its history with it; see
+[the sidebar](#the-sidebar).
 
 `enter` shows the entry: the request pane shows the request as it was sent,
 its title `History · <name> · <date time>`, and the response pane what came
@@ -1175,6 +1201,8 @@ Keys of the sidebar while it shows the history.
 | `pgdown` | history | select the entry a page down |
 | `enter` | history | view the entry: the request sent and what came back |
 | `o` | history | reopen the entry: the request it was sent from when that is unchanged, or else a copy |
+| `d` | history | delete the entry, after a confirmation |
+| `D` | history | delete all the history, after a confirmation |
 | `/` | history | filter by time, status, address or request name; esc clears |
 | `H` | history | go back to the collections |
 | `esc` | history | clear the filter kept with enter; with none, back to the collections |
@@ -1320,6 +1348,8 @@ not listed for a dialog is not used by it.
 | `n` | Delete | cancel (any other key does too) |
 | `Y` | Delete (not empty) | delete the item and everything in it |
 | `n` | Delete (not empty) | cancel (any key other than `Y` or `y` cancels) |
+| `Y` | Clear history | delete all the history |
+| `n` | Clear history | cancel (any key other than `Y` or `y` cancels) |
 | `up` / `down` | Help | scroll (`pgup`, `pgdown`, `home` and `end` work too) |
 | `esc` / `q` / `?` | Help | close help |
 | `enter` | a request field | stop editing, keeping the text |
@@ -1849,7 +1879,8 @@ timeout, a gRPC method that cannot be discovered) is recorded too, with its
 error and, when a REST response had begun, with what arrived of it; a request
 that was never sent, because a variable is missing, the reference is wrong or
 the request is refused before it is sent (`Not sent:` in the interface), is not. A stream is recorded once, when it ends. Pass
-`--no-history` to record nothing for one run.
+`--no-history` to record nothing for one run. A stream that could not be
+opened is recorded as a call that did not complete, by both.
 
 An entry holds the request as saved (variables unresolved), the request as
 sent, the response, the environment and the time. The files are
@@ -1927,6 +1958,13 @@ older day files first; a problem doing
 so never makes the command fail. If an entry cannot be written, `pigeon run`
 still finishes as before: for a stream it prints `pigeon: history: <error>`
 on standard error.
+
+In the interface, `d` in the [history](#history) deletes one entry and `D`
+all of it, and deleting a collection deletes the entries sent from its
+requests. Deleting an entry rewrites its day file without that line, and
+removes the file when no line is left; lines pigeon cannot read (cut short,
+or written by a newer version) are kept as they are. `D` removes every day
+file whole. There is no command for it.
 
 ## Common problems
 

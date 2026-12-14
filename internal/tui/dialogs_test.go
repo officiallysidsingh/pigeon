@@ -6,11 +6,13 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/officiallysidsingh/pigeon/internal/core"
 	"github.com/officiallysidsingh/pigeon/internal/store"
 )
 
@@ -673,4 +675,107 @@ func TestFolderPromptExplainsCollections(t *testing.T) {
 	f := newFake()
 	must(f.CreateCollection("a\x1b[2Jb"))
 	assert.NotContains(t, view(press(t, plain(t, f), "N")), "\x1b[2J")
+}
+
+// withHistory is the sample workspace with history of orders-api only.
+func withHistory() *fakeBackend {
+	f := sampleFake()
+	f.history = []core.HistoryEntry{restEntry("1", "List orders", "GET", "https://example.test/orders", time.Date(2026, 11, 29, 9, 0, 0, 0, time.UTC), 200)}
+	return f
+}
+
+// TestDeleteCollectionSaysItsHistory: a collection takes its history with
+// it, and the question says so when it has any.
+func TestDeleteCollectionSaysItsHistory(t *testing.T) {
+	for _, c := range []struct {
+		folders, requests int
+		want              []string
+	}{
+		{2, 5, []string{`Delete collection "x"`, "with its 2 folders, 5 requests and its history?", cannotUndo}},
+		{0, 5, []string{`Delete collection "x"`, "with its 5 requests and its history?", cannotUndo}},
+		{1, 0, []string{`Delete collection "x"`, "with its 1 folder and its history?", cannotUndo}},
+		{0, 0, []string{`Delete collection "x" and its history?`, cannotUndo}},
+	} {
+		d := confirmDialog{name: "x", typ: store.NodeCollection, folders: c.folders, requests: c.requests, history: true}
+		assert.Equal(t, c.want, d.sentences("x"))
+		assert.True(t, d.full())
+	}
+
+	f := withHistory()
+	m := start(t, Options{Backend: f, NoColor: true}, 120, 30)
+	m = press(t, selectRef(t, m, "orders-api"), "d")
+	assert.Contains(t, f.calls, "CollectionHistoryCount orders-api")
+	assert.Contains(t, view(m), `│ Delete collection "orders-api" with its 1 folder, 3 requests and its history? This cannot be undone.`)
+
+	m = press(t, selectRef(t, press(t, m, "n"), "go-notify"), "d")
+	assert.Contains(t, view(m), `│ Delete collection "go-notify" with its 1 request? This cannot be undone.`, "it has no history")
+}
+
+func TestDeleteEmptyCollectionWithHistoryNeedsY(t *testing.T) {
+	f := withHistory()
+	f.history[0].Ref = "empty/gone"
+	must(f.CreateCollection("empty"))
+	m := press(t, selectRef(t, plain(t, f), "empty"), "d")
+	assert.Contains(t, view(m), `Delete collection "empty" and its history? This cannot be undone.`)
+	assert.Equal(t, dialogHints("delete-all"), m.footerHints())
+	m = press(t, m, "y")
+	assert.Contains(t, view(m), needCapital)
+	assert.Zero(t, count(f.calls, "Delete empty"))
+	press(t, m, "Y")
+	assert.Equal(t, 1, count(f.calls, "Delete empty"))
+}
+
+// TestDeleteCollectionCountFails: when the history cannot be counted the
+// question says it goes, so that it never says less than is deleted.
+func TestDeleteCollectionCountFails(t *testing.T) {
+	f := sampleFake()
+	f.fail["CollectionHistoryCount"] = errors.New("boom")
+	m := press(t, selectRef(t, start(t, Options{Backend: f, NoColor: true}, 120, 30), "go-notify"), "d")
+	assert.Contains(t, view(m), `Delete collection "go-notify" with its 1 request and its history?`)
+}
+
+// TestDeleteCollectionCountArrivesLate: the count asks nothing when the
+// selection has moved or another question is open, and d does nothing
+// while it is counted.
+func TestDeleteCollectionCountArrivesLate(t *testing.T) {
+	f := withHistory()
+	m := selectRef(t, plain(t, f), "orders-api")
+	next, counting := m.Update(keyMsg("d"))
+	m = next.(Model)
+	require.Nil(t, m.dlg, "asked once it is counted")
+
+	again, cmd := m.Update(keyMsg("d"))
+	assert.Nil(t, cmd, "already counting")
+	assert.Nil(t, again.(Model).dlg)
+
+	moved := settle(t, press(t, m, "down"), counting).m
+	assert.Nil(t, moved.dlg)
+	moved = press(t, moved, "d")
+	assert.NotNil(t, moved.dlg, "d works again")
+
+	asked := settle(t, m.ask(quitDialog{}), counting).m
+	assert.IsType(t, quitDialog{}, asked.dlg)
+
+	m = settle(t, m, counting).m
+	assert.IsType(t, confirmDialog{}, m.dlg)
+}
+
+func TestDeleteFolderDoesNotCount(t *testing.T) {
+	f := withHistory()
+	m := press(t, selectRef(t, plain(t, f), "orders-api/v1"), "d")
+	assert.IsType(t, confirmDialog{}, m.dlg)
+	assert.Zero(t, count(f.calls, "CollectionHistoryCount"))
+	assert.NotContains(t, view(m), "history?")
+}
+
+// TestDeleteCollectionHistoryKept: when the collection is deleted and its
+// history cannot be, the collection is gone from the tree and the bottom
+// line says what stayed.
+func TestDeleteCollectionHistoryKept(t *testing.T) {
+	f := withHistory()
+	f.deleteErr = &store.HistoryKeptError{Err: errors.New("history/2026-11-29.jsonl: permission denied")}
+	m := press(t, selectRef(t, plain(t, f), "orders-api"), "d", "Y")
+	assert.Equal(t, []string{"  ▾ go-notify", ">   gRPC Notify"}, sidebar(m))
+	assert.Equal(t, `Collection "orders-api" was deleted, but its history could not be: history/2026-11-29.jsonl: permission denied`, m.passing)
+	assert.Contains(t, footerNote(m), `Collection "orders-api" was deleted, but its history could not be: `)
 }

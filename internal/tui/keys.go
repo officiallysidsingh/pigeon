@@ -116,6 +116,8 @@ const (
 	actHistPageUp  = "select the entry a page up"
 	actHistPageDn  = "select the entry a page down"
 	actHistView    = "view the entry: the request sent and what came back"
+	actHistDelete  = "delete the entry, after a confirmation"
+	actHistClear   = "delete all the history, after a confirmation"
 	actHistReopen  = "reopen the entry: the request it was sent from when that is unchanged, or else a copy"
 	actEntryReopen = "reopen the history entry shown, as o does in the history"
 	actEntryBack   = "go back to the history from the entry shown"
@@ -166,6 +168,8 @@ var Keys = []KeyBinding{
 	{Keys: []string{"pgdown"}, Pane: paneHistory, Action: actHistPageDn},
 	{Keys: []string{"enter"}, Pane: paneHistory, Action: actHistView, Hint: "view", Rank: 20, When: onEntry},
 	{Keys: []string{"o"}, Pane: paneHistory, Action: actHistReopen, Hint: "reopen", Rank: 21, When: onEntry},
+	{Keys: []string{"d"}, Pane: paneHistory, Action: actHistDelete, Hint: "delete", Rank: 73, When: onEntry},
+	{Keys: []string{"D"}, Pane: paneHistory, Action: actHistClear, Hint: "clear", Rank: 74},
 	{Keys: []string{"/"}, Pane: paneHistory, Action: actHistFilter, Hint: "filter", Rank: 23},
 	{Keys: []string{"H"}, Pane: paneHistory, Action: actHistBack, Hint: "back", Rank: 24},
 	{Keys: []string{"esc"}, Pane: paneHistory, Action: actHistEsc, Hint: "clear filter", Rank: 15, When: histFilterKept},
@@ -291,6 +295,8 @@ var actions = map[string]handler{
 	actHistPageDn:  func(m Model) (Model, tea.Cmd) { return m.histMove(m.historyHeight()) },
 	actHistView:    Model.viewEntry,
 	actHistReopen:  Model.reopen,
+	actHistDelete:  Model.askHistDelete,
+	actHistClear:   Model.askHistClear,
 	actEntryReopen: Model.reopenShown,
 	actEntryBack:   Model.backToHistory,
 	actRespReopen:  Model.reopenShown,
@@ -361,6 +367,7 @@ var DialogHints = []HintSet{
 	{Context: "move", Hints: []string{"↑/↓ choose", "enter move", "esc cancel"}},
 	{Context: "delete", Hints: []string{"y delete", "n cancel"}},
 	{Context: "delete-all", Hints: []string{"Y delete everything", "n cancel"}},
+	{Context: "clear-history", Hints: []string{"Y delete everything", "n cancel"}},
 	{Context: "help", Hints: []string{"↑/↓ scroll", "esc, q or ? close"}},
 	{Context: "edit", Hints: []string{"enter done", "esc cancel", "ctrl+s send"}},
 	{Context: "cell", Hints: []string{"enter done", "tab next", "esc cancel", "ctrl+s send"}},
