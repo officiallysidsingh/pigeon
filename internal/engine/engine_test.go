@@ -436,3 +436,44 @@ func TestURLPasswordIsKeptOutOfHistory(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "http://ann:p%40ss@127.0.0.1:1/x", saved.REST.URL)
 }
+
+// TestNamedSecretIsMaskedOnlyInHistory: a key typed under a name a secret
+// is sent under is sent as it is, comes back to the caller as the server
+// answered, stays in the request's own file, and is *** in the history.
+func TestNamedSecretIsMaskedOnlyInHistory(t *testing.T) {
+	s := newStore(t)
+	col := seed(t, s, core.Collection{})
+	r := restReq("get", "http://127.0.0.1:1/x?token=q-98765")
+	r.REST.Headers = []core.Pair{{Name: "X-API-Key", Value: "k-12345", Enabled: true}}
+	ref := create(t, s, col, r)
+	fake := &fakeSender{res: core.Result{Kind: core.KindREST,
+		REST: &core.RESTResult{Status: 200, Body: []byte(`{"key":"k-12345","token":"q-98765"}`)}}}
+	e := &engine.Engine{Store: s, REST: fake}
+
+	_, res, err := e.Send(context.Background(), engine.SendOptions{Ref: ref})
+	require.NoError(t, err)
+	require.Equal(t, "k-12345", fake.got.REST.Headers[0].Value, "what is sent keeps it")
+	require.Equal(t, "http://127.0.0.1:1/x?token=q-98765", fake.got.REST.URL)
+	require.Equal(t, `{"key":"k-12345","token":"q-98765"}`, string(res.REST.Body), "and so does what the caller gets")
+
+	entries, err := s.History(0)
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	for _, req := range []core.Request{entries[0].Saved, entries[0].Sent} {
+		require.Equal(t, "***", req.REST.Headers[0].Value)
+		require.Equal(t, "http://127.0.0.1:1/x?token=***", req.REST.URL)
+	}
+	require.Equal(t, `{"key":"***","token":"***"}`, string(entries[0].Result.REST.Body))
+	files, err := filepath.Glob(filepath.Join(root, "history", "*.jsonl"))
+	require.NoError(t, err)
+	require.Len(t, files, 1)
+	raw, err := os.ReadFile(files[0])
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), "k-12345")
+	require.NotContains(t, string(raw), "q-98765")
+
+	saved, err := s.LoadRequest(ref)
+	require.NoError(t, err)
+	require.Equal(t, "k-12345", saved.REST.Headers[0].Value, "the request's own file is as the user wrote it")
+	require.Equal(t, "http://127.0.0.1:1/x?token=q-98765", saved.REST.URL)
+}

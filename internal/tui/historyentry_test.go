@@ -386,6 +386,37 @@ func TestReopenOnTheRealStore(t *testing.T) {
 	assert.NotEqual(t, ref, got)
 }
 
+// TestReopenMakesACopyWhenANamedValueWasMasked: a key typed under a name a
+// secret is sent under is *** in the history, so the entry is not the
+// request as saved, and reopening it makes a copy that needs the key again.
+func TestReopenMakesACopyWhenANamedValueWasMasked(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "ws"))
+	require.NoError(t, err)
+	sent := core.Result{Kind: core.KindREST, REST: &core.RESTResult{Status: 204}}
+	b := NewBackend(&engine.Engine{Store: st, REST: fakeSender{sent}})
+	col, err := b.CreateCollection("Orders API")
+	require.NoError(t, err)
+	r := core.NewREST("Ping")
+	r.REST.URL = "http://127.0.0.1:1/ping"
+	r.REST.Headers = []core.Pair{{Name: "X-API-Key", Value: "k-12345", Enabled: true}}
+	ref, err := b.CreateRequest(col, r)
+	require.NoError(t, err)
+	_, err = b.Send(context.Background(), ref, "")
+	require.NoError(t, err)
+	entries, err := b.History(10)
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+
+	got, original, err := reopenEntry(b, entries[0], true)
+	require.NoError(t, err)
+	assert.False(t, original)
+	assert.NotEqual(t, ref, got)
+	copied, err := b.LoadRequest(got)
+	require.NoError(t, err)
+	assert.Equal(t, "Ping (from history)", copied.Name)
+	assert.Equal(t, "***", copied.REST.Headers[0].Value)
+}
+
 func TestHistoryEntryHasNoSendHint(t *testing.T) {
 	f := sampleFake()
 	f.history = []core.HistoryEntry{tokenEntry()}
