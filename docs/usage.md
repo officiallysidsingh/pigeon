@@ -374,6 +374,7 @@ deletes the row, and the bottom line says `Row "X-Trace" removed · u undo`:
 `u` puts the row back where it was. Only the last row deleted can be put
 back, and only until you change tab or change the body's or the auth's type
 (or any other choice); the bottom line shows `u undo` for as long as it can.
+After that `u` says `Nothing to undo.`
 
 A request with edits not saved is marked `●` before its name, in the sidebar
 and in the pane's title; editing a value back to what it was clears the

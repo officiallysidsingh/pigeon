@@ -321,6 +321,19 @@ func (m Model) removeRow() (Model, tea.Cmd) {
 	return m, cmd
 }
 
+// nothingToUndo is what the footer says when u has no row to put back.
+const nothingToUndo = "Nothing to undo."
+
+// undoRow puts back the row last deleted, or says that there is none:
+// none was deleted, it is back already, or the tab was left since.
+func (m Model) undoRow() (Model, tea.Cmd) {
+	if e, _ := m.ed(); editable(m) && e.undo == nil {
+		m.passing = nothingToUndo
+		return m, nil
+	}
+	return m.withEditor(editor.undoRow)
+}
+
 // toggleRow enables or disables the focused row of a table that has
 // marks.
 func (e editor) toggleRow() editor {

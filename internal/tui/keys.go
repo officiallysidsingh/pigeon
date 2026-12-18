@@ -250,7 +250,7 @@ var actions = map[string]handler{
 	actRight:       func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.side(1) }) },
 	actAddRow:      Model.addRow,
 	actDelRow:      Model.removeRow,
-	actUndoRow:     func(m Model) (Model, tea.Cmd) { return m.withEditor(editor.undoRow) },
+	actUndoRow:     Model.undoRow,
 	actSend:        Model.send,
 	actCancel:      Model.cancelSend,
 	actScrollUp:    Model.respUp,
