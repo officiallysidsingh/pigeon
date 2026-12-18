@@ -980,7 +980,8 @@ secret, `ctrl+o editor` on the description.
 
 `ctrl+s` saves; `esc` closes, asking
 `Save changes to the settings of "<name>"?` when there are changes, with
-`s save   d discard   esc cancel`, as the environment editor does. Text
+`s save   d discard   esc cancel`, as the environment editor does; the
+question is drawn over the dialog, which stays in view behind it. Text
 still being typed counts here too, and is saved with the rest.
 Quitting asks it too, and waits for a save that is running, as in the
 environment editor. Variables are checked as an environment's are. After a

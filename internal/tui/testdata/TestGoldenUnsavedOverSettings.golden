@@ -1,0 +1,24 @@
+ pigeon                                              env: none (ctrl+e)  ? help 
+┌─ Settings · orders-api ──────────────────────────────────────────────────────┐
+│ Name             orders-api                                                  │
+│                                                                              │
+│ Description                                                                  │
+│ No description. Press enter to write one.                                    │
+│                                                                              │
+│                                                                              │
+│>Auth             ‹ bearer ›                                                  │
+│ Token     ┌─ Unsaved changes ────────────────────────────────────┐           │
+│           │                                                      │           │
+│           │ Save changes to the settings of "orders-api"?        │           │
+│ Variables │                                                      │           │
+│  Name     │ s save   d discard   esc cancel                      │     Secret│
+│  No variab└──────────────────────────────────────────────────────┘           │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│ ↑/↓ move · ←/→ choose · ctrl+s save · esc close                              │
+└──────────────────────────────────────────────────────────────────────────────┘
+ s save  d discard  esc cancel                                                  

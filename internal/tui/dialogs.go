@@ -225,9 +225,12 @@ type wideDialog interface{ boxWidth() int }
 // dialogBoxWidth is how wide the dialog box is in the window: what it asks
 // for, with two cells of the window left on each side, or every cell of
 // the window's width for a dialog that asks for the whole window.
-func (m Model) dialogBoxWidth() int {
+func (m Model) dialogBoxWidth() int { return m.boxWidthOf(m.dlg) }
+
+// boxWidthOf is how wide the dialog d is drawn.
+func (m Model) boxWidthOf(d dialog) int {
 	w := dialogWidth
-	if d, ok := m.dlg.(wideDialog); ok {
+	if d, ok := d.(wideDialog); ok {
 		w = d.boxWidth()
 	}
 	if w >= fullWidth {
@@ -246,9 +249,12 @@ func (m Model) fullContent() (w, h int) { return m.width - 2, m.height - 4 }
 func (m Model) promptWidth() int { return m.dialogBoxWidth() - 4 }
 
 // dialogBox draws the open dialog.
-func (m Model) dialogBox() []string {
-	w := m.dialogBoxWidth()
-	title, body := m.dlg.view(m.st, w-2)
+func (m Model) dialogBox() []string { return m.boxOf(m.dlg) }
+
+// boxOf draws the dialog d.
+func (m Model) boxOf(d dialog) []string {
+	w := m.boxWidthOf(d)
+	title, body := d.view(m.st, w-2)
 	return dialogFrame(m.st, w, len(body)+2, title, body)
 }
 
