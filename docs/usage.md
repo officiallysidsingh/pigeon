@@ -1593,7 +1593,9 @@ $ pigeon run demo/get
 ```
 
 `full` prints the status line, the headers, a blank line and the body on
-standard output, and the duration and size on standard error:
+standard output, and the duration and size on standard error. A body that
+does not end with a newline gets one, so that what follows starts its own
+line; `body` prints the bytes exactly as received, and adds nothing:
 
 ```
 $ pigeon run demo/get --output full
