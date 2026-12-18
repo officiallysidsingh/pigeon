@@ -399,8 +399,10 @@ the version `"v": 1` first. This is the shape of a line, shortened:
   the resolved request, with `http://` in front of a URL that named no
   scheme and the method as it was sent (without spaces around it, in upper
   case: a method saved as ` purge ` is `PURGE` in `sent` and as typed in
-  `saved`). A credential typed literally into the request, and the password
-  of a URL such as `http://user:password@host/`, is `***`
+  `saved`). A credential typed literally into the request, the password
+  of a URL such as `http://user:password@host/`, and a value typed under a
+  name a secret is usually sent under (`Authorization`, `X-API-Key`,
+  `?token=` and the like), is `***`
   in both, so a request reopened from history needs it typed again; using a
   variable avoids this.
 - Durations are integers: nanoseconds (`duration_ns`, `timeout_ns`). Times are

@@ -1919,9 +1919,35 @@ by the rules of a URL, which ends the host there, and is not masked:
 percent-encode it (`%2F`, `%3F`, `%23`). History lines written by earlier
 versions of pigeon are not rewritten.
 
-Only these are replaced. A secret typed literally anywhere else, such as
-`?token=abc` in a URL or a key in a header value, is not known to be one and
-is kept as it is: use a variable marked `secret` for it. The error text of a
+A value typed under a name that a secret is usually sent under is taken for
+one as well, without a variable. The names are `authorization`,
+`proxy-authorization`, `cookie`, `x-api-key`, `api-key`, `apikey`,
+`x-auth-token`, `token`, `access-token`, `refresh-token`, `id-token`,
+`password`, `passwd`, `secret` and `client-secret`, in any case and with `_`
+for `-` (`X_API_KEY`, `Access-Token`). They count as the name of a header, of
+a row of **Params**, of a query parameter written in the URL
+(`?token=abc`), of a URL-encoded form field, of a multipart text part (not a
+file part), and of a gRPC metadata key: in the request only, so a response
+header such as `Set-Cookie` is not masked by its name. Only the whole name
+counts: `tokens` and `x-token-count` are not on the list.
+
+Such a value reads `***` in its field, in the saved and the sent request, and
+wherever the same text occurs in the rest of the entry. `Authorization` and
+`Proxy-Authorization` keep their scheme word: `Bearer abc123` reads
+`Bearer ***`. A value of one or two characters is replaced in its own field
+only, since replacing it everywhere would blank out unrelated text; an empty
+one is left. A row that is switched off is masked too. A value that is only
+a variable, `{{api_key}}` or `Bearer {{token}}`, is kept as written in the
+saved request, and what it stood for is replaced in the sent request and the
+response, whether or not the variable is marked `secret`; one that mixes text
+and a variable is replaced whole. As with a credential typed into auth, `o`
+then always makes a copy, and the value must be typed again. A `Cookie`
+value is one secret: a single cookie of it that a server sends back alone is
+not found.
+
+This list is a safety net, not a guarantee. A secret typed literally under
+any other name, or inside a body, is not known to be one and is kept as it
+is: use a variable marked `secret` for it. The error text of a
 call that failed has the same values replaced, in the interface and in what
 `pigeon run` prints.
 

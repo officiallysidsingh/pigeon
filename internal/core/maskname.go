@@ -97,8 +97,9 @@ func credential(name, value string) (kept, secret string) {
 
 // namedSecrets are the values of the fields of r, a request as it is sent,
 // that are named as secrets and are replaced everywhere in a history
-// entry: those of minSecret characters or more. A query value counts as it
-// is written and as it decodes.
+// entry: those of minSecret characters or more. Each counts as it is
+// written and as it decodes when it is percent-encoded, as a query value
+// is, since a server may send back either.
 func namedSecrets(r Request) []string {
 	var out []string
 	eachNamed(r, func(name, value string) string {
