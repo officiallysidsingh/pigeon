@@ -264,10 +264,53 @@ func (st styles) hints(hints []string, sep string) string {
 // accent is one character, as wide as the terminal draws it.
 func displayWidth(s string) int { return lipgloss.Width(s) }
 
+// cutCells cuts s after its first n cells. head is those cells, then mark
+// if anything was cut, and rest is what follows them. A character is a
+// grapheme cluster as wide as displayWidth counts it, and is never split:
+// one that the cut would split is in neither part, and split reports it.
+// Every escape sequence of s is in both parts, so that each keeps its
+// colours and ends them.
+func cutCells(s string, n int, mark string) (head, rest string, split bool) {
+	var h, r strings.Builder
+	w, cut := 0, false
+	for len(s) > 0 {
+		seq, width := nextCell(s, nil)
+		s = s[len(seq):]
+		switch {
+		case seq[0] == ansi.ESC:
+			h.WriteString(seq)
+			r.WriteString(seq)
+		case !cut && w+width <= n:
+			h.WriteString(seq)
+			w += width
+		case !cut:
+			cut, split = true, w < n
+			h.WriteString(mark)
+			if !split {
+				r.WriteString(seq)
+			}
+		default:
+			r.WriteString(seq)
+		}
+	}
+	return h.String(), r.String(), split
+}
+
+// cellsBetween is the cells of s from cell from up to cell to, with the
+// escape sequences of all of s.
+func cellsBetween(s string, from, to int) string {
+	head, _, _ := cutCells(s, to, "")
+	_, rest, _ := cutCells(head, from, "")
+	return rest
+}
+
 // firstCells is the first n cells of s, which is at least that wide. A
 // wide character that the cut would split is left out, and a space stands
 // in its half, so that what follows starts in the right cell.
-func firstCells(s string, n int) string { return pad(ansi.Truncate(s, n, ""), n) }
+func firstCells(s string, n int) string {
+	head, _, _ := cutCells(s, n, "")
+	return pad(head, n)
+}
 
 // fromCell is s without its first n cells. A wide character that the cut
 // would split is left out, and a space stands in its half, so that the
@@ -276,9 +319,9 @@ func fromCell(s string, n int) string {
 	if n >= displayWidth(s) {
 		return ""
 	}
-	rest := ansi.TruncateLeft(s, n, "")
-	if displayWidth(rest) > displayWidth(s)-n {
-		return " " + ansi.TruncateLeft(s, n+1, "")
+	_, rest, split := cutCells(s, n, "")
+	if split {
+		return " " + rest
 	}
 	return rest
 }
@@ -290,7 +333,16 @@ func pad(s string, width int) string {
 
 // truncate cuts s to width cells, ending it with … when anything was cut.
 // It never splits a grapheme cluster: one that does not fit is left out.
-func truncate(s string, width int) string { return ansi.Truncate(s, width, "…") }
+func truncate(s string, width int) string {
+	if displayWidth(s) <= width {
+		return s
+	}
+	if width < 1 {
+		return ""
+	}
+	head, _, _ := cutCells(s, width-1, "…")
+	return head
+}
 
 // fit makes s exactly width cells wide.
 func fit(s string, width int) string { return pad(truncate(s, width), width) }

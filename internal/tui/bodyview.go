@@ -366,11 +366,11 @@ func markCells(st styles, row string, hits []cellRange) string {
 	var out strings.Builder
 	at := 0
 	for _, h := range hits {
-		out.WriteString(ansi.Cut(row, at, h.from))
-		out.WriteString(st.mark(ansi.Strip(ansi.Cut(row, h.from, h.to)), h.current))
+		out.WriteString(cellsBetween(row, at, h.from))
+		out.WriteString(st.mark(ansi.Strip(cellsBetween(row, h.from, h.to)), h.current))
 		at = h.to
 	}
-	out.WriteString(ansi.Cut(row, at, displayWidth(row)))
+	out.WriteString(cellsBetween(row, at, displayWidth(row)))
 	return out.String()
 }
 
