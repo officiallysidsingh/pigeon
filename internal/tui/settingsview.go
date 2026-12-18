@@ -14,11 +14,31 @@ const (
 // fixedLines is how many lines of the content are not the description or
 // the table.
 func (d settingsDialog) fixedLines() int {
-	n := setDescRow + 1 + authLines + 2 + len(hintLines(styles{plain: true}, d.context(), d.cw))
+	n := setDescRow + 1 + authLines + 2 + d.keyLines()
 	if !d.folder {
 		n += 2 // the blank line and heading before the variables
 	}
 	return n
+}
+
+// settingsContexts are the dialog's entries in DialogHints.
+var settingsContexts = []string{"settings-description", "settings-type", "settings-field", "settings-secret",
+	"settings-variable", "settings-no-variables", "settings-edit", "settings-cell", "settings-text", "settings-busy"}
+
+// keyLines is how many lines the keys get: as many as the longest list of
+// them takes, so that the rows stay where they are as the focus moves.
+func (d settingsDialog) keyLines() int {
+	n := 0
+	for _, c := range settingsContexts {
+		n = max(n, len(hintLines(styles{plain: true}, c, d.cw)))
+	}
+	return n
+}
+
+// keys are the keys of the focused stop, on the last of their lines.
+func (d settingsDialog) keys(st styles, w int) []string {
+	keys := hintLines(st, d.context(), w)
+	return append(make([]string, max(d.keyLines()-len(keys), 0)), keys...)
 }
 
 // descHeight is how many lines the description gets: all the room there
@@ -85,13 +105,13 @@ func (d settingsDialog) view(st styles, w int) (string, []string) {
 	case d.problem != "":
 		note = st.err.Render(truncate(d.problem, w-1))
 	}
-	return title, append(append(body, "", " "+note), hintLines(st, d.context(), w)...)
+	return title, append(append(body, "", " "+note), d.keys(st, w)...)
 }
 
 // ending is lines, padded to the dialog's height, with the keys at the
 // bottom.
 func (d settingsDialog) ending(st styles, w int, lines []string) []string {
-	keys := hintLines(st, d.context(), w)
+	keys := d.keys(st, w)
 	for len(lines)+len(keys) < d.height {
 		lines = append(lines, "")
 	}
@@ -139,8 +159,8 @@ func (d settingsDialog) tableLines(st styles, w int) []string {
 func (d settingsDialog) typing() bool { return d.edit.on || d.text.on }
 
 // context is the dialog's entry in DialogHints: loading, editing the
-// description or a field, or moving about a collection's or a folder's
-// settings.
+// description or a field, or else the kind of stop the focus is on, since
+// the keys that do something differ from one to the next.
 func (d settingsDialog) context() string {
 	switch {
 	case d.loading || d.err != nil:
@@ -151,10 +171,21 @@ func (d settingsDialog) context() string {
 		return "settings-cell"
 	case d.edit.on:
 		return "settings-edit"
-	case d.folder:
-		return "folder-settings"
 	}
-	return "settings"
+	switch s := d.at(); s.kind {
+	case setDesc:
+		return "settings-description"
+	case setType:
+		return "settings-type"
+	case setField:
+		if secretFields[s.what] {
+			return "settings-secret"
+		}
+		return "settings-field"
+	case setRow:
+		return "settings-variable"
+	}
+	return "settings-no-variables"
 }
 
 // caret is in the field or the area being edited.

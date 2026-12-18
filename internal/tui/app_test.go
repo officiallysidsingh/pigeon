@@ -144,7 +144,10 @@ func TestFooterShowsHintsForPane(t *testing.T) {
 func TestFooterTruncates(t *testing.T) {
 	st := newStyles(true)
 	got := footerLine(st, 20, "", false, []string{"enter open", "n new", "q quit"})
-	assert.Equal(t, " enter open  n new  ", got, "only whole hints")
+	assert.Equal(t, " enter open  q quit ", got, "only whole hints, and the last of them")
+	assert.Equal(t, " a  b  c  d  e  esc close", footerLine(st, 25, "", false, []string{"a", "b", "c", "d", "e", "esc close"}), "all that fit")
+	assert.Equal(t, " a  b  c  esc close ", footerLine(st, 20, "", false, []string{"a", "b", "c", "d", "e", "esc close"}))
+	assert.Equal(t, " esc close", footerLine(st, 10, "", false, []string{"a long one", "esc close"}))
 	assert.Equal(t, " a very long hint t…", footerLine(st, 20, "", false, []string{"a very long hint that is cut"}))
 	assert.Equal(t, 20, displayWidth(got))
 	assert.Equal(t, " short              ", footerLine(st, 20, "short", true, nil))
