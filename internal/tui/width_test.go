@@ -107,7 +107,7 @@ func TestFromCellPastTheEnd(t *testing.T) {
 // them clusters that start with an ASCII character, which a cut must
 // count as the terminal draws them.
 func cutSamples() map[string]string {
-	family := "\U0001F468‍\U0001F469‍\U0001F467"
+	family := "\U0001F468\u200D\U0001F469\u200D\U0001F467"
 	return map[string]string{
 		"keycap":       "1️⃣",
 		"keycap first": "#️⃣ api",

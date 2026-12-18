@@ -172,7 +172,12 @@ func (d settingsDialog) context() string {
 	case d.edit.on:
 		return "settings-edit"
 	}
-	switch s := d.at(); s.kind {
+	return d.at().context()
+}
+
+// context is the entry in DialogHints of the settings with the focus on s.
+func (s setStop) context() string {
+	switch s.kind {
 	case setDesc:
 		return "settings-description"
 	case setType:
