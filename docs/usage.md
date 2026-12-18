@@ -494,7 +494,8 @@ marked `●` and checked the same way.
 
 The first line holds the target, the method as `service/method` (or
 `pick a method` when none is chosen) and `ctrl+s send`. A request with no
-target yet shows `host:port, e.g. localhost:50051` in its place, dimmed.
+target yet shows `host:port, e.g. localhost:50051` in its place, dimmed, or
+just `e.g. localhost:50051` where there is less room.
 When the pane is too
 narrow the method loses the start of its service, as `…Notifier/Send`, so
 that its own name stays visible. `enter` on the target edits it; `enter` on

@@ -459,3 +459,31 @@ func TestAGRPCRequestOpensOnItsTarget(t *testing.T) {
 	s, _ := focusedStop(m)
 	assert.Equal(t, wTarget, s.what)
 }
+
+func TestTargetPlaceholderKeepsThePort(t *testing.T) {
+	for w := 15; w <= 40; w++ {
+		p := placeholderFor(wTarget, w)
+		assert.LessOrEqual(t, displayWidth(p), w, "width %d", w)
+		assert.True(t, strings.HasSuffix(p, "localhost:50051"), "width %d: %q", w, p)
+	}
+	assert.Equal(t, targetPlaceholder, placeholderFor(wTarget, 31))
+	assert.Equal(t, "e.g. localhost:50051", placeholderFor(wTarget, 30))
+	assert.Equal(t, "e.g. localhost:50051", placeholderFor(wTarget, 20))
+	assert.Equal(t, "localhost:50051", placeholderFor(wTarget, 19))
+	assert.Equal(t, "localhost:50051", placeholderFor(wTarget, 3), "nothing shorter: the line cuts it")
+	assert.Equal(t, urlPlaceholder, placeholderFor(wURL, 5), "the others have one form")
+
+	small := send(t, openREST(t, draftFake(), "go-notify/blank"), tea.WindowSizeMsg{Width: 80, Height: 24}).m
+	assert.Contains(t, paneLines(small)[0], ":50051")
+	assert.NotContains(t, paneLines(small)[0], "…")
+	small = press(t, small, "enter")
+	require.True(t, small.typing())
+	assert.Contains(t, paneLines(small)[0], ":50051", "while it is edited too")
+}
+
+func TestEditingALongMethodKeepsItsFirstLetter(t *testing.T) {
+	m := send(t, onMethod(t), tea.WindowSizeMsg{Width: 80, Height: 24}).m
+	m = typeText(t, press(t, customMethod(t, m), "ctrl+u"), "OPTIONS")
+	assert.True(t, strings.HasPrefix(paneLines(m)[0], ">OPTIONS"), paneLines(m)[0])
+	assert.Equal(t, "OPTIONS", work(press(t, m, "enter")).REST.Method)
+}

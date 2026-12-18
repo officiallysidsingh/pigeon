@@ -378,7 +378,16 @@ func (m Model) streamPosition() string {
 	}
 	base := m.resp.stream.win.Total() - len(v.counts) // the messages forgotten
 	first, last := base+v.messageAt(v.top)+1, base+v.messageAt(v.top+v.h-1)+1
-	return fmt.Sprintf("messages %s-%s of %s", thousands(first), thousands(last), thousands(m.resp.stream.win.Total()))
+	return messagesLabel(first, last, m.resp.stream.win.Total())
+}
+
+// messagesLabel says which messages of total are in view: first to last,
+// or the one there is.
+func messagesLabel(first, last, total int) string {
+	if first == last {
+		return fmt.Sprintf("message %s of %s", thousands(first), thousands(total))
+	}
+	return fmt.Sprintf("messages %s-%s of %s", thousands(first), thousands(last), thousands(total))
 }
 
 // sendingLine says what is running and for how long, with a spinner when

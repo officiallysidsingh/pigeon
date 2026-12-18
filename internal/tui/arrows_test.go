@@ -167,7 +167,7 @@ func TestMethodIsDrawnWithAnArrowWhereItCanBeChanged(t *testing.T) {
 	assert.Equal(t, m.layout.Request.W-2-margin-headSpare, w)
 	x, _, w = m.place(e, e.stops()[0], 0)
 	assert.Equal(t, margin+1, x)
-	assert.Equal(t, methodW, w, "the field of a custom method opens over the method, not over its arrow")
+	assert.Equal(t, methodW+1, w, "the field of a custom method opens over the method and the cell for its cursor, not over its arrow")
 
 	hist := press(t, viewing(t, historyFake()), "tab")
 	require.Equal(t, PaneRequest, hist.focus)
