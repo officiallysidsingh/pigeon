@@ -154,7 +154,7 @@ func (m Model) openField(e editor) editor {
 	s := e.at()
 	orig := e.value(s, e.col)
 	_, _, w := m.place(e, s, e.col)
-	f := newField(m.st, "", orig, w).withPlaceholder(placeholders[s.what])
+	f := newField(m.st, "", orig, w).withPlaceholder(placeholderFor(s.what, w-1))
 	if typedHidden(secretFields[s.what], e.revealed) {
 		f = f.masked()
 	}

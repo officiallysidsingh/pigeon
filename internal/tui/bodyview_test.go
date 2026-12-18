@@ -337,3 +337,10 @@ func TestTrackSGR(t *testing.T) {
 	assert.Equal(t, red, trackSGR(red, "\x1b]0;title\x07"))
 	assert.Equal(t, red, trackSGR(red, "\x1b"))
 }
+
+func TestStreamPositionOfOneMessage(t *testing.T) {
+	assert.Equal(t, "message 2 of 2", messagesLabel(2, 2, 2))
+	assert.Equal(t, "message 1,000 of 10,003", messagesLabel(1000, 1000, 10003))
+	assert.Equal(t, "messages 1-2 of 5", messagesLabel(1, 2, 5))
+
+}

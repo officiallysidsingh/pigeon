@@ -231,3 +231,12 @@ func TestPickerMarksAndStartsOnTheActiveEntry(t *testing.T) {
 	m = press(t, m, "enter")
 	assert.Equal(t, "staging", m.env)
 }
+
+func TestEnvPickerFooterAt80KeepsEscClose(t *testing.T) {
+	m := press(t, start(t, Options{Backend: withEnvs(sampleFake(), "local", "staging"), NoColor: true}, 80, 24), "ctrl+e")
+	require.Equal(t, "env-picker", m.dlg.context())
+	assert.True(t, strings.HasSuffix(strings.TrimRight(footer(m), " "), "esc close"), footer(m))
+	assert.Contains(t, footer(m), "ctrl+t edit")
+	assert.NotContains(t, footer(m), "ctrl+d delete", "the one before the last goes")
+	assert.Contains(t, dialogText(m), "ctrl+d delete", "the dialog lists every key")
+}

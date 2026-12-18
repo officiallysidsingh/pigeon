@@ -390,3 +390,52 @@ func TestCollectionAuthOffersNone(t *testing.T) {
 	assert.Contains(t, dialogText(folder), ">Auth             ‹ inherit ›")
 	assert.Equal(t, core.AuthInherit, press(t, folder, "right", "left").dlg.(settingsDialog).auth.Type)
 }
+
+func TestSettingsFooterFollowsTheRow(t *testing.T) {
+	f := sampleFake()
+	f.collections["orders-api"] = core.Collection{Name: "orders-api", Description: "Orders.",
+		Auth: core.Auth{Type: core.AuthBasic, Username: "u", Password: "p"}, Variables: []core.Variable{{Name: "id", Value: "1"}}}
+	m := openSettings(t, plain(t, f), "orders-api")
+	for _, want := range []string{"settings-description", "settings-type", "settings-field", "settings-secret", "settings-variable"} {
+		assert.Equal(t, want, m.dlg.context())
+		assert.Equal(t, dialogHints(want), m.footerHints(), want)
+		for _, h := range dialogHints(want) {
+			assert.Contains(t, dialogText(m), h, want)
+		}
+		m = press(t, m, "down")
+	}
+	top := openSettings(t, plain(t, f), "orders-api")
+	assert.NotContains(t, footer(top), "a add", "on the description")
+	assert.NotContains(t, dialogText(top), "x remove")
+	assert.Contains(t, footer(top), "ctrl+o editor")
+	assert.NotContains(t, footer(press(t, top, "down", "down")), "v reveal", "a field that is not secret")
+
+	f.collections["orders-api"] = core.Collection{Name: "orders-api", Auth: core.Auth{Type: core.AuthInherit}}
+	empty := press(t, openSettings(t, plain(t, f), "orders-api"), "down", "down")
+	assert.Equal(t, "settings-no-variables", empty.dlg.context())
+	assert.Contains(t, footer(empty), "a add")
+	assert.NotContains(t, footer(empty), "x remove")
+
+	folder := openSettings(t, plain(t, f), "orders-api/v1")
+	assert.Equal(t, "settings-description", folder.dlg.context())
+	assert.Equal(t, "settings-type", press(t, folder, "down").dlg.context())
+
+	// moving from row to row does not move the rows
+	small := send(t, openSettings(t, plain(t, sampleFake()), "orders-api"), tea.WindowSizeMsg{Width: 80, Height: 24}).m
+	rows := func(m Model) []int {
+		var out []int
+		for i, l := range m.dialogBox() {
+			if strings.Contains(l, "Variables") || strings.Contains(l, "Auth  ") || strings.Contains(l, "Description") {
+				out = append(out, i)
+			}
+		}
+		return out
+	}
+	at := rows(small)
+	require.Len(t, at, 3)
+	for range 6 {
+		small = press(t, small, "down")
+		assert.Equal(t, at, rows(small), small.dlg.context())
+		assert.Contains(t, footer(small), "esc close", small.dlg.context())
+	}
+}

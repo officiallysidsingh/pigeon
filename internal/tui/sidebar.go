@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/officiallysidsingh/pigeon/internal/store"
 )
@@ -74,7 +73,7 @@ func methodLabel(label string) string {
 	if s, ok := short[label]; ok {
 		label = s
 	}
-	return pad(ansi.Truncate(label, 4, ""), 4)
+	return firstCells(label, 4)
 }
 
 // text is how r reads in the sidebar, without the selection marker: a
@@ -187,7 +186,7 @@ func wrapWords(s string, width int) []string {
 func splitLong(w string, width int) ([]string, string) {
 	var out []string
 	for width > 0 && displayWidth(w) > width {
-		head := ansi.Truncate(w, width, "")
+		head, _, _ := cutCells(w, width, "")
 		if head == "" {
 			break
 		}

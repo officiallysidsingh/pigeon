@@ -1,6 +1,9 @@
 package tui
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // envKey is the key that picks the environment, as the header names it.
 var envKey = keyFor(actEnvPicker)
@@ -25,14 +28,14 @@ func headerLine(st styles, width int, env string) string {
 
 // footerLine is the bottom row: message when there is one, in the error
 // style when failed is set and as a passing note otherwise, or else as many
-// of the key hints as fit whole.
+// of the key hints as fit whole. The last hint, which is the way out of a
+// dialog, is kept: the ones before it go first.
 func footerLine(st styles, width int, message string, failed bool, hints []string) string {
 	if message == "" {
-		n := len(hints)
-		for n > 1 && 1+displayWidth(strings.Join(hints[:n], "  ")) > width {
-			n--
+		for len(hints) > 1 && 1+displayWidth(strings.Join(hints, "  ")) > width {
+			hints = slices.Delete(slices.Clone(hints), len(hints)-2, len(hints)-1)
 		}
-		return st.paint(st.bar, fit(" "+st.hints(hints[:n], "  "), width))
+		return st.paint(st.bar, fit(" "+st.hints(hints, "  "), width))
 	}
 	line := fit(" "+message, width)
 	if failed {

@@ -421,7 +421,7 @@ func TestEveryCellHasABackground(t *testing.T) {
 // assertPainted checks that every cell of m's view, w by h, has a
 // background, that the header and footer are on the bar's, and that the
 // last cell above the footer is on the window's, or on the dialog's under
-// a dialog that has the whole window.
+// a dialog that has the whole window, or a question about one.
 func assertPainted(t *testing.T, name string, m Model, w, h int) {
 	t.Helper()
 	rows := backgrounds(t, view(m))
@@ -438,7 +438,11 @@ func assertPainted(t *testing.T, name string, m Model, w, h int) {
 		assert.Equal(t, bar, rows[h-1][x], "%s footer cell %d", name, x)
 	}
 	corner := hex(Mocha.Base)
-	if d, ok := m.dlg.(wideDialog); ok && d.boxWidth() >= fullWidth {
+	over := m.dlg
+	if q, ok := over.(editsQuestion); ok {
+		over = q.back // the question is drawn over the dialog it asks about
+	}
+	if d, ok := over.(wideDialog); ok && d.boxWidth() >= fullWidth {
 		corner = hex(Mocha.Surface0)
 	}
 	assert.Equal(t, corner, rows[h-2][w-1], name)

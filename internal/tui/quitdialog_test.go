@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/exp/teatest/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -385,4 +386,35 @@ func TestTextStillBeingTypedIsUnsaved(t *testing.T) {
 	}
 	open := confirmQuit(t, press(t, openSettings(t, plain(t, sampleFake()), "orders-api"), "enter"), "ctrl+c")
 	assert.True(t, open.quit, "an open description not changed is no change")
+}
+
+func TestUnsavedQuestionIsDrawnOverItsDialog(t *testing.T) {
+	for name, m := range map[string]Model{
+		"settings":    changedSettings(t, sampleFake(), 80, 24),
+		"environment": changedEnv(t, stagingFake(), 80, 24),
+	} {
+		behind := strings.Split(dialogText(m), "\n")[0] // the top border, with the dialog's title
+		require.Contains(t, view(m), behind, name)
+		m = press(t, m, "esc")
+		require.IsType(t, editsQuestion{}, m.dlg, name)
+		assert.Contains(t, view(m), "Unsaved changes", name)
+		assert.Contains(t, view(m), "s save   d discard   esc cancel", name)
+		assert.Contains(t, view(m), behind, "%s: the dialog it asks about is behind it", name)
+		for _, r := range lines(m) {
+			assert.Equal(t, 80, displayWidth(r), "%s: %q", name, r)
+		}
+		assert.Nil(t, m.View().Cursor, "%s: no cursor in the dialog behind", name)
+
+		// the dialog behind follows the window
+		wide := send(t, m, windowSize(100, 30)).m
+		assert.Contains(t, view(wide), strings.Split(strings.Join(wide.boxOf(wide.dlg.(editsQuestion).back), "\n"), "\n")[0], name)
+
+		back := press(t, m, "esc")
+		assert.NotContains(t, view(back), "Unsaved changes", name)
+		assert.Contains(t, view(back), behind, name)
+	}
+}
+
+func TestGoldenUnsavedOverSettings(t *testing.T) {
+	teatest.RequireEqualOutput(t, []byte(view(press(t, changedSettings(t, sampleFake(), 80, 24), "esc"))))
 }

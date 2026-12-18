@@ -787,3 +787,29 @@ func TestRowWithNoNameSaysItIsNotSent(t *testing.T) {
 	g = press(t, typeText(t, g, "a.proto"), "enter")
 	assert.NotContains(t, strings.Join(paneLines(g), "\n"), note)
 }
+
+func TestUndoWithNothingToUndoSaysSo(t *testing.T) {
+	m := traced(t)
+	before := work(m).REST.Headers
+	m = press(t, m, "u")
+	assert.Equal(t, " Nothing to undo.", trimRight(footer(m)))
+	assert.False(t, m.failed, "a note, not a refusal")
+	assert.Equal(t, before, work(m).REST.Headers)
+	assert.NotContains(t, footer(press(t, m, "up")), "Nothing to undo", "it passes with the next key")
+
+	m = press(t, m, "x", "u")
+	assert.Equal(t, before, work(m).REST.Headers)
+	assert.NotContains(t, footer(m), "Nothing to undo", "the row is back")
+	assert.Equal(t, " Nothing to undo.", trimRight(footer(press(t, m, "u"))), "one level")
+
+	// leaving the tab forgets the row, and u says so
+	m = press(t, m, "x", "[", "]", "u")
+	assert.Equal(t, " Nothing to undo.", trimRight(footer(m)))
+
+	// where nothing can be changed, u stays silent as every editing key does
+	hist := press(t, viewing(t, historyFake()), "tab")
+	assert.Equal(t, footer(hist), footer(press(t, hist, "u")))
+	none := press(t, plain(t, sampleFake()), "tab")
+	require.Equal(t, PaneRequest, none.focus)
+	assert.Equal(t, footer(none), footer(press(t, none, "u")))
+}

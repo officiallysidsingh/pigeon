@@ -639,3 +639,29 @@ func TestPrepareTriesTheComposedFormSecond(t *testing.T) {
 	require.EqualError(t, err, "no value for {{a}}")
 	require.Equal(t, 1, calls)
 }
+
+func TestRunFullEndsTheBodyWithANewline(t *testing.T) {
+	head := "HTTP/1.1 200 OK\n\n"
+	for body, want := range map[string]string{
+		`{"a":1}`:      "{\"a\":1}\n",
+		"{\"a\":1}\n":  "{\"a\":1}\n",
+		"a\n\n":        "a\n\n",
+		"":             "",
+		"\x00\x01\xff": "\x00\x01\xff\n",
+	} {
+		for mode, out := range map[string]string{"full": head + want, "body": body} {
+			h := newHarness(t)
+			h.sender.res = core.Result{Kind: core.KindREST, Duration: time.Millisecond,
+				REST: &core.RESTResult{Status: 200, StatusText: "OK", Proto: "HTTP/1.1", Size: int64(len(body)), Body: []byte(body)}}
+			require.Equal(t, cli.ExitOK, h.run("run", "demo/get", "--var", "path=x", "-o", mode))
+			require.Equal(t, out, h.out.String(), "%s of %q", mode, body)
+		}
+	}
+
+	// what arrived before a failure ends with one too
+	h := newHarness(t)
+	h.sender.res = core.Result{Kind: core.KindREST, Err: "timed out after 2s", Reason: core.ReasonTimeout,
+		REST: &core.RESTResult{Status: 200, StatusText: "OK", Proto: "HTTP/1.1", Body: []byte("half")}}
+	require.Equal(t, cli.ExitTransport, h.run("run", "demo/get", "--var", "path=x", "-o", "full"))
+	require.Equal(t, head+"half\n", h.out.String())
+}

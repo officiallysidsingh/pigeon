@@ -467,6 +467,10 @@ func (m Model) render() string {
 	frame := m.frame()
 	switch {
 	case m.dlg != nil:
+		// a question about a dialog's changes is drawn over that dialog
+		if q, ok := m.dlg.(editsQuestion); ok {
+			frame = overlay(m.st, frame, m.width, m.boxOf(q.back))
+		}
 		frame = overlay(m.st, frame, m.width, m.dialogBox())
 	case m.help:
 		frame = overlay(m.st, frame, m.width, m.helpBox())

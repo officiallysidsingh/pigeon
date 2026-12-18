@@ -58,6 +58,25 @@ var placeholders = map[what]string{
 	wGRPCTimeout: "none for streams, 30s for unary",
 }
 
+// shorter are the shorter forms of a placeholder, longest first, for a
+// field too narrow for it: the example is kept, and the words go.
+var shorter = map[what][]string{
+	wTarget: {"e.g. localhost:50051", "localhost:50051"},
+}
+
+// placeholderFor is what the empty field w shows in width cells: its
+// placeholder, or the longest shorter form that fits, or the shortest.
+func placeholderFor(w what, width int) string {
+	p := placeholders[w]
+	for _, s := range shorter[w] {
+		if displayWidth(p) <= width {
+			break
+		}
+		p = s
+	}
+	return p
+}
+
 // text reads and writes one text of a request. set refuses a value that
 // does not fit, leaving the request as it was.
 type text struct {

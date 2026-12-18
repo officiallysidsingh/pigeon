@@ -112,7 +112,9 @@ directory that does not exist is created.
   `enter toggle` on a checkbox. A hint such as `[ ] tabs` or `g/G top/end`
   names two keys. When the window is too narrow for all of them, hints are
   left out from the end, but the first one, `? help` and `q quit` always
-  stay. The line is not
+  stay. In a dialog the last hint, the way out (`esc close`), stays, and the
+  ones before it go first; the dialog itself still lists every key. The line
+  is not
   the whole list: [help](#help) shows every key of the pane. While the
   filter, a prompt or help is open, the line shows that prompt's own keys
   instead. A message takes its place until the next key. Errors, for example
@@ -372,6 +374,7 @@ deletes the row, and the bottom line says `Row "X-Trace" removed · u undo`:
 `u` puts the row back where it was. Only the last row deleted can be put
 back, and only until you change tab or change the body's or the auth's type
 (or any other choice); the bottom line shows `u undo` for as long as it can.
+After that `u` says `Nothing to undo.`
 
 A request with edits not saved is marked `●` before its name, in the sidebar
 and in the pane's title; editing a value back to what it was clears the
@@ -494,7 +497,8 @@ marked `●` and checked the same way.
 
 The first line holds the target, the method as `service/method` (or
 `pick a method` when none is chosen) and `ctrl+s send`. A request with no
-target yet shows `host:port, e.g. localhost:50051` in its place, dimmed.
+target yet shows `host:port, e.g. localhost:50051` in its place, dimmed, or
+just `e.g. localhost:50051` where there is less room.
 When the pane is too
 narrow the method loses the start of its service, as `…Notifier/Send`, so
 that its own name stays visible. `enter` on the target edits it; `enter` on
@@ -970,9 +974,14 @@ window and shows:
   editor (`a`, `x`, `s`, `v`, and `tab` and `shift+tab` while a cell is
   edited).
 
+The keys at the bottom of the dialog, and the bottom line, are those of the
+row with the focus: `a add` and `x remove` show on a variable, `v reveal` on a
+secret, `ctrl+o editor` on the description.
+
 `ctrl+s` saves; `esc` closes, asking
 `Save changes to the settings of "<name>"?` when there are changes, with
-`s save   d discard   esc cancel`, as the environment editor does. Text
+`s save   d discard   esc cancel`, as the environment editor does; the
+question is drawn over the dialog, which stays in view behind it. Text
 still being typed counts here too, and is saved with the rest.
 Quitting asks it too, and waits for a save that is running, as in the
 environment editor. Variables are checked as an environment's are. After a
@@ -1413,23 +1422,36 @@ not listed for a dialog is not used by it.
 | `tab` | Environment (editor, cell) | keep the text and edit the next cell (`shift+tab` the one before) |
 | `esc` | Environment (editor, cell) | stop editing and put back what the cell held |
 | `ctrl+s` | Environment (editor, cell) | save the environment |
-| `up` / `down` | Settings (collection) | move between the description, the auth and the variables |
-| `enter` | Settings (collection) | edit the description or the field |
-| `left` / `right` | Settings (collection) | choose the auth type, or move between a variable's name and value |
-| `a` | Settings (collection) | add a variable below |
-| `x` | Settings (collection) | delete the variable |
-| `s` | Settings (collection) | mark the variable secret, or not |
-| `v` | Settings (collection) | show or hide a secret value |
-| `ctrl+o` | Settings (collection) | edit the description in your editor |
-| `ctrl+s` | Settings (collection) | save the settings |
-| `esc` | Settings (collection) | close the settings, asking first when there are changes |
-| `up` / `down` | Settings (folder) | move between the description and the auth |
-| `enter` | Settings (folder) | edit the description or the field |
-| `left` / `right` | Settings (folder) | choose the auth type |
-| `v` | Settings (folder) | show or hide a secret value |
-| `ctrl+o` | Settings (folder) | edit the description in your editor |
-| `ctrl+s` | Settings (folder) | save the settings |
-| `esc` | Settings (folder) | close the settings, asking first when there are changes |
+| `up` / `down` | Settings (on the description) | move to the auth and, in a collection, on to the variables |
+| `enter` | Settings (on the description) | edit the description |
+| `ctrl+o` | Settings (on the description) | edit the description in your editor |
+| `ctrl+s` | Settings (on the description) | save the settings |
+| `esc` | Settings (on the description) | close the settings, asking first when there are changes |
+| `up` / `down` | Settings (on the auth type) | move between the description, the auth and the variables |
+| `left` / `right` | Settings (on the auth type) | choose the auth type |
+| `ctrl+s` | Settings (on the auth type) | save the settings |
+| `esc` | Settings (on the auth type) | close the settings, asking first when there are changes |
+| `up` / `down` | Settings (on an auth field) | move between the description, the auth and the variables |
+| `enter` | Settings (on an auth field) | edit the field |
+| `ctrl+s` | Settings (on an auth field) | save the settings |
+| `esc` | Settings (on an auth field) | close the settings, asking first when there are changes |
+| `up` / `down` | Settings (on a secret auth field) | move between the description, the auth and the variables |
+| `enter` | Settings (on a secret auth field) | edit the field |
+| `v` | Settings (on a secret auth field) | show or hide the value |
+| `ctrl+s` | Settings (on a secret auth field) | save the settings |
+| `esc` | Settings (on a secret auth field) | close the settings, asking first when there are changes |
+| `up` / `down` | Settings (on a variable) | move between the variables, and back to the auth |
+| `enter` | Settings (on a variable) | edit the name or the value (`left` / `right` moves between them) |
+| `a` | Settings (on a variable) | add a variable below |
+| `x` | Settings (on a variable) | delete the variable |
+| `s` | Settings (on a variable) | mark the variable secret, or not |
+| `v` | Settings (on a variable) | show or hide a secret value |
+| `ctrl+s` | Settings (on a variable) | save the settings |
+| `esc` | Settings (on a variable) | close the settings, asking first when there are changes |
+| `up` / `down` | Settings (no variables yet) | move back to the auth |
+| `a` | Settings (no variables yet) | add the first variable |
+| `ctrl+s` | Settings (no variables yet) | save the settings |
+| `esc` | Settings (no variables yet) | close the settings, asking first when there are changes |
 | `enter` | Settings (field) | stop editing, keeping the text |
 | `esc` | Settings (field) | stop editing and put back what the field held |
 | `ctrl+s` | Settings (field) | save the settings |
@@ -1485,8 +1507,10 @@ not listed for a dialog is not used by it.
 - **Environment (editor, name)**: The environment editor, while its name is edited.
 - **Environment (editor, cell)**: The environment editor, while a cell of its variables is
   edited.
-- **Settings (collection)**: The settings of a collection (`e`).
-- **Settings (folder)**: The settings of a folder (`e`).
+- **Settings (on the description)**, **(on the auth type)**, **(on an auth field)**,
+  **(on a secret auth field)**, **(on a variable)**, **(no variables yet)**: The settings of
+  a collection or folder (`e`), by what the focus is on. The keys listed are the ones
+  for that row.
 - **Settings (field)**: The settings, while an auth field is edited.
 - **Settings (cell)**: The settings, while a cell of the variables is edited.
 - **Settings (description)**: The settings, while the description is edited.
@@ -1569,7 +1593,9 @@ $ pigeon run demo/get
 ```
 
 `full` prints the status line, the headers, a blank line and the body on
-standard output, and the duration and size on standard error:
+standard output, and the duration and size on standard error. A body that
+does not end with a newline gets one, so that what follows starts its own
+line; `body` prints the bytes exactly as received, and adds nothing:
 
 ```
 $ pigeon run demo/get --output full

@@ -99,7 +99,8 @@ func (m Model) place(e editor, s stop, col int) (x, y, width int) {
 func (m Model) placeIn(e editor, s stop, col, w int) (x, y, width int) {
 	switch s.what {
 	case wMethod:
-		return methodX, m.headY(), methodW
+		// a cell more than the method: OPTIONS and the cursor after it fit
+		return methodX, m.headY(), methodW + 1
 	case wURL:
 		return urlX, m.headY(), w - headSpare
 	case wTarget:
@@ -211,7 +212,7 @@ func (m Model) restHead(e editor, w int) string {
 		return ""
 	}
 	method := e.work.REST.Method
-	url := m.cell(e, 1, fit(m.headText(e, wURL), w-headSpare))
+	url := m.cell(e, 1, fit(m.headText(e, wURL, w-headSpare), w-headSpare))
 	label := m.st.method(method).Render(truncate(clean(method), methodW))
 	if m.methodChanges() {
 		label += " " + m.st.dim.Render(methodArrow)
@@ -221,12 +222,12 @@ func (m Model) restHead(e editor, w int) string {
 }
 
 // headText is the text of w, the URL or the target, as the first line
-// shows it: with its variables coloured, or, when it is empty, its
-// placeholder, dimmed.
-func (m Model) headText(e editor, w what) string {
+// shows it in width cells: with its variables coloured, or, when it is
+// empty, its placeholder, dimmed.
+func (m Model) headText(e editor, w what, width int) string {
 	v := texts[w].get(e.work)
 	if v == "" {
-		return m.st.dim.Render(placeholders[w])
+		return m.st.dim.Render(placeholderFor(w, width))
 	}
 	return m.vars(clean(v))
 }

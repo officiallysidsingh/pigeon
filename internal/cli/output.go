@@ -91,7 +91,8 @@ func writeFull(a *app, res core.Result) {
 }
 
 // writeRESTFull prints the status line, headers and body to stdout and the
-// timing line to stderr, then a warning when the body was cut.
+// timing line to stderr, then a warning when the body was cut. A body that
+// does not end its last line gets a newline; body mode never adds one.
 func writeRESTFull(a *app, res core.Result) {
 	r := res.REST
 	fmt.Fprintln(a.d.Stdout, strings.TrimRight(fmt.Sprintf("%s %d %s", r.Proto, r.Status, r.StatusText), " "))
@@ -100,6 +101,9 @@ func writeRESTFull(a *app, res core.Result) {
 	}
 	fmt.Fprintln(a.d.Stdout)
 	_, _ = a.d.Stdout.Write(r.Body)
+	if len(r.Body) > 0 && r.Body[len(r.Body)-1] != '\n' {
+		fmt.Fprintln(a.d.Stdout) // so that the timing line, or a prompt, starts its own line
+	}
 	fmt.Fprintf(a.d.Stderr, "%s  %s\n", core.FormatDuration(res.Duration), core.FormatSize(r.Size))
 	warnTruncated(a, r)
 }
