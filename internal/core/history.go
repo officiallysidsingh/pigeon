@@ -3,6 +3,7 @@ package core
 import (
 	"bytes"
 	"encoding/base64"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -29,14 +30,18 @@ type HistoryEntry struct {
 // secret of res replaced by ***, and a response body or stream no larger
 // than MaxHistoryBody. The password in the user information of a URL or a
 // target, as http://user:password@host has one, is *** in both requests,
-// wherever it came from and whether or not the URL parses. It copies what it
-// keeps and changes none of its arguments.
+// wherever it came from and whether or not the URL parses. A value typed
+// under a name a secret is usually sent under (see IsSecretName) is a secret
+// too: it is *** in its field in both requests, unless the saved one holds
+// only {{variables}} there, and everywhere else in the entry when it is
+// three characters or more. It copies what it keeps and changes none of its
+// arguments.
 func NewHistoryEntry(id string, at time.Time, ref, env string, saved Request, res Resolved, result Result) HistoryEntry {
-	red := NewRedactor(res.Secrets)
+	red := NewRedactor(append(slices.Clone(res.Secrets), namedSecrets(res.Request)...))
 	return HistoryEntry{
 		ID: id, At: at, Ref: ref, Environment: env,
-		Saved:  maskPassword(red.Request(saved), true),
-		Sent:   maskPassword(red.Request(res.Request), false),
+		Saved:  maskNamed(maskPassword(red.Request(saved), true), true),
+		Sent:   maskNamed(maskPassword(red.Request(res.Request), false), false),
 		Result: historyResult(red, result),
 	}
 }
