@@ -71,9 +71,8 @@ connection.
   change them. A test that needs a particular zone sets `time.Local` and
   restores it when it ends.
 - **Golden files.** `internal/tui/testdata/*.golden` hold whole screens drawn
-  at 100 by 30 without colour. They are compared by `TestGoldenEmptyWorkspace`,
-  `TestGoldenTreeWithSelection`, `TestGoldenRESTRequestAndResponse`,
-  `TestGoldenGRPCStream`, `TestGoldenEnvironmentPicker` and `TestGoldenHelp`.
+  without colour, at 100 by 30 or at the smallest window, 80 by 24. Each is
+  compared by the `TestGolden…` test it is named after.
   After changing how the interface looks, regenerate them and review the diff
   before committing:
 

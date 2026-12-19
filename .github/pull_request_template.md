@@ -9,4 +9,4 @@ Please include a summary of the changes and the related issue. Please also inclu
 - [ ] I have made corresponding changes to the documentation.
 - [ ] My changes generate no new warnings.
 - [ ] I have added tests that prove my fix is effective or that my feature works.
-- [ ] `make lint`, `make test` and `make coverage` pass.
+- [ ] `make lint`, `make test`, `make coverage`, `make tidy-check` and `make vuln` pass.

@@ -421,6 +421,11 @@ the version `"v": 1` first. This is the shape of a line, shortened:
   other files in the directory are ignored.
 - Files dated more than `history_days` days before today are deleted when
   `pigeon run`, `pigeon list` or the interface starts.
+- In the interface, `d` on an entry of the history removes its line from
+  its day file, and the file when no line is left; the other lines are kept
+  as they are, a line that cannot be read included. `D` removes every day
+  file. Deleting a collection removes the entries sent from its requests.
+  See [history and redaction](usage.md#history-and-redaction).
 
 ## Permissions
 
