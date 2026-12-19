@@ -78,7 +78,7 @@ func TestOpenRequestPopulatesEditor(t *testing.T) {
 	assert.Equal(t, f.reqs["orders-api/create-order"], work(m))
 	assert.Equal(t, f.reqs["orders-api/create-order"], m.open.ed.saved)
 	rows := paneLines(m)
-	assert.Equal(t, ">POST ▾     https://example.test/orders"+strings.Repeat(" ", 21)+"ctrl+s send", rows[0])
+	assert.Equal(t, ">POST ▾      https://example.test/orders"+strings.Repeat(" ", 20)+"ctrl+s send", rows[0])
 	assert.Equal(t, " [Body]  Params   Headers   Auth   Settings", rows[1])
 	assert.Equal(t, " Type             none", rows[2])
 	assert.Contains(t, lines(m)[1], "▶ Request · Create order")
@@ -97,7 +97,7 @@ func TestRequestPaneKeysWithNothingOpen(t *testing.T) {
 func TestEditURL(t *testing.T) {
 	m := openREST(t, sampleFake(), "orders-api/list-orders")
 	m = press(t, m, "right")
-	assert.Contains(t, paneLines(m)[0], " >https://example.test/orders")
+	assert.Contains(t, paneLines(m)[0], " > https://example.test/orders")
 	assert.Nil(t, m.View().Cursor)
 
 	m = press(t, m, "i")
@@ -213,7 +213,7 @@ func TestSettingsTab(t *testing.T) {
 func TestFocusStaysInsideThePane(t *testing.T) {
 	m := openREST(t, sampleFake(), "orders-api/list-orders")
 	m = press(t, m, "up", "k")
-	assert.True(t, strings.HasPrefix(paneLines(m)[0], ">GET ▾      https://"), paneLines(m)[0])
+	assert.True(t, strings.HasPrefix(paneLines(m)[0], ">GET ▾       https://"), paneLines(m)[0])
 	m = press(t, m, "j", "j", "j", "j")
 	assert.Equal(t, ">Type             ‹ none ›", paneLines(m)[2])
 	// the method takes no space
@@ -260,7 +260,7 @@ func TestEditorFollowsTheWindow(t *testing.T) {
 	m := openREST(t, sampleFake(), "orders-api/list-orders")
 	m = press(t, m, "right", "enter")
 	m = send(t, m, tea.WindowSizeMsg{Width: 80, Height: 24}).m
-	assertCursorAfter(t, m, "https://example.test/orders", "https://example.test/orders")
+	assertCursorAfter(t, m, "example.test/orders", "example.test/orders")
 	assert.Equal(t, 80, displayWidth(lines(m)[1]))
 }
 
@@ -276,14 +276,14 @@ func draftFake() *fakeBackend {
 
 // The placeholders of the first line.
 const (
-	urlPlaceholder    = "Enter a URL, e.g. https://api.example.com/users"
+	urlPlaceholder    = "Type a URL, e.g. https://api.example.com/users"
 	targetPlaceholder = "host:port, e.g. localhost:50051"
 )
 
 func TestEmptyURLShowsAPlaceholder(t *testing.T) {
 	f := draftFake()
 	m := openREST(t, f, "orders-api/draft")
-	assert.Equal(t, ">GET ▾      "+urlPlaceholder+strings.Repeat(" ", 1)+"ctrl+s send", paneLines(m)[0])
+	assert.Equal(t, ">GET ▾       "+urlPlaceholder+strings.Repeat(" ", 1)+"ctrl+s send", paneLines(m)[0])
 	assert.Empty(t, work(m).REST.URL, "the placeholder is not the value")
 	assert.False(t, m.modified())
 
@@ -307,13 +307,13 @@ func TestEmptyURLShowsAPlaceholder(t *testing.T) {
 	press(t, typeMethod(t, press(t, m, "left"), "POST"), "ctrl+s")
 	assert.Equal(t, "POST", f.reqs["orders-api/draft"].REST.Method, "the draft was saved")
 	assert.Empty(t, f.reqs["orders-api/draft"].REST.URL)
-	assert.NotContains(t, requestPane(openREST(t, sampleFake(), "orders-api/create-order")), "Enter a URL")
+	assert.NotContains(t, requestPane(openREST(t, sampleFake(), "orders-api/create-order")), "Type a URL")
 }
 
 func TestEmptyTargetShowsAPlaceholder(t *testing.T) {
 	f := draftFake()
 	m := openREST(t, f, "go-notify/blank")
-	assert.Equal(t, ">"+targetPlaceholder+strings.Repeat(" ", 14)+"pick a method ctrl+s send", paneLines(m)[0])
+	assert.Equal(t, "> "+targetPlaceholder+strings.Repeat(" ", 13)+"pick a method ctrl+s send", paneLines(m)[0])
 	assert.Empty(t, work(m).GRPC.Target)
 	assert.False(t, m.modified())
 
@@ -406,7 +406,7 @@ func TestRequestPaneCompactKeepsSevenRows(t *testing.T) {
 	m = press(t, selectRef(t, m, "orders-api/create-order"), "enter", "tab")
 	assert.Equal(t, 7, m.contentHeight())
 	rows := rawPaneLines(m)
-	assert.Contains(t, rows[0], ">https://example.test/orders", "the first line, the mark on the URL")
+	assert.Contains(t, rows[0], "> https://example.test/orders", "the first line, the mark on the URL")
 	assert.Contains(t, rows[1], "Params")
 	assert.Contains(t, rows[2], "Type")
 }
@@ -427,7 +427,7 @@ func TestRequestPaneRoomy(t *testing.T) {
 func TestRoomyCursorFollowsTheField(t *testing.T) {
 	m := openREST(t, sampleFake(), "orders-api/list-orders")
 	m = press(t, m, "right", "enter")
-	assertCursorAfter(t, m, "https://example.test/orders", "https://example.test/orders")
+	assertCursorAfter(t, m, "example.test/orders", "example.test/orders")
 	assert.Equal(t, m.layout.Request.Y+2, m.View().Cursor.Y)
 }
 
@@ -471,7 +471,10 @@ func TestTargetPlaceholderKeepsThePort(t *testing.T) {
 	assert.Equal(t, "e.g. localhost:50051", placeholderFor(wTarget, 20))
 	assert.Equal(t, "localhost:50051", placeholderFor(wTarget, 19))
 	assert.Equal(t, "localhost:50051", placeholderFor(wTarget, 3), "nothing shorter: the line cuts it")
-	assert.Equal(t, urlPlaceholder, placeholderFor(wURL, 5), "the others have one form")
+	assert.Equal(t, urlPlaceholder, placeholderFor(wURL, 46))
+	assert.Equal(t, "e.g. https://api.example.com/users", placeholderFor(wURL, 45))
+	assert.Equal(t, "https://api.example.com/users", placeholderFor(wURL, 5))
+	assert.Equal(t, placeholders[wGRPCTimeout], placeholderFor(wGRPCTimeout, 5), "the others have one form")
 
 	small := send(t, openREST(t, draftFake(), "go-notify/blank"), tea.WindowSizeMsg{Width: 80, Height: 24}).m
 	assert.Contains(t, paneLines(small)[0], ":50051")

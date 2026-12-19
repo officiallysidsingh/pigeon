@@ -20,9 +20,13 @@ environments and history are plain files in one directory.
   streaming; plaintext or TLS.
 - Environments and variables (`{{base_url}}`) that you switch between, with
   secret values masked on screen and replaced in the history.
-- A history of every request sent, kept for 30 days by default.
+- A history of every request sent, kept for 30 days by default. Reopen an
+  entry as a request, delete one entry, or clear it all. A value typed under
+  a name a secret is usually sent under (`Authorization`, `X-API-Key`,
+  `?token=`) is replaced there too.
 - A terminal interface in the Catppuccin Mocha theme, which honours
-  `NO_COLOR`.
+  `NO_COLOR`. It shows the keys that work where you are, and asks before it
+  deletes a request, a collection or history, and before it quits.
 - `pigeon run <request>` prints the response and sets an exit code a script
   can act on, in three output modes.
 - Linux and macOS.
@@ -31,7 +35,7 @@ environments and history are plain files in one directory.
  pigeon                                                                 env: local (ctrl+e)  ? help
 ┌─ ▶ Collections ───────┐┌─ Request · Create order ────────────────────────────────────────────────┐
 │  ▾ go-notify          ││                                                                         │
-│    gRPC Notify        ││  POST ▾     {{base_url}}/v1/orders                          ctrl+s send │
+│    gRPC Notify        ││  POST ▾      {{base_url}}/v1/orders                         ctrl+s send │
 │  ▾ orders-api         ││                                                                         │
 │    ▾ v1               ││  [Body]  Params   Headers (2)   Auth   Settings                         │
 │      GET  Get order   ││                                                                         │
@@ -154,7 +158,8 @@ This part uses the server from above and a new workspace.
 4. Type `http://127.0.0.1:8000/` and press `enter`.
 5. Press `ctrl+s`. The request is saved and sent, and the response appears
    below it.
-6. Press `?` for the keys that work where you are, and `q` to quit.
+6. Press `?` for the keys that work where you are. Press `q` and then `y`
+   to quit.
 
 ### A gRPC request
 

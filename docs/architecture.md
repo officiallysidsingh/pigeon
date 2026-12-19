@@ -17,7 +17,7 @@ writes see [the workspace](workspace.md).
 | `internal/tui` | The terminal interface, built on Bubble Tea v2, Bubbles v2, Lip Gloss v2 and Glamour v2. It reaches the workspace and the network only through its `Backend` interface. |
 | `internal/engine` | The one send path both front ends share: load a saved request, validate it, resolve variables and auth, send it, record it in the history. It also opens streams and caches gRPC discovery. |
 | `internal/core` | The model and its rules, with no I/O: requests, collections, environments, results, validation, variable expansion, auth, redaction and history entries. |
-| `internal/store` | The workspace on disk: the YAML files, references, the tree, environments, `config.yaml` and the history files. |
+| `internal/store` | The workspace on disk: the YAML files, references, the tree, environments, `config.yaml` and the history files, which it appends to and removes entries from under one lock. |
 | `internal/rest` | Sends a resolved REST request over HTTP, and makes response bodies safe and readable to show. |
 | `internal/rpc` | Talks to gRPC servers with no generated code: discovery by reflection or from `.proto` files, unary calls and streams. |
 | `internal/rpc/rpctest` | A test gRPC server (`EchoService`) the gRPC tests run in memory, with its generated code in `testpb`. |
@@ -115,6 +115,13 @@ sequenceDiagram
   string and applies auth, sends, redacts, and appends the entry to
   `history/<date>.jsonl`. A failure to record is logged and never changes the
   result.
+- Redaction is `core.NewHistoryEntry`, and happens only on the way into the
+  history. It replaces the values of secret variables and of auth wherever
+  they appear in the entry, and the values typed under a name a secret is
+  usually sent under (`core.IsSecretName`: `Authorization`, `X-API-Key`,
+  `token` and the like) in headers, parameters, the URL's query, form fields
+  and gRPC metadata. What is sent, the request file and what `pigeon run`
+  prints are not changed.
 - A request that fails validation, or has a variable with no value, is never
   sent and never recorded; `Send` returns an error and the interface shows
   `Not sent:`. A call that did not complete carries a `core.Reason` in its
@@ -194,13 +201,13 @@ each is held by a test, except the first, which is held by construction.
 | `Update` and `View` do no I/O. Anything that touches the disk, the network, the clipboard or the editor is a command that returns a message. | The interface never freezes, and tests can run it with an in-memory `Backend`. | Construction: the model reaches the outside only through `Backend` and commands, and the tests drive it with a fake backend and run each command themselves (`settle` in `helpers_test.go`). No test checks it directly. |
 | One table for keys. Every key the interface responds to is a row of `tui.Keys`, and the footer and help are drawn from it. | A key cannot work without being listed and shown. | `TestKeysTableMatchesHandlers` (every row has a handler, every handler a row, no key means two things), `TestUnboundKeysDoNothing` (a key not in the table changes nothing), `TestEveryHintedKeyActsInItsContext` (every key the footer hints does something in the context it is hinted in), `TestDialogHintsTable`, `TestFieldKeysAreTheComponentsOnly`, `TestAreaKeysAreTheComponentsOnly`, `TestCellHintsAct` (every key hinted while a table cell is edited, and every key of `tui.CellKeys`, does something there) and, for the documentation, `TestUsageDocumentsEveryKey` in `internal/docs`. |
 | Dialogs open, change and close through three helpers: `openDialog`, `keepDialog` and `closeDialog`. | A dialog never replaces another one, and closing one cancels what it owns. | `TestOnlyDialogHelpersSetTheDialog` (no other function assigns the dialog), `TestDialogsNeverReplaceEachOther`. |
-| Quitting happens in `quit.go` only. | Every way out saves the open request or asks first. | `TestOnlyQuitFileQuits` (no `tea.Quit` outside `quit.go`). |
+| Quitting happens in `quit.go` only. | Every way out asks `Quit pigeon?` first, and saves the open request or asks about it. | `TestOnlyQuitFileQuits` (no `tea.Quit` outside `quit.go`). |
 | One theme file. All colour comes from `theme.go`, in Catppuccin Mocha, and every drawn cell has a background. | The interface looks the same everywhere, and `NO_COLOR` removes every escape. | `TestNoColourLiteralsOutsideTheme`, `TestMochaPalette`, `TestEveryCellHasABackground`, `TestViewDoesNotRecolourTheTerminal`, `TestNoColorEmitsNoEscapes`, and for legibility `TestTextStylesMeetContrast` and `TestMarkdownColoursMeetContrast` (every text colour is at least 4.5 to 1 against the ground it is drawn on) and `TestSignalsDoNotRestOnColourAlone`. |
 | One change to the workspace at a time. | A rename and a save cannot race. | `TestOneChangeAtATime`, `TestMutationKeysWaitForAChange`, `TestEnvironmentWritesAreOneAtATime`. |
 | Text from outside is made safe before it is drawn. | A response, a name or a description cannot send escape sequences to the terminal. | `TestHostileNamesAreDrawnSafely`, `TestBoxTitlesAreCleaned`, `TestStreamMessagesAreSanitized`. |
 
-The golden files in `internal/tui/testdata` hold whole screens, drawn at 100
-by 30 without colour, and are compared by `TestGoldenEmptyWorkspace`,
-`TestGoldenTreeWithSelection`, `TestGoldenRESTRequestAndResponse`,
-`TestGoldenGRPCStream`, `TestGoldenEnvironmentPicker` and `TestGoldenHelp`.
+The golden files in `internal/tui/testdata` hold whole screens, drawn
+without colour at 100 by 30 or, for the dialogs added since, at the smallest
+window, 80 by 24. Each is compared by the `TestGolden…` test it is named
+after.
 See [development](development.md#tests) for how to update them.

@@ -31,7 +31,9 @@ Thanks for helping with **pigeon**. Please read the
 
 6. Open a pull request describing what changed and why. Use
    [Conventional Commits](https://www.conventionalcommits.org) style subjects
-   (`feat:`, `fix:`, `docs:`, ...).
+   (`feat:`, `fix:`, `docs:`, ...). CI runs the same checks on the pull
+   request, and they must pass on a branch that is up to date with `main`
+   before it can be merged.
 
 Maintainers: how a release is made is in the Releasing section of
 [docs/development.md](docs/development.md#releasing).
