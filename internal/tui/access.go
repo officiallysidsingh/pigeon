@@ -53,7 +53,7 @@ var labels = map[what]string{
 
 // placeholders are what an empty field shows instead of its value.
 var placeholders = map[what]string{
-	wURL:         "Enter a URL, e.g. https://api.example.com/users",
+	wURL:         "Type a URL, e.g. https://api.example.com/users",
 	wTarget:      "host:port, e.g. localhost:50051",
 	wGRPCTimeout: "none for streams, 30s for unary",
 }
@@ -61,6 +61,7 @@ var placeholders = map[what]string{
 // shorter are the shorter forms of a placeholder, longest first, for a
 // field too narrow for it: the example is kept, and the words go.
 var shorter = map[what][]string{
+	wURL:    {"e.g. https://api.example.com/users", "https://api.example.com/users"},
 	wTarget: {"e.g. localhost:50051", "localhost:50051"},
 }
 

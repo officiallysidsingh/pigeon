@@ -69,7 +69,7 @@ func TestRequestPaneArrows(t *testing.T) {
 
 func TestArrowsNoLongerCycleTheMethod(t *testing.T) {
 	m := openREST(t, sampleFake(), "orders-api/list-orders")
-	assert.True(t, strings.HasPrefix(paneLines(m)[0], ">GET ▾      https://"), paneLines(m)[0])
+	assert.True(t, strings.HasPrefix(paneLines(m)[0], ">GET ▾       https://"), paneLines(m)[0])
 	m = press(t, m, "right", "left", "left")
 	assert.Equal(t, "GET", work(m).REST.Method)
 	assert.False(t, m.modified())
@@ -77,7 +77,7 @@ func TestArrowsNoLongerCycleTheMethod(t *testing.T) {
 	// a method typed by hand is kept
 	m = typeMethod(t, m, "PURGE")
 	assert.Equal(t, "PURGE", work(m).REST.Method)
-	assert.True(t, strings.HasPrefix(paneLines(m)[0], ">PURGE ▾    https://"), paneLines(m)[0])
+	assert.True(t, strings.HasPrefix(paneLines(m)[0], ">PURGE ▾     https://"), paneLines(m)[0])
 }
 
 func TestTabBarShowsItsFocus(t *testing.T) {
@@ -160,10 +160,10 @@ func TestPasteOnTheTabBarIsIgnored(t *testing.T) {
 
 func TestMethodIsDrawnWithAnArrowWhereItCanBeChanged(t *testing.T) {
 	m := openREST(t, sampleFake(), "orders-api/create-order")
-	assert.True(t, strings.HasPrefix(paneLines(m)[0], ">POST ▾     https://"), paneLines(m)[0])
+	assert.True(t, strings.HasPrefix(paneLines(m)[0], ">POST ▾      https://"), paneLines(m)[0])
 	e := shown(t, m)
 	x, _, w := m.place(e, stop{kind: stopField, what: wURL}, 0)
-	assert.Equal(t, margin+12, x)
+	assert.Equal(t, margin+13, x)
 	assert.Equal(t, m.layout.Request.W-2-margin-headSpare, w)
 	x, _, w = m.place(e, e.stops()[0], 0)
 	assert.Equal(t, margin+1, x)

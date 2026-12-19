@@ -51,7 +51,7 @@ directory that does not exist is created.
  pigeon                                                                 env: local (ctrl+e)  ? help
 ┌─ ▶ Collections ───────┐┌─ Request · Get order ───────────────────────────────────────────────────┐
 │  ▾ go-notify          ││                                                                         │
-│    gRPC Notify        ││  GET ▾      https://example.test/orders/1                   ctrl+s send │
+│    gRPC Notify        ││  GET ▾       https://example.test/orders/1                  ctrl+s send │
 │  ▾ orders-api         ││                                                                         │
 │    ▾ v1               ││  [Body]  Params   Headers   Auth   Settings                             │
 │>     GET  Get order   ││                                                                         │
@@ -242,7 +242,7 @@ request does not ask and leaves the stream alone.
 ```
 ┌─ Request · Create order ────────────────────────────────────────────────┐
 │                                                                         │
-│  POST ▾     {{base_url}}/v1/orders                          ctrl+s send │
+│  POST ▾      {{base_url}}/v1/orders                         ctrl+s send │
 │                                                                         │
 │  [Body]  Params   Headers (2)   Auth   Settings                         │
 │                                                                         │
@@ -258,7 +258,7 @@ The first line holds the method, the URL and, dimmed, `ctrl+s send`, the key
 that sends the request (it is a reminder, not something to select, and its
 place is blank whenever `ctrl+s` would not send: while a send runs or a stream
 finishes, on a stream that takes no more messages, and in a history entry). A request
-with no URL yet shows `Enter a URL, e.g. https://api.example.com/users` there,
+with no URL yet shows `Type a URL, e.g. https://api.example.com/users` there,
 dimmed, until you type one; it is never saved or sent. Below it is the tab
 bar, where `Params` and `Headers` show how many rows are enabled. The active
 tab is bold and underlined; without colour it is in brackets, as the drawings
@@ -486,7 +486,7 @@ marked `●` and checked the same way.
 ```
 ┌─ ▶ Request · Notify ────────────────────────────────────────────────────┐
 │                                                                         │
-│  localhost:50051                    notify.v1.Notifier/Send ctrl+s send │
+│   localhost:50051                   notify.v1.Notifier/Send ctrl+s send │
 │                                                                         │
 │  [Message]  Metadata   Auth   Settings                                  │
 │                                                                         │

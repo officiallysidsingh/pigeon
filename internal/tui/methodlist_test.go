@@ -104,7 +104,7 @@ func TestCustomOpensTheMethodField(t *testing.T) {
 	kept := press(t, typeText(t, press(t, m, "ctrl+u"), "PURGE"), "enter")
 	assert.Equal(t, "PURGE", work(kept).REST.Method)
 	assert.True(t, kept.modified())
-	assert.True(t, strings.HasPrefix(paneLines(kept)[0], ">PURGE ▾    https://"), paneLines(kept)[0])
+	assert.True(t, strings.HasPrefix(paneLines(kept)[0], ">PURGE ▾     https://"), paneLines(kept)[0])
 
 	back := press(t, typeText(t, m, "x"), "esc")
 	assert.Equal(t, "POST", work(back).REST.Method)

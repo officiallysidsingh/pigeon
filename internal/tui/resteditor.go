@@ -16,7 +16,8 @@ const (
 	methodX = 1          // the method, after its gutter
 	methodW = 7          // as wide as OPTIONS
 	arrowW  = 2          // the arrow after a method that can be changed, and the cell between them
-	urlX    = 12         // the URL, after the method, its arrow, a space and its gutter
+	targetX = 2          // a gRPC target, after its gutter and a space
+	urlX    = 13         // the URL, after the method, its arrow, a space, its gutter and a space
 	labelW  = 16         // as wide as Follow redirects
 	valueX  = labelW + 2 // a labelled row's value
 )
@@ -105,7 +106,7 @@ func (m Model) placeIn(e editor, s stop, col, w int) (x, y, width int) {
 		return urlX, m.headY(), w - headSpare
 	case wTarget:
 		tw, _ := grpcHead(e.work, w)
-		return 1, m.headY(), tw
+		return targetX, m.headY(), tw
 	}
 	y = m.paneContent() + e.lineOf(m.stopIndex(e, s)) - e.offset
 	if headed(s) {
@@ -186,7 +187,7 @@ func (m Model) headLine(e editor, w int) string {
 	cells := m.restHead(e, w)
 	if e.grpc() {
 		first, second := m.grpcHeadCells(e, w)
-		cells = first + " " + gutter(e.focus == 1) + second
+		cells = " " + first + " " + gutter(e.focus == 1) + second // a space sets the target off from its gutter
 	}
 	label := strings.Repeat(" ", len(sendLabel))
 	if canWrite(m) || canSend(m) {
@@ -218,7 +219,8 @@ func (m Model) restHead(e editor, w int) string {
 		label += " " + m.st.dim.Render(methodArrow)
 	}
 	// the field a method is typed in is as wide as the method alone
-	return fit(m.cell(e, 0, fit(label, methodW+arrowW)), methodW+arrowW) + " " + gutter(e.focus == 1) + url
+	// a space sets the URL off from its gutter
+	return fit(m.cell(e, 0, fit(label, methodW+arrowW)), methodW+arrowW) + " " + gutter(e.focus == 1) + " " + url
 }
 
 // headText is the text of w, the URL or the target, as the first line

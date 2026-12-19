@@ -10,9 +10,9 @@ import (
 const maxDisplayMessage = 64 << 10
 
 // grpcHeadSpare is what the first line of a gRPC request takes besides the
-// target and the method: two gutters, two spaces, the key that sends and the
-// space after it.
-var grpcHeadSpare = 1 + 1 + 1 + 1 + len(sendLabel) + 1
+// target and the method: two gutters, the space after the target's, two
+// spaces, the key that sends and the space after it.
+var grpcHeadSpare = 1 + 1 + 1 + 1 + 1 + len(sendLabel) + 1
 
 // grpcSettingsStops are the TLS mode and the discovery source, then the
 // proto files and import paths when the source is proto files, then the
