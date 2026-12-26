@@ -109,8 +109,9 @@ func mapValue(c Check, f func(string) string) string {
 }
 
 // activeChecks are the checks and captures of r that are on, as sending it
-// needs them, with those marked whose value holds a variable.
-func activeChecks(r Request) (checks []Check, captures []Capture) {
+// needs them, with the checks marked whose value holds a variable and the
+// captures that take a secret.
+func activeChecks(r Request, s Scope) (checks []Check, captures []Capture) {
 	for _, c := range r.Expect {
 		if c.Enabled {
 			c.AsText = len(References(c.Value)) > 0
@@ -119,6 +120,7 @@ func activeChecks(r Request) (checks []Check, captures []Capture) {
 	}
 	for _, c := range r.Capture {
 		if c.Enabled {
+			c.Secret = isSecretCapture(c, s)
 			captures = append(captures, c)
 		}
 	}

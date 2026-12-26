@@ -109,7 +109,9 @@ The file is optional. When it is missing, `environment` is empty and
 ## Request files
 
 A request file has a `name`, a `kind` (`rest` or `grpc`), the section for that
-kind and an optional `auth`. A section for the other kind is ignored.
+kind, an optional `auth`, and optional
+[checks and captures](#checks-and-captures). A section for the other kind is
+ignored.
 
 ### A REST request
 
@@ -229,6 +231,118 @@ auth:
   when the request file is loaded; relative paths are relative to the
   directory pigeon is run in.
 - A reflection source needs the server to have reflection enabled.
+
+### Checks and captures
+
+A request of either kind can say what a right response looks like, in
+`expect`, and which values of it to keep, in `capture`. Both are optional
+lists beside `auth`:
+
+```yaml
+# file: collections/orders-api/get-order.yaml
+version: 1
+name: Get order
+kind: rest
+rest:
+  method: GET
+  url: '{{base_url}}/v1/orders/42'
+expect:
+  - {status: 200}
+  - {header: {name: Content-Type, contains: application/json}}
+  - {body: {path: $.status, equals: pending}}
+  - {body: {path: $.items, length: 2}}
+  - {body: {path: '$.items[*].id', contains: 7}}
+  - {body: {path: $.error, exists: false}}
+  - {body: {contains: internal}, enabled: false}
+  - {duration: {less_than: 500ms}}
+capture:
+  - {name: order_id, from: body, path: $.id}
+  - {name: session, from: header, header: X-Session, secret: true}
+```
+
+[`pigeon run`](usage.md#checks-and-captures-in-pigeon-run) reports them and
+exits by them. The interface keeps them in the file when you edit the rest of
+the request, and records their results in the history, but does not show or
+edit them yet. pigeon v0.2.0 and older refuse a file that has either list.
+
+An entry of `expect` is one subject with one condition. `enabled: false`
+switches it off. `status: 200` is short for `status: {equals: 200}`. The
+subjects are:
+
+| Subject | Requests | What it is | Other fields |
+| --- | --- | --- | --- |
+| `status` | both | The status: a number for REST, a name such as `NOT_FOUND` for gRPC. | |
+| `header` | both | The value of a response header. When it is sent several times, one value that passes is enough. | `name`, in any case |
+| `trailer` | gRPC | The same for a trailer. | `name` |
+| `body` | REST | A value in the JSON body, or without `path` the whole body as text. | `path` |
+| `message` | gRPC | A value in a message received. | `path`; `which`: `first` (the default), `last`, `any` or `every` |
+| `duration` | both | How long the call took, written `500ms` or `2s`. | |
+| `size` | REST | The bytes received, written `2048`, `2KiB` or `1.5MiB`. | |
+| `messages` | gRPC | How many messages were received. | |
+
+| Condition | Passes when |
+| --- | --- |
+| `equals`, `not_equals` | It is, or is not, the same value. The order of the fields of an object does not matter, and `1` equals `1.0`. |
+| `contains` | The text has this text in it, or the list has this value. |
+| `matches` | The text matches this [Go regular expression](https://pkg.go.dev/regexp/syntax), anywhere in it. |
+| `exists: true`, `exists: false` | There is a value, or there is none. `null` is a value. |
+| `one_of` | It equals one value of this list. |
+| `less_than`, `greater_than` | The number, time or size is below, or above. |
+| `length` | It has this many characters, items or fields. |
+| `type` | It is a `string`, `number`, `boolean`, `object`, `array` or `null`. |
+
+`duration` and `size` take the conditions that compare: all but `contains`,
+`matches`, `length` and `type`.
+
+- **A check that cannot be made fails**, and says why. That is so when
+  nothing is found (except for `exists: false`), when the body is not JSON or
+  was cut at 10 MiB, when a path or a pattern is wrong, when the condition
+  does not fit the value (`less_than` on text), and when no value is given yet
+  (`equals:` with nothing after it, which pigeon writes as
+  `{unfinished: equals}`).
+- **Text and numbers differ in JSON**: `equals: 5` does not pass for `"5"`,
+  and the failure says so. Quote a value to make it text. Headers, trailers
+  and the whole body are always text, so there `equals: 5` passes for `5`,
+  and `less_than` always fails.
+- **A path** is a JSONPath of [RFC 9535](https://www.rfc-editor.org/rfc/rfc9535),
+  which starts with `$`. One that can lead to several values, such as
+  `$.items[*].id`, gives the list of them, and nothing when there is none.
+  Such a path is refused for a response with thousands of lists inside each
+  other. Numbers of any size are compared exactly, except by a filter inside
+  a path: `$[?@.id==9007199254740993]` also finds `9007199254740992`, so use
+  `equals` for a large one.
+- **Variables** work in `name`, `path` and the value. A value that uses one is
+  compared as text, since a variable holds text: `equals: '{{id}}'` passes for
+  `42` and for `"42"`. A variable without a value stops the request from being
+  sent, unless the entry is switched off.
+- **`every`** fails when no message was received. Every message of a stream is
+  checked, also those too old to be shown.
+- Numbers are written as JSON writes them: `0x10`, `1_000`, `+5` and `.5` are
+  refused. A date is text. A subject or condition given twice, and more than
+  one in an entry, make the file invalid; so does a YAML alias here.
+
+An entry of `capture` is:
+
+| Field | Meaning |
+| --- | --- |
+| `name` | The name of the value: one a [variable](#variables) can have. |
+| `from` | `body`, `header`, `trailer` or `message`. |
+| `path` | For `body` and `message`: where the value is. Without one, `body` is the whole body. |
+| `header`, `trailer` | For `from: header` and `from: trailer`: its name. The first value counts. |
+| `which` | For `message`: `first` (the default) or `last`. |
+| `secret` | Whether the value is a secret; see below. |
+| `enabled` | `false` switches it off. |
+
+Text is kept without its quotes, and an object or a list as JSON. A capture
+that finds nothing, or `null`, fails, as does a secret object or list with
+more than 10,000 texts in it. For now a value is reported and
+recorded; using it in a later request is not possible yet.
+
+A captured value is a secret, shown as `***`, when `secret` is `true`, when
+its name is one a secret is usually sent under
+([the list](usage.md#what-is-replaced): `token`, `access_token` and so on),
+when it comes from the `Set-Cookie` header, or when the environment or the
+collection marks a variable of that name as `secret`.
 
 ## Collection and folder files
 
@@ -394,6 +508,13 @@ the version `"v": 1` first. This is the shape of a line, shortened:
   sent is not in the history at all. A
   line without it, as every line written before it existed, is read as having
   none; `err` holds the error text either way.
+- `result.checks` and `result.captures` say how the request's
+  [checks and captures](#checks-and-captures) ended, and are written only when
+  it has some. Each has the `check` or `capture`, a `state` (`passed`,
+  `failed`, or `not_checked` for a call that did not complete) and a `reason`;
+  a check has `got`, what was found, and a capture `value`. Values are masked
+  like the rest of the line and cut at 1 KiB. Older versions of pigeon read
+  such a line and ignore both.
 
 - `saved` is the request as saved, with `{{variables}}` unresolved; `sent` is
   the resolved request, with `http://` in front of a URL that named no
@@ -437,8 +558,9 @@ half-written file; a file written this way has mode `0600`.
 ## What is checked when a file loads
 
 Loading a file checks that it is well formed: the YAML parses, the `version`
-is 1, no field is unknown, a duration parses, and a request has a known
-`kind`. An environment file also may not repeat a variable name.
+is 1, no field is unknown, a duration parses, a request has a known `kind`,
+and its checks and captures are ones pigeon knows. A mistake in those is
+reported by its entry, as in `expect, entry 2: unknown condition "equal"`. An environment file also may not repeat a variable name.
 
 Loading does not check that a request can be sent. That is checked when you
 send it with `pigeon run` or `ctrl+s`: a request needs a name, a method and a

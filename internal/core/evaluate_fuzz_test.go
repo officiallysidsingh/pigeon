@@ -27,8 +27,17 @@ func FuzzEvaluate(f *testing.F) {
 			if got.State == core.CheckPassed && k.Problem(res.Kind) != "" {
 				t.Fatalf("%v passed with the problem %q", k, k.Problem(res.Kind))
 			}
-			if (got.State == core.CheckPassed) != (got.Reason == "") {
-				t.Fatalf("%v: %s with the reason %q", k, got.State, got.Reason)
+			if (got.State == core.CheckPassed) != (got.Explain() == "") {
+				t.Fatalf("%v: %s with the reason %q", k, got.State, got.Explain())
+			}
+			r := core.Request{Kind: res.Kind, Expect: []core.Check{k}, Capture: []core.Capture{{Name: "token", From: k.Subject, Where: where, Which: k.Which, Secret: asText, Enabled: true}}}
+			masked := core.MaskResults(core.Resolved{Request: r, Secrets: []string{value}}, core.Evaluate(r, res))
+			c := masked.Captures[0]
+			if (c.State == core.CheckPassed) != (c.Reason == "") || asText && c.Shown != "" && c.Shown != "***" {
+				t.Fatalf("%v: %+v", c.Capture, c)
+			}
+			if n := max(len(c.Shown), len(masked.Checks[0].Got), len(masked.Checks[0].Check.Value)); n > core.MaxShownValue {
+				t.Fatalf("a value of %d bytes is shown", n)
 			}
 		}
 	})

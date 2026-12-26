@@ -78,6 +78,27 @@ type Result struct {
 	// failure is one a front end words itself; Err holds the text whatever
 	// the reason.
 	Reason Reason
+	// Checks and Captures say how each check and capture of the request
+	// that is on ended, in order: see Evaluator.
+	Checks   []CheckResult
+	Captures []CaptureResult
+}
+
+// Succeeded reports whether the request did what it should. With checks, all
+// of them pass, whatever the status; without, the status is not an error.
+// Either way the call completed and every capture found its value.
+func (r Result) Succeeded() bool {
+	for _, c := range r.Checks {
+		if c.State != CheckPassed {
+			return false
+		}
+	}
+	for _, c := range r.Captures {
+		if c.State != CheckPassed {
+			return false
+		}
+	}
+	return r.Err == "" && (len(r.Checks) > 0 || r.Outcome() == OutcomeOK)
 }
 
 // Outcome classifies the result.

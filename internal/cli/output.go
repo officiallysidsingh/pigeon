@@ -23,14 +23,14 @@ func (a *app) render(mode string, res core.Result) error {
 		}
 	case res.Err != "":
 		writeArrived(a, mode, res)
+		a.report(mode, res)
 		return &codeError{code: code, err: fmt.Errorf("%s", res.Err)}
 	case mode == "full":
 		writeFull(a, res)
 	default:
-		if err := writeBody(a, res); err != nil {
-			return err
-		}
+		writeBody(a, res)
 	}
+	a.report(mode, res)
 	return exitError(code)
 }
 
@@ -71,13 +71,13 @@ func warnTruncated(a *app, r *core.RESTResult) {
 }
 
 // writeBody prints just the response body. A gRPC error status has none: it
-// is returned as the error to report.
-func writeBody(a *app, res core.Result) error {
+// is reported on standard error.
+func writeBody(a *app, res core.Result) {
 	if res.GRPC == nil {
 		writeRESTBody(a, res.REST)
-		return nil
+		return
 	}
-	return writeGRPCBody(a, res.GRPC)
+	writeGRPCBody(a, res.GRPC)
 }
 
 // writeFull prints the response with its status and headers to stdout and
@@ -125,6 +125,7 @@ type jsonResult struct {
 	Truncated    bool         `json:"truncated"`
 	DurationMS   int64        `json:"duration_ms"`
 	Error        string       `json:"error"`
+	jsonResults
 }
 
 func newJSONResult(res core.Result) jsonResult {
@@ -133,6 +134,8 @@ func newJSONResult(res core.Result) jsonResult {
 		Headers:    []jsonHeader{},
 		DurationMS: res.Duration.Round(time.Millisecond).Milliseconds(),
 		Error:      res.Err,
+
+		jsonResults: newJSONResults(res),
 	}
 	r := res.REST
 	if r == nil {

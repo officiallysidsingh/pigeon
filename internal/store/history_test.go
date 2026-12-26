@@ -453,3 +453,25 @@ func TestHistoryKeepsTheReason(t *testing.T) {
 	require.NotContains(t, lines[1], `"reason"`, "a line without a reason is written as before")
 	require.Empty(t, got[0].Result.Reason, "and read as one with no reason")
 }
+
+func TestHistoryKeepsResults(t *testing.T) {
+	s, root := openAt(t)
+	e := restEntry("checked", noon)
+	e.Result.Checks = []core.CheckResult{{Check: core.Check{Subject: core.SubjectStatus, Condition: core.CondEquals, Value: "1", Enabled: true},
+		State: core.CheckFailed, Got: "200", Want: `"1"`, Reason: "r", Message: 2}}
+	e.Result.Captures = []core.CaptureResult{{Capture: core.Capture{Name: "a", From: core.SubjectBody, Secret: true, Enabled: true},
+		State: core.CheckPassed, Value: "never written", Shown: "***"}}
+	appendAll(t, s, e, restEntry("plain", noon.Add(time.Second)))
+	b, err := os.ReadFile(filepath.Join(root, "history", dayFile(noon)))
+	require.NoError(t, err)
+	lines := strings.SplitAfter(string(b), "\n")
+	require.NotContains(t, lines[0], "never written")
+	require.NotContains(t, lines[1], "checks")
+	require.NotContains(t, lines[1], "captures")
+	got, err := s.History(0)
+	require.NoError(t, err)
+	e.Result.Captures[0].Value = ""
+	require.Equal(t, e.Result.Checks, got[1].Result.Checks)
+	require.Equal(t, e.Result.Captures, got[1].Result.Captures)
+	require.Nil(t, got[0].Result.Checks)
+}

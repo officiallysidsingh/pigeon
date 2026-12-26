@@ -7,9 +7,10 @@ import (
 
 // The process exit codes.
 const (
-	// ExitOK means success.
+	// ExitOK means success: see core.Result.Succeeded.
 	ExitOK = 0
-	// ExitFailed means the call completed with an error status.
+	// ExitFailed means the call completed with an error status, or that a
+	// check or a capture failed.
 	ExitFailed = 1
 	// ExitUsage means bad usage, a missing request, environment or variable,
 	// or an invalid file.
@@ -27,8 +28,8 @@ type ExitCode struct {
 // ExitCodes is every exit code in order. The help of run and the usage
 // guide both list them in these words.
 var ExitCodes = []ExitCode{
-	{ExitOK, "The call completed: a status below 400 (REST) or OK (gRPC)."},
-	{ExitFailed, "The call completed with an error status: 400 or more, or not OK."},
+	{ExitOK, "Success: every check passed or, without checks, a status below 400 or OK."},
+	{ExitFailed, "A check or capture failed or, without checks, the status is an error."},
 	{ExitUsage, "Bad usage: no such request or environment, a variable with no value."},
 	{ExitTransport, "The call could not be completed: connection refused, timed out, cancelled."},
 }

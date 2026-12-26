@@ -31,7 +31,7 @@ func (a *app) runStream(e *engine.Engine, o engine.SendOptions, kind rpc.MethodK
 	rep := &lineReporter{w: a.d.Stderr}
 	p, sess, err := e.OpenStream(a.ctx, o)
 	if err != nil {
-		res := core.Result{Kind: core.KindGRPC, Err: err.Error(), Reason: core.ReasonOf(err)}
+		res := p.NotCompleted(err)
 		a.record(e, o, p, res, nil)
 		return a.endStream(output, explained(res, p), &engine.Window{}, tally{}, rep.stop())
 	}
@@ -97,13 +97,15 @@ func (a *app) endStream(output string, res core.Result, w *engine.Window, n tall
 			return err
 		}
 	case res.Err != "":
+		a.report(output, res)
 		return &codeError{code: code, err: errors.New(res.Err)}
 	case output == "full":
 		fmt.Fprintf(a.d.Stderr, "gRPC %s\n%s  sent %d  received %d\n", statusText(res.GRPC),
 			core.FormatDuration(res.Duration), n[core.DirectionSent], n[core.DirectionReceived])
 	case res.GRPC.Code != "OK":
-		return &codeError{code: code, err: errors.New(statusText(res.GRPC))}
+		a.statusLine(res.GRPC)
 	}
+	a.report(output, res)
 	return exitError(code)
 }
 

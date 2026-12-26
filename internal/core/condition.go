@@ -55,8 +55,16 @@ func typeName(v any) string {
 	return "null"
 }
 
-// words is a condition as a reason names it.
-func (c Condition) words() string { return strings.ReplaceAll(string(c), "_", " ") }
+// words is a condition as a reader is told of it.
+func (c Condition) words() string {
+	switch c {
+	case CondNotEquals:
+		return "does not equal"
+	case CondNotExists:
+		return "does not exist"
+	}
+	return strings.ReplaceAll(string(c), "_", " ")
+}
 
 // Problem is why the check cannot work on a request of kind k, whatever the
 // response, or "" when it can. A check with a problem fails.
@@ -236,57 +244,59 @@ func (j *judge) measure(v *any) error {
 
 func wholeNumber(n int64) json.Number { return json.Number(strconv.FormatInt(n, 10)) }
 
-// verdict is whether what was found passes, and if not, why.
-func (j *judge) verdict(f found) (pass bool, reason string) {
+// answer is what a condition says of a value: whether it passes and, if
+// not, why. No reason repeats a value of the response or the request.
+type answer struct {
+	pass   bool
+	reason string // "" when what was found says it all
+	want   string // the value expected, when its type is why
+	got    string // what was found, when not the value itself
+}
+
+// verdict is what j says of f.
+func (j *judge) verdict(f found) answer {
 	switch {
 	case j.problem != "":
-		return false, j.problem
+		return answer{reason: j.problem}
 	case f.problem != "":
-		return false, f.problem
-	case j.Condition == CondNotExists && !f.ok:
-		return true, ""
+		return answer{reason: f.problem}
 	case !f.ok:
-		return false, "nothing found"
+		if j.Condition == CondNotExists {
+			return answer{pass: true}
+		}
+		return answer{reason: "nothing found"}
 	}
-	if pass, reason = conditions[j.Condition](j, f); pass {
-		return true, ""
-	}
-	return false, reason
+	return conditions[j.Condition](j, f)
 }
 
-// conditions decide on something that was found. The reason is why it does
-// not pass.
-var conditions = map[Condition]func(j *judge, f found) (pass bool, reason string){
-	CondEquals:    equals,
-	CondNotEquals: func(j *judge, f found) (bool, string) { return !j.same(f.value, j.want), "got " + f.show() },
-	CondContains:  contains,
-	CondMatches:   matches,
-	CondExists:    func(*judge, found) (bool, string) { return true, "" },
-	CondNotExists: func(_ *judge, f found) (bool, string) { return false, "got " + f.show() },
-	CondOneOf:     oneOf,
-	CondLessThan:  func(j *judge, f found) (bool, string) { return j.compare(f, -1) },
-	CondGreaterThan: func(j *judge, f found) (bool, string) {
-		return j.compare(f, 1)
-	},
-	CondLength: length,
-	CondType: func(j *judge, f found) (bool, string) {
-		return typeName(f.value) == j.Value, "got " + typeName(f.value)
+// conditions decide on something that was found.
+var conditions = map[Condition]func(j *judge, f found) answer{
+	CondEquals:      equals,
+	CondNotEquals:   func(j *judge, f found) answer { return answer{pass: !j.same(f.value, j.want)} },
+	CondContains:    contains,
+	CondMatches:     matches,
+	CondExists:      func(*judge, found) answer { return answer{pass: true} },
+	CondNotExists:   func(*judge, found) answer { return answer{} },
+	CondOneOf:       oneOf,
+	CondLessThan:    func(j *judge, f found) answer { return j.compare(f, -1) },
+	CondGreaterThan: func(j *judge, f found) answer { return j.compare(f, 1) },
+	CondLength:      length,
+	CondType: func(j *judge, f found) answer {
+		return answer{pass: typeName(f.value) == j.Value, got: typeName(f.value)}
 	},
 }
 
-// show is the value found as a reason shows it.
-func (f found) show() string {
-	if f.exact != "" {
+// show is the value found as a reader sees it. One that did not pass is
+// shown exactly, since a rounded time could look right.
+func (f found) show(pass bool) string {
+	switch {
+	case !pass && f.exact != "":
 		return f.exact
+	case f.text != "":
+		return f.text
 	}
 	return compactJSON(f.value)
 }
-
-// kinds are the names a reader has for the types of values; null needs none.
-var kinds = map[string]string{"string": " (text)", "number": " (number)", "boolean": " (boolean)", "object": " (object)", "array": " (list)"}
-
-// typed is the value found with its type.
-func (f found) typed() string { return f.show() + kinds[typeName(f.value)] }
 
 // same reports whether a and b are the same value or, when they are
 // compared as text, are written the same.
@@ -313,57 +323,49 @@ func asTexts(v any) any {
 	return plainText(v)
 }
 
-func equals(j *judge, f found) (bool, string) {
-	if j.same(f.value, j.want) {
-		return true, ""
+func equals(j *judge, f found) answer {
+	a := answer{pass: j.same(f.value, j.want)}
+	if !a.pass && !j.asText && typeName(f.value) != typeName(j.want) {
+		a.want = compactJSON(j.want)
 	}
-	want, got := found{value: j.want}, f
-	switch {
-	case j.unit() != nil:
-		return false, "expected " + plainText(readLiteral(j.Value)) + ", got " + got.show()
-	case j.asText:
-		return false, "expected " + compactJSON(plainText(j.want)) + ", got " + got.show()
-	case typeName(want.value) != typeName(got.value):
-		return false, "expected " + want.typed() + ", got " + got.typed()
-	}
-	return false, "expected " + want.show() + ", got " + got.show()
+	return a
 }
 
-func contains(j *judge, f found) (bool, string) {
+func contains(j *judge, f found) answer {
 	switch v := f.value.(type) {
 	case string:
-		return strings.Contains(v, plainText(j.want)), f.show() + " does not contain it"
+		return answer{pass: strings.Contains(v, plainText(j.want))}
 	case []any:
-		return slices.ContainsFunc(v, func(item any) bool { return j.same(item, j.want) }), f.show() + " does not contain it"
+		return answer{pass: slices.ContainsFunc(v, func(item any) bool { return j.same(item, j.want) })}
 	}
-	return false, "contains works on text and lists, got " + f.typed()
+	return answer{reason: "contains works on text and lists"}
 }
 
-func matches(j *judge, f found) (bool, string) {
+func matches(j *judge, f found) answer {
 	s, ok := f.value.(string)
 	if !ok {
-		return false, "matches works on text, got " + f.typed()
+		return answer{reason: "matches works on text"}
 	}
-	return j.pattern.MatchString(s), f.show() + " does not match"
+	return answer{pass: j.pattern.MatchString(s)}
 }
 
-func oneOf(j *judge, f found) (bool, string) {
+func oneOf(j *judge, f found) answer {
 	list, _ := j.want.([]any) // readValue saw to it
-	return slices.ContainsFunc(list, func(item any) bool { return j.same(f.value, item) }), "got " + f.show()
+	return answer{pass: slices.ContainsFunc(list, func(item any) bool { return j.same(f.value, item) })}
 }
 
 // compare reports whether the number found is on the side of the value:
 // -1 for less and 1 for more.
-func (j *judge) compare(f found, side int) (bool, string) {
+func (j *judge) compare(f found, side int) answer {
 	n, ok := f.value.(json.Number)
 	if !ok {
-		return false, j.Condition.words() + " works on numbers, got " + f.typed()
+		return answer{reason: j.Condition.words() + " works on numbers"}
 	}
 	want, _ := j.want.(json.Number) // readValue saw to it
-	return compareNumbers(n, want) == side, "got " + f.show()
+	return answer{pass: compareNumbers(n, want) == side}
 }
 
-func length(j *judge, f found) (bool, string) {
+func length(j *judge, f found) answer {
 	n := 0
 	switch v := f.value.(type) {
 	case string:
@@ -373,7 +375,7 @@ func length(j *judge, f found) (bool, string) {
 	case map[string]any:
 		n = len(v)
 	default:
-		return false, "length works on text, lists and objects, got " + f.typed()
+		return answer{reason: "length works on text, lists and objects"}
 	}
-	return sameValue(wholeNumber(int64(n)), j.want), fmt.Sprintf("the length is %d", n)
+	return answer{pass: sameValue(wholeNumber(int64(n)), j.want), got: strconv.Itoa(n)}
 }
