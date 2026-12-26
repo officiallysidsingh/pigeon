@@ -220,6 +220,7 @@ func cloneRequest(r core.Request) core.Request {
 		g.Discovery.ProtoFiles, g.Discovery.ImportPaths = cloneList(g.Discovery.ProtoFiles), cloneList(g.Discovery.ImportPaths)
 		r.GRPC = &g
 	}
+	r.Expect, r.Capture = cloneList(r.Expect), cloneList(r.Capture)
 	return r
 }
 
