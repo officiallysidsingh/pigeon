@@ -34,6 +34,8 @@ type styles struct {
 	// The active tab and the others, a {{variable}} reference, the mark of
 	// a request with edits not saved, and a gRPC method's kind.
 	tabOn, tabOff, variable, modified, kind lipgloss.Style
+	// The same two for a tab that holds a failure.
+	tabOnFailed, tabOffFailed lipgloss.Style
 	// A secret value drawn masked, and how many variables have no value.
 	secret, unresolved lipgloss.Style
 	// The sequence that starts a {{variable}} that has no value: the
@@ -95,6 +97,8 @@ func newStyles(noColor bool) styles {
 		dialogTitle:  fg(t.Lavender).Bold(true),
 		tabOn:        fg(t.Mauve).Bold(true).Underline(true),
 		tabOff:       fg(t.Overlay2),
+		tabOnFailed:  fg(t.Red).Bold(true).Underline(true),
+		tabOffFailed: fg(t.Red),
 		variable:     fg(t.Flamingo),
 		modified:     fg(t.Peach),
 		kind:         fg(t.Overlay2),

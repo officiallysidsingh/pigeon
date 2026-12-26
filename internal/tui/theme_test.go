@@ -644,7 +644,7 @@ func TestTextStylesMeetContrast(t *testing.T) {
 	st := newStyles(false)
 	text := map[string]lipgloss.Style{
 		"text": st.text, "dim": st.dim, "key": st.key, "app": st.app, "env": st.env, "err": st.err, "busy": st.busy,
-		"tabOn": st.tabOn, "tabOff": st.tabOff, "variable": st.variable, "modified": st.modified, "kind": st.kind,
+		"tabOn": st.tabOn, "tabOff": st.tabOff, "tabOnFailed": st.tabOnFailed, "tabOffFailed": st.tabOffFailed, "variable": st.variable, "modified": st.modified, "kind": st.kind,
 		"secret": st.secret, "unresolved": st.unresolved, "failed": st.failed, "sent": st.sent, "received": st.received,
 		"stamp": st.stamp, "ok": st.ok, "redirect": st.redirect, "clientErr": st.clientErr, "serverErr": st.serverErr,
 		"codeOK": st.codeOK, "codeErr": st.codeErr, "synString": st.synString, "synNumber": st.synNumber,

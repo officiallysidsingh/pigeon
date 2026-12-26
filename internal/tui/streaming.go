@@ -205,7 +205,7 @@ func (m Model) streamEnded() (Model, tea.Cmd) {
 	m.resp.stream = st
 	if g := res.GRPC; g != nil {
 		m.resp.view = respView{pages: []bodyView{newBody(nil), pairsPage(m.st, "headers", g.Headers), pairsPage(m.st, "trailers", g.Trailers)},
-			labels: []string{"Messages", counted("Headers", len(g.Headers)), counted("Trailers", len(g.Trailers))}}
+			labels: []string{"Messages", counted("Headers", len(g.Headers)), counted("Trailers", len(g.Trailers))}}.withTests(m.st, res)
 	}
 	m.resp.stream.recording = true
 	s, msgs, gen := st.s, st.win.Messages(), m.resp.gen
@@ -240,7 +240,7 @@ func (m Model) gotRecorded(msg streamRecordedMsg) (Model, tea.Cmd) {
 func endingLines(st styles, f failure, w int) []string {
 	switch f.res.Outcome() {
 	case core.OutcomeTransport:
-		return explain(f).lines(st, w)
+		return append(explain(f).lines(st, w), notChecked(st, f.res, w)...)
 	case core.OutcomeErrorStatus:
 		lines, _ := statusLines(st, f.res.GRPC)
 		return lines

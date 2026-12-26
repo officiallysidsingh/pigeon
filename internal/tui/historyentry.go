@@ -98,7 +98,7 @@ func presentEntry(st styles, zone timeZone, f failure) respView {
 		lines = append(append(lines, ""), end...)
 	}
 	return respView{pages: []bodyView{newBody(lines[1:]), pairsPage(st, "headers", g.Headers), pairsPage(st, "trailers", g.Trailers)},
-		labels: []string{"Messages", counted("Headers", len(g.Headers)), counted("Trailers", len(g.Trailers))}}
+		labels: []string{"Messages", counted("Headers", len(g.Headers)), counted("Trailers", len(g.Trailers))}}.withTests(st, f.res)
 }
 
 // streamed reports whether g is a stream's: more than one message sent or

@@ -143,11 +143,13 @@ type entryRow struct {
 	where  string // the host of the URL sent, or the gRPC target
 	whole  string // the gRPC service with its package
 	name   string // the name of the request as it was saved
+	failed string // how many checks and captures failed, if any
 }
 
 // rowOf is the row of e, its time in zone.
 func rowOf(zone timeZone, e core.HistoryEntry) entryRow {
-	row := entryRow{stamp: e.At.In(zone).Format("15:04"), status: entryStatus(e.Result), name: clean(e.Saved.Name)}
+	row := entryRow{stamp: e.At.In(zone).Format("15:04"), status: entryStatus(e.Result), name: clean(e.Saved.Name),
+		failed: testsOf(e.Result).failedText()}
 	switch g, r := e.Sent.GRPC, e.Sent.REST; {
 	case g != nil:
 		row.addr = clean(g.Service[strings.LastIndex(g.Service, ".")+1:] + "/" + g.Method)
@@ -179,17 +181,15 @@ func entryStatus(res core.Result) string {
 // outcomeStyle is the style of a row's status: of its class for a
 // response, of OK or of any other gRPC status, the failure's for a call
 // that did not complete, and plain text for one the user cancelled, which
-// is no failure. The text says the same without colour.
+// is no failure. The text says the same without colour. See resultStyle.
 func (st styles) outcomeStyle(res core.Result) lipgloss.Style {
 	switch status := entryStatus(res); {
 	case status == stopped:
 		return st.text
 	case status == incomplete:
 		return st.failed
-	case res.REST != nil:
-		return st.statusStyle(res.REST.Status)
 	}
-	return st.codeStyle(res)
+	return st.resultStyle(res)
 }
 
 // brief is what the row called, as short as rows say it: the method and
@@ -213,7 +213,7 @@ func (r entryRow) target(far bool) string {
 // filter matches: a narrow pane cuts a row, but not what finds it.
 func (r entryRow) text() string {
 	return strings.Join([]string{r.stamp, r.status, r.brief(), r.where, strings.TrimSpace(r.method + " " + r.target(true)),
-		r.whole, r.name}, " ")
+		r.whole, r.name, r.failed}, " ")
 }
 
 // sentAddress is the host of raw, an address sent, and its path and query;
@@ -423,14 +423,19 @@ func (m Model) historyBody(w int) []string {
 // entry, marked when selected. An entry reads as its time, how the call
 // ended, the method and what was called, then the request's name, dimmed,
 // where there is room. How it ended is always there as text, in the colour
-// of its class. The rows of far say where they were sent too.
+// of its class, after a ! when a check or a capture failed. The rows of far
+// say where they were sent too.
 func (m Model) historyLine(l histLine, w int, far map[string]bool) string {
 	if l.entry < 0 {
 		return m.st.dim.Render("── " + l.date + " ──")
 	}
 	e := m.hist.entries[l.entry]
 	r := rowOf(m.zone, e)
-	text := m.st.stamp.Render(r.stamp) + " " + m.st.outcomeStyle(e.Result).Render(r.status)
+	text := m.st.stamp.Render(r.stamp) + " "
+	if r.failed != "" {
+		text += m.st.failed.Render("!")
+	}
+	text += m.st.outcomeStyle(e.Result).Render(r.status)
 	if r.method != "" {
 		text += " " + m.st.method(r.method).Render(r.method)
 	}
