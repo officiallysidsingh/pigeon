@@ -302,7 +302,7 @@ func TestSendReportsDiscoveryFailure(t *testing.T) {
 	require.Equal(t, core.KindGRPC, res.Kind)
 	require.Equal(t, "connect to ***:1: no", res.Err)
 	require.Nil(t, res.GRPC)
-	require.Equal(t, now.Add(time.Millisecond), res.Started)
+	require.Equal(t, now.Add(2*time.Millisecond), res.Started, "the first tick is for the built-in variables")
 	require.Equal(t, time.Millisecond, res.Duration)
 	require.Equal(t, core.OutcomeTransport, res.Outcome())
 }

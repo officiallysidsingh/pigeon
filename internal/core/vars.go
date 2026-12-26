@@ -5,8 +5,9 @@ import (
 	"strings"
 )
 
-// reference matches {{name}}, with optional spaces inside the braces.
-var reference = regexp.MustCompile(`\{\{ *(` + namePattern + `) *\}\}`)
+// reference matches {{name}}, with optional spaces inside the braces, for a
+// name a variable may have or that of a built-in one.
+var reference = regexp.MustCompile(`\{\{ *(` + namePattern + `|` + builtinPattern + `) *\}\}`)
 
 // namePattern is what a variable's name may be.
 const namePattern = `[A-Za-z_][A-Za-z0-9_.-]*`
@@ -24,7 +25,9 @@ func (e *MissingVariablesError) Error() string {
 
 // Scope is the set of values a {{variable}} can be looked up in. Lookup order:
 // overrides, then the values captured from responses (see WithCaptured), then
-// the environment, then the collection's variables.
+// the environment, then the collection's variables. The names of the built-in
+// variables (see WithBuiltins) are none that the others can have, but for the
+// overrides.
 type Scope struct {
 	overrides map[string]string
 	layers    []map[string]Variable
@@ -57,6 +60,17 @@ func (s Scope) WithCaptured(vars []Variable) Scope {
 		captured[name] = v
 	}
 	s.layers = append([]map[string]Variable{captured}, s.layers...)
+	return s
+}
+
+// WithBuiltins is s with values, the built-in variables of one send as
+// Builtins makes them. They are not secret. s is not changed.
+func (s Scope) WithBuiltins(values map[string]string) Scope {
+	builtins := make(map[string]Variable, len(values))
+	for name, v := range values {
+		builtins[name] = Variable{Name: name, Value: v}
+	}
+	s.layers = append([]map[string]Variable{builtins}, s.layers...)
 	return s
 }
 
@@ -131,7 +145,7 @@ type Reference struct {
 }
 
 // References finds every {{name}} in s that Expand replaces, in order.
-// Other text in braces, such as {{$uuid}}, is not a reference.
+// Other text in braces, such as {{$other}}, is not a reference.
 func References(s string) []Reference {
 	var out []Reference
 	for _, m := range reference.FindAllStringSubmatchIndex(s, -1) {

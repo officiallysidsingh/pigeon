@@ -25,7 +25,7 @@ func TestExpand(t *testing.T) {
 		{"repeated", "{{a}}-{{a}}", "1-1", nil},
 		{"adjacent", "{{a}}{{b}}", "12", nil},
 		{"unknown", "{{zz}} {{yy}} {{zz}}", "{{zz}} {{yy}} {{zz}}", []string{"zz", "yy"}},
-		{"dollar untouched", "{{$uuid}}", "{{$uuid}}", nil},
+		{"dollar untouched", "{{$other}}", "{{$other}}", nil},
 		{"unclosed", "{{a", "{{a", nil},
 		{"unclosed after value", "{{a}} {{b", "1 {{b", nil},
 		{"not re-expanded", "{{c}}", "{{b}}", nil},
@@ -117,7 +117,8 @@ func TestReferences(t *testing.T) {
 		{"x{{a}}y", []core.Reference{{Start: 1, End: 6, Name: "a"}}},
 		{"{{ a }}{{b}}", []core.Reference{{Start: 0, End: 7, Name: "a"}, {Start: 7, End: 12, Name: "b"}}},
 		{"{{dotted.name-x}}", []core.Reference{{Start: 0, End: 17, Name: "dotted.name-x"}}},
-		{"{{$uuid}} {{1a}} {{}} {{a b}} {{a", nil},
+		{"{{$uuid}}", []core.Reference{{Start: 0, End: 9, Name: "$uuid"}}},
+		{"{{$other}} {{1a}} {{}} {{a b}} {{a", nil},
 	} {
 		require.Equal(t, tc.want, core.References(tc.in), tc.in)
 	}

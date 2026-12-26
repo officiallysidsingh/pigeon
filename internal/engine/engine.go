@@ -118,7 +118,7 @@ func (e *Engine) resolver(ref store.Ref, env string, vars map[string]string) (Re
 	if en != nil {
 		from.env = en.Name // env may name its file
 	}
-	scope := core.NewScope(vars, en, col.Variables).WithCaptured(e.captured.of(from))
+	scope := core.NewScope(vars, en, col.Variables).WithCaptured(e.captured.of(from)).WithBuiltins(e.builtins())
 	return Resolver{Scope: scope, Above: chain[1:], from: from}, nil
 }
 
@@ -236,6 +236,13 @@ func (e *Engine) dispatch(ctx context.Context, p Prepared) (core.Result, error) 
 		return core.Result{}, fmt.Errorf("%s/%s is a streaming method; open a stream", r.GRPC.Service, r.GRPC.Method)
 	}
 	return e.RPC.Unary(ctx, *r.GRPC), nil
+}
+
+// builtins makes the built-in variables of one send.
+func (e *Engine) builtins() map[string]string {
+	var random [24]byte
+	_, _ = rand.Read(random[:]) // never fails: see crypto/rand
+	return core.Builtins(e.now(), random)
 }
 
 func (e *Engine) now() time.Time {

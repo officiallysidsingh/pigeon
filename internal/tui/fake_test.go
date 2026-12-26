@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
 	"github.com/officiallysidsingh/pigeon/internal/engine"
@@ -531,7 +532,8 @@ func (f *fakeBackend) Resolver(ref store.Ref, env string) (engine.Resolver, erro
 	if !ok {
 		c.Auth = core.Auth{Type: core.AuthInherit}
 	}
-	return engine.Resolver{Scope: core.NewScope(nil, e, c.Variables).WithCaptured(f.captured), Above: append(above, c.Auth)}, nil
+	scope := core.NewScope(nil, e, c.Variables).WithCaptured(f.captured).WithBuiltins(core.Builtins(time.Time{}, [24]byte{}))
+	return engine.Resolver{Scope: scope, Above: append(above, c.Auth)}, nil
 }
 
 func (f *fakeBackend) History(limit int) ([]core.HistoryEntry, error) {
