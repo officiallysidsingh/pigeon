@@ -71,7 +71,7 @@ func typed(v string) string {
 		return v + " (object)"
 	case v == "true" || v == "false":
 		return v + " (boolean)"
-	case v != "" && strings.Contains("-0123456789", v[:1]):
+	case v != "" && (v[0] == '-' || v[0] >= '0' && v[0] <= '9'):
 		return v + " (number)"
 	}
 	return v

@@ -1827,7 +1827,8 @@ and `captures` at the end, each only when there are some:
 value as JSON, or a time or size with its unit. `reason` says why a check
 failed when `got` does not. `which`, `message` (the number of the message that
 failed) and `want` (the value expected, when its type is the difference) are
-there when they apply. A captured value is whole.
+there when they apply. A captured value is whole and, unless it is a secret, as
+received.
 
 In all of these a secret value is `***`, and a captured secret has
 `"secret":true` in `json`. An expected or found value is cut at 1 KiB.
