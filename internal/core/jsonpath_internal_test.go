@@ -49,7 +49,7 @@ func TestFilterNumbersAreFloats(t *testing.T) {
 
 func TestParsePathErrors(t *testing.T) {
 	for path, want := range map[string]string{"": "unexpected end of input", "id": "unexpected identifier at position 1",
-		"$.items[": "unexpected eof at position 9", " $.id": "unexpected blank space at position 1"} {
+		"$.items[": "unexpected eof at position 9", "\u0020$.id": "unexpected blank space at position 1"} {
 		_, err := parsePath(path)
 		require.EqualError(t, err, want, path)
 	}

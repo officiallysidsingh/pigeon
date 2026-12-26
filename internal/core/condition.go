@@ -97,15 +97,31 @@ func (j *judge) readSubject(k Kind) error {
 		return fmt.Errorf("unknown subject %q", j.Subject)
 	case only != "" && only != k:
 		return fmt.Errorf("%s works on %s requests only", j.Subject, map[Kind]string{KindREST: "REST", KindGRPC: "gRPC"}[only])
-	case j.Where == "" && (j.Subject == SubjectHeader || j.Subject == SubjectTrailer):
-		return fmt.Errorf("no %s name", j.Subject)
-	case j.Where == "" && j.Subject == SubjectMessage:
-		return errors.New("no path")
-	case j.Where != "" && (j.Subject == SubjectBody || j.Subject == SubjectMessage):
-		var err error
-		if j.path, err = parsePath(j.Where); err != nil {
-			return fmt.Errorf("bad path: %w", err)
+	}
+	return j.readWhere()
+}
+
+func (j *judge) readWhere() error {
+	switch j.Subject {
+	case SubjectHeader, SubjectTrailer:
+		if j.Where == "" {
+			return fmt.Errorf("no %s name", j.Subject)
 		}
+	case SubjectBody, SubjectMessage:
+		if j.Where != "" {
+			return j.readPath()
+		}
+		if j.Subject == SubjectMessage {
+			return errors.New("no path")
+		}
+	}
+	return nil
+}
+
+func (j *judge) readPath() error {
+	var err error
+	if j.path, err = parsePath(j.Where); err != nil {
+		return fmt.Errorf("bad path: %w", err)
 	}
 	return nil
 }
@@ -136,15 +152,7 @@ func (j *judge) readValue(k Kind) error {
 			return errors.New("type is string, number, boolean, object, array or null")
 		}
 	case CondOneOf:
-		list, ok := j.want.([]any)
-		if !ok {
-			return errors.New("one of needs a list, as in [200, 201]")
-		}
-		for i := range list {
-			if err := j.measure(&list[i]); err != nil {
-				return err
-			}
-		}
+		return j.readList()
 	case CondLessThan, CondGreaterThan, CondLength:
 		if j.unit() == nil {
 			return j.readNumber()
@@ -155,6 +163,19 @@ func (j *judge) readValue(k Kind) error {
 			j.want = strings.TrimSpace(j.Value) // to the letter, as the text is
 		}
 		return j.measure(&j.want)
+	}
+	return nil
+}
+
+func (j *judge) readList() error {
+	list, ok := j.want.([]any)
+	if !ok {
+		return errors.New("one of needs a list, as in [200, 201]")
+	}
+	for i := range list {
+		if err := j.measure(&list[i]); err != nil {
+			return err
+		}
 	}
 	return nil
 }

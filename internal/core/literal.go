@@ -7,6 +7,7 @@ import (
 	"io"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -85,16 +86,20 @@ func mapLiteral(v any, f func(string) string) (out any, changed bool) {
 		}
 		return list, changed
 	case map[string]any:
-		m := make(map[string]any, len(v))
-		for k, item := range v {
-			name := f(k)
-			value, c := mapLiteral(item, f)
-			m[name] = value
-			changed = changed || c || name != k
-		}
-		return m, changed
+		return mapObject(v, f)
 	}
 	return v, false
+}
+
+func mapObject(v map[string]any, f func(string) string) (out any, changed bool) {
+	m := make(map[string]any, len(v))
+	for k, item := range v {
+		name := f(k)
+		value, c := mapLiteral(item, f)
+		m[name] = value
+		changed = changed || c || name != k
+	}
+	return m, changed
 }
 
 // sameValue reports whether a and b, as decodeJSON reads them, are the
@@ -106,15 +111,7 @@ func sameValue(a, b any) bool {
 		return ok && compareNumbers(a, n) == 0
 	case []any:
 		l, ok := b.([]any)
-		if !ok || len(l) != len(a) {
-			return false
-		}
-		for i := range a {
-			if !sameValue(a[i], l[i]) {
-				return false
-			}
-		}
-		return true
+		return ok && slices.EqualFunc(a, l, sameValue)
 	case map[string]any:
 		m, ok := b.(map[string]any)
 		return ok && sameObject(a, m)

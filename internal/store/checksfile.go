@@ -161,15 +161,7 @@ func readSubject(c *core.Check, n *yaml.Node) error {
 		return err
 	}
 	for _, f := range fields {
-		switch {
-		case f.name == whereField[c.Subject]:
-			err = f.text(&c.Where)
-		case f.name == "which" && c.Subject == core.SubjectMessage:
-			err = f.which(&c.Which, "first, last, any or every", core.WhichFirst, core.WhichLast, core.WhichAny, core.WhichEvery)
-		default:
-			err = readCondition(c, f)
-		}
-		if err != nil {
+		if err := readSubjectField(c, f); err != nil {
 			return err
 		}
 	}
@@ -177,6 +169,16 @@ func readSubject(c *core.Check, n *yaml.Node) error {
 		return errors.New("has no condition, as in {equals: 1}")
 	}
 	return nil
+}
+
+func readSubjectField(c *core.Check, f field) error {
+	switch {
+	case f.name == whereField[c.Subject]:
+		return f.text(&c.Where)
+	case f.name == "which" && c.Subject == core.SubjectMessage:
+		return f.which(&c.Which, "first, last, any or every", core.WhichFirst, core.WhichLast, core.WhichAny, core.WhichEvery)
+	}
+	return readCondition(c, f)
 }
 
 // readCondition reads the condition f is, with its value.
