@@ -26,6 +26,8 @@ type mixed interface {
 	first() int
 	// untouched reports whether row i is as insert made it.
 	untouched(i int) bool
+	// problem is why row i would fail whatever the response, or "".
+	problem(i int) string
 	// widths are those of the cells, as cellWidths gives them.
 	widths(avail int) []int
 }
@@ -78,8 +80,11 @@ const (
 	captureSecret
 )
 
-// checkGrid is the table of the checks.
-type checkGrid struct{ p *[]core.Check }
+// checkGrid is the table of the checks of a request of one kind.
+type checkGrid struct {
+	p   *[]core.Check
+	req core.Kind
+}
 
 // newCheck is a check as a adds it.
 func newCheck() core.Check {
@@ -129,6 +134,28 @@ func (g checkGrid) kind(i, c int) cellKind {
 func (g checkGrid) first() int { return checkValue }
 
 func (g checkGrid) untouched(i int) bool { return (*g.p)[i] == newCheck() }
+
+// problem judges a check that is on. What a variable holds is not known
+// before the send, so a place or a value with one is taken to be right.
+func (g checkGrid) problem(i int) string {
+	c := (*g.p)[i]
+	if !c.Enabled {
+		return ""
+	}
+	c.Where = placeToJudge(c.Subject, c.Where)
+	if len(core.References(c.Value)) > 0 {
+		c.Condition = core.CondExists
+	}
+	return c.Problem(g.req)
+}
+
+// placeToJudge is where, or a place that is right when it has a variable.
+func placeToJudge(s core.Subject, where string) string {
+	if len(core.References(where)) > 0 {
+		return map[core.Place]string{core.PlaceName: "X", core.PlacePath: "$"}[s.Place()]
+	}
+	return where
+}
 
 // widths gives the subject and the condition what they need, and shares
 // the rest.
@@ -184,6 +211,16 @@ func (g captureGrid) first() int { return captureName }
 
 func (g captureGrid) untouched(i int) bool { return (*g.p)[i] == g.newCapture() }
 
+// problem judges a capture that is on, as that of a check does.
+func (g captureGrid) problem(i int) string {
+	c := (*g.p)[i]
+	if !c.Enabled {
+		return ""
+	}
+	c.Where = placeToJudge(c.From, c.Where)
+	return c.Problem(g.req)
+}
+
 // widths gives the name what it needs, with a cell for the cursor and up to
 // a third, the source and the mark what they need, and the place the rest.
 func (g captureGrid) widths(avail int) []int {
@@ -220,4 +257,30 @@ func (e editor) apart(s stop) bool { return e.roomy && s.what == wCaptures && s.
 func (e editor) switchSecret() editor {
 	i := e.at().i
 	return e.change(func(r *core.Request) { r.Capture[i].Secret = !r.Capture[i].Secret })
+}
+
+// problemOf is why row i of g would fail whatever the response, or "". A
+// history entry is not judged: it is what was sent, with its secrets hidden.
+func (m Model) problemOf(g grid, i int) string {
+	if x, ok := g.(mixed); ok && !m.viewingHistory() {
+		return x.problem(i)
+	}
+	return ""
+}
+
+// rowProblem is what the footer says of the focused row when it cannot
+// work, while the keys go to the request pane and nothing is being typed.
+func (m Model) rowProblem() string {
+	if m.dlg != nil || m.help || m.typing() || m.keyPane() != PaneRequest || !onTableRow(m) || canCancel(m) {
+		return ""
+	}
+	e, _ := m.ed()
+	p := m.problemOf(e.table(), e.at().i)
+	switch {
+	case p == "":
+		return ""
+	case e.at().what == wChecks:
+		return "This check will fail: " + clean(p)
+	}
+	return "This capture will fail: " + clean(p)
 }

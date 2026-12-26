@@ -44,7 +44,7 @@ func gridOf(r *core.Request, w what) grid {
 	case wImportPaths:
 		return pathGrid{&r.GRPC.Discovery.ImportPaths}
 	case wChecks:
-		return checkGrid{&r.Expect}
+		return checkGrid{&r.Expect, r.Kind}
 	case wCaptures:
 		return captureGrid{&r.Capture, r.Kind}
 	}
@@ -381,6 +381,9 @@ func (m Model) tableRow(e editor, i int, s stop, w int) string {
 		mark = check(mk.on(s.i))
 	}
 	line := " " + mark + " "
+	if m.problemOf(g, s.i) != "" {
+		line = m.st.err.Render("!") + mark + " "
+	}
 	for c, cw := range cellWidths(g, w) {
 		focused := e.focus == i && e.col == c
 		text := m.cellText(g, s.i, c, cw-2, focused)

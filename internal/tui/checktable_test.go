@@ -224,9 +224,8 @@ func TestTypingPassesPickedCells(t *testing.T) {
 
 func TestRowsOfTheTestsTab(t *testing.T) {
 	checks, captures := sampleTests()
-	f := sampleFake()
 	m := testsTabOf(t, core.KindREST, 80, 24, checks, captures)
-	f = m.backend.(*fakeBackend)
+	f := m.backend.(*fakeBackend)
 	m = press(t, m, "down", "space")
 	assert.False(t, checksOf(m)[0].Enabled)
 	assert.Contains(t, paneLines(m)[1], "Tests (3)")
@@ -279,4 +278,78 @@ func TestFocusedRowIsInView(t *testing.T) {
 			require.Contains(t, strings.Join(paneLines(m), "\n"), ">", "%s: %s to %v", name, k, m.open.ed.at())
 		}
 	}
+}
+
+func TestWrongRowIsMarkedAndSaysWhy(t *testing.T) {
+	on := func(s core.Subject, where string, c core.Condition, value string) core.Check {
+		return core.Check{Subject: s, Where: where, Condition: c, Value: value, Enabled: true}
+	}
+	for _, tt := range []struct {
+		check core.Check
+		want  string // the start of what the bottom line says after "will fail: "
+	}{
+		{newCheck(), "no value"},
+		{on(core.SubjectBody, "$[", core.CondExists, ""), "bad path: "},
+		{on(core.SubjectBody, "", core.CondMatches, "("), "bad pattern: "},
+		{on(core.SubjectHeader, "", core.CondExists, ""), "no header name"},
+		{on(core.SubjectHeader, "", core.CondEquals, "{{a}}"), "no header name"},
+		{on(core.SubjectBody, "$.a[{{i}}", core.CondEquals, ""), "no value"},
+		{on(core.SubjectDuration, "", core.CondLessThan, "fast"), ""},
+		{on(core.SubjectTrailer, "a", core.CondExists, ""), "trailer works on gRPC requests only"},
+		{on(core.SubjectStatus, "", core.CondEquals, "201"), "-"},
+		{on(core.SubjectBody, "$.a[{{i}}", core.CondMatches, "({{x}}"), "-"},
+		{on(core.SubjectHeader, "{{name}}", core.CondLength, "{{n}}"), "-"},
+		{core.Check{Subject: core.SubjectStatus, Condition: core.CondEquals}, "-"},
+	} {
+		m := press(t, testsTabOf(t, core.KindREST, 120, 24, []core.Check{tt.check}, nil), "down")
+		row := ansiStrip(paneLines(m)[3])
+		if tt.want == "-" {
+			assert.Equal(t, " ", row[:1], "%v", tt.check)
+			assert.NotContains(t, footer(m), "will fail", "%v", tt.check)
+			continue
+		}
+		assert.Equal(t, "!", row[:1], "%v", tt.check)
+		assert.Contains(t, footer(m), "This check will fail: "+tt.want, "%v", tt.check)
+	}
+	for name, want := range map[string]string{"": "no name", "a b": "a variable cannot have this name", "a": ""} {
+		m := press(t, testsTabOf(t, core.KindREST, 120, 24, nil, []core.Capture{{Name: name, From: core.SubjectBody, Where: "$.{{x}}", Enabled: true}}), "down", "down")
+		assert.Equal(t, want != "", strings.Contains(footer(m), "This capture will fail: "+want), name)
+		assert.Equal(t, want != "", strings.HasPrefix(paneLines(m)[5], "!"), name)
+	}
+}
+
+func TestWrongRowGivesWayInTheFooter(t *testing.T) {
+	bad := []core.Check{newCheck(), newCheck()}
+	m := press(t, testsTabOf(t, core.KindREST, 120, 24, bad, nil), "down")
+	says := func(m Model) bool { return strings.Contains(footer(m), "will fail") }
+	require.True(t, says(m))
+	for name, after := range map[string]Model{
+		"typing":       press(t, m, "right", "right", "enter"),
+		"on a list":    press(t, m, "enter"),
+		"help":         press(t, m, "?"),
+		"another pane": press(t, m, "tab"),
+		"the tab bar":  press(t, m, "up"),
+		"removed":      press(t, m, "x"),
+		"switched off": press(t, m, "space"),
+	} {
+		assert.False(t, says(after), "%s: %s", name, footer(after))
+	}
+	assert.Contains(t, footer(press(t, m, "x")), "undo")
+	assert.True(t, says(press(t, m, "x", "left")))
+
+	c := m
+	c.st = newStyles(false)
+	assert.Contains(t, view(c), c.st.err.Render("!"))
+}
+
+// TestWrongRowIsSavedAndFails sends a request with a check that is not
+// finished: it is saved as it is.
+func TestWrongRowIsSavedAndFails(t *testing.T) {
+	m := press(t, testsTabOf(t, core.KindREST, 80, 24, nil, nil), "a", "enter", "ctrl+s")
+	saved := m.backend.(*fakeBackend).reqs[createOrder]
+	assert.Equal(t, []core.Check{newCheck()}, saved.Expect)
+	res := core.Evaluate(saved, core.Result{Kind: core.KindREST, REST: &core.RESTResult{Status: 200}})
+	require.Len(t, res.Checks, 1)
+	assert.Equal(t, core.CheckFailed, res.Checks[0].State)
+	assert.Contains(t, footer(m), "This check will fail: "+res.Checks[0].Reason)
 }

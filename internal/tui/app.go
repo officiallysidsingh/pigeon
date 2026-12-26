@@ -496,11 +496,15 @@ func (m Model) frame() string {
 	for _, r := range body {
 		rows = append(rows, m.st.paint(m.st.window, r))
 	}
-	message := m.message
+	message, failed := m.message, m.failed
 	if message == "" {
 		message = m.note()
 	}
-	rows = append(rows, footerLine(m.st, m.width, message, m.failed, m.footerHints()))
+	if message == "" {
+		message = m.rowProblem()
+		failed = message != ""
+	}
+	rows = append(rows, footerLine(m.st, m.width, message, failed, m.footerHints()))
 	return strings.Join(rows, "\n")
 }
 
