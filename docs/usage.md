@@ -516,7 +516,8 @@ and `space` switches it on or off. The differences are:
   subject. `esc` with nothing typed takes the new row away. A new capture is of
   the body (the first message, for gRPC), with the cursor in its name.
 - **Another subject** keeps the place, the condition and the value as far as they
-  apply to it; the rest is cleared.
+  apply to it; the rest is cleared, and so is the value when the condition
+  chosen takes none (`exists` and `does not exist`).
 - **A row that cannot work**, with no value, a wrong path or a wrong regular
   expression, has a `!` before it, and with the focus on it the bottom line says
   why: `This check will fail: no value`. It is saved all the same and fails

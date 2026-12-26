@@ -353,3 +353,33 @@ func TestWrongRowIsSavedAndFails(t *testing.T) {
 	assert.Equal(t, core.CheckFailed, res.Checks[0].State)
 	assert.Contains(t, footer(m), "This check will fail: "+res.Checks[0].Reason)
 }
+
+// TestTypingLongTextKeepsTheLayout types into every cell that takes text,
+// the name's column growing with it: no line gets longer, and the cursor
+// stays inside the pane.
+func TestTypingLongTextKeepsTheLayout(t *testing.T) {
+	checks, captures := sampleTests()
+	checks[1].Condition = core.CondContains
+	m := press(t, testsTabOf(t, core.KindREST, 80, 24, checks, captures), "down", "right", "right", "enter")
+	for {
+		at := m.open.ed.edit.at
+		for _, r := range strings.Repeat("漢a", 20) {
+			m = typeText(t, m, string(r))
+			for _, l := range lines(m) {
+				require.Equal(t, 80, displayWidth(l), "%v", at)
+			}
+			c := m.View().Cursor
+			require.NotNil(t, c)
+			require.Less(t, c.X, 79)
+			require.Greater(t, c.X, m.layout.Request.X)
+		}
+		if at.what == wChecks && at.i == 2 {
+			m = press(t, m, "enter", "down", "left", "left", "left", "enter")
+			continue
+		}
+		if at.what == wCaptures && at.i == 1 && m.open.ed.edit.col == captureWhere {
+			return
+		}
+		m = press(t, m, "tab")
+	}
+}

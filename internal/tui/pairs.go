@@ -10,7 +10,8 @@ import (
 
 // grid is a table of a request: the parameters, the headers, the form,
 // the multipart parts, the gRPC metadata, a list of paths, the checks or
-// the captures. Each row has cells, all texts but in one that is mixed, and, when the table has marks, an enabled mark.
+// the captures. Each row has cells, all texts unless the table is mixed,
+// and, when the table has marks, an enabled mark.
 type grid interface {
 	rows() int
 	cols() int
