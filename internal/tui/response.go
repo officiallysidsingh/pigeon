@@ -25,7 +25,8 @@ type response struct {
 	elapsed time.Duration
 	shown   bool // a result or an error is shown
 	res     core.Result
-	err     error // nothing was sent
+	err     error  // nothing was sent
+	env     string // the environment it was sent with, or none
 	// spec is the request as it was sent, kept when it failed, and
 	// cancelled is set once the user cancelled it: what a failure is
 	// explained with.

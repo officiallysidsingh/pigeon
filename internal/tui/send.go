@@ -23,6 +23,7 @@ type tickMsg struct{ gen int }
 // headers already made ready to show.
 type sentMsg struct {
 	gen  int
+	env  string // the environment it was sent with
 	res  core.Result
 	err  error
 	spec core.Request // the request as it was sent, when it failed
@@ -100,7 +101,7 @@ func (m Model) sendCmd(ctx context.Context, gen int) tea.Cmd {
 		if f.res, f.err = b.Send(ctx, ref, env); f.failed() {
 			f.spec = b.Sent(ref, env)
 		}
-		return sentMsg{gen: gen, res: f.res, err: f.err, spec: f.spec, view: present(st, f)}
+		return sentMsg{gen: gen, env: env, res: f.res, err: f.err, spec: f.spec, view: present(st, f)}
 	}
 }
 
@@ -135,7 +136,7 @@ func (m Model) gotSent(msg sentMsg) Model {
 		return m
 	}
 	m.resp.cancel()
-	m.resp.sending, m.resp.shown = false, true
+	m.resp.sending, m.resp.shown, m.resp.env = false, true, msg.env
 	m.resp.res, m.resp.err, m.resp.spec, m.resp.view = msg.res, msg.err, msg.spec, msg.view
 	return m
 }

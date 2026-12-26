@@ -524,9 +524,45 @@ and `space` switches it on or off. The differences are:
   when the request is sent. A row that is switched off is not marked. What
   a `{{variable}}` holds is not looked at before the request is sent.
 
-A send evaluates the checks and takes the captures, and the history keeps the
-results, but the response pane does not show them yet;
-[`pigeon run`](#checks-and-captures-in-pigeon-run) prints them.
+After a send the response pane has a last tab, **Tests**, too, which says how
+each ended:
+
+```
+┌─ Response ─ 1 check failed · 201 Created · 48ms · 212 B ┐
+│  Body   Headers (6)  [Tests (3/4)]                      │
+│ PASS  status equals 201                                 │
+│ FAIL  body $.status equals pending                      │
+│       got "shipped"                                     │
+│ PASS  time less than 500ms  48ms                        │
+│                                                         │
+│ Captured                                                │
+│ order_id  ord_81f2                                      │
+└─────────────────────────────────────────────────────────┘
+```
+
+- The tab counts the checks that passed and the values captured, out of all that
+  are switched on, in red when one failed. The pane's title starts with how many
+  failed, so you see it without leaving the body.
+- When all checks pass on an error status, such as a 404 you expect, the status
+  is not coloured as an error.
+- A capture that found nothing is listed as failed; a secret shows as `***`.
+- `----` and `not checked` mark what could not be checked because the response
+  broke off. A call that brought no answer has no tabs, and the pane says
+  `Not checked: 2 checks and 1 capture.` under the reason. A stream is judged
+  when it ends.
+
+[`pigeon run`](#checks-and-captures-in-pigeon-run) prints the same results.
+
+A captured value can be used right away: `{{order_id}}` has a value in every
+request of the same collection sent with the same environment, until pigeon
+closes. [Variables](workspace.md#variables) says when it is forgotten sooner.
+To keep one, press `s` on the Tests tab of the response: it is written to the
+environment **the request was sent with**, even when you have picked another
+since. With several values a list asks which. pigeon asks before it replaces
+another value, and always before it saves a secret, because the environment's
+file holds the real value; the variable is then marked secret. A request sent
+with no environment has nowhere to save to, and a history entry does not hold
+the whole value.
 
 ### Editing a gRPC request
 
@@ -630,10 +666,12 @@ request cancels a send that is running.
 
 The response pane's title shows the status, coloured by its class (2xx
 green, 3xx sky, 4xx peach, 5xx red), the time taken and the size, as in
-`201 Created · 48ms · 212 B`. The time is said in the unit that fits it:
+`201 Created · 48ms · 212 B`. A request with [checks](#checks-and-captures) that
+failed says so first: `1 check failed · 201 Created`. The time is said in the
+unit that fits it:
 `48ms` below a second, `5.0s` from one second and `1m 05s` from a minute.
-Its tabs are **Body** and **Headers**
-(`[`/`]`); the active tab is bold and underlined, or in brackets without
+Its tabs are **Body** and **Headers**,
+and **Tests** when the request has checks or captures (`[`/`]`); the active tab is bold and underlined, or in brackets without
 colour. `up` from the top of the response moves to the tabs, which then
 start with `>`: there `left`/`right` change tab, going round at the ends,
 and `down` or `enter` comes back to the response. Every other key of the
@@ -694,6 +732,7 @@ escape and the system clipboard:
   it is JSON), not made safe to draw. A body that is not text is not copied:
   `The body is not text, so it cannot be copied`.
 - **Headers** and **Trailers**: one `Name: value` line each, as drawn.
+- **Tests**: the lines as drawn, a captured secret as `***`.
 - **Messages**, of a stream that is running or has ended, or of one in the
   history: one line of JSON for each message the tab still holds, oldest
   first, such as
@@ -703,7 +742,7 @@ escape and the system clipboard:
 
 The bottom line says what was copied once the clipboard has taken it:
 `Copied the body`, `Copied the message`, `Copied 6 headers`,
-`Copied 2 trailers` or `Copied 13 messages`. A copy that is not the whole
+`Copied 2 trailers`, `Copied the test results` or `Copied 13 messages`. A copy that is not the whole
 thing says so: `Copied the first 10 MiB of the body` for a body that was cut
 at the limit, and `Copied the last 10000 of 12345 messages` for a stream
 that no longer holds its first messages.
@@ -964,8 +1003,8 @@ A reference such as `{{base_url}}` is replaced when the request is sent; see
 [variables](workspace.md#variables) for where values come from. In the
 editor, references are coloured where the engine fills them in: the URL, the
 tables, the checks and captures, the body's text, the gRPC target, metadata and paths, and the auth
-fields. A reference with a value in the active environment or the
-collection's variables is drawn in the variable colour, one with none in red
+fields. A reference with a value in the active environment, the
+collection's variables or [captured](#checks-and-captures) from a response is drawn in the variable colour, one with none in red
 and underlined, and the pane's title says how many have none, for example
 `2 variables with no value`. A gRPC message keeps its JSON colours, so its
 references are not marked there, but they are counted in the title. Text in
@@ -973,8 +1012,8 @@ braces that is not a reference, such as `{{$uuid}}`, is left as it is. While
 a field is being edited its text is not marked.
 
 What the variables can be is read again when a request is opened, when the
-environment changes, as you edit the request and when an environment or a
-collection's settings are saved; if it cannot be read the bottom line says
+environment changes, as you edit the request, when a send captures a value and
+when an environment or a collection's settings are saved; if it cannot be read the bottom line says
 why and nothing is marked as having no value. The count is made by the same
 rules a send uses, so it includes variables the auth inherited from a folder
 or the collection needs. Sending still checks the variables and reports the
@@ -1072,7 +1111,10 @@ otherwise: nothing answered, it timed out, the connection broke, or it was
 cut short before a response or a gRPC status came. It is always there as
 text, and with colour it has the colour of its class as well: green for 2xx
 and `OK`, sky for 3xx, peach for 4xx, red for 5xx, for any other gRPC status
-and for `ERR`. `STOPPED` is no failure and has the colour of plain text; a
+and for `ERR`. A `!` stands before it (`!200`) when a
+[check or a capture](#checks-and-captures) failed, and the filter `failed` finds
+those rows; an error status whose checks all passed has the colour of plain
+text. `STOPPED` is no failure and has the colour of plain text; a
 `CANCELLED` is a gRPC status a server answered with, as any other. A
 stream reads as any other call does.
 
@@ -1316,6 +1358,7 @@ Keys of the response pane.
 | `N` | response | go to the previous match of the search kept |
 | `esc` | response | clear the search kept; with none, stop looking up the method |
 | `y` | response | copy what the tab shows |
+| `s` | response | save a captured value to the environment it was sent with (Tests tab) |
 | `o` | response | reopen the history entry whose response is shown, as o does in the history |
 | `H` | response | go back to the history from the response of an entry |
 
@@ -1396,6 +1439,9 @@ not listed for a dialog is not used by it.
 | `up` / `down` | Subject / Condition / From | choose an item (`k` and `j` work too) |
 | `enter` | Subject / Condition / From | put it in the cell |
 | `esc` | Subject / Condition / From | close the list, nothing changed |
+| `up` / `down` | Save a value | choose a value (`k` and `j` work too) |
+| `enter` | Save a value | save it to the environment the request was sent with |
+| `esc` | Save a value | close the list, nothing saved |
 | `up` / `down` | Choose a file | move (`k` and `j` work too; `pgup`/`pgdown` a page, `g`/`G` to the first and last) |
 | `enter` | Choose a file | enter the directory, or choose the file (`right` works too) |
 | `left` | Choose a file | go to the parent directory (`backspace` works too) |
@@ -1409,6 +1455,8 @@ not listed for a dialog is not used by it.
 | `esc` | Choose a file (empty) | close the browser |
 | `y` | Delete | delete the item |
 | `n` | Delete | cancel (any other key does too) |
+| `y` | Save | save the captured value |
+| `n` | Save | cancel (any other key does too) |
 | `Y` | Delete (not empty) | delete the item and everything in it |
 | `n` | Delete (not empty) | cancel (any key other than `Y` or `y` cancels) |
 | `Y` | Clear history | delete all the history |
@@ -1527,6 +1575,10 @@ not listed for a dialog is not used by it.
 - **Method**: The method list (`enter` on the method of a REST request).
 - **Subject / Condition / From**: The list of a cell of the Tests tab that is
   picked (`enter` on it).
+- **Save a value**: The list of captured values (`s` on the Tests tab of a
+  response that captured several).
+- **Save**: The question before a captured value replaces a variable, or a
+  secret is saved.
 - **Choose a file**: The file browser (`enter` on the path of a file body or
   on the `File` cell of a multipart part). Its title is the directory shown.
 - **Choose a file (reading)**: The file browser, while it reads its first

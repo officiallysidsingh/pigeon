@@ -240,7 +240,7 @@ func TestTitleSaysWhatFailed(t *testing.T) {
 			return responseTop(press(t, selectRef(t, m, createOrder), "enter", "ctrl+s"))
 		}
 		assert.Contains(t, at(120, 40), want)
-		assert.Contains(t, at(80, 24), want[:strings.Index(want, " · 48ms")], "only the end is cut")
+		assert.Contains(t, at(80, 24), strings.TrimSuffix(want, " · 48ms · 5 B"), "only the end is cut")
 	}
 	res := onlyCheck
 	res.REST, res.Kind, res.GRPC = nil, core.KindGRPC, &core.GRPCResult{Code: "NOT_FOUND"}

@@ -97,8 +97,6 @@ func newStyles(noColor bool) styles {
 		dialogTitle:  fg(t.Lavender).Bold(true),
 		tabOn:        fg(t.Mauve).Bold(true).Underline(true),
 		tabOff:       fg(t.Overlay2),
-		tabOnFailed:  fg(t.Red).Bold(true).Underline(true),
-		tabOffFailed: fg(t.Red),
 		variable:     fg(t.Flamingo),
 		modified:     fg(t.Peach),
 		kind:         fg(t.Overlay2),
@@ -133,6 +131,7 @@ func (st styles) withContent(t Theme) styles {
 	fg := lipgloss.NewStyle().Foreground
 	st.ok, st.redirect, st.clientErr, st.serverErr = fg(t.Green), fg(t.Sky), fg(t.Peach), fg(t.Red)
 	st.codeOK, st.codeErr = fg(t.Green), fg(t.Red)
+	st.tabOnFailed, st.tabOffFailed = fg(t.Red).Bold(true).Underline(true), fg(t.Red)
 	st.sent, st.received, st.stamp = fg(t.Sapphire), fg(t.Green), fg(t.Overlay2)
 	st.synString, st.synNumber, st.synConst = fg(t.Green), fg(t.Peach), fg(t.Peach)
 	st.synName, st.synKeyword = fg(t.Blue), fg(t.Mauve)

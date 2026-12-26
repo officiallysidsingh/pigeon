@@ -80,6 +80,7 @@ var errNoStatus = errors.New("the stream ended without a status")
 // number gen, or why it could not be opened.
 type streamOpenedMsg struct {
 	gen  int
+	env  string // the environment it was opened with
 	kind rpc.MethodKind
 	s    Stream
 	err  error
@@ -123,7 +124,7 @@ func (m Model) openCmd(ctx context.Context, gen int, kind rpc.MethodKind) tea.Cm
 	b, ref, env := m.backend, m.open.ref, m.env
 	return func() tea.Msg {
 		s, err := b.OpenStream(ctx, ref, env)
-		return streamOpenedMsg{gen: gen, kind: kind, s: s, err: err, spec: b.Sent(ref, env)}
+		return streamOpenedMsg{gen: gen, env: env, kind: kind, s: s, err: err, spec: b.Sent(ref, env)}
 	}
 }
 
@@ -143,7 +144,7 @@ func (m Model) gotStream(msg streamOpenedMsg) (Model, tea.Cmd) {
 	}
 	st := streamState{phase: streamOpen, s: msg.s, kind: msg.kind, cancel: m.resp.cancel, view: newStreamView()}
 	// a send is running, so no stream is finishing: this always takes
-	m, _ = m.setResponse(response{gen: msg.gen, stream: st, spec: msg.spec, view: respView{labels: []string{"Messages"}}})
+	m, _ = m.setResponse(response{gen: msg.gen, env: msg.env, stream: st, spec: msg.spec, view: respView{labels: []string{"Messages"}}})
 	if e, ok := m.ed(); ok && e.edit.on && !e.edit.multi {
 		m.setEd(e.endEdit())
 	}

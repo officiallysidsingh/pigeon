@@ -183,10 +183,10 @@ func entryStatus(res core.Result) string {
 // that did not complete, and plain text for one the user cancelled, which
 // is no failure. The text says the same without colour. See resultStyle.
 func (st styles) outcomeStyle(res core.Result) lipgloss.Style {
-	switch status := entryStatus(res); {
-	case status == stopped:
+	switch entryStatus(res) {
+	case stopped:
 		return st.text
-	case status == incomplete:
+	case incomplete:
 		return st.failed
 	}
 	return st.resultStyle(res)

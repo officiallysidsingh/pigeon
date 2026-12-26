@@ -262,8 +262,8 @@ capture:
 
 [`pigeon run`](usage.md#checks-and-captures-in-pigeon-run) reports them and
 exits by them. The interface edits them in
-[the Tests tab](usage.md#checks-and-captures) of a request and records their
-results in the history, but does not show the results yet. pigeon v0.2.0 and older refuse a file that has either list.
+[the Tests tab](usage.md#checks-and-captures) of a request, shows how they
+ended in that of the response, and records it in the history. pigeon v0.2.0 and older refuse a file that has either list.
 
 An entry of `expect` is one subject with one condition. `enabled: false`
 switches it off. `status: 200` is short for `status: {equals: 200}`. The
@@ -335,8 +335,9 @@ An entry of `capture` is:
 
 Text is kept without its quotes, and an object or a list as JSON. A capture
 that finds nothing, or `null`, fails, as does a secret object or list with
-more than 10,000 texts in it. For now a value is reported and
-recorded; using it in a later request is not possible yet.
+more than 10,000 texts in it. Later requests use a captured value as a
+[variable](#variables). `pigeon run` sends one request and then ends, so there
+a value is only reported.
 
 A captured value is a secret, shown as `***`, when `secret` is `true`, when
 its name is one a secret is usually sent under
@@ -444,11 +445,18 @@ variables:
   and proto file and import paths, and every auth field. The request name,
   the method and the gRPC service and method are not expanded.
 - A value is substituted as it is; it is not expanded again.
-- Lookup order, first match wins: values given with `--var`, the environment
+- Lookup order, first match wins: values given with `--var`, values
+  [captured](#checks-and-captures) from responses, the environment
   (`--env` on the command line, the active one in the interface), then the
   collection's variables. A value given with `--var` is secret when the
   environment or the collection marks a variable of that name as secret, and
   not otherwise.
+- A captured value is kept in memory only, for the requests of the same
+  collection sent with the same environment. A later capture of the name
+  replaces it; one that fails leaves it. It is forgotten when pigeon closes,
+  when you change the variable of its name in the environment or the
+  collection, whose new value then counts, and when the environment or the
+  collection is renamed or deleted.
 - A reference with no value stops the send, and the error names every
   variable that has none: the interface says
   `No value for {{base_url}}, {{token}}.` and `pigeon run` prints
