@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/require"
 
@@ -223,4 +224,23 @@ func TestALargeSecretIsQuick(t *testing.T) {
 	require.Equal(t, core.CheckFailed, got.State)
 	require.Equal(t, "too many texts to keep secret", got.Reason)
 	require.Empty(t, got.Value)
+}
+
+// TestAValueIsMaskedBeforeItIsCut has a secret across the place of the cut:
+// cut first, half of it would show.
+func TestAValueIsMaskedBeforeItIsCut(t *testing.T) {
+	r := core.Request{Kind: core.KindREST, Expect: []core.Check{check(core.SubjectBody, "$", core.CondEquals, "1")},
+		Capture: []core.Capture{capture("a", core.SubjectBody, "$")}}
+	for pad := core.MaxShownValue - 40; pad < core.MaxShownValue+10; pad++ {
+		long := strings.Repeat("é", pad/2) + strings.Repeat("x", pad%2) + "straddling-secret" + strings.Repeat("é", 500)
+		res := core.MaskResults(core.Resolved{Request: r, Secrets: []string{"straddling-secret"}}, core.Evaluate(r, restResult(`"`+long+`"`)))
+		for _, shown := range []string{res.Checks[0].Got, res.Captures[0].Shown} {
+			require.NotContains(t, shown, "strad", pad)
+			require.LessOrEqual(t, len(shown), core.MaxShownValue)
+			require.Greater(t, len(shown), core.MaxShownValue-3)
+			require.True(t, utf8.ValidString(shown))
+			require.True(t, strings.HasSuffix(shown, "…"))
+		}
+		require.Equal(t, long, res.Captures[0].Value)
+	}
 }

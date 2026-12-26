@@ -298,3 +298,9 @@ func TestADeepResponseIsRefused(t *testing.T) {
 	many := restResult("[" + strings.TrimSuffix(strings.Repeat(`{"id":1,"a":[1,2]},`, 100000), ",") + "]")
 	require.Equal(t, core.CheckPassed, one(t, check(core.SubjectBody, "$..id", core.CondLength, "100000"), many).State, "size alone is no trouble")
 }
+
+func TestAnotherTypeIsNamed(t *testing.T) {
+	for path, want := range map[string]string{"$.s": `"shipped" (text)`, "$.n": "5 (number)", "$.t": "true (boolean)", "$.l": `[1,"a",{"k":1}] (list)`, "$.o": `{"a":"é","b":1} (object)`} {
+		require.Equal(t, "expected null, got "+want, one(t, check(core.SubjectBody, path, core.CondEquals, "null"), restResult(doc)).Explain())
+	}
+}
