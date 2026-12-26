@@ -35,14 +35,17 @@ func decodeJSON(b []byte) (any, error) {
 	return v, nil
 }
 
-// literalOf is how text is written for readLiteral to read it back: as it
-// is, or in quotes when it is empty or would be read as something else.
-func literalOf(text string) string {
+// LiteralOf is text as the value of a check: as it is, or in the quotes of
+// JSON when it is empty or would be read as something else.
+func LiteralOf(text string) string {
 	if v, ok := readLiteral(text).(string); ok && v == text && text != "" {
 		return text
 	}
 	return compactJSON(text)
 }
+
+// QuoteJSON writes text as JSON does.
+func QuoteJSON(text string) string { return compactJSON(text) }
 
 // compactJSON writes a value decodeJSON read, on one line.
 func compactJSON(v any) string {

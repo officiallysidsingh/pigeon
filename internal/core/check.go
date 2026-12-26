@@ -103,7 +103,7 @@ func mapValue(c Check, f func(string) string) string {
 	case !changed:
 		return c.Value
 	case isText:
-		return literalOf(text)
+		return LiteralOf(text)
 	}
 	return compactJSON(v)
 }

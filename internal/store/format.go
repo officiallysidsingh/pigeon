@@ -108,12 +108,14 @@ type fileGRPC struct {
 }
 
 type requestFile struct {
-	Version int       `yaml:"version"`
-	Name    string    `yaml:"name"`
-	Kind    string    `yaml:"kind"`
-	REST    *fileREST `yaml:"rest,omitempty"`
-	GRPC    *fileGRPC `yaml:"grpc,omitempty"`
-	Auth    *fileAuth `yaml:"auth,omitempty"`
+	Version int         `yaml:"version"`
+	Name    string      `yaml:"name"`
+	Kind    string      `yaml:"kind"`
+	REST    *fileREST   `yaml:"rest,omitempty"`
+	GRPC    *fileGRPC   `yaml:"grpc,omitempty"`
+	Auth    *fileAuth   `yaml:"auth,omitempty"`
+	Expect  []yaml.Node `yaml:"expect,omitempty"`
+	Capture []yaml.Node `yaml:"capture,omitempty"`
 }
 
 type collectionFile struct {
@@ -283,7 +285,8 @@ func grpcFromFile(f *fileGRPC) (*core.GRPCSpec, error) {
 }
 
 func requestToFile(r core.Request) (*requestFile, error) {
-	f := &requestFile{Version: fileVersion, Name: r.Name, Kind: string(r.Kind), Auth: authToFile(r.Auth)}
+	f := &requestFile{Version: fileVersion, Name: r.Name, Kind: string(r.Kind), Auth: authToFile(r.Auth),
+		Expect: mapSlice(r.Expect, checkToNode), Capture: mapSlice(r.Capture, captureToNode)}
 	switch {
 	case r.Kind == core.KindREST && r.REST != nil:
 		f.REST = restToFile(r.REST)
@@ -306,6 +309,13 @@ func requestFromFile(f *requestFile) (core.Request, error) {
 	default:
 		err = fmt.Errorf("unknown kind %q", f.Kind)
 	}
+	if err != nil {
+		return r, err
+	}
+	if r.Expect, err = readEntries("expect", f.Expect, checkFromNode); err != nil {
+		return r, err
+	}
+	r.Capture, err = readEntries("capture", f.Capture, captureFromNode)
 	return r, err
 }
 

@@ -27,8 +27,8 @@ func TestReadLiteral(t *testing.T) {
 
 func TestLiteralOfReadsBackAsTheText(t *testing.T) {
 	for in, want := range map[string]string{"pending": "pending", "5": `"5"`, "": `""`, `"q"`: `"\"q\""`, "a<b": "a<b", "null": `"null"`} {
-		require.Equal(t, want, literalOf(in), in)
-		require.Equal(t, in, readLiteral(literalOf(in)))
+		require.Equal(t, want, LiteralOf(in), in)
+		require.Equal(t, in, readLiteral(LiteralOf(in)))
 	}
 }
 
