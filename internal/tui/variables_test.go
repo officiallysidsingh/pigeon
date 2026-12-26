@@ -24,13 +24,13 @@ func requestTop(m Model) string {
 func ansiStrip(s string) string { return ansi.Strip(s) }
 
 // varsFake is the sample workspace where List orders refers to host, path
-// and $uuid, and to missing in a parameter, a header name and its body;
-// the environment local has host, and full has host and path; the
-// collection has id.
+// and the built-in $uuid, and to missing in a parameter, a header name and
+// its body; {{$no}} in it is plain text. The environment local has host, and
+// full has host and path; the collection has id.
 func varsFake() *fakeBackend {
 	f := sampleFake()
 	r := f.reqs[listOrders]
-	r.REST.URL = "https://{{host}}/{{path}}/{{$uuid}}/{{id}}"
+	r.REST.URL = "https://{{host}}/{{path}}/{{$uuid}}/{{$no}}/{{id}}"
 	r.REST.Params = []core.Pair{{Name: "q", Value: "{{ missing }}", Enabled: true}}
 	r.REST.Headers = []core.Pair{{Name: "{{missing}}", Value: "{{host}}", Enabled: true}}
 	r.REST.Body = core.Body{Type: core.BodyText, Content: "a {{missing}} and {{host}}"}
@@ -53,8 +53,9 @@ func TestUnresolvedVariableHighlighted(t *testing.T) {
 	for _, name := range []string{"{{host}}", "{{path}}"} {
 		assert.Contains(t, v, st.missing(name), name)
 	}
-	assert.NotContains(t, v, st.variable.Render("{{$uuid}}"), "a reference the engine leaves alone is not marked")
-	assert.NotContains(t, v, st.missing("{{$uuid}}"))
+	assert.Contains(t, v, st.variable.Render("{{$uuid}}"), "built in")
+	assert.NotContains(t, v, st.variable.Render("{{$no}}"), "a reference the engine leaves alone is not marked")
+	assert.NotContains(t, v, st.missing("{{$no}}"))
 	assert.Contains(t, ansiStrip(requestTop(m)), "3 variables with no value")
 	assert.Contains(t, requestTop(m), st.unresolved.Render("3 variables with no value"))
 

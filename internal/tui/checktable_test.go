@@ -299,6 +299,8 @@ func TestWrongRowIsMarkedAndSaysWhy(t *testing.T) {
 		{on(core.SubjectStatus, "", core.CondEquals, "201"), "-"},
 		{on(core.SubjectBody, "$.a[{{i}}", core.CondMatches, "({{x}}"), "-"},
 		{on(core.SubjectHeader, "{{name}}", core.CondLength, "{{n}}"), "-"},
+		{on(core.SubjectHeader, "a", core.CondLength, "{{$randomInt}}"), "-"},
+		{on(core.SubjectHeader, "a", core.CondLength, "{{$other}}"), ""},
 		{core.Check{Subject: core.SubjectStatus, Condition: core.CondEquals}, "-"},
 	} {
 		m := press(t, testsTabOf(t, core.KindREST, 120, 24, []core.Check{tt.check}, nil), "down")
