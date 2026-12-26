@@ -6,7 +6,7 @@ keyboard-driven alternative to a graphical API client, and who want to run
 the same saved request from a script or a CI job with one command. Requests,
 environments and history are plain files in one directory.
 
-![pigeon creating a request, sending it and showing the response](docs/demo.gif)
+![pigeon checking a response and using a value captured from it in the next request](docs/demo.gif)
 
 ## Features
 
