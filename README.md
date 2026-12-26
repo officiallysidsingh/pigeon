@@ -37,7 +37,7 @@ environments and history are plain files in one directory.
 │  ▾ go-notify          ││                                                                         │
 │    gRPC Notify        ││  POST ▾      {{base_url}}/v1/orders                         ctrl+s send │
 │  ▾ orders-api         ││                                                                         │
-│    ▾ v1               ││  [Body]  Params   Headers (2)   Auth   Settings                         │
+│    ▾ v1               ││  [Body]  Params   Headers (2)   Auth   Settings   Tests                 │
 │      GET  Get order   ││                                                                         │
 │    GET  List orders   ││  Type             json                                                  │
 │>   POST Create order  ││  {                                                                      │

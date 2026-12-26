@@ -35,22 +35,23 @@ func TestGRPCEditorPopulates(t *testing.T) {
 	assert.Equal(t, f.reqs[notifyRef], work(m))
 	rows := paneLines(m)
 	assert.Equal(t, "> localhost:50051"+strings.Repeat(" ", 19)+"notify.v1.Notifier/Send ctrl+s send", rows[0])
-	assert.Equal(t, " [Message]  Metadata   Auth   Settings", rows[1])
+	assert.Equal(t, " [Message]  Metadata   Auth   Settings   Tests", rows[1])
 	assert.Equal(t, " Empty. Press enter to type.", rows[2])
 	assert.Contains(t, lines(m)[1], "▶ Request · Notify")
 	assert.NotContains(t, view(m), "gRPC editing arrives")
 
 	for _, want := range []string{
-		"  Message  [Metadata]  Auth   Settings",
-		"  Message   Metadata  [Auth]  Settings",
-		"  Message   Metadata   Auth  [Settings]",
-		" [Message]  Metadata   Auth   Settings",
+		"  Message  [Metadata]  Auth   Settings   Tests",
+		"  Message   Metadata  [Auth]  Settings   Tests",
+		"  Message   Metadata   Auth  [Settings]  Tests",
+		"  Message   Metadata   Auth   Settings  [Tests]",
+		" [Message]  Metadata   Auth   Settings   Tests",
 	} {
 		m = press(t, m, "]")
 		assert.Equal(t, want, paneLines(m)[1])
 	}
-	m = press(t, m, "[")
-	assert.Equal(t, "  Message   Metadata   Auth  [Settings]", paneLines(m)[1])
+	m = press(t, m, "[", "[")
+	assert.Equal(t, "  Message   Metadata   Auth  [Settings]  Tests", paneLines(m)[1])
 }
 
 func TestGRPCHeadWithoutAMethod(t *testing.T) {
@@ -148,12 +149,12 @@ func TestGRPCMetadataTab(t *testing.T) {
 	m = typeText(t, m, "{{key}}")
 	m = press(t, m, "enter")
 	assert.Equal(t, []core.Pair{{Name: "x-api-key", Value: "{{key}}", Enabled: true}}, work(m).GRPC.Metadata)
-	assert.Equal(t, "  Message  [Metadata (1)]  Auth   Settings", paneLines(m)[1])
+	assert.Equal(t, "  Message  [Metadata (1)]  Auth   Settings   Tests", paneLines(m)[1])
 	assert.Nil(t, f.reqs[notifyRef].GRPC.Metadata, "the saved copy is apart from the working copy")
 	assert.Nil(t, m.open.ed.saved.GRPC.Metadata)
 
 	m = press(t, m, "space")
-	assert.Equal(t, "  Message  [Metadata]  Auth   Settings", paneLines(m)[1])
+	assert.Equal(t, "  Message  [Metadata]  Auth   Settings   Tests", paneLines(m)[1])
 	m = press(t, m, "x")
 	assert.Empty(t, work(m).GRPC.Metadata)
 }
@@ -162,7 +163,7 @@ func TestGRPCAuthTab(t *testing.T) {
 	f := sampleFake()
 	f.sources[notifyRef] = store.AuthSource{Kind: "collection", Name: "go-notify", Type: core.AuthBearer}
 	m := openREST(t, f, notifyRef)
-	m = press(t, m, "[", "[")
+	m = press(t, m, "[", "[", "[")
 	assert.Equal(t, []string{" Type             inherit", `                  inherits bearer auth from collection "go-notify"`},
 		paneLines(m)[2:4])
 	m = press(t, m, "down", "down", "right", "right", "down", "enter")
@@ -173,7 +174,7 @@ func TestGRPCAuthTab(t *testing.T) {
 
 func TestGRPCSettingsTab(t *testing.T) {
 	m := openREST(t, sampleFake(), notifyRef)
-	m = press(t, m, "[", "down", "down")
+	m = press(t, m, "[", "[", "down", "down")
 	assert.Equal(t, []string{
 		">TLS              ‹ plaintext ›",
 		" Discovery        reflection",
@@ -230,7 +231,7 @@ func TestGRPCSettingsTab(t *testing.T) {
 
 func TestGRPCTimeout(t *testing.T) {
 	m := openREST(t, sampleFake(), notifyRef)
-	m = press(t, m, "[", "down", "down", "down", "down", "enter")
+	m = press(t, m, "[", "[", "down", "down", "down", "down", "enter")
 	assert.Contains(t, paneLines(m)[4], "none for streams, 30s for unary", "the field shows the placeholder")
 	m = typeText(t, m, "5s")
 	m = press(t, m, "enter")
@@ -263,8 +264,8 @@ func TestGRPCSettingsFitTheWindow(t *testing.T) {
 		for _, noColor := range []bool{true, false} {
 			m := start(t, Options{Backend: f, NoColor: noColor}, size[0], size[1])
 			m = press(t, selectRef(t, m, notifyRef), "enter", "tab")
-			for _, keys := range [][]string{nil, {"enter"}, {"down"}, {"]"}, {"]", "down", "enter"}, {"[", "down", "down", "down"},
-				{"[", "down", "down", "down", "enter"}, {"[", "down", "down", "down", "down", "down", "down"}} {
+			for _, keys := range [][]string{nil, {"enter"}, {"down"}, {"]"}, {"]", "down", "enter"}, {"[", "[", "down", "down", "down"},
+				{"[", "[", "down", "down", "down", "enter"}, {"[", "[", "down", "down", "down", "down", "down", "down"}} {
 				m := press(t, m, keys...)
 				rows := lines(m)
 				require.Len(t, rows, size[1])
@@ -282,7 +283,7 @@ func TestGRPCScrollsLongSettings(t *testing.T) {
 			ProtoFiles: []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"}}
 	})
 	m := openREST(t, f, notifyRef)
-	m = press(t, m, "[")
+	m = press(t, m, "[", "[")
 	for range 20 {
 		m = press(t, m, "down")
 	}

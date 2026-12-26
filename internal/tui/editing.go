@@ -20,7 +20,8 @@ type editing struct {
 	initial string // the widget's text when it opened
 	orig    string // the value before editing
 	// fresh marks a cell of a table row that was just added: the row is
-	// removed again if editing ends with every cell of it still empty.
+	// removed again if editing ends with nothing typed in it, but a check
+	// or a capture only when esc or tab ends it.
 	fresh bool
 }
 
@@ -43,6 +44,21 @@ func (m *Model) setEd(e editor) {
 func (m Model) editing() bool {
 	e, ok := m.ed()
 	return ok && e.edit.on
+}
+
+// table is the table the focus is in, or nil.
+func (e editor) table() grid {
+	if s := e.at(); s.kind == stopRow {
+		return gridOf(&e.work, s.what)
+	}
+	return nil
+}
+
+// onCell reports whether the focus is on a cell of kind k of a table that
+// can be changed.
+func onCell(m Model, k cellKind) bool {
+	e, _ := m.ed()
+	return onTableRow(m) && cellKindOf(e.table(), e.at().i, e.col) == k
 }
 
 // withEditor applies f to the editor, when a request is open. While a
@@ -131,10 +147,7 @@ func (m Model) activateStop(e editor) (Model, tea.Cmd) {
 		if m.readOnly() {
 			return m, nil
 		}
-		if onFilePath(m) {
-			return m.browse()
-		}
-		m.setEd(m.openField(e))
+		return m.activateText(e)
 	case stopText:
 		if err := areaRefusal(e.value(e.at(), 0)); err != nil {
 			m.fail(err)
@@ -146,6 +159,20 @@ func (m Model) activateStop(e editor) (Model, tea.Cmd) {
 	case stopMethod:
 		return m.openMethodList()
 	}
+	return m, nil
+}
+
+// activateText is activateStop for a field or a cell.
+func (m Model) activateText(e editor) (Model, tea.Cmd) {
+	switch {
+	case onFilePath(m):
+		return m.browse()
+	case onCell(m, cellPicked):
+		return m.openPickList(), nil
+	case onCell(m, cellMark):
+		return m.withEditor(editor.switchSecret)
+	}
+	m.setEd(m.openField(e))
 	return m, nil
 }
 
@@ -229,10 +256,10 @@ func (m Model) cancelEdit() Model {
 }
 
 // unfilled reports whether the cell being edited is of a row that was just
-// added and has nothing in any cell yet.
+// added and has nothing of the user's yet.
 func (e editor) unfilled() bool {
 	s := e.edit.at
-	return e.edit.fresh && rowEmpty(gridOf(&e.work, s.what), s.i)
+	return e.edit.fresh && untouched(gridOf(&e.work, s.what), s.i)
 }
 
 // endEdit stops editing. A row that was just added and is still empty is
@@ -294,6 +321,10 @@ func (m Model) finishEdit() Model {
 		m.setEd(e)
 		m.fail(err)
 		return m
+	}
+	if _, ok := e.table().(mixed); ok {
+		e.edit.fresh = false // left as it is, to pick another subject
+		m.setEd(e)
 	}
 	return m.stopEdit()
 }

@@ -383,6 +383,7 @@ var DialogHints = []HintSet{
 	{Context: "picker-failed", Hints: []string{"ctrl+r retry", "esc close"}},
 	{Context: "picker-no-target", Hints: []string{"esc close"}},
 	{Context: "method", Hints: []string{"↑/↓ choose", "enter pick", "esc close"}},
+	{Context: "cell-list", Hints: []string{"↑/↓ choose", "enter pick", "esc close"}},
 	{Context: "browser", Hints: []string{"↑/↓ move", "enter open", "← parent", "H hidden", "esc close"}},
 	{Context: "browser-busy", Hints: []string{"esc close"}},
 	{Context: "browser-failed", Hints: []string{"← parent", "esc close"}},
@@ -413,9 +414,9 @@ var DialogHints = []HintSet{
 // FieldKeys: of a request's tables, and of the variables of an environment
 // or a collection. They move the editing from cell to cell.
 var CellKeys = []FieldKey{
-	{Keys: []string{"tab"}, Action: "keep the text and edit the next cell; after the last cell of the last row, " +
-		"add a row and edit its name, unless that row is empty", Hint: "next"},
-	{Keys: []string{"shift+tab"}, Action: "keep the text and edit the cell before", Hint: "back"},
+	{Keys: []string{"tab"}, Action: "keep the text and edit the next cell that holds text; after the last cell of the last row, " +
+		"add a row and edit it, unless nothing was typed in that row", Hint: "next"},
+	{Keys: []string{"shift+tab"}, Action: "keep the text and edit the cell before that holds text", Hint: "back"},
 }
 
 // cellSteps is which way each key of CellKeys goes: on a cell, or back one.

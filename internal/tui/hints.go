@@ -103,6 +103,8 @@ func activateHint(m Model) string {
 		return "toggle"
 	case onFilePath(m):
 		return "browse"
+	case onCell(m, cellPicked), onCell(m, cellMark):
+		return "change"
 	}
 	return "edit"
 }

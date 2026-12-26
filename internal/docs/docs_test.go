@@ -192,6 +192,7 @@ var dialogTitles = map[string]string{
 	"picker-failed":         "Pick a method (failed)",
 	"picker-no-target":      "Pick a method (no server)",
 	"method":                "Method",
+	"cell-list":             "Subject / Condition / From",
 	"browser":               "Choose a file",
 	"browser-busy":          "Choose a file (reading)",
 	"browser-failed":        "Choose a file (unreadable)",

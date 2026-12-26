@@ -9,8 +9,9 @@ import (
 )
 
 // grid is a table of a request: the parameters, the headers, the form,
-// the multipart parts, the gRPC metadata or a list of paths. Each row has
-// text cells and, when the table has marks, an enabled mark.
+// the multipart parts, the gRPC metadata, a list of paths, the checks or
+// the captures. Each row has cells, all texts unless the table is mixed,
+// and, when the table has marks, an enabled mark.
 type grid interface {
 	rows() int
 	cols() int
@@ -43,6 +44,10 @@ func gridOf(r *core.Request, w what) grid {
 		return pathGrid{&r.GRPC.Discovery.ProtoFiles}
 	case wImportPaths:
 		return pathGrid{&r.GRPC.Discovery.ImportPaths}
+	case wChecks:
+		return checkGrid{&r.Expect, r.Kind}
+	case wCaptures:
+		return captureGrid{&r.Capture, r.Kind}
 	}
 	return partGrid{&r.REST.Body.Parts}
 }
@@ -125,13 +130,16 @@ func (g pathGrid) put(at int, row any) { *g.p = slices.Insert(*g.p, at, row.(str
 // enabled mark and a space.
 const rowX = 5
 
-// cellWidths are the widths of a table's cells in a pane w cells wide,
+// cellWidths are the widths of the cells of g in a pane w cells wide,
 // each with its gutter and the space after it: all of it for a path, a
 // third for the name of a pair, a quarter for the name of a part and the
-// rest shared.
-func cellWidths(cols, w int) []int {
+// rest shared; a mixed table has its own.
+func cellWidths(g grid, w int) []int {
 	avail := w - rowX
-	switch cols {
+	if m, ok := g.(mixed); ok {
+		return m.widths(avail)
+	}
+	switch g.cols() {
 	case 1:
 		return []int{avail}
 	case 2:
@@ -142,9 +150,9 @@ func cellWidths(cols, w int) []int {
 }
 
 // cellX is where the text of cell c starts, after its gutter.
-func cellX(cols, c, w int) int {
+func cellX(g grid, c, w int) int {
 	x := rowX + 1
-	for _, cw := range cellWidths(cols, w)[:c] {
+	for _, cw := range cellWidths(g, w)[:c] {
 		x += cw
 	}
 	return x
@@ -164,8 +172,8 @@ func (e editor) shownTable() (what, bool) {
 	return 0, false
 }
 
-// addRow adds a row to the table the tab shows and moves to its first
-// cell: below the focused row, or at the end when the focus is elsewhere
+// addRow adds a row to the table the tab shows and moves to the cell it is
+// typed in: below the focused row, or at the end when the focus is elsewhere
 // in the pane, or the first row of an empty table.
 func (e editor) addRow() editor {
 	w, ok := e.shownTable()
@@ -178,7 +186,7 @@ func (e editor) addRow() editor {
 	}
 	e = e.change(func(r *core.Request) { gridOf(r, w).insert(at) })
 	e.focus = slices.Index(e.stops(), stop{kind: stopRow, what: w, i: at})
-	e.col = 0
+	e.col = firstCell(gridOf(&e.work, w))
 	return e
 }
 
@@ -192,19 +200,22 @@ func rowEmpty(g grid, i int) bool {
 	return true
 }
 
-// cellAfter is the cell n places on from cell col of row i of g, in
-// reading order, and whether there is one: none before the first cell or
-// after the last.
+// cellAfter is the next text cell from cell col of row i of g in reading
+// order, going on (n = 1) or back (n = -1), and whether there is one.
 func cellAfter(g grid, i, col, n int) (row, cell int, ok bool) {
-	at := i*g.cols() + col + n
-	return at / g.cols(), at % g.cols(), at >= 0 && at < g.rows()*g.cols()
+	for at := i*g.cols() + col + n; at >= 0 && at < g.rows()*g.cols(); at += n {
+		if row, cell = at/g.cols(), at%g.cols(); cellKindOf(g, row, cell) == cellTyped {
+			return row, cell, true
+		}
+	}
+	return 0, 0, false
 }
 
 // stepCell does what tab (n = 1) or shift+tab (n = -1) does while a field
 // is being edited. In a cell of a table it keeps the text and edits the
-// next cell, or the one before; from the first cell there is nowhere to go
+// next text cell, or the one before; from the first cell there is nowhere to go
 // back to, and from the last cell of the last row it adds a row and edits
-// its name, unless the row left is empty, where it stops editing as enter
+// it, unless nothing was typed in the row left, where it stops editing as enter
 // does. In any other field it does nothing.
 func (m Model) stepCell(n int) (Model, tea.Cmd) {
 	e, _ := m.ed()
@@ -220,7 +231,7 @@ func (m Model) stepCell(n int) (Model, tea.Cmd) {
 		return m, nil
 	case n < 0:
 		return m, nil
-	case rowEmpty(g, s.i):
+	case untouched(g, s.i):
 		return m.stopEdit(), nil
 	}
 	return m.stopEdit().addRow()
@@ -298,7 +309,7 @@ func (e editor) undoRow() editor {
 	return e
 }
 
-// addRow adds a row to the focused table and starts editing its name.
+// addRow adds a row to the focused table and starts editing it.
 func (m Model) addRow() (Model, tea.Cmd) {
 	before, _ := m.ed()
 	m, cmd := m.withEditor(editor.addRow)
@@ -345,11 +356,20 @@ func (e editor) toggleRow() editor {
 	})
 }
 
-// moveCell moves to the cell n places across in a table, staying inside
-// the row.
+// moveCell moves to the next cell that applies going right (n = 1) or left
+// (n = -1) in a table, staying inside the row, and with n = 0 stays, or
+// goes left when the cell the focus is on does not apply.
 func (e editor) moveCell(n int) editor {
-	cols := gridOf(&e.work, e.at().what).cols()
-	e.col = max(min(e.col+n, cols-1), 0)
+	g, row := gridOf(&e.work, e.at().what), e.at().i
+	for to := max(min(e.col+n, g.cols()-1), 0); to >= 0 && to < g.cols(); to += n {
+		if cellKindOf(g, row, to) != cellNone {
+			e.col = to
+			break
+		}
+		if n == 0 {
+			n = -1 // the cell does not apply here: the nearest before it does
+		}
+	}
 	return e
 }
 
@@ -362,7 +382,10 @@ func (m Model) tableRow(e editor, i int, s stop, w int) string {
 		mark = check(mk.on(s.i))
 	}
 	line := " " + mark + " "
-	for c, cw := range cellWidths(g.cols(), w) {
+	if m.problemOf(g, s.i) != "" {
+		line = m.st.err.Render("!") + mark + " "
+	}
+	for c, cw := range cellWidths(g, w) {
 		focused := e.focus == i && e.col == c
 		text := m.cellText(g, s.i, c, cw-2, focused)
 		if focused && e.edit.on {
@@ -382,7 +405,7 @@ const unnamedText = "no name, not sent"
 // drawn, never the cell's text.
 func (m Model) cellText(g grid, i, c, w int, focused bool) string {
 	_, named := g.(marks)
-	if named && c == 0 && g.cell(i, 0) == "" && !rowEmpty(g, i) {
+	if _, ok := g.(mixed); !ok && named && c == 0 && g.cell(i, 0) == "" && !rowEmpty(g, i) {
 		if focused {
 			return m.st.element(fit(unnamedText, w), true)
 		}

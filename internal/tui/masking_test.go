@@ -23,7 +23,7 @@ const listOrders store.Ref = "orders-api/list-orders"
 
 func TestAuthSecretsMaskedAndRevealed(t *testing.T) {
 	f := withAuth(sampleFake(), listOrders, core.Auth{Type: core.AuthBearer, Token: "t0ken-value"})
-	m := press(t, openREST(t, f, listOrders), "[", "[")
+	m := press(t, openREST(t, f, listOrders), "[", "[", "[")
 	assert.Equal(t, " Token            ••••••••", paneLines(m)[3])
 	assert.NotContains(t, view(m), "t0ken")
 
@@ -59,7 +59,7 @@ func TestAuthSecretsMaskedAndRevealed(t *testing.T) {
 
 func TestAuthSecretsThatShowNothing(t *testing.T) {
 	f := withAuth(sampleFake(), listOrders, core.Auth{Type: core.AuthBasic, Username: "ann", Password: "{{pass}}"})
-	m := press(t, openREST(t, f, listOrders), "[", "[")
+	m := press(t, openREST(t, f, listOrders), "[", "[", "[")
 	assert.Equal(t, []string{" Username         ann", " Password         {{pass}}"}, paneLines(m)[3:5],
 		"a single reference is not masked")
 	m = press(t, m, "down", "down", "down", "down", "enter")
@@ -76,7 +76,7 @@ func TestAuthSecretsThatShowNothing(t *testing.T) {
 	assert.Equal(t, ">Password", strings.TrimRight(paneLines(m)[4], " "), "an empty secret shows nothing")
 
 	g := withAuth(sampleFake(), listOrders, core.Auth{Type: core.AuthAPIKey, HeaderName: "X-Key", HeaderValue: "k3y"})
-	m = press(t, openREST(t, g, listOrders), "[", "[")
+	m = press(t, openREST(t, g, listOrders), "[", "[", "[")
 	assert.Equal(t, []string{" Header           X-Key", " Value            ••••••••"}, paneLines(m)[3:5])
 	m = send(t, press(t, m, "down", "down", "down", "down", "enter"), tea.PasteMsg{Content: "x"}).m
 	assert.NotContains(t, view(m), "k3yx")
@@ -84,7 +84,7 @@ func TestAuthSecretsThatShowNothing(t *testing.T) {
 
 func TestMaskedFieldsWithoutColour(t *testing.T) {
 	f := withAuth(sampleFake(), listOrders, core.Auth{Type: core.AuthBearer, Token: "t0k"})
-	m := press(t, openREST(t, f, listOrders), "[", "[", "down", "down", "down")
+	m := press(t, openREST(t, f, listOrders), "[", "[", "[", "down", "down", "down")
 	for _, keys := range [][]string{nil, {"v"}, {"enter"}, {"v", "enter"}} {
 		assert.NotContains(t, view(press(t, m, keys...)), "\x1b", "after %v", keys)
 	}
@@ -92,7 +92,7 @@ func TestMaskedFieldsWithoutColour(t *testing.T) {
 
 func TestSecretTypedOverAReferenceIsHidden(t *testing.T) {
 	f := withAuth(sampleFake(), listOrders, core.Auth{Type: core.AuthBearer, Token: "{{token}}"})
-	m := press(t, openREST(t, f, listOrders), "[", "[", "down", "down", "down")
+	m := press(t, openREST(t, f, listOrders), "[", "[", "[", "down", "down", "down")
 	assert.Contains(t, paneLines(m)[3], "{{token}}", "shown while not edited")
 	m = press(t, m, "enter", "ctrl+u")
 	m = typeText(t, m, "L1teral")

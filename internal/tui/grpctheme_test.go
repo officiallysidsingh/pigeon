@@ -135,7 +135,7 @@ func TestTabRowsAt80(t *testing.T) {
 		f := sampleFake()
 		f.result = created()
 		for name, keys := range map[string][]string{"body": nil, "headers": {"]"}, "request params": {"shift+tab", "]"},
-			"request settings": {"shift+tab", "["}} {
+			"request settings": {"shift+tab", "[", "["}} {
 			m := start(t, Options{Backend: f, NoColor: noColor}, 80, 24)
 			m = press(t, selectRef(t, m, "orders-api/create-order"), "enter", "ctrl+s", "tab", "tab")
 			rows[noColor]["REST "+name] = tabRows(press(t, m, keys...))
@@ -150,7 +150,7 @@ func TestTabRowsAt80(t *testing.T) {
 			assert.LessOrEqual(t, displayWidth(row), 80-24-2-margin, name)
 		}
 	}
-	assert.Equal(t, [2]string{"  Body  [Params]  Headers   Auth   Settings", " [Body]  Headers (1)"}, rows[true]["REST request params"])
-	assert.Equal(t, [2]string{" [Message]  Metadata   Auth   Settings", "  Message   Headers  [Trailers (2)]"},
+	assert.Equal(t, [2]string{"  Body  [Params]  Headers   Auth   Settings   Tests", " [Body]  Headers (1)"}, rows[true]["REST request params"])
+	assert.Equal(t, [2]string{" [Message]  Metadata   Auth   Settings   Tests", "  Message   Headers  [Trailers (2)]"},
 		rows[true]["gRPC error status trailers"])
 }

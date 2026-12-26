@@ -37,6 +37,8 @@ var columns = map[what][]string{
 	wForm:     {"Name", "Value"},
 	wMetadata: {"Name", "Value"},
 	wParts:    {"Name", "Value", "File"},
+	wChecks:   {"Check", "Where", "Condition", "Value"},
+	wCaptures: {"Capture", "From", "Where", "Secret"},
 }
 
 // headed reports whether s is the first row of a table, or the line of an
@@ -50,13 +52,13 @@ func headed(s stop) bool {
 
 // heading is the line above the table of s in a pane w cells wide: the
 // name of a list of paths, or the heading of each column over its cells.
-func (m Model) heading(s stop, w int) string {
+func (m Model) heading(e editor, s stop, w int) string {
 	cols, ok := columns[s.what]
 	if !ok {
 		return " " + headings[s.what]
 	}
 	line := strings.Repeat(" ", rowX)
-	for c, cw := range cellWidths(len(cols), w) {
+	for c, cw := range cellWidths(gridOf(&e.work, s.what), w) {
 		line += " " + fit(cols[c], cw-1)
 	}
 	return m.st.dim.Render(strings.TrimRight(line, " "))

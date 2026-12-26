@@ -79,7 +79,7 @@ func TestOpenRequestPopulatesEditor(t *testing.T) {
 	assert.Equal(t, f.reqs["orders-api/create-order"], m.open.ed.saved)
 	rows := paneLines(m)
 	assert.Equal(t, ">POST ▾      https://example.test/orders"+strings.Repeat(" ", 20)+"ctrl+s send", rows[0])
-	assert.Equal(t, " [Body]  Params   Headers   Auth   Settings", rows[1])
+	assert.Equal(t, " [Body]  Params   Headers   Auth   Settings   Tests", rows[1])
 	assert.Equal(t, " Type             none", rows[2])
 	assert.Contains(t, lines(m)[1], "▶ Request · Create order")
 	assert.Contains(t, footer(m), "enter change")
@@ -155,26 +155,27 @@ func TestEditingAFieldBackKeepsTheOriginal(t *testing.T) {
 func TestRequestTabs(t *testing.T) {
 	m := openREST(t, sampleFake(), "orders-api/list-orders")
 	for _, want := range []string{
-		"  Body  [Params]  Headers   Auth   Settings",
-		"  Body   Params  [Headers]  Auth   Settings",
-		"  Body   Params   Headers  [Auth]  Settings",
-		"  Body   Params   Headers   Auth  [Settings]",
-		" [Body]  Params   Headers   Auth   Settings",
+		"  Body  [Params]  Headers   Auth   Settings   Tests",
+		"  Body   Params  [Headers]  Auth   Settings   Tests",
+		"  Body   Params   Headers  [Auth]  Settings   Tests",
+		"  Body   Params   Headers   Auth  [Settings]  Tests",
+		"  Body   Params   Headers   Auth   Settings  [Tests]",
+		" [Body]  Params   Headers   Auth   Settings   Tests",
 	} {
 		m = press(t, m, "]")
 		assert.Equal(t, want, paneLines(m)[1])
 	}
-	m = press(t, m, "[")
-	assert.Equal(t, "  Body   Params   Headers   Auth  [Settings]", paneLines(m)[1])
+	m = press(t, m, "[", "[")
+	assert.Equal(t, "  Body   Params   Headers   Auth  [Settings]  Tests", paneLines(m)[1])
 
 	// changing tab from a row of a tab goes to the first row of the next
-	m = press(t, m, "down", "down", "down", "]")
+	m = press(t, m, "down", "down", "down", "]", "]")
 	assert.Equal(t, ">Type             ‹ none ›", paneLines(m)[2])
 }
 
 func TestSettingsTab(t *testing.T) {
 	m := openREST(t, sampleFake(), "orders-api/list-orders")
-	m = press(t, m, "[", "down", "down")
+	m = press(t, m, "[", "[", "down", "down")
 	assert.Equal(t, []string{
 		">Timeout          30s",
 		" Follow redirects [x]",
@@ -244,7 +245,7 @@ func TestRequestPaneFits(t *testing.T) {
 			m := start(t, Options{Backend: f, NoColor: noColor}, size[0], size[1])
 			m = press(t, selectRef(t, m, "orders-api/list-orders"), "enter", "tab")
 			for _, keys := range [][]string{nil, {"down"}, {"down", "enter"}, {"]"}, {"]", "]"}, {"]", "]", "]"},
-				{"[", "down"}, {"[", "down", "enter"}} {
+				{"[", "[", "down"}, {"[", "[", "down", "enter"}} {
 				m := press(t, m, keys...)
 				rows := lines(m)
 				require.Len(t, rows, size[1])
@@ -352,10 +353,10 @@ func TestBadTimeoutStaysEditable(t *testing.T) {
 	const said = "Not a duration. Examples: 30s, 2m, 500ms"
 	for name, open := range map[string]func() Model{
 		"rest": func() Model {
-			return press(t, openREST(t, sampleFake(), "orders-api/list-orders"), "down", "down", "[")
+			return press(t, openREST(t, sampleFake(), "orders-api/list-orders"), "down", "down", "[", "[")
 		},
 		"grpc": func() Model {
-			m := press(t, openREST(t, sampleFake(), "go-notify/notify"), "down", "down", "[", "down", "down", "enter")
+			m := press(t, openREST(t, sampleFake(), "go-notify/notify"), "down", "down", "[", "[", "down", "down", "enter")
 			return press(t, typeText(t, m, "30s"), "enter")
 		},
 	} {
@@ -391,7 +392,7 @@ func TestBadTimeoutStaysEditable(t *testing.T) {
 // ends the editing with the timeout from before, and says why.
 func TestACommandLeavingABadTimeoutPutsItBack(t *testing.T) {
 	f := sampleFake()
-	m := press(t, openREST(t, f, "go-notify/notify"), "down", "down", "[", "down", "down", "enter")
+	m := press(t, openREST(t, f, "go-notify/notify"), "down", "down", "[", "[", "down", "down", "enter")
 	m = press(t, typeText(t, m, "5s"), "enter", "enter", "ctrl+u")
 	m = typeText(t, m, "later")
 	next, _ := m.Update(keyMsg("ctrl+p"))

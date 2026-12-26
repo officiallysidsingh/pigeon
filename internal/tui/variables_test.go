@@ -83,7 +83,7 @@ func TestUnresolvedVariablesInEveryField(t *testing.T) {
 	assert.Contains(t, view(m), m.st.missing("{{missing}}"), "the body's text")
 
 	g := withAuth(varsFake(), listOrders, core.Auth{Type: core.AuthBearer, Token: "{{token}}"})
-	m = press(t, openREST(t, g, listOrders), "[", "[")
+	m = press(t, openREST(t, g, listOrders), "[", "[", "[")
 	m.st = newStyles(false)
 	assert.Contains(t, view(m), m.st.missing("{{token}}"), "an auth field, which a single reference does not mask")
 	assert.Contains(t, requestTop(m), "4 variables with no value")

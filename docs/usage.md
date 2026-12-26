@@ -53,7 +53,7 @@ directory that does not exist is created.
 │  ▾ go-notify          ││                                                                         │
 │    gRPC Notify        ││  GET ▾       https://example.test/orders/1                  ctrl+s send │
 │  ▾ orders-api         ││                                                                         │
-│    ▾ v1               ││  [Body]  Params   Headers   Auth   Settings                             │
+│    ▾ v1               ││  [Body]  Params   Headers   Auth   Settings   Tests                     │
 │>     GET  Get order   ││                                                                         │
 │    GET  List orders   ││  Type             none                                                  │
 │    POST Create order  ││                                                                         │
@@ -244,7 +244,7 @@ request does not ask and leaves the stream alone.
 │                                                                         │
 │  POST ▾      {{base_url}}/v1/orders                         ctrl+s send │
 │                                                                         │
-│  [Body]  Params   Headers (2)   Auth   Settings                         │
+│  [Body]  Params   Headers (2)   Auth   Settings   Tests                 │
 │                                                                         │
 │  Type             json                                                  │
 │  {                                                                      │
@@ -260,7 +260,8 @@ place is blank whenever `ctrl+s` would not send: while a send runs or a stream
 finishes, on a stream that takes no more messages, and in a history entry). A request
 with no URL yet shows `Type a URL, e.g. https://api.example.com/users` there,
 dimmed, until you type one; it is never saved or sent. Below it is the tab
-bar, where `Params` and `Headers` show how many rows are enabled. The active
+bar, where `Params`, `Headers` and `Tests` show how many rows are enabled; when
+that does not fit, only the active tab does. The active
 tab is bold and underlined; without colour it is in brackets, as the drawings
 here show it. `[` and `]` change tab from anywhere in the pane, and so do
 `left` and `right` on the tab bar (see below). In a window of 30 rows or more
@@ -290,6 +291,8 @@ the pane is the active tab:
   you typed and the bottom line says
   `Not a duration. Examples: 30s, 2m, 500ms`. Put it right, or press `esc`
   for the timeout it had; until then the request keeps that one.
+- **Tests**: what a right answer looks like, and the values to take from it;
+  see [checks and captures](#checks-and-captures).
 
 The arrow keys move the focus the way they point, and what has it starts
 with `>`. A request opens with the focus on its URL, the text changed most
@@ -478,6 +481,53 @@ a path with a `{{variable}}` in it, or one relative to the directory pigeon
 is started in. A paste on the cell starts typing too. A history entry has no
 browser.
 
+### Checks and captures
+
+The **Tests** tab, the last of every request, holds two tables: the checks, which
+say what a right answer looks like, and the captures, which take a value out of
+it. The fields, the conditions and how values compare are in
+[the workspace guide](workspace.md#checks-and-captures).
+
+```
+┌─ ▶ Request · Create order ──────────────────────────┐
+│  POST ▾      {{base_url}}/v1/orders     ctrl+s send │
+│  Body  Params  Headers  Auth  Settings [Tests (4)]  │
+│       Check   Where         Condition  Value        │
+│  [x]  status                equals     201          │
+│ ![x]  body   >$.[           exists                  │
+│  [ ]  time                  less than  500ms        │
+│       Capture    From    Where               Secret │
+│  [x]  order_id   body    $.id                [ ]    │
+│  [x]  session    header  X-Session           [x]    │
+└─────────────────────────────────────────────────────┘
+```
+
+The keys are those of the other tables: `a` adds a row to the table the focus is
+in, or a check from anywhere else on the tab, `x` removes one, `u` puts it back
+and `space` switches it on or off. The differences are:
+
+- **`enter` on a subject, a condition or a source** (`Check`, `Condition` and
+  `From`) opens a list of what fits the request; on `Secret` it switches the
+  mark. On the other cells it edits the text. A cell that does not apply, as
+  the place of a status, is blank and passed over, and `tab` while typing goes
+  to the next cell that holds text.
+- **A new check** reads `status equals`, with the cursor in its value. To check
+  something else press `enter`, which keeps the row as it is, and go left to the
+  subject. `esc` with nothing typed takes the new row away. A new capture is of
+  the body (the first message, for gRPC), with the cursor in its name.
+- **Another subject** keeps the place, the condition and the value as far as they
+  apply to it; the rest is cleared, and so is the value when the condition
+  chosen takes none (`exists` and `does not exist`).
+- **A row that cannot work**, with no value, a wrong path or a wrong regular
+  expression, has a `!` before it, and with the focus on it the bottom line says
+  why: `This check will fail: no value`. It is saved all the same and fails
+  when the request is sent. A row that is switched off is not marked. What
+  a `{{variable}}` holds is not looked at before the request is sent.
+
+A send evaluates the checks and takes the captures, and the history keeps the
+results, but the response pane does not show them yet;
+[`pigeon run`](#checks-and-captures-in-pigeon-run) prints them.
+
 ### Editing a gRPC request
 
 A gRPC request opens in the same editor as a REST request, and is saved,
@@ -488,7 +538,7 @@ marked `●` and checked the same way.
 │                                                                         │
 │   localhost:50051                   notify.v1.Notifier/Send ctrl+s send │
 │                                                                         │
-│  [Message]  Metadata   Auth   Settings                                  │
+│  [Message]  Metadata   Auth   Settings   Tests                          │
 │                                                                         │
 │ >{                                                                      │
 │    "text": "hello"                                                      │
@@ -515,6 +565,7 @@ goes to the tab bar, as in a REST request. The tabs are:
   import paths, one path a row (`a` adds, `x` deletes; `{{variables}}` may be
   used), then the timeout. A blank timeout means none for a stream and 30
   seconds for a unary call, as the field says when it is empty.
+- **Tests**: as for REST; see [checks and captures](#checks-and-captures).
 
 #### Picking a method
 
@@ -912,7 +963,7 @@ leaves the active one alone.
 A reference such as `{{base_url}}` is replaced when the request is sent; see
 [variables](workspace.md#variables) for where values come from. In the
 editor, references are coloured where the engine fills them in: the URL, the
-tables, the body's text, the gRPC target, metadata and paths, and the auth
+tables, the checks and captures, the body's text, the gRPC target, metadata and paths, and the auth
 fields. A reference with a value in the active environment or the
 collection's variables is drawn in the variable colour, one with none in red
 and underlined, and the pane's title says how many have none, for example
@@ -1299,8 +1350,8 @@ request's tables, and in the variables of an environment or a collection.
 
 | Keys | Where | Action |
 | --- | --- | --- |
-| `tab` | table cell | keep the text and edit the next cell; after the last cell of the last row, add a row and edit its name, unless that row is empty |
-| `shift+tab` | table cell | keep the text and edit the cell before |
+| `tab` | table cell | keep the text and edit the next cell that holds text; after the last cell of the last row, add a row and edit it, unless nothing was typed in that row |
+| `shift+tab` | table cell | keep the text and edit the cell before that holds text |
 
 #### Body text area
 
@@ -1342,6 +1393,9 @@ not listed for a dialog is not used by it.
 | `up` / `down` | Method | choose a method (`k` and `j` work too) |
 | `enter` | Method | pick the method, or type one after `Custom…` |
 | `esc` | Method | close the list, nothing changed |
+| `up` / `down` | Subject / Condition / From | choose an item (`k` and `j` work too) |
+| `enter` | Subject / Condition / From | put it in the cell |
+| `esc` | Subject / Condition / From | close the list, nothing changed |
 | `up` / `down` | Choose a file | move (`k` and `j` work too; `pgup`/`pgdown` a page, `g`/`G` to the first and last) |
 | `enter` | Choose a file | enter the directory, or choose the file (`right` works too) |
 | `left` | Choose a file | go to the parent directory (`backspace` works too) |
@@ -1471,6 +1525,8 @@ not listed for a dialog is not used by it.
 - **New request (REST or gRPC)**: The REST or gRPC choice (`n`).
 - **Move**: The move dialog (`m`).
 - **Method**: The method list (`enter` on the method of a REST request).
+- **Subject / Condition / From**: The list of a cell of the Tests tab that is
+  picked (`enter` on it).
 - **Choose a file**: The file browser (`enter` on the path of a file body or
   on the `File` cell of a multipart part). Its title is the directory shown.
 - **Choose a file (reading)**: The file browser, while it reads its first

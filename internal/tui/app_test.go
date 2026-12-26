@@ -158,7 +158,7 @@ func TestNoColorEmitsNoEscapes(t *testing.T) {
 	m := selectRef(t, plain(t, sampleFake()), "orders-api/list-orders")
 	for _, keys := range [][]string{nil, {"tab"}, {"?"}, {"N"}, {"r"}, {"n"}, {"n", "enter"}, {"m"}, {"d"}, {"/", "x"},
 		{"enter", "tab"}, {"enter", "tab", "down", "enter"}, {"enter", "tab", "]"}, {"enter", "tab", "]", "]"},
-		{"enter", "tab", "[", "["}, {"enter", "tab", "[", "down", "down"},
+		{"enter", "tab", "[", "[", "["}, {"enter", "tab", "[", "[", "down", "down"},
 		{"enter", "tab", "down", "down", "right", "down", "enter", "{", "enter"},
 		{"enter", "tab", "down", "down", "right", "right", "right", "down", "a", "enter"},
 		{"enter", "tab", "right"}, {"enter", "tab", "enter", "down", "down", "down", "down", "down", "down", "down", "enter", "ctrl+u", "enter", "q"},
@@ -187,8 +187,8 @@ func TestNoColorEmitsNoEscapes(t *testing.T) {
 	assert.NotContains(t, view(press(t, openREST(t, sp, "orders-api/list-orders"), "down", "down", "down", "enter")), "\x1b")
 	g := selectRef(t, plain(t, sampleFake()), "go-notify/notify")
 	for _, keys := range [][]string{{"enter", "tab"}, {"enter", "tab", "down", "down", "enter", "{"},
-		{"enter", "tab", "]", "down", "down", "a"}, {"enter", "tab", "[", "["}, {"enter", "tab", "[", "down", "down", "down",
-			"space", "down", "a"}, {"enter", "tab", "[", "down", "down", "down", "down", "enter"}} {
+		{"enter", "tab", "]", "down", "down", "a"}, {"enter", "tab", "[", "[", "["}, {"enter", "tab", "[", "[", "down", "down", "down",
+			"space", "down", "a"}, {"enter", "tab", "[", "[", "down", "down", "down", "down", "enter"}} {
 		assert.NotContains(t, view(press(t, g, keys...)), "\x1b", "after %v", keys)
 	}
 	sending := r

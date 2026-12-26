@@ -110,7 +110,7 @@ func TestPasteNeverRunsACommand(t *testing.T) {
 	assert.Equal(t, "https://example.test/orders/qax?", work(got).REST.URL)
 
 	// a choice, a checkbox, an empty table and the body's text take none
-	for _, keys := range [][]string{{"[", "["}, {"]", "]", "down"}, {"["}, {"[", "[", "right", "down"}} {
+	for _, keys := range [][]string{{"[", "[", "["}, {"]", "]", "down"}, {"[", "["}, {"[", "[", "[", "right", "down"}} {
 		at := press(t, m, keys...)
 		next, cmd := at.Update(tea.PasteMsg{Content: "qax?"})
 		assert.Nil(t, cmd, "%v", keys)

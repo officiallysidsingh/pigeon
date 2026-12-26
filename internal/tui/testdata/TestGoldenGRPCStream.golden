@@ -3,7 +3,7 @@
 │  ▾ go-notify          ││                                                                         │
 │>   gRPC Notify        ││   localhost:50051                   notify.v1.Notifier/Send ctrl+s send │
 │  ▾ orders-api         ││                                                                         │
-│    ▾ v1               ││  [Message]  Metadata   Auth   Settings                                  │
+│    ▾ v1               ││  [Message]  Metadata   Auth   Settings   Tests                          │
 │      GET  Get order   ││                                                                         │
 │    GET  List orders   ││ >{                                                                      │
 │    POST Create order  ││    "text": "hello"                                                      │

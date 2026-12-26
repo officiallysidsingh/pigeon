@@ -37,12 +37,12 @@ func TestPairsAddToggleDelete(t *testing.T) {
 	m = press(t, m, "enter")
 	assert.Equal(t, []core.Pair{{Name: "page", Value: "{{n}}", Enabled: true}}, work(m).REST.Params)
 	assert.Equal(t, pairRow(true, "page", "{{n}}", 1), paneLines(m)[3])
-	assert.Equal(t, "  Body  [Params (1)]  Headers   Auth   Settings", paneLines(m)[1])
+	assert.Equal(t, "  Body  [Params (1)]  Headers   Auth   Settings   Tests", paneLines(m)[1])
 
 	m = press(t, m, "space")
 	assert.False(t, work(m).REST.Params[0].Enabled)
 	assert.Equal(t, pairRow(false, "page", "{{n}}", 1), paneLines(m)[3])
-	assert.Equal(t, "  Body  [Params]  Headers   Auth   Settings", paneLines(m)[1])
+	assert.Equal(t, "  Body  [Params]  Headers   Auth   Settings   Tests", paneLines(m)[1])
 
 	// a adds a row below and edits its first cell
 	m = press(t, m, "a", "n", "enter")
@@ -117,7 +117,7 @@ func TestTabLabelCounts(t *testing.T) {
 	r.REST.Headers = []core.Pair{{Name: "X", Enabled: true}, {Name: "Y", Enabled: true}, {Name: "Z"}}
 	f.reqs["orders-api/list-orders"] = r
 	m := openREST(t, f, "orders-api/list-orders")
-	assert.Equal(t, " [Body]  Params (1)   Headers (2)   Auth   Settings", paneLines(m)[1])
+	assert.Equal(t, " [Body]  Params (1)   Headers (2)   Auth   Settings   Tests", paneLines(m)[1])
 	m = press(t, m, "]", "]", "down", "down")
 	assert.Equal(t, []string{pairRow(true, "X", "", 0), pairRow(true, "Y", "", -1), pairRow(false, "Z", "", -1)},
 		paneLines(m)[3:6])
@@ -308,7 +308,7 @@ func TestRemoveRowNote(t *testing.T) {
 	assert.Equal(t, ` Row "`+strings.Repeat("n", 29)+`…" removed · u undo`, trimRight(footer(m)))
 
 	// a list of paths has rows too
-	g := press(t, openREST(t, grpcFake(), notifyRef), "[", "down", "down", "down", "enter", "down")
+	g := press(t, openREST(t, grpcFake(), notifyRef), "[", "[", "down", "down", "down", "enter", "down")
 	require.Equal(t, wProtoFiles, g.open.ed.at().what)
 	g = press(t, g, "a")
 	g = typeText(t, g, "a.proto")
@@ -438,7 +438,7 @@ func TestTabCommitsAndEditsTheNextCell(t *testing.T) {
 	p = press(t, typeText(t, p, "m"), "enter")
 	assert.Equal(t, []core.Part{{Name: "n", Value: "v", File: "f", Enabled: true}, {Name: "m", Enabled: true}},
 		work(p).REST.Body.Parts)
-	g := press(t, openREST(t, grpcFake(), notifyRef), "[", "down", "down", "down", "enter", "down", "a")
+	g := press(t, openREST(t, grpcFake(), notifyRef), "[", "[", "down", "down", "down", "enter", "down", "a")
 	require.Equal(t, wProtoFiles, g.open.ed.at().what)
 	g = press(t, typeText(t, g, "a.proto"), "tab")
 	g = press(t, typeText(t, g, "b.proto"), "enter")
@@ -607,7 +607,7 @@ func TestRequestTablesHaveColumnHeaders(t *testing.T) {
 	}
 
 	// a list of paths keeps its own heading
-	g := press(t, openREST(t, grpcFake(), notifyRef), "[", "down", "down", "down", "enter")
+	g := press(t, openREST(t, grpcFake(), notifyRef), "[", "[", "down", "down", "down", "enter")
 	assert.Contains(t, paneLines(g), " Proto files")
 	assert.NotContains(t, strings.Join(paneLines(g), "\n"), "Name")
 }
@@ -646,7 +646,7 @@ func cellTables(t *testing.T) map[string]Model {
 	for name, tt := range pairTables() {
 		out[name] = onTableOf(t, tt.grpc, tt.keys)
 	}
-	paths := press(t, openREST(t, grpcFake(), notifyRef), "[", "down", "down", "down", "enter", "down")
+	paths := press(t, openREST(t, grpcFake(), notifyRef), "[", "[", "down", "down", "down", "enter", "down")
 	out["Proto files"] = paths
 	for range 4 {
 		if paths.open.ed.at().what != wImportPaths {
@@ -783,7 +783,7 @@ func TestRowWithNoNameSaysItIsNotSent(t *testing.T) {
 	assert.Contains(t, view(c), c.st.dim.Render(pad(note, 20)))
 
 	// a path has no name to miss
-	g := press(t, openREST(t, grpcFake(), notifyRef), "[", "down", "down", "down", "enter", "down", "a")
+	g := press(t, openREST(t, grpcFake(), notifyRef), "[", "[", "down", "down", "down", "enter", "down", "a")
 	g = press(t, typeText(t, g, "a.proto"), "enter")
 	assert.NotContains(t, strings.Join(paneLines(g), "\n"), note)
 }

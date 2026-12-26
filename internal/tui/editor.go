@@ -8,31 +8,35 @@ import (
 type tab int
 
 // tabSpec is one tab of the request pane: its name, its stops, and the
-// table whose enabled rows its label counts, if any.
+// number its label shows, if any: of the rows that are enabled.
 type tabSpec struct {
 	name  string
 	stops func(core.Request) []stop
-	count func(core.Request) []core.Pair
+	count func(core.Request) int
 }
 
-// restTabs and grpcTabs are the tabs of each kind of request, in order.
+// restTabs and grpcTabs are the tabs of each kind of request, in order;
+// testsTab is the last of both.
 var (
 	restTabs = []tabSpec{
 		{name: "Body", stops: bodyStops},
-		{name: "Params", stops: tableOf(wParams), count: func(r core.Request) []core.Pair { return r.REST.Params }},
-		{name: "Headers", stops: tableOf(wHeaders), count: func(r core.Request) []core.Pair { return r.REST.Headers }},
+		{name: "Params", stops: tableOf(wParams), count: countOf(wParams)},
+		{name: "Headers", stops: tableOf(wHeaders), count: countOf(wHeaders)},
 		{name: "Auth", stops: authStops},
 		{name: "Settings", stops: func(core.Request) []stop {
 			return []stop{{kind: stopField, what: wTimeout}, {kind: stopToggle, what: wFollow},
 				{kind: stopToggle, what: wVerify}}
 		}},
+		testsTab,
 	}
 	grpcTabs = []tabSpec{
 		{name: "Message", stops: func(core.Request) []stop { return []stop{{kind: stopText, what: wMessage}} }},
-		{name: "Metadata", stops: tableOf(wMetadata), count: func(r core.Request) []core.Pair { return r.GRPC.Metadata }},
+		{name: "Metadata", stops: tableOf(wMetadata), count: countOf(wMetadata)},
 		{name: "Auth", stops: authStops},
 		{name: "Settings", stops: grpcSettingsStops},
+		testsTab,
 	}
+	testsTab = tabSpec{name: "Tests", stops: testStops, count: enabledTests}
 )
 
 // stopKind is what kind of thing a focus stop is.
@@ -82,6 +86,7 @@ type editor struct {
 	edit        editing
 	source      source
 	revealed    bool     // the focused secret field is shown
+	roomy       bool     // drawn with blank lines, as the pane last was
 	undo        *removed // the row last deleted from a table of this tab
 }
 
@@ -125,6 +130,11 @@ func (e editor) stops() []stop {
 // tableOf is the stops of the table w.
 func tableOf(w what) func(core.Request) []stop {
 	return func(r core.Request) []stop { return tableStops(w, gridOf(&r, w).rows()) }
+}
+
+// countOf counts the enabled rows of the table w.
+func countOf(w what) func(core.Request) int {
+	return func(r core.Request) int { return enabledRows(&r, w) }
 }
 
 // bodyStops are the type, then what the type takes.
@@ -184,9 +194,13 @@ func (e editor) change(f func(r *core.Request)) editor {
 	return e
 }
 
-// fix keeps the focus on a stop that exists, after the stops changed.
+// fix keeps the focus on a stop that exists, and in a table on a cell that
+// applies, after the stops changed.
 func (e editor) fix() editor {
 	e.focus = max(min(e.focus, len(e.stops())-1), 0)
+	if e.at().kind == stopRow {
+		return e.moveCell(0)
+	}
 	return e
 }
 

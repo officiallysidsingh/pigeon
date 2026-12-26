@@ -16,7 +16,7 @@ func TestAuthInheritShowsSource(t *testing.T) {
 	f := sampleFake()
 	f.sources["orders-api/list-orders"] = store.AuthSource{Kind: "collection", Name: "orders-api", Type: core.AuthBearer}
 	m := openREST(t, f, "orders-api/list-orders")
-	m = press(t, m, "[", "[", "down", "down")
+	m = press(t, m, "[", "[", "[", "down", "down")
 	assert.Equal(t, []string{
 		">Type             ‹ inherit ›",
 		`                  inherits bearer auth from collection "orders-api"`,
@@ -60,17 +60,17 @@ func TestAuthInheritShowsSource(t *testing.T) {
 func TestAuthSourceStates(t *testing.T) {
 	f := sampleFake()
 	m := openREST(t, f, "orders-api/list-orders")
-	m = press(t, m, "[", "[")
+	m = press(t, m, "[", "[", "[")
 	assert.Equal(t, "                  none set above", paneLines(m)[3])
 
 	f.sources["orders-api/list-orders"] = store.AuthSource{Kind: "collection", Name: "orders-api", Type: core.AuthNone}
 	m = openREST(t, f, "orders-api/list-orders")
-	m = press(t, m, "[", "[")
+	m = press(t, m, "[", "[", "[")
 	assert.Equal(t, `                  inherits no auth from collection "orders-api"`, paneLines(m)[3])
 
 	f.fail["AuthSource"] = errors.New("collection.yaml: \x1b[31mbad")
 	m = openREST(t, f, "orders-api/list-orders")
-	m = press(t, m, "[", "[")
+	m = press(t, m, "[", "[", "[")
 	assert.Equal(t, `                  collection.yaml: \x1b[31mbad`, paneLines(m)[3])
 	assert.NotContains(t, view(m), "\x1b")
 
@@ -94,7 +94,7 @@ func TestAuthSourceFollowsARename(t *testing.T) {
 	m = press(t, m, "tab", "tab")
 	m = press(t, selectRef(t, m, "orders-api/v1"), "r", "ctrl+u")
 	m = typeText(t, m, "Version 1")
-	m = press(t, m, "enter", "tab", "[", "[")
+	m = press(t, m, "enter", "tab", "[", "[", "[")
 	assert.Equal(t, `                  inherits bearer auth from folder "Version 1"`, paneLines(m)[3])
 }
 

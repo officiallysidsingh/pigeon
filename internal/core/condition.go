@@ -55,17 +55,6 @@ func typeName(v any) string {
 	return "null"
 }
 
-// words is a condition as a reader is told of it.
-func (c Condition) words() string {
-	switch c {
-	case CondNotEquals:
-		return "does not equal"
-	case CondNotExists:
-		return "does not exist"
-	}
-	return strings.ReplaceAll(string(c), "_", " ")
-}
-
 // Problem is why the check cannot work on a request of kind k, whatever the
 // response, or "" when it can. A check with a problem fails.
 func (c Check) Problem(k Kind) string { return newJudge(c, k).problem }
@@ -141,8 +130,8 @@ func (j *judge) readCondition(Kind) error {
 	switch {
 	case conditions[j.Condition] == nil:
 		return fmt.Errorf("unknown condition %q", j.Condition)
-	case j.unit() != nil && !slices.Contains(measured, j.Condition):
-		return fmt.Errorf("%s does not work on %s", j.Condition.words(), j.Subject)
+	case !j.Condition.worksOn(j.Subject):
+		return fmt.Errorf("%s does not work on %s", j.Condition.Words(), j.Subject)
 	case j.Condition.TakesValue() && j.Value == "":
 		return errors.New("no value")
 	}
@@ -205,7 +194,7 @@ func (j *judge) readNumber() error {
 		j.want = readLiteral(s)
 	}
 	if _, ok := j.want.(json.Number); !ok {
-		return fmt.Errorf("%s needs a number", j.Condition.words())
+		return fmt.Errorf("%s needs a number", j.Condition.Words())
 	}
 	return nil
 }
@@ -359,7 +348,7 @@ func oneOf(j *judge, f found) answer {
 func (j *judge) compare(f found, side int) answer {
 	n, ok := f.value.(json.Number)
 	if !ok {
-		return answer{reason: j.Condition.words() + " works on numbers"}
+		return answer{reason: j.Condition.Words() + " works on numbers"}
 	}
 	want, _ := j.want.(json.Number) // readValue saw to it
 	return answer{pass: compareNumbers(n, want) == side}

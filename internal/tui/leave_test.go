@@ -329,7 +329,7 @@ func TestLeavingAGRPCDraftSavesIt(t *testing.T) {
 func TestLeavingAfterSwitchingToProtoFilesSavesIt(t *testing.T) {
 	f := sampleFake()
 	m := openREST(t, f, notifyRef)
-	m = press(t, m, "[", "down", "down", "down", "enter")
+	m = press(t, m, "[", "[", "down", "down", "down", "enter")
 	require.Equal(t, core.DiscoveryProto, work(m).GRPC.Discovery.Source)
 	require.Empty(t, work(m).GRPC.Discovery.ProtoFiles)
 
@@ -340,6 +340,6 @@ func TestLeavingAfterSwitchingToProtoFilesSavesIt(t *testing.T) {
 	assert.Equal(t, core.DiscoveryProto, f.reqs[notifyRef].GRPC.Discovery.Source, "saved as it was left")
 
 	// quitting right after the switch saves it too, with no question
-	m = press(t, openREST(t, sampleFake(), notifyRef), "[", "down", "down", "down", "enter")
+	m = press(t, openREST(t, sampleFake(), notifyRef), "[", "[", "down", "down", "down", "enter")
 	assert.True(t, confirmQuit(t, m, "q").quit)
 }
