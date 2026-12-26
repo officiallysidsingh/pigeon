@@ -1788,10 +1788,49 @@ $ pigeon run demo/count --output json
 {"kind":"grpc","headers":[{"name":"content-type","value":"application/grpc"}],"code":"OK","message":"","details":[],"trailers":[],"messages":[{"direction":"sent","at":"2026-11-29T10:00:00.001Z","json":{"n":3,"intervalMs":0}},{"direction":"received","at":"2026-11-29T10:00:00.002Z","json":{"number":1}},{"direction":"received","at":"2026-11-29T10:00:00.003Z","json":{"number":2}},{"direction":"received","at":"2026-11-29T10:00:00.004Z","json":{"number":3}}],"dropped":0,"duration_ms":4,"error":""}
 ```
 
-The exit code follows how the stream ended: 0 for `OK`, 1 for an error
+Without [checks](#checks-and-captures-in-pigeon-run), the exit code follows
+how the stream ended: 0 for `OK`, 1 for an error
 status, 3 when it could not be completed (`could not connect to <target>: <cause>`,
 `timed out after <timeout>`, `cancelled`). When any input line was rejected
 and the stream otherwise succeeded, the exit code is 2.
+
+#### Checks and captures in pigeon run
+
+When a request has [checks or captures](workspace.md#checks-and-captures),
+`pigeon run` prints the ones that failed on standard error after the response,
+one line each, and exits with 1:
+
+```
+pigeon: check failed: body $.status equals pending: got "shipped"
+pigeon: capture failed: order_id from body $.id: nothing found
+```
+
+`full` also prints those that passed (`pigeon: check passed: status equals 200`,
+`pigeon: captured: order_id from body $.id: ord_81f2`) and, for a call that did
+not complete, `pigeon: not checked: …` and `pigeon: not captured: …`. Standard
+output is the same as without checks.
+
+With checks, the status alone no longer decides: a request that expects a 404
+and gets one succeeds. With captures only, the status must be a success as
+well. A gRPC error status is still reported on standard error in `body` mode,
+even when the checks expect it.
+
+`json` prints nothing about them on standard error. Its object has `checks`
+and `captures` at the end, each only when there are some:
+
+```
+"checks":[{"subject":"body","where":"$.status","condition":"equals","value":"pending","state":"failed","got":"\"shipped\"","reason":""}],
+"captures":[{"name":"order_id","state":"passed","value":"ord_81f2","reason":""}]
+```
+
+`state` is `passed`, `failed` or `not_checked`. `got` is what was found: a
+value as JSON, or a time or size with its unit. `reason` says why a check
+failed when `got` does not. `which`, `message` (the number of the message that
+failed) and `want` (the value expected, when its type is the difference) are
+there when they apply. A captured value is whole.
+
+In all of these a secret value is `***`, and a captured secret has
+`"secret":true` in `json`. An expected or found value is cut at 1 KiB.
 
 ### pigeon list
 
@@ -1867,6 +1906,10 @@ creates it, and a workspace that cannot be read completes nothing.
 
 - **0** is also the exit code of `list`, `version`, `help` and `completion`
   when they succeed.
+- **0** and **1** follow the request's
+  [checks](#checks-and-captures-in-pigeon-run) when it has any: 0 when all
+  pass, whatever the status. A failed capture is always 1. Without checks an
+  error status is 400 or more (REST) or anything but `OK` (gRPC).
 - **1**: the response is still printed (for `body` of a gRPC error status,
   only the one line on standard error).
 - **2** covers every case in which nothing is sent, that is, in which the
@@ -1927,7 +1970,12 @@ a server that echoes it does not put it in the history. The request that is
 sent has the password, and so does your own request file. The replacement applies in the saved and the
 sent request, and in the response headers, trailers, status message, body and
 stream messages, including a binary body and the decoded value of a gRPC
-`-bin` header or trailer. What `pigeon run` prints is never changed.
+`-bin` header or trailer. The response `pigeon run` prints is never changed.
+
+A value [captured](workspace.md#checks-and-captures) as a secret is replaced in
+the same way, the response it came from included, when it is three characters
+or more; of a captured object or list, so is every text in it. A shorter one is
+replaced in the capture only.
 
 The saved request keeps its `{{variables}}` as written, so use a variable for
 a credential. A credential typed literally into a request (a bearer token, a
