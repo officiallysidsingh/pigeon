@@ -13,6 +13,9 @@ type CaptureResult struct {
 	// Value is what was captured, whole: a text without its quotes, and
 	// anything else as JSON. It may be a secret, and history has none.
 	Value string `json:"-"`
+	// HoldsSecret is set by MaskResults when Value is a secret or has one in
+	// it: whatever Value is put into has to be masked like one.
+	HoldsSecret bool `json:"-"`
 	// Shown is Value to be shown and kept: *** for a secret, and otherwise
 	// masked and cut.
 	Shown  string `json:"value,omitempty"`
@@ -106,6 +109,7 @@ func maskCheck(red Redactor, c CheckResult) CheckResult {
 }
 
 func maskCapture(red Redactor, c CaptureResult) CaptureResult {
+	c.HoldsSecret = c.Capture.Secret || red.String(c.Value) != c.Value
 	if c.Capture.Secret && c.Shown != "" {
 		c.Shown = redacted
 	}

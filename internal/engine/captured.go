@@ -25,7 +25,8 @@ type capturedFor struct {
 	env        string
 }
 
-// keep holds what res captured. One that failed leaves the value captured
+// keep holds what res, with its secrets masked, captured. One with a secret
+// in it is a secret itself: the request that uses it may not use that secret. One that failed leaves the value captured
 // before in place.
 func (c *captured) keep(at capturedFor, res core.Result) {
 	c.mu.Lock()
@@ -41,7 +42,7 @@ func (c *captured) keep(at capturedFor, res core.Result) {
 			c.vars[at] = map[string]core.Variable{}
 		}
 		name := r.Capture.Name
-		c.vars[at][name] = core.Variable{Name: name, Value: r.Value, Secret: r.Capture.Secret}
+		c.vars[at][name] = core.Variable{Name: name, Value: r.Value, Secret: r.HoldsSecret}
 	}
 }
 

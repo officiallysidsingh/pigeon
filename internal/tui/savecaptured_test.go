@@ -91,15 +91,11 @@ func TestSaveOneOfSeveral(t *testing.T) {
 // say so.
 func TestSaveValueHoldingASecret(t *testing.T) {
 	m, f := captured(t, nil, []core.Variable{{Name: "link", Value: "http://x/s3cr3t"}})
-	m.resp.res.Captures[0].Shown = "http://x/***"
+	m.resp.res.Captures[0].HoldsSecret = true
 	m = press(t, m, "s")
 	require.IsType(t, saveValueDialog{}, m.dlg)
 	press(t, m, "y")
 	assert.Equal(t, []core.Variable{{Name: "link", Value: "http://x/s3cr3t", Secret: true}}, f.envs[0].Variables)
-	m, f = captured(t, nil, []core.Variable{{Name: "link", Value: "http://x/long"}})
-	m.resp.res.Captures[0].Shown = "http://x/l…"
-	press(t, m, "s")
-	assert.Equal(t, []core.Variable{{Name: "link", Value: "http://x/long"}}, f.envs[0].Variables, "one only cut holds none")
 }
 
 // TestSaveGoesWhereItWasSent switches the environment after the send, then

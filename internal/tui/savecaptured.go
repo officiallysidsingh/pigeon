@@ -41,13 +41,12 @@ func (r response) onTests() bool {
 
 // capturedVars are the values res captured, as variables: of several of one
 // name the last, as a request that uses it gets. One is secret when its
-// capture is, or when it holds a secret, which what is shown of it masks.
+// capture is, or when it holds a secret.
 func capturedVars(res core.Result) []core.Variable {
 	var out []core.Variable
 	for _, c := range res.Captures {
 		if c.State == core.CheckPassed {
-			whole := strings.HasPrefix(c.Value, strings.TrimSuffix(c.Shown, "…"))
-			out = withVariable(out, core.Variable{Name: c.Capture.Name, Value: c.Value, Secret: c.Capture.Secret || !whole})
+			out = withVariable(out, core.Variable{Name: c.Capture.Name, Value: c.Value, Secret: c.Capture.Secret || c.HoldsSecret})
 		}
 	}
 	return out

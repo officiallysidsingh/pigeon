@@ -343,7 +343,9 @@ A captured value is a secret, shown as `***`, when `secret` is `true`, when
 its name is one a secret is usually sent under
 ([the list](usage.md#what-is-replaced): `token`, `access_token` and so on),
 when it comes from the `Set-Cookie` header, or when the environment or the
-collection marks a variable of that name as `secret`.
+collection marks a variable of that name as `secret`. A request that uses a
+captured value with a secret somewhere in it, such as a link with a token, has
+all of it masked in the history too.
 
 ## Collection and folder files
 

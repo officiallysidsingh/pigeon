@@ -136,3 +136,22 @@ func TestForgetCaptured(t *testing.T) {
 		})
 	}
 }
+
+// TestCapturedValueHoldingASecretIsMasked captures, as an ordinary value, a
+// link that holds a secret of the request. The next request does not use that
+// secret itself, and the link must not take it to the history.
+func TestCapturedValueHoldingASecretIsMasked(t *testing.T) {
+	e, fake, makes, uses, _ := capturing(t)
+	r, err := e.Store.LoadRequest(makes)
+	require.NoError(t, err)
+	r.Auth = core.Auth{Type: core.AuthBearer, Token: "s3cr3t-token"}
+	require.NoError(t, e.Store.SaveRequest(makes, r))
+	fake.res = header("X-Id", "next?key=s3cr3t-token")
+	res := sendWith(t, e, makes, "staging")
+	require.Equal(t, "next?key=***", res.Captures[0].Shown)
+	require.True(t, res.Captures[0].HoldsSecret)
+	fake.res = header("X-Id", "plain")
+	sendWith(t, e, uses, "staging")
+	require.Equal(t, "http://x/next?key=s3cr3t-token", fake.got.REST.URL)
+	require.NotContains(t, historyFile(t), "s3cr3t-token")
+}
