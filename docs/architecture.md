@@ -111,8 +111,10 @@ sequenceDiagram
   Each send has a number, and a message for an earlier send is dropped.
 - `engine.Send` is the same function `pigeon run` calls. It loads the saved
   request, checks it with `Validate`, builds the variable scope from
-  `--var` overrides, the environment and the collection, resolves every
-  string and applies auth, sends, redacts, and appends the entry to
+  `--var` overrides, the values captured before, the environment and the
+  collection, resolves every
+  string and applies auth, sends, evaluates the checks, keeps what was
+  captured in memory (`captured.go`), redacts, and appends the entry to
   `history/<date>.jsonl`. A failure to record is logged and never changes the
   result.
 - Redaction is `core.NewHistoryEntry`, and happens only on the way into the

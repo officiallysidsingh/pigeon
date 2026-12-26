@@ -439,8 +439,8 @@ func (m Model) streamStatus() string {
 	case m.resp.failure().failed() && explain(m.resp.failure()).note:
 		return m.st.busy.Render("cancelled") + m.st.dim.Render(" · "+n)
 	case m.resp.res.GRPC != nil:
-		return m.st.codeStyle(m.resp.res).Render(clean(m.resp.res.GRPC.Code)) +
-			m.st.dim.Render(" · "+n+" · "+core.FormatDuration(m.resp.res.Duration))
+		return m.st.failedFirst(m.resp.res, m.st.resultStyle(m.resp.res).Render(clean(m.resp.res.GRPC.Code))+
+			m.st.dim.Render(" · "+n+" · "+core.FormatDuration(m.resp.res.Duration)))
 	}
 	return m.st.dim.Render("ended · " + n)
 }

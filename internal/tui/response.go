@@ -25,7 +25,8 @@ type response struct {
 	elapsed time.Duration
 	shown   bool // a result or an error is shown
 	res     core.Result
-	err     error // nothing was sent
+	err     error  // nothing was sent
+	env     string // the environment it was sent with, or none
 	// spec is the request as it was sent, kept when it failed, and
 	// cancelled is set once the user cancelled it: what a failure is
 	// explained with.
@@ -40,12 +41,14 @@ type response struct {
 
 // respView is a response made ready to show, in the command that brought
 // it: formatting a large body takes a while. It has a page for each tab:
-// the body and the headers, or the gRPC message, headers and trailers.
+// the body and the headers, or the gRPC message, headers and trailers; and
+// one for the checks and captures, when there are any.
 type respView struct {
 	pages  []bodyView
 	labels []string
 	raw    string // the body, or the gRPC message, as y copies it
 	text   bool   // the body is text
+	failed bool   // the last page, Tests, holds a failure
 }
 
 // answered reports whether a REST response or a gRPC status is shown. A
@@ -65,7 +68,10 @@ const maxBodyLimit = "10 MiB"
 // for its content type and made safe to draw, and the headers. A failure
 // after the response began is not part of it: the pane draws that above
 // the body (see partialHead).
-func present(st styles, f failure) respView {
+func present(st styles, f failure) respView { return presentAnswer(st, f).withTests(st, f.res) }
+
+// presentAnswer is present without the checks and captures.
+func presentAnswer(st styles, f failure) respView {
 	res := f.res
 	switch {
 	case f.err != nil:
@@ -322,7 +328,7 @@ func (m Model) responseBody(w int) []string {
 		return []string{" " + m.st.dim.Render("No response yet.")}
 	case !r.answered():
 		var out []string
-		for _, l := range explain(r.failure()).lines(m.st, w-1) {
+		for _, l := range append(explain(r.failure()).lines(m.st, w-1), notChecked(m.st, r.res, w-1)...) {
 			out = append(out, " "+l)
 		}
 		return out
@@ -408,7 +414,7 @@ func (r response) failure() failure {
 
 // responseTabs is the response's tab bar.
 func (m Model) responseTabs() string {
-	return m.tabLine(m.resp.view.labels, m.resp.tab, m.focus == PaneResponse && onRespTabs(m), m.layout.Response.W-2)
+	return m.tabLineWith(m.resp.view.failedTab(), m.resp.view.labels, m.resp.tab, m.focus == PaneResponse && onRespTabs(m), m.layout.Response.W-2)
 }
 
 // tabsUnder is the tabs of the response and what is drawn under them: the
@@ -432,19 +438,26 @@ func (m Model) tabsUnder(rows []string) []string {
 // either side for them. Tabs too wide for w are drawn two cells apart
 // before anything is cut.
 func (m Model) tabLine(labels []string, active int, focused bool, w int) string {
+	return m.tabLineWith(-1, labels, active, focused, w)
+}
+
+// tabLineWith is tabLine with the tab failed, if it is one, in the colour
+// of a failure.
+func (m Model) tabLineWith(failed int, labels []string, active int, focused bool, w int) string {
 	cells := make([]string, len(labels))
 	for t, label := range labels {
 		before := " "
 		if t == 0 && !m.st.plain {
 			before = ""
 		}
+		on, off := m.st.tabStyles(t == failed)
 		switch {
 		case t != active:
-			cells[t] = m.st.tabOff.Render(before + label + " ")
+			cells[t] = off.Render(before + label + " ")
 		case m.st.plain:
 			cells[t] = "[" + label + "]"
 		default:
-			cells[t] = before + m.st.element(m.st.tabOn.Render(label), focused) + " "
+			cells[t] = before + m.st.element(on.Render(label), focused) + " "
 		}
 	}
 	line := gutter(focused) + strings.Join(cells, " ")
@@ -454,8 +467,8 @@ func (m Model) tabLine(labels []string, active int, focused bool, w int) string 
 	return fit(line, w)
 }
 
-// status is the response pane's title on the right: the status, the time
-// taken and, for REST, the size; or nothing.
+// status is the response pane's title on the right: how many checks failed,
+// the status, the time taken and, for REST, the size; or nothing.
 func (m Model) status() string {
 	switch {
 	case m.resp.sending && m.resp.doing == openingText:
@@ -466,7 +479,8 @@ func (m Model) status() string {
 		return ""
 	}
 	if g := m.resp.res.GRPC; g != nil {
-		return m.st.codeStyle(m.resp.res).Render(clean(g.Code)) + m.st.dim.Render(" · "+core.FormatDuration(m.resp.res.Duration))
+		return m.st.failedFirst(m.resp.res, m.st.resultStyle(m.resp.res).Render(clean(g.Code))+
+			m.st.dim.Render(" · "+core.FormatDuration(m.resp.res.Duration)))
 	}
 	r := m.resp.res.REST
 	code := strings.TrimSpace(fmt.Sprintf("%d %s", r.Status, clean(r.StatusText)))
@@ -478,7 +492,7 @@ func (m Model) status() string {
 	default:
 		return m.st.err.Render("failed after "+code) + m.st.dim.Render(rest)
 	}
-	return m.st.statusStyle(r.Status).Render(code) + m.st.dim.Render(rest)
+	return m.st.failedFirst(m.resp.res, m.st.resultStyle(m.resp.res).Render(code)+m.st.dim.Render(rest))
 }
 
 // statusStyle is the style of a status: by its class.

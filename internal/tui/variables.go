@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -138,4 +139,40 @@ func (m Model) unresolvedCount() string {
 		return m.st.unresolved.Render("1 variable with no value")
 	}
 	return m.st.unresolved.Render(fmt.Sprintf("%d variables with no value", n))
+}
+
+// withVariable is vars with v: in the place of the variable of its name,
+// secret when that was, or last.
+func withVariable(vars []core.Variable, v core.Variable) []core.Variable {
+	out := slices.Clone(vars)
+	i := slices.IndexFunc(out, func(have core.Variable) bool { return have.Name == v.Name })
+	if i < 0 {
+		return append(out, v)
+	}
+	v.Secret = v.Secret || out[i].Secret
+	out[i] = v
+	return out
+}
+
+// changedNames are the names of the variables that are not the same in was
+// and now, those added and removed included.
+func changedNames(was, now []core.Variable) []string {
+	var out []string
+	missing := func(from, in []core.Variable) {
+		for _, v := range from {
+			if !slices.Contains(in, v) {
+				out = append(out, v.Name)
+			}
+		}
+	}
+	missing(was, now)
+	missing(now, was)
+	return out
+}
+
+// forgetKnownAfter is forgetKnown when res captured a value.
+func (m *Model) forgetKnownAfter(res core.Result) {
+	if slices.ContainsFunc(res.Captures, func(c core.CaptureResult) bool { return c.State == core.CheckPassed }) {
+		m.forgetKnown()
+	}
 }

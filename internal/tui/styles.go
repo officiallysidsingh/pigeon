@@ -34,6 +34,8 @@ type styles struct {
 	// The active tab and the others, a {{variable}} reference, the mark of
 	// a request with edits not saved, and a gRPC method's kind.
 	tabOn, tabOff, variable, modified, kind lipgloss.Style
+	// The same two for a tab that holds a failure.
+	tabOnFailed, tabOffFailed lipgloss.Style
 	// A secret value drawn masked, and how many variables have no value.
 	secret, unresolved lipgloss.Style
 	// The sequence that starts a {{variable}} that has no value: the
@@ -129,6 +131,7 @@ func (st styles) withContent(t Theme) styles {
 	fg := lipgloss.NewStyle().Foreground
 	st.ok, st.redirect, st.clientErr, st.serverErr = fg(t.Green), fg(t.Sky), fg(t.Peach), fg(t.Red)
 	st.codeOK, st.codeErr = fg(t.Green), fg(t.Red)
+	st.tabOnFailed, st.tabOffFailed = fg(t.Red).Bold(true).Underline(true), fg(t.Red)
 	st.sent, st.received, st.stamp = fg(t.Sapphire), fg(t.Green), fg(t.Overlay2)
 	st.synString, st.synNumber, st.synConst = fg(t.Green), fg(t.Peach), fg(t.Peach)
 	st.synName, st.synKeyword = fg(t.Blue), fg(t.Mauve)

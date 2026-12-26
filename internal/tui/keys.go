@@ -93,6 +93,7 @@ const (
 	actSearchPrev  = "go to the previous match of the search kept"
 	actClearSearch = "clear the search kept; with none, stop looking up the method"
 	actYank        = "copy what the tab shows"
+	actSaveValue   = "save a captured value to the environment it was sent with (Tests tab)"
 	actExternal    = "edit the body in your editor"
 	actPick        = "pick a gRPC method"
 	actTemplate    = "replace the gRPC message with a template"
@@ -211,6 +212,7 @@ var Keys = []KeyBinding{
 	{Keys: []string{"/"}, Pane: paneResponse, Action: actSearch, Hint: "search", Rank: 54, When: canCopy},
 	{Keys: []string{"w"}, Pane: paneResponse, Action: actWrap, Hint: "wrap", Rank: 53, When: canCopy, HintIn: wrapHint},
 	{Keys: []string{"y"}, Pane: paneResponse, Action: actYank, Hint: "copy", Rank: 54, When: canCopy},
+	{Keys: []string{"s"}, Pane: paneResponse, Action: actSaveValue, Hint: "save", Rank: 22, When: canSaveValue},
 	{Keys: []string{"o"}, Pane: paneResponse, Action: actRespReopen, Hint: "reopen", Rank: 21,
 		When: Model.viewingHistory, InHelp: Model.viewingHistory},
 	{Keys: []string{"H"}, Pane: paneResponse, Action: actRespBack, Hint: "back", Rank: 24,
@@ -271,6 +273,7 @@ var actions = map[string]handler{
 	actClearSearch: Model.escResponse,
 	actWrap:        func(m Model) (Model, tea.Cmd) { m.noWrap = !m.noWrap; return m, nil },
 	actYank:        Model.copyTab,
+	actSaveValue:   Model.saveValue,
 	actExternal:    Model.openEditor,
 	actPick:        Model.pick,
 	actTemplate:    Model.template,
@@ -336,7 +339,7 @@ func bindingsFor(p Pane) []KeyBinding {
 // changes are the actions that change the workspace, or open a dialog
 // that does. Only one change runs at a time.
 var changes = map[string]bool{actNew: true, actFolder: true, actRename: true, actCopy: true, actMove: true, actDelete: true,
-	actSend: true, actHistReopen: true, actEntryReopen: true, actRespReopen: true}
+	actSend: true, actHistReopen: true, actEntryReopen: true, actRespReopen: true, actSaveValue: true}
 
 // lookup finds the action key k does while p has focus: the pane's own
 // row for it, or else the row that works anywhere.
@@ -366,6 +369,7 @@ var DialogHints = []HintSet{
 	{Context: "kind", Hints: []string{"←/→ or r/g choose", "enter confirm", "esc cancel"}},
 	{Context: "move", Hints: []string{"↑/↓ choose", "enter move", "esc cancel"}},
 	{Context: "delete", Hints: []string{"y delete", "n cancel"}},
+	{Context: "save-value", Hints: []string{"y save", "n cancel"}},
 	{Context: "delete-all", Hints: []string{"Y delete everything", "n cancel"}},
 	{Context: "clear-history", Hints: []string{"Y delete everything", "n cancel"}},
 	{Context: "help", Hints: []string{"↑/↓ scroll", "esc, q or ? close"}},
@@ -384,6 +388,7 @@ var DialogHints = []HintSet{
 	{Context: "picker-no-target", Hints: []string{"esc close"}},
 	{Context: "method", Hints: []string{"↑/↓ choose", "enter pick", "esc close"}},
 	{Context: "cell-list", Hints: []string{"↑/↓ choose", "enter pick", "esc close"}},
+	{Context: "value-list", Hints: []string{"↑/↓ choose", "enter save", "esc close"}},
 	{Context: "browser", Hints: []string{"↑/↓ move", "enter open", "← parent", "H hidden", "esc close"}},
 	{Context: "browser-busy", Hints: []string{"esc close"}},
 	{Context: "browser-failed", Hints: []string{"← parent", "esc close"}},

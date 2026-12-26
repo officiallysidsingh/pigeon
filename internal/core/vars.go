@@ -23,7 +23,8 @@ func (e *MissingVariablesError) Error() string {
 }
 
 // Scope is the set of values a {{variable}} can be looked up in. Lookup order:
-// overrides, then the environment, then the collection's variables.
+// overrides, then the values captured from responses (see WithCaptured), then
+// the environment, then the collection's variables.
 type Scope struct {
 	overrides map[string]string
 	layers    []map[string]Variable
@@ -42,6 +43,20 @@ func NewScope(overrides map[string]string, env *Environment, collection []Variab
 		s.layers = append(s.layers, index(env.Variables))
 	}
 	s.layers = append(s.layers, index(collection))
+	return s
+}
+
+// WithCaptured is s with vars, captured from responses, looked up after the
+// overrides and before the rest. One is secret when it says so, or when the
+// environment or the collection marks a variable of its name as secret. s is
+// not changed.
+func (s Scope) WithCaptured(vars []Variable) Scope {
+	captured := index(vars)
+	for name, v := range captured {
+		v.Secret = v.Secret || s.secret(name)
+		captured[name] = v
+	}
+	s.layers = append([]map[string]Variable{captured}, s.layers...)
 	return s
 }
 
