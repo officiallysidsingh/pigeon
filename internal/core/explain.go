@@ -27,7 +27,7 @@ func place(s Subject, w Which, where string) string {
 
 // String is the check in words on one line: body $.status equals pending.
 func (c Check) String() string {
-	out := place(c.Subject, c.Which, c.Where) + " " + c.Condition.words()
+	out := place(c.Subject, c.Which, c.Where) + " " + c.Condition.Words()
 	if c.Condition.TakesValue() && c.Value != "" {
 		out += " " + printable(c.Value)
 	}
