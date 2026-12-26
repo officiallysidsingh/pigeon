@@ -63,7 +63,10 @@ func historyResult(red Redactor, in Result) Result {
 		out.GRPC = historyGRPC(red, in.GRPC)
 	}
 	out.Checks = mapSlice(in.Checks, func(c CheckResult) CheckResult { return maskCheck(red, c) })
-	out.Captures = mapSlice(in.Captures, func(c CaptureResult) CaptureResult { return historyCapture(red, c) })
+	out.Captures = mapSlice(in.Captures, func(c CaptureResult) CaptureResult { return maskCapture(red, c) })
+	for i := range out.Captures {
+		out.Captures[i].Value = ""
+	}
 	return out
 }
 

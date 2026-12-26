@@ -163,7 +163,7 @@ func TestResultsAreMasked(t *testing.T) {
 		require.LessOrEqual(t, len(c.Got), core.MaxShownValue)
 	}
 	for _, c := range res.Captures {
-		all += c.Capture.String() + c.Reason + "\n"
+		all += c.Capture.String() + c.Explain() + "\n"
 	}
 	for _, secret := range []string{"sec", "typed", "captured-token", "deep-secret"} {
 		require.NotContains(t, all, secret)
@@ -175,9 +175,11 @@ func TestResultsAreMasked(t *testing.T) {
 
 	entry := core.NewHistoryEntry("id", time.Unix(0, 0), "c/r", "", r, resolved, res)
 	require.Equal(t, res.Checks, entry.Result.Checks)
-	require.Equal(t, "***", entry.Result.Captures[0].Value)
-	require.Equal(t, "***", entry.Result.Captures[1].Value)
-	require.LessOrEqual(t, len(entry.Result.Captures[3].Value), core.MaxShownValue)
+	require.Equal(t, "***", entry.Result.Captures[0].Shown)
+	require.Equal(t, "***", entry.Result.Captures[1].Shown)
+	require.Empty(t, entry.Result.Captures[0].Value)
+	require.Equal(t, "***", res.Captures[0].Explain())
+	require.LessOrEqual(t, len(entry.Result.Captures[3].Shown), core.MaxShownValue)
 	for _, secret := range []string{"captured-token", "deep-secret", "typed-key"} {
 		require.NotContains(t, string(entry.Result.REST.Body), secret)
 	}
@@ -191,6 +193,6 @@ func TestAShortCapturedSecretIsMaskedInItsOwnField(t *testing.T) {
 	r.Capture = []core.Capture{capture("token", core.SubjectBody, "$.t")}
 	resolved, res := evaluated(t, r, core.Scope{}, restResult(`{"t":"ab","other":"abc"}`))
 	entry := core.NewHistoryEntry("id", time.Unix(0, 0), "c/r", "", r, resolved, res)
-	require.Equal(t, "***", entry.Result.Captures[0].Value)
+	require.Equal(t, "***", entry.Result.Captures[0].Shown)
 	require.Equal(t, `{"t":"ab","other":"abc"}`, string(entry.Result.REST.Body))
 }

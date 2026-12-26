@@ -240,8 +240,7 @@ func (b storeBackend) RecordFailure(ref store.Ref, env string, err error) error 
 	if perr != nil {
 		return b.plain(perr)
 	}
-	res := core.Result{Kind: core.KindGRPC, Err: err.Error(), Reason: core.ReasonOf(err)}
-	return b.engine.Record(p, res, nil)
+	return b.engine.Record(p, p.NotCompleted(err), nil)
 }
 
 // Delete removes what is at ref. A collection takes its history with it.

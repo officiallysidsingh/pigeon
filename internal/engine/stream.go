@@ -6,7 +6,6 @@ import (
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
 	"github.com/officiallysidsingh/pigeon/internal/rpc"
-	"github.com/officiallysidsingh/pigeon/internal/store"
 )
 
 var (
@@ -52,7 +51,7 @@ func (e *Engine) OpenStream(ctx context.Context, o SendOptions) (Prepared, Sessi
 	if err != nil {
 		return p, nil, redact(red, err)
 	}
-	s := &session{stream: st, red: red, e: e, ref: o.Ref, env: o.Env,
+	s := &session{stream: st, red: red, e: e, p: p, eval: core.NewEvaluator(r),
 		events: make(chan rpc.Event), exited: make(chan struct{})}
 	go s.forward()
 	return p, s, nil
@@ -132,14 +131,15 @@ func redact(red core.Redactor, err error) error {
 	return out
 }
 
-// session passes a stream's events on, redacting the Done event's Err, and
-// logs the end.
+// session passes a stream's events on, checking each message as it goes by,
+// completes the Done event with the results, redacts its Err, and logs the
+// end.
 type session struct {
 	stream *rpc.Stream
 	red    core.Redactor
 	e      *Engine
-	ref    store.Ref
-	env    string
+	p      Prepared
+	eval   *core.Evaluator // used by forward only
 	events chan rpc.Event
 	exited chan struct{}
 }
@@ -175,11 +175,15 @@ func (s *session) forward() {
 	for ev := range s.stream.Events() {
 		if ev.Message != nil {
 			counts[ev.Message.Direction]++
+			if ev.Message.Direction == core.DirectionReceived {
+				s.eval.Message(ev.Message.JSON)
+			}
 		} else {
 			res := *ev.Done
 			res.Err = s.red.String(res.Err)
+			res = s.p.finish(s.eval, res)
 			ev.Done = &res
-			s.e.logger().Info("stream", "ref", string(s.ref), "env", s.env,
+			s.e.logger().Info("stream", "ref", string(s.p.Ref), "env", s.p.Env,
 				"outcome", outcomeName(res.Outcome()), "duration", res.Duration,
 				"sent", counts[core.DirectionSent], "received", counts[core.DirectionReceived])
 		}

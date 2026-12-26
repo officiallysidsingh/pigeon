@@ -164,7 +164,9 @@ func (e *Engine) environment(name string) (*core.Environment, error) {
 // Send prepares and sends a request. An error means nothing was sent; a
 // streaming gRPC method is refused with "<service>/<method> is a streaming
 // method; open a stream" (see OpenStream). The text of Result.Err has every
-// secret value replaced by ***; the response itself is returned as received.
+// secret value replaced by ***, and so do the results of the checks and
+// captures; the response itself, and the values captured, are returned as
+// received.
 func (e *Engine) Send(ctx context.Context, o SendOptions) (Prepared, core.Result, error) {
 	p, err := e.Prepare(o)
 	if err != nil {
@@ -178,12 +180,27 @@ func (e *Engine) Send(ctx context.Context, o SendOptions) (Prepared, core.Result
 		res.Started = e.now()
 	}
 	res.Err = core.NewRedactor(p.Resolved.Secrets).String(res.Err)
+	res = core.MaskResults(p.Resolved, core.Evaluate(p.Resolved.Request, res))
 	e.logger().Info("sent", "ref", string(o.Ref), "env", o.Env,
 		"outcome", outcomeName(res.Outcome()), "duration", res.Duration)
 	if !o.NoHistory {
 		e.record(p, res)
 	}
 	return p, res, nil
+}
+
+// finish is res with the answers of ev, which has seen its messages, and
+// the secrets in them masked.
+func (p Prepared) finish(ev *core.Evaluator, res core.Result) core.Result {
+	return core.MaskResults(p.Resolved, ev.Finish(res))
+}
+
+// NotCompleted is the result of the gRPC request p when err stopped it
+// before it was called: in discovery, or in opening its stream. Its checks
+// are not checked.
+func (p Prepared) NotCompleted(err error) core.Result {
+	res := core.Result{Kind: core.KindGRPC, Err: err.Error(), Reason: core.ReasonOf(err)}
+	return p.finish(core.NewEvaluator(p.Resolved.Request), res)
 }
 
 // dispatch sends p with the sender for its kind. A gRPC method that cannot
@@ -199,8 +216,9 @@ func (e *Engine) dispatch(ctx context.Context, p Prepared) (core.Result, error) 
 	started := e.now()
 	streaming, err := e.IsStreaming(ctx, p)
 	if err != nil {
-		return core.Result{Kind: core.KindGRPC, Started: started, Duration: e.now().Sub(started),
-			Err: err.Error(), Reason: core.ReasonOf(err)}, nil
+		res := p.NotCompleted(err)
+		res.Started, res.Duration = started, e.now().Sub(started)
+		return res, nil
 	}
 	if streaming {
 		return core.Result{}, fmt.Errorf("%s/%s is a streaming method; open a stream", r.GRPC.Service, r.GRPC.Method)

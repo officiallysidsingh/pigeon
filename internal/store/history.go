@@ -57,6 +57,9 @@ type historyResult struct {
 	// Reason is left out of a line whose result has none, as it was before
 	// results had one.
 	Reason core.Reason `json:"reason,omitempty"`
+	// Checks and Captures are left out of a line whose request has none.
+	Checks   []core.CheckResult   `json:"checks,omitempty"`
+	Captures []core.CaptureResult `json:"captures,omitempty"`
 }
 
 // historyREST holds the body as text when it is valid UTF-8 (body_encoding
@@ -74,7 +77,8 @@ type historyREST struct {
 
 func newHistoryLine(e core.HistoryEntry) historyLine {
 	r := e.Result
-	out := historyResult{Kind: r.Kind, Started: r.Started, DurationNS: int64(r.Duration), GRPC: r.GRPC, Err: r.Err, Reason: r.Reason}
+	out := historyResult{Kind: r.Kind, Started: r.Started, DurationNS: int64(r.Duration), GRPC: r.GRPC, Err: r.Err, Reason: r.Reason,
+		Checks: r.Checks, Captures: r.Captures}
 	if r.REST != nil {
 		out.REST = newHistoryREST(r.REST)
 	}
@@ -100,7 +104,8 @@ func newHistoryREST(r *core.RESTResult) *historyREST {
 // entry converts a line back, or reports why its body cannot be read.
 func (l historyLine) entry() (core.HistoryEntry, error) {
 	r := l.Result
-	res := core.Result{Kind: r.Kind, Started: r.Started, Duration: time.Duration(r.DurationNS), GRPC: r.GRPC, Err: r.Err, Reason: r.Reason}
+	res := core.Result{Kind: r.Kind, Started: r.Started, Duration: time.Duration(r.DurationNS), GRPC: r.GRPC, Err: r.Err, Reason: r.Reason,
+		Checks: r.Checks, Captures: r.Captures}
 	if r.REST != nil {
 		rest, err := r.REST.result()
 		if err != nil {

@@ -6,13 +6,17 @@ import (
 )
 
 // CaptureResult is how one capture ended. The Capture is as Resolve returned
-// it, so its Secret says whether Value is one. Value is a text without its
-// quotes, and anything else as JSON.
+// it, so its Secret says whether Value is one.
 type CaptureResult struct {
 	Capture Capture    `json:"capture"`
 	State   CheckState `json:"state"`
-	Value   string     `json:"value,omitempty"`
-	Reason  string     `json:"reason,omitempty"`
+	// Value is what was captured, whole: a text without its quotes, and
+	// anything else as JSON. It may be a secret, and history has none.
+	Value string `json:"-"`
+	// Shown is Value to be shown and kept: *** for a secret, and otherwise
+	// masked and cut.
+	Shown  string `json:"value,omitempty"`
+	Reason string `json:"reason,omitempty"`
 }
 
 // String is the capture in words on one line: order_id from body $.id.
@@ -59,6 +63,7 @@ func (c *capturing) result(f found) CaptureResult {
 		out.Reason = "found null"
 	default:
 		out.State, out.Value = CheckPassed, plainText(f.value)
+		out.Shown = out.Value
 	}
 	return out
 }
@@ -78,9 +83,12 @@ const MaxShownValue = 1 << 10
 // MaskResults is r, evaluated for the request res, with every secret in its
 // checks replaced by ***: those history replaces, and those captured. Each
 // value of a check is then cut to MaxShownValue. The values captured are
-// left whole, since a later request needs them; Capture.Secret says which
-// not to show. r is not changed.
+// left whole beside what is shown of them, since a later request needs
+// them. r is not changed.
 func MaskResults(res Resolved, r Result) Result {
+	if r.Checks == nil && r.Captures == nil {
+		return r
+	}
 	red := historyRedactor(res, r)
 	r.Checks = mapSlice(r.Checks, func(c CheckResult) CheckResult { return maskCheck(red, c) })
 	r.Captures = mapSlice(r.Captures, func(c CaptureResult) CaptureResult { return maskCapture(red, c) })
@@ -96,19 +104,16 @@ func maskCheck(red Redactor, c CheckResult) CheckResult {
 }
 
 func maskCapture(red Redactor, c CaptureResult) CaptureResult {
-	c.Capture.Where, c.Reason = cutValue(red.String(c.Capture.Where)), cutValue(red.String(c.Reason))
+	if c.Capture.Secret && c.Shown != "" {
+		c.Shown = redacted
+	}
+	c.Capture.Where, c.Shown, c.Reason = cutValue(red.String(c.Capture.Where)), cutValue(red.String(c.Shown)), cutValue(red.String(c.Reason))
 	return c
 }
 
-// historyCapture is maskCapture with the value masked and cut as well.
-func historyCapture(red Redactor, c CaptureResult) CaptureResult {
-	c = maskCapture(red, c)
-	if c.Capture.Secret && c.Value != "" {
-		c.Value = redacted
-	}
-	c.Value = cutValue(red.String(c.Value))
-	return c
-}
+// Explain is what was captured, or why nothing was, on one line. It is ""
+// for a call that did not complete.
+func (c CaptureResult) Explain() string { return printable(c.Shown + c.Reason) }
 
 // cutValue is s when it is short enough, and otherwise its start, followed
 // by …
