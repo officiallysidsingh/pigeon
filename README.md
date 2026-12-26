@@ -6,7 +6,7 @@ keyboard-driven alternative to a graphical API client, and who want to run
 the same saved request from a script or a CI job with one command. Requests,
 environments and history are plain files in one directory.
 
-![pigeon creating a request, sending it and showing the response](docs/demo.gif)
+![pigeon checking a response and using a value captured from it in the next request](docs/demo.gif)
 
 ## Features
 
@@ -19,7 +19,11 @@ environments and history are plain files in one directory.
   reflection or from `.proto` files; unary calls and all three kinds of
   streaming; plaintext or TLS.
 - Environments and variables (`{{base_url}}`) that you switch between, with
-  secret values masked on screen and replaced in the history.
+  secret values masked on screen and replaced in the history. `{{$uuid}}` and
+  three more are built in, with a new value for each send.
+- Checks on a response (its status, headers, body, time and size), written in
+  the interface or in the request's file. A value captured from one response,
+  such as an order's id, can be used in the next request.
 - A history of every request sent, kept for 30 days by default. Reopen an
   entry as a request, delete one entry, or clear it all. A value typed under
   a name a secret is usually sent under (`Authorization`, `X-API-Key`,
@@ -27,8 +31,8 @@ environments and history are plain files in one directory.
 - A terminal interface in the Catppuccin Mocha theme, which honours
   `NO_COLOR`. It shows the keys that work where you are, and asks before it
   deletes a request, a collection or history, and before it quits.
-- `pigeon run <request>` prints the response and sets an exit code a script
-  can act on, in three output modes.
+- `pigeon run <request>` prints the response and any check that failed, and
+  sets an exit code a script can act on, in three output modes.
 - Linux and macOS.
 
 ```
@@ -141,6 +145,17 @@ python3 -m http.server 8000 --bind 127.0.0.1
    The response body is printed. Add `--output full` to see the status and
    headers too, or `--output json` for one JSON object. The exit code is 0
    for a status below 400.
+
+5. Add a check to the end of `hello.yaml` and run it again:
+
+   ```yaml
+   expect:
+     - {status: 200}
+     - {duration: {less_than: 2s}}
+   ```
+
+   When a check fails the exit code is 1 and standard error says why. See
+   [checks and captures](docs/workspace.md#checks-and-captures).
 
 ### In the interface
 

@@ -439,8 +439,8 @@ variables:
 
 - A reference is `{{name}}`, with optional spaces inside the braces. A name
   starts with a letter or `_` and continues with letters, digits, `_`, `.` or
-  `-`. Anything else, such as `{{$uuid}}` or an unclosed `{{`, is left as
-  written.
+  `-`, or is one of the [built-in names](#built-in-variables). Anything else,
+  such as `{{$other}}` or an unclosed `{{`, is left as written.
 - A reference is replaced in every string of a request: the URL, parameter,
   header and form names and values, the body content, multipart part names,
   values and file paths, the body file, the gRPC target, metadata, message
@@ -469,6 +469,39 @@ variables:
   are collected as secrets for the request,
   and a redactor replaces each of them with `***` in the history. Longer
   secrets are replaced first.
+
+### Built-in variables
+
+These have a value without anyone setting one:
+
+| Reference | Value | Example |
+| --- | --- | --- |
+| `{{$uuid}}` | A random UUID (version 4) | `3f2b8c1e-7a4d-4e59-9c06-1d2f5a8b7c90` |
+| `{{$timestamp}}` | The time in seconds since 1970 | `1798365600` |
+| `{{$isoTimestamp}}` | The time in UTC, with milliseconds | `2026-12-27T10:00:00.000Z` |
+| `{{$randomInt}}` | A whole number from 0 to 1000 | `417` |
+
+- They work wherever a variable does. Each has one value for a whole send, so
+  a check can compare the answer with the id that was sent:
+
+  ```yaml
+  # file: collections/orders-api/echo.yaml
+  version: 1
+  kind: rest
+  name: Echo
+  rest:
+    method: GET
+    url: 'http://127.0.0.1:8000/echo'
+    headers:
+      - {name: X-Request-Id, value: '{{$uuid}}'}
+  expect:
+    - {header: {name: X-Request-Id, equals: '{{$uuid}}'}}
+  ```
+
+- The next send has new values, and so does an entry of the history that is
+  reopened as a request. The entry itself shows the values that were sent.
+- `--var '$uuid=order-1'` gives one a fixed value for that run. An environment
+  or a collection cannot: `$` is not allowed in the names of their variables.
 
 ## Auth
 
