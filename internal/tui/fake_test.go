@@ -33,6 +33,8 @@ type fakeBackend struct {
 	result   core.Result
 	sendErr  error
 	sendHook func(ctx context.Context) (core.Result, error)
+	// captured are the values the engine holds, for every request.
+	captured []core.Variable
 	// sent, when set, is the request as Sent says it was sent.
 	sent *core.Request
 	// catalog and catalogErr are what Catalog returns; catalogHook, when
@@ -472,6 +474,21 @@ func (f *fakeBackend) SaveEnvironment(old string, e core.Environment) error {
 	return nil
 }
 
+// KeepVariable sets v in the environment.
+func (f *fakeBackend) KeepVariable(env string, v core.Variable) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.called("KeepVariable", env, v.Name); err != nil {
+		return err
+	}
+	i := f.envIndex(env)
+	if i < 0 {
+		return store.ErrNotFound
+	}
+	f.envs[i].Variables = withVariable(f.envs[i].Variables, v)
+	return nil
+}
+
 func (f *fakeBackend) DeleteEnvironment(name string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -514,7 +531,7 @@ func (f *fakeBackend) Resolver(ref store.Ref, env string) (engine.Resolver, erro
 	if !ok {
 		c.Auth = core.Auth{Type: core.AuthInherit}
 	}
-	return engine.Resolver{Scope: core.NewScope(nil, e, c.Variables), Above: append(above, c.Auth)}, nil
+	return engine.Resolver{Scope: core.NewScope(nil, e, c.Variables).WithCaptured(f.captured), Above: append(above, c.Auth)}, nil
 }
 
 func (f *fakeBackend) History(limit int) ([]core.HistoryEntry, error) {

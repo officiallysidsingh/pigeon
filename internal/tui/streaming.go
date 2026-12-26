@@ -200,6 +200,7 @@ func (m Model) streamEnded() (Model, tea.Cmd) {
 	}
 	st.phase, st.writes, st.writing = streamEnded, nil, false
 	m.resp.res, m.resp.shown = res, true
+	m.forgetKnownAfter(res)
 	st.view = st.view.ending(m.resp.failure(), st.win.Total() > 0)
 	m.resp.stream = st
 	if g := res.GRPC; g != nil {

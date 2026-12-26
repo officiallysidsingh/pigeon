@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -226,4 +227,132 @@ func TestActiveEnvironmentStaysWhenAnotherOfItsFileNameChanges(t *testing.T) {
 		assert.Contains(t, header(again), "env: a-b", change)
 		assert.Contains(t, dialogText(press(t, again, "ctrl+e")), "a-b ✓", change)
 	}
+}
+
+// idSender answers every request with the header X-Id.
+type idSender struct{}
+
+func (idSender) Send(context.Context, core.Request) core.Result {
+	return core.Result{Kind: core.KindREST, REST: &core.RESTResult{Status: 200, Headers: []core.Pair{{Name: "X-Id", Value: "ord-1"}}}}
+}
+
+// TestBackendForgetsCaptured checks which changes to the workspace drop the
+// value captured from a response: one that sets it by hand, and one after
+// which its environment or collection may be another of the same name.
+func TestBackendForgetsCaptured(t *testing.T) {
+	id := func(v string) []core.Variable { return []core.Variable{{Name: "id", Value: v}} }
+	other := append(id("env"), core.Variable{Name: "x", Value: "1"})
+	for name, tt := range map[string]struct {
+		change func(b Backend) error
+		want   string // the value of id afterwards, with the environment dev
+	}{
+		"nothing": {func(Backend) error { return nil }, "ord-1"},
+		"another variable added": {func(b Backend) error {
+			return b.SaveEnvironment("dev", core.Environment{Name: "dev", Variables: other})
+		}, "ord-1"},
+		"set in the environment": {func(b Backend) error {
+			return b.SaveEnvironment("dev", core.Environment{Name: "dev", Variables: id("hand")})
+		}, "hand"},
+		"removed from it": {func(b Backend) error { return b.SaveEnvironment("dev", core.Environment{Name: "dev"}) }, "col"},
+		"set in another environment": {func(b Backend) error {
+			return b.SaveEnvironment("qa", core.Environment{Name: "qa", Variables: id("hand")})
+		}, "ord-1"},
+		"set in the collection": {func(b Backend) error {
+			return b.SaveCollection("api", core.Collection{Name: "api", Variables: id("hand")})
+		}, "env"},
+		"the collection's text": {func(b Backend) error {
+			return b.SaveCollection("api", core.Collection{Name: "api", Description: "d", Variables: id("col")})
+		}, "ord-1"},
+		"environment renamed": {func(b Backend) error {
+			return errors.Join(b.SaveEnvironment("dev", core.Environment{Name: "old", Variables: id("env")}), b.SaveEnvironment("", core.Environment{Name: "dev", Variables: id("new")}))
+		}, "new"},
+		"environment deleted": {func(b Backend) error {
+			return errors.Join(b.DeleteEnvironment("dev"), b.SaveEnvironment("", core.Environment{Name: "dev", Variables: id("new")}))
+		}, "new"},
+		"collection renamed": {func(b Backend) error {
+			_, err := b.Rename("api", "Old")
+			_, err2 := b.Rename("old", "api")
+			return errors.Join(err, err2)
+		}, "env"},
+		"request renamed": {func(b Backend) error { _, err := b.Rename("api/other", "Another"); return err }, "ord-1"},
+		"request deleted": {func(b Backend) error { return b.Delete("api/other") }, "ord-1"},
+		"collection deleted": {func(b Backend) error {
+			err := b.Delete("api")
+			_, err2 := b.CreateCollection("api")
+			_, err3 := b.CreateRequest("api", core.NewREST("make"))
+			return errors.Join(err, err2, err3)
+		}, "env"},
+		"a save that failed": {func(b Backend) error {
+			if b.SaveEnvironment("dev", core.Environment{Name: "qa", Variables: id("hand")}) == nil || b.SaveEnvironment("", core.Environment{Name: "dev"}) == nil {
+				return errors.New("replaced another environment")
+			}
+			return nil
+		}, "ord-1"},
+		"a deletion that failed": {func(b Backend) error {
+			if b.DeleteEnvironment("none") == nil {
+				return errors.New("deleted nothing")
+			}
+			return nil
+		}, "ord-1"},
+		"saved from the response": {func(b Backend) error { return b.KeepVariable("dev", core.Variable{Name: "id", Value: "kept"}) }, "ord-1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st, err := store.Open(filepath.Join(t.TempDir(), "ws"))
+			require.NoError(t, err)
+			b := NewBackend(&engine.Engine{Store: st, REST: idSender{}})
+			_, err = b.CreateCollection("api")
+			require.NoError(t, err)
+			require.NoError(t, b.SaveCollection("api", core.Collection{Name: "api", Variables: id("col")}))
+			for _, env := range []string{"dev", "qa"} {
+				require.NoError(t, b.SaveEnvironment("", core.Environment{Name: env, Variables: id("env")}))
+			}
+			makes := restReq("make", "GET", "http://x")
+			makes.Capture = []core.Capture{{Name: "id", From: core.SubjectHeader, Where: "X-Id", Enabled: true}}
+			ref, err := b.CreateRequest("api", makes)
+			require.NoError(t, err)
+			_, err = b.CreateRequest("api", restReq("other", "GET", "http://x"))
+			require.NoError(t, err)
+			_, err = b.Send(context.Background(), ref, "dev")
+			require.NoError(t, err)
+
+			require.NoError(t, tt.change(b))
+			res, err := b.Resolver(ref, "dev")
+			require.NoError(t, err)
+			got, _, _ := res.Scope.Expand("{{id}}")
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestBackendKeepVariable(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "ws"))
+	require.NoError(t, err)
+	b := NewBackend(&engine.Engine{Store: st})
+	require.NoError(t, b.SaveEnvironment("", core.Environment{Name: "dev", Variables: []core.Variable{{Name: "a", Value: "1", Secret: true}, {Name: "b", Value: "2"}}}))
+	require.NoError(t, b.KeepVariable("dev", core.Variable{Name: "a", Value: "3"}))
+	require.NoError(t, b.KeepVariable("dev", core.Variable{Name: "c", Value: "4", Secret: true}))
+	e, err := b.LoadEnvironment("dev")
+	require.NoError(t, err)
+	assert.Equal(t, []core.Variable{{Name: "a", Value: "3", Secret: true}, {Name: "b", Value: "2"}, {Name: "c", Value: "4", Secret: true}}, e.Variables,
+		"in its place, and still secret")
+	require.ErrorIs(t, b.KeepVariable("gone", core.Variable{Name: "a"}), store.ErrNotFound)
+}
+
+func TestNewEnvironmentKeepsWhatWasCapturedWithNone(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "ws"))
+	require.NoError(t, err)
+	b := NewBackend(&engine.Engine{Store: st, REST: idSender{}})
+	_, err = b.CreateCollection("api")
+	require.NoError(t, err)
+	makes := restReq("make", "GET", "http://x")
+	makes.Capture = []core.Capture{{Name: "id", From: core.SubjectHeader, Where: "X-Id", Enabled: true}}
+	ref, err := b.CreateRequest("api", makes)
+	require.NoError(t, err)
+	_, err = b.Send(context.Background(), ref, "")
+	require.NoError(t, err)
+	require.NoError(t, b.SaveEnvironment("", core.Environment{Name: "dev"}))
+	res, err := b.Resolver(ref, "")
+	require.NoError(t, err)
+	got, _, _ := res.Scope.Expand("{{id}}")
+	assert.Equal(t, "ord-1", got)
 }

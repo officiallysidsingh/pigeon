@@ -130,6 +130,7 @@ func (m Model) gotTick(msg tickMsg) (Model, tea.Cmd) {
 
 // gotSent shows what came back, unless it is for an earlier send.
 func (m Model) gotSent(msg sentMsg) Model {
+	m.forgetKnownAfter(msg.res)
 	if !m.resp.sending || msg.gen != m.resp.gen {
 		return m
 	}
