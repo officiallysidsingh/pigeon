@@ -97,7 +97,8 @@ type copyable struct {
 
 // onTab is what the tab shown has to copy, as it shows it: the body or the
 // gRPC message as it came, a Name: value line for each header or trailer,
-// or a line of JSON for each message of a stream that is kept. There is
+// a line of JSON for each message of a stream that is kept, or how the
+// checks and captures ended. There is
 // nothing when no response is shown, and a body that is not text is
 // refused. It builds no text: the footer asks it on every frame.
 func (r response) onTab() copyable {
@@ -111,6 +112,8 @@ func (r response) onTab() copyable {
 		return pairsCopy("header", r.headers())
 	case "Trailers":
 		return pairsCopy("trailer", r.res.GRPC.Trailers)
+	case testsLabel:
+		return testsCopy(r.res)
 	case "Messages":
 		return r.messagesCopy()
 	case "Message":

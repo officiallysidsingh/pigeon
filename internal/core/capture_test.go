@@ -244,3 +244,26 @@ func TestAValueIsMaskedBeforeItIsCut(t *testing.T) {
 		require.Equal(t, long, res.Captures[0].Value)
 	}
 }
+
+func TestMaskResultsMarksValuesHoldingASecret(t *testing.T) {
+	long := strings.Repeat("v", 2*core.MaxShownValue)
+	for name, tt := range map[string]struct {
+		value  string
+		secret bool // its capture says so
+		want   bool
+	}{
+		"plain":                 {"abc", false, false},
+		"marked":                {"abc", true, true},
+		"with one in it":        {"key=s3cr3t", false, true},
+		"long":                  {long, false, false},
+		"with one past the cut": {long + "s3cr3t", false, true},
+	} {
+		c := capture("a", core.SubjectBody, "")
+		c.Secret = tt.secret
+		res := core.Result{Captures: []core.CaptureResult{{Capture: c, State: core.CheckPassed, Value: tt.value, Shown: tt.value}}}
+		got := core.MaskResults(core.Resolved{Secrets: []string{"s3cr3t"}}, res).Captures[0]
+		require.Equal(t, tt.want, got.HoldsSecret, name)
+		require.Equal(t, tt.value, got.Value, name)
+		require.False(t, res.Captures[0].HoldsSecret, "the result given is not changed")
+	}
+}

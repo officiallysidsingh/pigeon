@@ -63,6 +63,11 @@ type Backend interface {
 	// empty creates it, and a changed name renames it, never replacing
 	// another. When config.yaml names old, it names e afterwards.
 	SaveEnvironment(old string, e core.Environment) error
+	// KeepVariable writes v, taken from a response, to the environment
+	// called env: in the place of its variable of that name, which stays
+	// secret if it was, or as a new one. Unlike a change made by hand it
+	// leaves the values captured as they are.
+	KeepVariable(env string, v core.Variable) error
 	// DeleteEnvironment removes the environment called name; when
 	// config.yaml names it, it names none afterwards.
 	DeleteEnvironment(name string) error
@@ -180,9 +185,65 @@ func (b storeBackend) AuthSource(ref store.Ref) (store.AuthSource, error) {
 }
 
 // SaveEnvironment writes e in place of the environment called old, in one
-// step of the store.
+// step of the store. A value captured under the name of a variable that
+// changed is forgotten, or it would hide the change, and all of them are
+// when the environment was renamed.
 func (b storeBackend) SaveEnvironment(old string, e core.Environment) error {
-	return b.RenameEnvironment(old, e)
+	was, _ := b.Store.LoadEnvironment(old) // none for a new one
+	if err := b.RenameEnvironment(old, e); err != nil {
+		return err
+	}
+	if was.Name != e.Name {
+		b.engine.ForgetEnvironment(e.Name)
+		if was.Name != "" { // which would be what was captured with none
+			b.engine.ForgetEnvironment(was.Name)
+		}
+		return nil
+	}
+	if names := changedNames(was.Variables, e.Variables); len(names) > 0 {
+		b.engine.ForgetEnvironment(e.Name, names...)
+	}
+	return nil
+}
+
+// KeepVariable writes v to the environment called env.
+func (b storeBackend) KeepVariable(env string, v core.Variable) error {
+	e, err := b.LoadEnvironment(env)
+	if err != nil {
+		return err
+	}
+	e.Variables = withVariable(e.Variables, v)
+	return b.Store.SaveEnvironment(e)
+}
+
+// DeleteEnvironment removes the environment called name, and forgets what
+// was captured with it.
+func (b storeBackend) DeleteEnvironment(name string) error {
+	b.engine.ForgetEnvironment(name)
+	return b.Store.DeleteEnvironment(name)
+}
+
+// SaveCollection writes the settings of the collection at ref. A value
+// captured under the name of a variable that changed is forgotten.
+func (b storeBackend) SaveCollection(ref store.Ref, c core.Collection) error {
+	was, _ := b.Store.LoadCollection(ref) // all of its variables are new when it cannot be read
+	if err := b.Store.SaveCollection(ref, c); err != nil {
+		return err
+	}
+	if names := changedNames(was.Variables, c.Variables); len(names) > 0 {
+		b.engine.ForgetCollection(ref, names...)
+	}
+	return nil
+}
+
+// Rename names what is at ref. What was captured in a collection is
+// forgotten.
+func (b storeBackend) Rename(ref store.Ref, name string) (store.Ref, error) {
+	to, err := b.Store.Rename(ref, name)
+	if err == nil {
+		b.engine.ForgetCollection(ref) // of a folder or a request there is nothing
+	}
+	return to, err
 }
 
 // Resolver asks the engine for what resolving the request at ref takes.
@@ -243,8 +304,12 @@ func (b storeBackend) RecordFailure(ref store.Ref, env string, err error) error 
 	return b.engine.Record(p, p.NotCompleted(err), nil)
 }
 
-// Delete removes what is at ref. A collection takes its history with it.
-func (b storeBackend) Delete(ref store.Ref) error { return b.plain(b.Store.Delete(ref)) }
+// Delete removes what is at ref. A collection takes its history with it, and
+// what was captured in it.
+func (b storeBackend) Delete(ref store.Ref) error {
+	b.engine.ForgetCollection(ref)
+	return b.plain(b.Store.Delete(ref))
+}
 
 // History lists the history, with a day that cannot be read worded as the
 // command line words it.

@@ -233,3 +233,41 @@ func TestFailedResolverIsSaidOnce(t *testing.T) {
 	assert.Equal(t, 1, resolverCalls(f))
 	assert.NotContains(t, requestTop(m), "unresolved")
 }
+
+// capturedOf is the result of a call that took each value of vars.
+func capturedOf(vars ...core.Variable) []core.CaptureResult {
+	var out []core.CaptureResult
+	for _, v := range vars {
+		shown := v.Value
+		if v.Secret {
+			shown = "***"
+		}
+		out = append(out, core.CaptureResult{Capture: core.Capture{Name: v.Name, From: core.SubjectBody, Where: "$." + v.Name, Secret: v.Secret, Enabled: true},
+			State: core.CheckPassed, Value: v.Value, Shown: shown})
+	}
+	return out
+}
+
+func TestCapturedVariableIsKnown(t *testing.T) {
+	f := varsFake()
+	m := press(t, selectRef(t, start(t, Options{Backend: f}, 120, 30), listOrders), "enter", "tab")
+	require.Contains(t, view(m), m.st.missing("{{path}}"))
+	f.envs[1].Name = "used"
+	path := core.Variable{Name: "path", Value: "p"}
+	f.captured = []core.Variable{path, {Name: "host", Value: "h"}, {Name: "missing", Value: "m"}}
+	f.result = core.Result{Kind: core.KindREST, REST: &core.RESTResult{Status: 200}, Captures: capturedOf(path)}
+	m = press(t, m, "ctrl+s")
+	assert.Contains(t, view(m), m.st.variable.Render("{{path}}"))
+	assert.NotContains(t, view(m), m.st.missing("{{path}}"))
+
+	s := newFakeStream()
+	g := streamFake("Count", s)
+	r := g.reqs[notifyRef]
+	r.GRPC.Message = `{"n":"{{path}}"}`
+	g.reqs[notifyRef] = r
+	m, read := openStream(t, g)
+	n := count(g.calls, "Resolver")
+	s.end(core.Result{Kind: core.KindGRPC, GRPC: &core.GRPCResult{Code: "OK"}, Captures: capturedOf(path)})
+	settle(t, m, read)
+	assert.Greater(t, count(g.calls, "Resolver"), n, "a stream that captured something too")
+}

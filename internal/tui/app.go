@@ -230,6 +230,10 @@ func (m Model) envMsg(msg tea.Msg) (Model, tea.Cmd) {
 		return m.gotEnvSaved(msg)
 	case envDeletedMsg:
 		return m.gotEnvDeleted(msg)
+	case valueFoundMsg:
+		return m.gotValueFound(msg)
+	case valueKeptMsg:
+		m = m.gotValueKept(msg)
 	case knownMsg:
 		m = m.gotKnown(msg)
 	default:
