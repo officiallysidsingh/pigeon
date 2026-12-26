@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -195,4 +196,31 @@ func TestAShortCapturedSecretIsMaskedInItsOwnField(t *testing.T) {
 	entry := core.NewHistoryEntry("id", time.Unix(0, 0), "c/r", "", r, resolved, res)
 	require.Equal(t, "***", entry.Result.Captures[0].Shown)
 	require.Equal(t, `{"t":"ab","other":"abc"}`, string(entry.Result.REST.Body))
+}
+
+// TestALargeSecretIsQuick: every text of a captured secret is masked, so a
+// response must not be able to make that take minutes.
+func TestALargeSecretIsQuick(t *testing.T) {
+	secret := capture("token", core.SubjectBody, "$")
+	secret.Secret = true
+	mask := func(body string) core.CaptureResult {
+		r := core.Request{Kind: core.KindREST, Capture: []core.Capture{secret}}
+		start := time.Now()
+		res := core.MaskResults(core.Resolved{Request: r}, core.Evaluate(r, restResult(body)))
+		require.Less(t, time.Since(start), 5*time.Second)
+		return res.Captures[0]
+	}
+	list := func(n int) string {
+		var items []string
+		for i := range n {
+			items = append(items, fmt.Sprintf(`"text-%d"`, i))
+		}
+		return "[" + strings.Join(items, ",") + "]"
+	}
+	require.Equal(t, core.CheckPassed, mask(list(1000)).State)
+	require.Equal(t, core.CheckPassed, mask(`"`+strings.Repeat("ab/", 1<<20)+`"`).State, "one long text")
+	got := mask(list(20000))
+	require.Equal(t, core.CheckFailed, got.State)
+	require.Equal(t, "too many texts to keep secret", got.Reason)
+	require.Empty(t, got.Value)
 }

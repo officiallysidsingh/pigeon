@@ -61,6 +61,8 @@ func (c *capturing) result(f found) CaptureResult {
 	case out.Reason != "":
 	case f.value == nil:
 		out.Reason = "found null"
+	case c.Secret && countTexts(f.value) > maxSecretTexts:
+		out.Reason = "too many texts to keep secret"
 	default:
 		out.State, out.Value = CheckPassed, plainText(f.value)
 		out.Shown = out.Value
@@ -148,6 +150,17 @@ func capturedSecrets(r Result) []string {
 		eachText(readLiteral(c.Value), keep)
 	}
 	return out
+}
+
+// maxSecretTexts is the most texts an object or a list captured as a secret
+// may hold. Each is masked on its own, which for the million that fit in a
+// response would take an hour.
+const maxSecretTexts = 10_000
+
+func countTexts(v any) int {
+	n := 0
+	eachText(v, func(string) string { n++; return "" })
+	return n
 }
 
 // eachText gives f every text in the lists and objects of v.

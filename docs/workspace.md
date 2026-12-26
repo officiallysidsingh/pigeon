@@ -334,7 +334,8 @@ An entry of `capture` is:
 | `enabled` | `false` switches it off. |
 
 Text is kept without its quotes, and an object or a list as JSON. A capture
-that finds nothing, or `null`, fails. For now a value is reported and
+that finds nothing, or `null`, fails, as does a secret object or list with
+more than 10,000 texts in it. For now a value is reported and
 recorded; using it in a later request is not possible yet.
 
 A captured value is a secret, shown as `***`, when `secret` is `true`, when
