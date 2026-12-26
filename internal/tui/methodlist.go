@@ -74,7 +74,7 @@ func (d methodList) choose(m Model) (Model, tea.Cmd) {
 // view lists the methods, each in its colour, the one chosen marked; a
 // method too long for the box is cut.
 func (d methodList) view(st styles, w int) (string, []string) {
-	return "Method", d.lines(st, w, func(i int, label string) string {
+	return "Method", d.lines(st, w, d.context(), func(i int, label string) string {
 		if i == len(d.items)-1 {
 			return label
 		}

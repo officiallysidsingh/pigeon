@@ -261,9 +261,9 @@ capture:
 ```
 
 [`pigeon run`](usage.md#checks-and-captures-in-pigeon-run) reports them and
-exits by them. The interface keeps them in the file when you edit the rest of
-the request, and records their results in the history, but does not show or
-edit them yet. pigeon v0.2.0 and older refuse a file that has either list.
+exits by them. The interface edits them in
+[the Tests tab](usage.md#checks-and-captures) of a request and records their
+results in the history, but does not show the results yet. pigeon v0.2.0 and older refuse a file that has either list.
 
 An entry of `expect` is one subject with one condition. `enabled: false`
 switches it off. `status: 200` is short for `status: {equals: 200}`. The

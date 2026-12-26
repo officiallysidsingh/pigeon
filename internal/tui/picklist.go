@@ -29,8 +29,8 @@ func (o options) moved(k string) (_ options, ok bool) {
 }
 
 // lines draws the items w cells wide, each as draw makes it, the chosen one
-// marked, then the keys. An item too long for the box is cut.
-func (o options) lines(st styles, w int, draw func(i int, label string) string) []string {
+// marked, then the keys of the context. An item too long for the box is cut.
+func (o options) lines(st styles, w int, context string, draw func(i int, label string) string) []string {
 	out := []string{""}
 	for i, item := range o.items {
 		label := draw(i, truncate(clean(item), w-3))
@@ -40,7 +40,7 @@ func (o options) lines(st styles, w int, draw func(i int, label string) string) 
 			out = append(out, "   "+label)
 		}
 	}
-	return append(out, "", hintLine(st, "method", " · "))
+	return append(out, "", hintLine(st, context, " · "))
 }
 
 // pickList picks the value of a cell of a table that takes one of a list:
@@ -164,13 +164,13 @@ func (d pickList) choose(m Model) (Model, tea.Cmd) {
 }
 
 func (d pickList) view(st styles, w int) (string, []string) {
-	return d.title, d.lines(st, w, func(_ int, label string) string { return label })
+	return d.title, d.lines(st, w, d.context(), func(_ int, label string) string { return label })
 }
 
 func (pickList) boxWidth() int { return methodListWidth }
 
 func (pickList) typing() bool { return false }
 
-func (pickList) context() string { return "method" }
+func (pickList) context() string { return "cell-list" }
 
 func (pickList) caret() *tea.Cursor { return nil }

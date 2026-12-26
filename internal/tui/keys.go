@@ -383,6 +383,7 @@ var DialogHints = []HintSet{
 	{Context: "picker-failed", Hints: []string{"ctrl+r retry", "esc close"}},
 	{Context: "picker-no-target", Hints: []string{"esc close"}},
 	{Context: "method", Hints: []string{"↑/↓ choose", "enter pick", "esc close"}},
+	{Context: "cell-list", Hints: []string{"↑/↓ choose", "enter pick", "esc close"}},
 	{Context: "browser", Hints: []string{"↑/↓ move", "enter open", "← parent", "H hidden", "esc close"}},
 	{Context: "browser-busy", Hints: []string{"esc close"}},
 	{Context: "browser-failed", Hints: []string{"← parent", "esc close"}},
