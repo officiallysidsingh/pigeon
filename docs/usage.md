@@ -1858,8 +1858,8 @@ creates it, and a workspace that cannot be read completes nothing.
 
 | Code | Meaning |
 | --- | --- |
-| 0 | The call completed: a status below 400 (REST) or OK (gRPC). |
-| 1 | The call completed with an error status: 400 or more, or not OK. |
+| 0 | Success: every check passed or, without checks, a status below 400 or OK. |
+| 1 | A check or capture failed or, without checks, the status is an error. |
 | 2 | Bad usage: no such request or environment, a variable with no value. |
 | 3 | The call could not be completed: connection refused, timed out, cancelled. |
 

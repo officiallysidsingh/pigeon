@@ -2,7 +2,6 @@ package cli
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"time"
 
@@ -18,16 +17,21 @@ func statusText(g *core.GRPCResult) string {
 	return g.Code + ": " + g.Message
 }
 
+// statusLine reports an error status on standard error.
+func (a *app) statusLine(g *core.GRPCResult) {
+	fmt.Fprintf(a.d.Stderr, "pigeon: %s\n", statusText(g))
+}
+
 // writeGRPCBody prints each response message. An error status has no
-// message; it is returned as the error to report, with exit code 1.
-func writeGRPCBody(a *app, g *core.GRPCResult) error {
+// message, so it is reported instead.
+func writeGRPCBody(a *app, g *core.GRPCResult) {
 	if g.Code != "OK" {
-		return &codeError{code: ExitFailed, err: errors.New(statusText(g))}
+		a.statusLine(g)
+		return
 	}
 	for _, m := range g.Messages {
 		fmt.Fprintln(a.d.Stdout, m.JSON)
 	}
-	return nil
 }
 
 // writeGRPCFull prints the status, headers, trailers, a blank line, the
@@ -76,6 +80,7 @@ type jsonGRPCResult struct {
 	Dropped    *int          `json:"dropped,omitempty"`
 	DurationMS int64         `json:"duration_ms"`
 	Error      string        `json:"error"`
+	jsonResults
 }
 
 func newJSONGRPCResult(res core.Result) jsonGRPCResult {
@@ -87,6 +92,8 @@ func newJSONGRPCResult(res core.Result) jsonGRPCResult {
 		Messages:   []jsonMessage{},
 		DurationMS: res.Duration.Round(time.Millisecond).Milliseconds(),
 		Error:      res.Err,
+
+		jsonResults: newJSONResults(res),
 	}
 	g := res.GRPC
 	if res.Err != "" {

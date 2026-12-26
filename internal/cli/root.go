@@ -178,24 +178,18 @@ func DefaultEngine(build buildinfo.Info) func(root string, debug bool) (*engine.
 // IsTerminal reports whether f is a terminal.
 func IsTerminal(f *os.File) bool { return term.IsTerminal(f.Fd()) }
 
-// exitFor maps how a call ended to an exit code.
-func exitFor(o core.Outcome) int {
-	switch o {
-	case core.OutcomeOK:
-		return ExitOK
-	case core.OutcomeErrorStatus:
-		return ExitFailed
-	}
-	return ExitTransport
-}
-
-// exitForResult is the exit code of a result: a request that was refused
-// before it was sent is a usage failure, any other as exitFor says.
+// exitForResult is the exit code of a result. A request that was refused
+// before it was sent is a usage failure.
 func exitForResult(res core.Result) int {
-	if res.Reason.NotSent() {
+	switch {
+	case res.Reason.NotSent():
 		return ExitUsage
+	case res.Err != "":
+		return ExitTransport
+	case res.Succeeded():
+		return ExitOK
 	}
-	return exitFor(res.Outcome())
+	return ExitFailed
 }
 
 // DefaultTUI returns the function that runs the terminal interface on d's
