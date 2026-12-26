@@ -250,3 +250,18 @@ func TestStreamChecksSeeEveryMessage(t *testing.T) {
 	}
 	require.Equal(t, "failed passed passed passed", strings.Join(states, " "))
 }
+
+// TestADeepResponseIsRefused guards memory: the places a path finds are kept
+// to put them in order, and those in thousands of nested lists would take
+// gigabytes.
+func TestADeepResponseIsRefused(t *testing.T) {
+	nest := func(n int) string { return strings.Repeat("[", n) + strings.Repeat("]", n) }
+	deep := restResult(nest(9000))
+	got := one(t, check(core.SubjectBody, "$..*", core.CondNotExists, ""), deep)
+	require.Equal(t, "the body is nested too deeply for this path", got.Reason)
+	require.Equal(t, core.CheckFailed, got.State)
+	require.Equal(t, core.CheckPassed, one(t, check(core.SubjectBody, "$[0][0]", core.CondExists, ""), deep).State, "one place is no trouble")
+	require.Equal(t, core.CheckPassed, one(t, check(core.SubjectBody, "$..*", core.CondExists, ""), restResult(nest(500))).State)
+	many := restResult("[" + strings.TrimSuffix(strings.Repeat(`{"id":1,"a":[1,2]},`, 100000), ",") + "]")
+	require.Equal(t, core.CheckPassed, one(t, check(core.SubjectBody, "$..id", core.CondLength, "100000"), many).State, "size alone is no trouble")
+}

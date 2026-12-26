@@ -230,6 +230,7 @@ type document struct {
 	read bool
 	doc  any
 	err  error
+	deep bool // see placesOf
 }
 
 // at is what path leads to in the document.
@@ -237,9 +238,13 @@ func (d *document) at(path jsonPath) found {
 	if !d.read {
 		d.read = true
 		d.doc, d.err = decodeJSON([]byte(d.text))
+		d.deep = placesOf(d.doc, 1) > maxPlaces
 	}
-	if d.err != nil {
+	switch {
+	case d.err != nil:
 		return found{problem: "the " + d.name + " is not JSON"}
+	case d.deep && !path.single():
+		return found{problem: "the " + d.name + " is nested too deeply for this path"}
 	}
 	v, ok := path.find(d.doc)
 	return found{value: v, ok: ok}

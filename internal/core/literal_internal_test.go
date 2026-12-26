@@ -32,6 +32,8 @@ func TestLiteralOfReadsBackAsTheText(t *testing.T) {
 	}
 }
 
+func TestQuoteJSON(t *testing.T) { require.Equal(t, `"a<\"5"`, QuoteJSON(`a<"5`)) }
+
 func TestCompareNumbers(t *testing.T) {
 	cases := []struct {
 		a, b string
