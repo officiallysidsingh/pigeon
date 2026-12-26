@@ -168,7 +168,7 @@ func (m Model) activateText(e editor) (Model, tea.Cmd) {
 	case onFilePath(m):
 		return m.browse()
 	case onCell(m, cellPicked):
-		return m, nil
+		return m.openPickList(), nil
 	case onCell(m, cellMark):
 		return m.withEditor(editor.switchSecret)
 	}

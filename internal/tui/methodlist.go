@@ -18,10 +18,7 @@ const methodListWidth = 40
 
 // methodList picks the method of the REST request shown: the usual
 // methods, the request's own when it is not one of them, then Custom….
-type methodList struct {
-	items  []string
-	cursor int
-}
+type methodList struct{ options }
 
 // openMethodList lists the methods, the request's own chosen, when the
 // focus is on the method of a request that can be changed.
@@ -36,7 +33,7 @@ func (m Model) openMethodList() (Model, tea.Cmd) {
 		items = append(items, current)
 	}
 	// a request with no method yet starts on the first
-	m, _ = m.openDialog(methodList{items: append(items, customLabel), cursor: max(slices.Index(items, current), 0)})
+	m, _ = m.openDialog(methodList{options{items: append(items, customLabel), cursor: max(slices.Index(items, current), 0)}})
 	return m, nil
 }
 
@@ -50,13 +47,10 @@ func (m Model) space() (Model, tea.Cmd) {
 }
 
 func (d methodList) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
+	if o, ok := d.moved(msg.String()); ok {
+		return m.keepDialog(methodList{o}), nil
+	}
 	switch msg.String() {
-	case "up", "k":
-		d.cursor = max(d.cursor-1, 0)
-		m = m.keepDialog(d)
-	case "down", "j":
-		d.cursor = min(d.cursor+1, len(d.items)-1)
-		m = m.keepDialog(d)
 	case "esc":
 		m = m.closeDialog()
 	case "enter":
@@ -80,19 +74,12 @@ func (d methodList) choose(m Model) (Model, tea.Cmd) {
 // view lists the methods, each in its colour, the one chosen marked; a
 // method too long for the box is cut.
 func (d methodList) view(st styles, w int) (string, []string) {
-	body := []string{""}
-	for i, item := range d.items {
-		label := truncate(clean(item), w-3)
-		if i < len(d.items)-1 {
-			label = st.method(item).Render(label)
+	return "Method", d.lines(st, w, func(i int, label string) string {
+		if i == len(d.items)-1 {
+			return label
 		}
-		if i == d.cursor {
-			body = append(body, st.paint(st.choice, " > "+label))
-		} else {
-			body = append(body, "   "+label)
-		}
-	}
-	return "Method", append(body, "", hintLine(st, "method", " · "))
+		return st.method(d.items[i]).Render(label)
+	})
 }
 
 func (methodList) boxWidth() int { return methodListWidth }

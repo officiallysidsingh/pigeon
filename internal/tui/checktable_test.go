@@ -34,13 +34,13 @@ func testsTabOf(t *testing.T, kind core.Kind, w, h int, checks []core.Check, cap
 
 func sampleTests() ([]core.Check, []core.Capture) {
 	return []core.Check{
-			{Subject: core.SubjectStatus, Condition: core.CondEquals, Value: "201", Enabled: true},
-			{Subject: core.SubjectBody, Where: "$.status", Condition: core.CondExists, Enabled: true},
-			{Subject: core.SubjectDuration, Condition: core.CondLessThan, Value: "500ms"},
-		}, []core.Capture{
-			{Name: "order_id", From: core.SubjectBody, Where: "$.id", Enabled: true},
-			{Name: "session", From: core.SubjectHeader, Where: "X-Session", Secret: true, Enabled: true},
-		}
+		{Subject: core.SubjectStatus, Condition: core.CondEquals, Value: "201", Enabled: true},
+		{Subject: core.SubjectBody, Where: "$.status", Condition: core.CondExists, Enabled: true},
+		{Subject: core.SubjectDuration, Condition: core.CondLessThan, Value: "500ms"},
+	}, []core.Capture{
+		{Name: "order_id", From: core.SubjectBody, Where: "$.id", Enabled: true},
+		{Name: "session", From: core.SubjectHeader, Where: "X-Session", Secret: true, Enabled: true},
+	}
 }
 
 func TestTestsTabIsDrawn(t *testing.T) {
