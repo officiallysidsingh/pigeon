@@ -383,3 +383,29 @@ func TestTypingLongTextKeepsTheLayout(t *testing.T) {
 		m = press(t, m, "tab")
 	}
 }
+
+func TestUndoARemovedCapture(t *testing.T) {
+	checks, captures := sampleTests()
+	m := press(t, testsTabOf(t, core.KindREST, 80, 24, checks, captures), "down", "down", "down", "down", "x")
+	require.Equal(t, captures[1:], capturesOf(m))
+	assert.Contains(t, footer(m), `Row "order_id" removed`)
+	m = press(t, m, "u")
+	assert.Equal(t, captures, capturesOf(m))
+	assert.Equal(t, stop{kind: stopRow, what: wCaptures, i: 0}, m.open.ed.at())
+}
+
+// TestCursorIsOnTheCellTyped edits the names of the captures, below the
+// blank line of a roomy pane and without one.
+func TestCursorIsOnTheCellTyped(t *testing.T) {
+	checks, captures := sampleTests()
+	for _, h := range []int{24, 40} {
+		m := press(t, testsTabOf(t, core.KindREST, 80, h, checks, captures), "down", "down", "down", "down")
+		for _, c := range captures {
+			m = press(t, m, "enter")
+			cur := m.View().Cursor
+			require.NotNil(t, cur)
+			assert.Contains(t, ansiStrip(lines(m)[cur.Y]), c.Name, "%d rows", h)
+			m = press(t, m, "enter", "down")
+		}
+	}
+}
