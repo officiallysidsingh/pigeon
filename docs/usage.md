@@ -877,6 +877,7 @@ when the request is next sent, when another is opened, or on quitting.
 For client streaming and bidirectional methods the Message tab composes the
 next message. `ctrl+s`, in the tab or while editing the message, sends it on
 the open stream without saving anything, and the text stays for the next one.
+It is sent as you typed it: variables are not replaced in it.
 A message that is not valid for the method shows `The message is not valid
 JSON for this method (line 2, column 24).` in the bottom line, with its position
 when the parser gives one and never the text found there, and the stream stays
@@ -1007,8 +1008,10 @@ fields. A reference with a value in the active environment, the
 collection's variables or [captured](#checks-and-captures) from a response is drawn in the variable colour, one with none in red
 and underlined, and the pane's title says how many have none, for example
 `2 variables with no value`. A gRPC message keeps its JSON colours, so its
-references are not marked there, but they are counted in the title. Text in
-braces that is not a reference, such as `{{$uuid}}`, is left as it is. While
+references are not marked there, but they are counted in the title.
+`{{$uuid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}` and `{{$randomInt}}` are
+[built in](workspace.md#built-in-variables) and always have a value. Other text
+in braces, such as `{{$other}}`, is left as it is. While
 a field is being edited its text is not marked.
 
 What the variables can be is read again when a request is opened, when the

@@ -95,6 +95,7 @@ sequenceDiagram
     E->>C: Resolve(request, auth, scope)
     E->>R: Send(ctx, resolved request)
     R-->>E: core.Result
+    E->>C: Evaluate checks and captures, MaskResults
     E->>C: NewHistoryEntry (redacts secrets)
     E->>S: AppendHistory(entry)
     E-->>B: Result
@@ -111,11 +112,10 @@ sequenceDiagram
   Each send has a number, and a message for an earlier send is dropped.
 - `engine.Send` is the same function `pigeon run` calls. It loads the saved
   request, checks it with `Validate`, builds the variable scope from
-  `--var` overrides, the values captured before, the environment and the
-  collection, resolves every
-  string and applies auth, sends, evaluates the checks, keeps what was
-  captured in memory (`captured.go`), redacts, and appends the entry to
-  `history/<date>.jsonl`. A failure to record is logged and never changes the
+  `--var` overrides, the built-in variables, the values captured before, the
+  environment and the collection, resolves every string and applies auth,
+  sends, evaluates the checks, keeps what was captured in memory
+  (`captured.go`), redacts, and appends the entry to `history/<date>.jsonl`. A failure to record is logged and never changes the
   result.
 - Redaction is `core.NewHistoryEntry`, and happens only on the way into the
   history. It replaces the values of secret variables and of auth wherever
