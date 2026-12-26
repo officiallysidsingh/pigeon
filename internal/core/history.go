@@ -34,16 +34,23 @@ type HistoryEntry struct {
 // under a name a secret is usually sent under (see IsSecretName) is a secret
 // too: it is *** in its field in both requests, unless the saved one holds
 // only {{variables}} there, and everywhere else in the entry when it is
-// three characters or more. It copies what it keeps and changes none of its
+// three characters or more; so is a value captured as a secret, which is
+// *** in its own field however short. It copies what it keeps and changes none of its
 // arguments.
 func NewHistoryEntry(id string, at time.Time, ref, env string, saved Request, res Resolved, result Result) HistoryEntry {
-	red := NewRedactor(append(slices.Clone(res.Secrets), namedSecrets(res.Request)...))
+	red := historyRedactor(res, result)
 	return HistoryEntry{
 		ID: id, At: at, Ref: ref, Environment: env,
 		Saved:  maskNamed(maskPassword(red.Request(saved), true), true),
 		Sent:   maskNamed(maskPassword(red.Request(res.Request), false), false),
 		Result: historyResult(red, result),
 	}
+}
+
+// historyRedactor replaces the secrets of the request res, those named as
+// secrets in it, and those captured from its result r.
+func historyRedactor(res Resolved, r Result) Redactor {
+	return NewRedactor(slices.Concat(res.Secrets, namedSecrets(res.Request), capturedSecrets(r)))
 }
 
 func historyResult(red Redactor, in Result) Result {
@@ -55,6 +62,8 @@ func historyResult(red Redactor, in Result) Result {
 	if in.GRPC != nil {
 		out.GRPC = historyGRPC(red, in.GRPC)
 	}
+	out.Checks = mapSlice(in.Checks, func(c CheckResult) CheckResult { return maskCheck(red, c) })
+	out.Captures = mapSlice(in.Captures, func(c CaptureResult) CaptureResult { return historyCapture(red, c) })
 	return out
 }
 

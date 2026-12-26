@@ -29,7 +29,7 @@ func grpcResult(messages ...string) core.Result {
 // one evaluates a single check against res.
 func one(t *testing.T, c core.Check, res core.Result) core.CheckResult {
 	t.Helper()
-	out := core.Evaluate(core.Request{Kind: res.Kind, Expect: []core.Check{c}}, res)
+	out := core.Evaluate(core.Request{Kind: res.Kind, Expect: []core.Check{c}}, res).Checks
 	require.Len(t, out, 1)
 	require.Equal(t, c, out[0].Check)
 	return out[0]
@@ -229,10 +229,10 @@ func TestNeverALuckyPass(t *testing.T) {
 func TestNotChecked(t *testing.T) {
 	c := check(core.SubjectStatus, "", core.CondNotExists, "")
 	got := core.Evaluate(core.Request{Kind: core.KindREST, Expect: []core.Check{c, off(c), check(core.SubjectStatus, "", core.CondEquals, "")}},
-		core.Result{Kind: core.KindREST, Err: "refused", REST: &core.RESTResult{Status: 200}})
+		core.Result{Kind: core.KindREST, Err: "refused", REST: &core.RESTResult{Status: 200}}).Checks
 	require.Equal(t, []core.CheckResult{{Check: c, State: core.CheckNotChecked},
 		{Check: check(core.SubjectStatus, "", core.CondEquals, ""), State: core.CheckNotChecked}}, got, "one off is left out")
-	require.Empty(t, core.Evaluate(core.NewREST("r"), restResult("")))
+	require.Equal(t, restResult(""), core.Evaluate(core.NewREST("r"), restResult("")))
 }
 
 func onMessage(w core.Which, c core.Condition, value string) core.Check {
@@ -278,7 +278,7 @@ func TestStreamChecksSeeEveryMessage(t *testing.T) {
 	}
 	res := grpcResult() // what is kept of the stream does not hold them
 	var states []string
-	for _, r := range e.Finish(res) {
+	for _, r := range e.Finish(res).Checks {
 		states = append(states, string(r.State))
 	}
 	require.Equal(t, "failed passed passed passed", strings.Join(states, " "))

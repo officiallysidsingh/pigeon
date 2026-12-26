@@ -27,7 +27,7 @@ func Resolve(r Request, effective Auth, s Scope) (Resolved, error) {
 		c.secrets = appendAll(c.secrets, secrets)
 		return out
 	}
-	r.Expect, r.Capture = activeChecks(r)
+	r.Expect, r.Capture = activeChecks(r, s)
 	out := mapRequest(r, expand)
 	out.Auth = mapAuth(effective, expand)
 	if len(c.missing) > 0 {
