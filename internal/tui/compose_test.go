@@ -113,7 +113,7 @@ func TestFieldsReadOnlyWhileStreaming(t *testing.T) {
 	m, s, f := chatStream(t, "{}")
 	const note = " Cancel the stream (ctrl+x) to edit the request"
 	for _, keys := range [][]string{{"enter"}, {"ctrl+p"}, {"right", "enter"}, {"]", "down", "down", "a"},
-		{"[", "down", "down", "space"}, {"[", "down", "down", "down", "down", "enter"}} {
+		{"[", "[", "down", "down", "space"}, {"[", "[", "down", "down", "down", "down", "enter"}} {
 		next := press(t, m, keys...)
 		assert.Equal(t, note, trimRight(footer(next)), "%v", keys)
 		assert.False(t, next.modified(), "%v", keys)

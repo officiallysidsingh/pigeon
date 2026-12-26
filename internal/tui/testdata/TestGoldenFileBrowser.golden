@@ -1,7 +1,7 @@
  pigeon                                              env: none (ctrl+e)  ? help 
 ┌─ Collections ────────┐┌─ ▶ Request · List orders ────────────────────────────┐
 │  ▾ go-notify         ││  GET ▾       https://example.test/orders ctrl+s send │
-│    gRPC Notify       ││  [Body]  Params   Headers   Auth   Settings          │
+│    gRPC Notify       ││  [Body]  Params   Headers   Auth   Settings   Tests  │
 │  ▾ orders-api        ││  Type             file                               │
 │    ▾ v1              ││ >File                                                │
 │ ┌─ /home/u ────────────────────────────────────────────────────────────────┐ │

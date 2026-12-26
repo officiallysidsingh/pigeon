@@ -41,6 +41,8 @@ const (
 	wProtoFiles
 	wImportPaths
 	wGRPCTimeout
+	wChecks
+	wCaptures
 	wTabs // the tabs themselves, where left and right change tab
 )
 

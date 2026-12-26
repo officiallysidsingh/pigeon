@@ -931,7 +931,7 @@ func (m Model) pasteStartsEdit() bool {
 		return false
 	}
 	s, ok := focusedStop(m)
-	return ok && editable(m) && (s.kind == stopField || s.kind == stopRow)
+	return ok && editable(m) && (s.kind == stopField || onCell(m, cellTyped))
 }
 
 // paste puts pasted text in the prompt's field.

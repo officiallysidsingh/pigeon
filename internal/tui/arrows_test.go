@@ -82,15 +82,15 @@ func TestArrowsNoLongerCycleTheMethod(t *testing.T) {
 
 func TestTabBarShowsItsFocus(t *testing.T) {
 	m := openREST(t, sampleFake(), "orders-api/create-order")
-	assert.Equal(t, " [Body]  Params   Headers   Auth   Settings", paneLines(m)[1])
+	assert.Equal(t, " [Body]  Params   Headers   Auth   Settings   Tests", paneLines(m)[1])
 	m = press(t, m, "down")
-	assert.Equal(t, ">[Body]  Params   Headers   Auth   Settings", paneLines(m)[1])
+	assert.Equal(t, ">[Body]  Params   Headers   Auth   Settings   Tests", paneLines(m)[1])
 	assert.True(t, strings.HasPrefix(paneLines(m)[0], " POST "), "the first line no longer has the focus: %q", paneLines(m)[0])
 	m = press(t, m, "right")
-	assert.Equal(t, "> Body  [Params]  Headers   Auth   Settings", paneLines(m)[1])
+	assert.Equal(t, "> Body  [Params]  Headers   Auth   Settings   Tests", paneLines(m)[1])
 	assert.Equal(t, " No rows. Press a to add one.", paneLines(m)[3], "the tab's content follows the tab bar")
 	m = press(t, m, "tab")
-	assert.Equal(t, "  Body  [Params]  Headers   Auth   Settings", paneLines(m)[1], "nothing is marked in a pane without the focus")
+	assert.Equal(t, "  Body  [Params]  Headers   Auth   Settings   Tests", paneLines(m)[1], "nothing is marked in a pane without the focus")
 }
 
 func TestTabBarStaysWhenTheTabScrolls(t *testing.T) {

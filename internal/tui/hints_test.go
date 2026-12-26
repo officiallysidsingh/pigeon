@@ -146,7 +146,7 @@ func hintContexts() []hintContext {
 			"ctrl+s send  enter edit  ctrl+p method  ctrl+g template  " + headTail},
 		{"request, a choice row", func(t *testing.T) Model { return press(t, rest(t), "down", "down") },
 			"ctrl+s send  enter change  " + reqTail},
-		{"request, a checkbox row", func(t *testing.T) Model { return press(t, rest(t), "[", "down", "down", "down") },
+		{"request, a checkbox row", func(t *testing.T) Model { return press(t, rest(t), "[", "[", "down", "down", "down") },
 			"ctrl+s send  enter toggle  " + reqTail},
 		{"sidebar, a filter kept, in a matching folder", func(t *testing.T) Model {
 			f := sampleFake()
@@ -197,11 +197,11 @@ func hintContexts() []hintContext {
 		}, "ctrl+x cancel  ←/→ sideways  z expand  w wrap  / search  y copy  " + tail},
 		{"request, a secret", func(t *testing.T) Model {
 			f := withAuth(sampleFake(), listOrders, core.Auth{Type: core.AuthBearer, Token: "t0ken-value"})
-			return press(t, openREST(t, f, listOrders), "[", "[", "down", "down", "down")
+			return press(t, openREST(t, f, listOrders), "[", "[", "[", "down", "down", "down")
 		}, "ctrl+s send  enter edit  v reveal  " + reqTail},
 		{"request, a secret revealed", func(t *testing.T) Model {
 			f := withAuth(sampleFake(), listOrders, core.Auth{Type: core.AuthBearer, Token: "t0ken-value"})
-			return press(t, openREST(t, f, listOrders), "[", "[", "down", "down", "down", "v")
+			return press(t, openREST(t, f, listOrders), "[", "[", "[", "down", "down", "down", "v")
 		}, "ctrl+s send  enter edit  v hide  " + reqTail},
 		{"response, nothing yet, zoomed", func(t *testing.T) Model {
 			return press(t, plain(t, sampleFake()), "tab", "tab", "z")

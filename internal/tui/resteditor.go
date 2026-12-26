@@ -76,6 +76,8 @@ func (e editor) lineOf(i int) int {
 // height is how many content lines a stop takes.
 func (e editor) height(s stop) int {
 	switch {
+	case e.apart(s):
+		return 3
 	case s.what == wAuthType && inherits(e.work), headed(s):
 		return 2
 	case s.kind != stopText:
@@ -92,6 +94,7 @@ func (e editor) contentLines() int { return e.lineOf(len(e.stops())) }
 // place is where the stop s, in cell col of a table, is drawn: its x, its
 // row inside the pane, and its width.
 func (m Model) place(e editor, s stop, col int) (x, y, width int) {
+	e.roomy = m.layout.Roomy
 	x, y, width = m.placeIn(e, s, col, m.layout.Request.W-2-margin)
 	return x + margin, y, width
 }
@@ -112,12 +115,15 @@ func (m Model) placeIn(e editor, s stop, col, w int) (x, y, width int) {
 	if headed(s) {
 		y++
 	}
+	if e.apart(s) {
+		y++
+	}
 	switch s.kind {
 	case stopText:
 		return 1, y, w - 1
 	case stopRow:
-		cols := gridOf(&e.work, s.what).cols()
-		return cellX(cols, col, w), y, cellWidths(cols, w)[col] - 2
+		g := gridOf(&e.work, s.what)
+		return cellX(g, col, w), y, cellWidths(g, w)[col] - 2
 	}
 	return valueX, y, w - valueX
 }
@@ -142,7 +148,12 @@ func (m *Model) syncEditor() {
 	if !ok {
 		return
 	}
-	e.offset = scroll(e.offset, e.lineOf(e.focus), e.contentLines(), m.contentHeight())
+	e.roomy = m.layout.Roomy
+	line, all := e.lineOf(e.focus), e.contentLines()
+	e.offset = scroll(e.offset, line, all, m.contentHeight())
+	if s := e.at(); s.kind != stopText {
+		e.offset = scroll(e.offset, line+e.height(s)-1, all, m.contentHeight()) // a row is below its heading
+	}
 	switch {
 	case e.edit.multi:
 		_, _, w := m.place(e, e.edit.at, 0)
@@ -245,11 +256,19 @@ func (m Model) cell(e editor, i int, s string) string {
 }
 
 // tabBar is the line of the tabs, w cells wide, the active one marked.
+// When they do not fit, the others lose their numbers.
 func (m Model) tabBar(e editor, w int) string {
 	tabs := e.tabs()
 	labels := make([]string, len(tabs))
 	for t, spec := range tabs {
 		labels[t] = tabLabel(e.work, spec)
+	}
+	if !tabsFit(labels, w) {
+		for t := range tabs {
+			if tab(t) != e.tab {
+				labels[t] = tabs[t].name
+			}
+		}
 	}
 	return m.tabLine(labels, int(e.tab), e.focus == tabsStop, w)
 }
@@ -259,7 +278,7 @@ func (m Model) tabBar(e editor, w int) string {
 func tabLabel(r core.Request, spec tabSpec) string {
 	n := 0
 	if spec.count != nil {
-		n = enabledPairs(spec.count(r))
+		n = spec.count(r)
 	}
 	if n == 0 {
 		return spec.name
@@ -267,11 +286,21 @@ func tabLabel(r core.Request, spec tabSpec) string {
 	return spec.name + " (" + strconv.Itoa(n) + ")"
 }
 
-// enabledPairs counts the enabled pairs.
-func enabledPairs(ps []core.Pair) int {
-	n := 0
-	for _, p := range ps {
-		if p.Enabled {
+// tabsFit reports whether tabLine draws labels whole in w cells: at its
+// closest, after a gutter, each has a cell either side.
+func tabsFit(labels []string, w int) bool {
+	n := 1
+	for _, l := range labels {
+		n += displayWidth(l) + 2
+	}
+	return n <= w
+}
+
+// enabledRows counts the enabled rows of the table w, which has marks.
+func enabledRows(r *core.Request, w what) int {
+	g, n := gridOf(r, w), 0
+	for i := range g.rows() {
+		if g.(marks).on(i) {
 			n++
 		}
 	}
@@ -284,7 +313,10 @@ func (m Model) stopLines(e editor, i, w int) []string {
 	s := e.stops()[i]
 	out := m.stopBody(e, i, s, w)
 	if headed(s) {
-		out = append([]string{m.heading(s, w)}, out...)
+		out = append([]string{m.heading(e, s, w)}, out...)
+	}
+	if e.apart(s) {
+		out = append([]string{""}, out...)
 	}
 	return out
 }

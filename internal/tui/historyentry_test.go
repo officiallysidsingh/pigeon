@@ -224,7 +224,7 @@ func TestHistoryEntryWithoutColour(t *testing.T) {
 	f := sampleFake()
 	f.history = []core.HistoryEntry{tokenEntry()}
 	m := viewing(t, f)
-	for _, keys := range [][]string{nil, {"tab"}, {"tab", "[", "["}, {"tab", "tab", "]"}, {"tab", "enter"}} {
+	for _, keys := range [][]string{nil, {"tab"}, {"tab", "[", "[", "["}, {"tab", "tab", "]"}, {"tab", "enter"}} {
 		assert.NotContains(t, view(press(t, m, keys...)), "\x1b", "after %v", keys)
 	}
 }
