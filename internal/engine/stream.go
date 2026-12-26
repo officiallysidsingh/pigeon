@@ -182,6 +182,7 @@ func (s *session) forward() {
 			res := *ev.Done
 			res.Err = s.red.String(res.Err)
 			res = s.p.finish(s.eval, res)
+			s.e.captured.keep(s.p.from, res)
 			ev.Done = &res
 			s.e.logger().Info("stream", "ref", string(s.p.Ref), "env", s.p.Env,
 				"outcome", outcomeName(res.Outcome()), "duration", res.Duration,

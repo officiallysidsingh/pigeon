@@ -39,6 +39,8 @@ type Engine struct {
 	// NewID makes the ID of a history entry. Nil means 16 random bytes,
 	// hex encoded.
 	NewID func() string
+
+	captured captured
 }
 
 // SendOptions says what to send.
@@ -56,6 +58,7 @@ type Prepared struct {
 	Saved    core.Request
 	Resolved core.Resolved
 	Env      string
+	from     capturedFor // whose captured values it used, and adds to
 }
 
 // Prepare loads the saved request, validates it, and resolves its variables
@@ -75,6 +78,7 @@ func (e *Engine) Prepare(o SendOptions) (Prepared, error) {
 	if err != nil {
 		return p, err
 	}
+	p.from = res.from
 	p.Resolved, err = res.resolve(saved)
 	return p, err
 }
@@ -86,6 +90,7 @@ func (e *Engine) Prepare(o SendOptions) (Prepared, error) {
 type Resolver struct {
 	Scope core.Scope
 	Above []core.Auth
+	from  capturedFor
 }
 
 // Resolver reads what resolving the request at ref with the environment
@@ -109,7 +114,12 @@ func (e *Engine) resolver(ref store.Ref, env string, vars map[string]string) (Re
 	if err != nil {
 		return Resolver{}, err
 	}
-	return Resolver{Scope: core.NewScope(vars, en, col.Variables), Above: chain[1:]}, nil
+	from := capturedFor{collection: collectionOf(ref)}
+	if en != nil {
+		from.env = en.Name // env may name its file
+	}
+	scope := core.NewScope(vars, en, col.Variables).WithCaptured(e.captured.of(from))
+	return Resolver{Scope: scope, Above: chain[1:], from: from}, nil
 }
 
 // resolve resolves r with its own auth in front of the auth above it, as
@@ -166,7 +176,8 @@ func (e *Engine) environment(name string) (*core.Environment, error) {
 // method; open a stream" (see OpenStream). The text of Result.Err has every
 // secret value replaced by ***, and so do the results of the checks and
 // captures; the response itself, and the values captured, are returned as
-// received.
+// received. Later requests of the collection and environment can use the
+// values captured.
 func (e *Engine) Send(ctx context.Context, o SendOptions) (Prepared, core.Result, error) {
 	p, err := e.Prepare(o)
 	if err != nil {
@@ -181,6 +192,7 @@ func (e *Engine) Send(ctx context.Context, o SendOptions) (Prepared, core.Result
 	}
 	res.Err = core.NewRedactor(p.Resolved.Secrets).String(res.Err)
 	res = core.MaskResults(p.Resolved, core.Evaluate(p.Resolved.Request, res))
+	e.captured.keep(p.from, res)
 	e.logger().Info("sent", "ref", string(o.Ref), "env", o.Env,
 		"outcome", outcomeName(res.Outcome()), "duration", res.Duration)
 	if !o.NoHistory {
