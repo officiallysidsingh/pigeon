@@ -18,6 +18,7 @@ type Resolved struct {
 // Auth is the expanded effective auth; "inherit" counts as "none". A REST URL
 // that names no scheme gets http:// (see AssumeHTTP), so the request returned
 // holds the URL that is used, and the method as it is sent (NormalizeMethod).
+// It holds only the checks and captures that are on.
 func Resolve(r Request, effective Auth, s Scope) (Resolved, error) {
 	var c collector
 	expand := func(in string) string {
@@ -26,6 +27,7 @@ func Resolve(r Request, effective Auth, s Scope) (Resolved, error) {
 		c.secrets = appendAll(c.secrets, secrets)
 		return out
 	}
+	r.Expect, r.Capture = activeChecks(r)
 	out := mapRequest(r, expand)
 	out.Auth = mapAuth(effective, expand)
 	if len(c.missing) > 0 {
@@ -65,6 +67,7 @@ func mapRequest(r Request, f func(string) string) Request {
 	if r.GRPC != nil {
 		out.GRPC = mapGRPC(r.GRPC, f)
 	}
+	out.Expect, out.Capture = mapChecks(r.Expect, f), mapCaptures(r.Capture, f)
 	return out
 }
 

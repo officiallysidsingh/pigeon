@@ -133,6 +133,10 @@ type Request struct {
 	REST *RESTSpec `json:"rest"`
 	GRPC *GRPCSpec `json:"grpc"`
 	Auth Auth      `json:"auth"`
+	// Expect holds the checks of the response, and Capture the values kept
+	// of it.
+	Expect  []Check   `json:"expect,omitempty"`
+	Capture []Capture `json:"capture,omitempty"`
 }
 
 // Collection is the metadata of a top-level collection.
