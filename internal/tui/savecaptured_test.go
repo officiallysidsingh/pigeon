@@ -117,6 +117,41 @@ func TestSaveGoesWhereItWasSent(t *testing.T) {
 	assert.Contains(t, footer(m), `Environment "renamed", which this was sent with, is gone`)
 }
 
+// TestSaveWaitsForTheChangeRunning answers the list and the question while a
+// change is written: they stay open, and work once it has finished.
+func TestSaveWaitsForTheChangeRunning(t *testing.T) {
+	token := core.Variable{Name: "token", Value: "s3cr3t", Secret: true}
+	m, f := captured(t, nil, []core.Variable{orderID, token})
+	m = press(t, m, "s", "down")
+	m.busy = true
+	m = press(t, m, "enter")
+	require.IsType(t, valueList{}, m.dlg)
+	m.busy = false
+	m = press(t, m, "enter")
+	require.IsType(t, saveValueDialog{}, m.dlg)
+	m.busy = true
+	m = press(t, m, "y")
+	require.IsType(t, saveValueDialog{}, m.dlg)
+	assert.Empty(t, f.envs[0].Variables)
+	m.busy = false
+	press(t, m, "y")
+	assert.Equal(t, []core.Variable{token}, f.envs[0].Variables)
+}
+
+// TestSaveDialogsLetQQuitWhenSmall checks that neither dialog takes text, so
+// that q still quits in a window too small to show the list.
+func TestSaveDialogsLetQQuitWhenSmall(t *testing.T) {
+	for name, vars := range map[string][]core.Variable{
+		"list":     {orderID, {Name: "next", Value: "n"}},
+		"question": {{Name: "token", Value: "s3cr3t", Secret: true}},
+	} {
+		m, _ := captured(t, nil, vars)
+		m = press(t, m, "s")
+		require.NotNil(t, m.dlg, name)
+		assert.True(t, m.quitsWhenSmall(), name)
+	}
+}
+
 func TestSaveCapturedOfAStream(t *testing.T) {
 	s := newFakeStream()
 	f := streamFake("Count", s)

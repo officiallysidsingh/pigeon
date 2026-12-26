@@ -26,8 +26,8 @@ type capturedFor struct {
 }
 
 // keep holds what res, with its secrets masked, captured. One with a secret
-// in it is a secret itself: the request that uses it may not use that secret. One that failed leaves the value captured
-// before in place.
+// in it is a secret itself: the request that uses it may not use that secret.
+// One that failed leaves the value captured before in place.
 func (c *captured) keep(at capturedFor, res core.Result) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

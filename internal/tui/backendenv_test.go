@@ -288,6 +288,12 @@ func TestBackendForgetsCaptured(t *testing.T) {
 			}
 			return nil
 		}, "ord-1"},
+		"collection settings that failed": {func(b Backend) error {
+			if b.SaveCollection("ghost", core.Collection{Name: "api", Variables: id("hand")}) == nil {
+				return errors.New("saved a collection that is not there")
+			}
+			return nil
+		}, "ord-1"},
 		"a deletion that failed": {func(b Backend) error {
 			if b.DeleteEnvironment("none") == nil {
 				return errors.New("deleted nothing")
