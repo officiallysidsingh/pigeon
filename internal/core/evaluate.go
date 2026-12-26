@@ -16,15 +16,24 @@ const (
 	CheckNotChecked CheckState = "not_checked"
 )
 
-// CheckResult is how one check ended. Got is what was found, when there was
-// something: a text of the response as it is, a time or a size in its unit,
-// and a value at a JSON path as JSON. Reason is why the check failed. Both
-// may hold a secret of the response or of the request.
+// CheckResult is how one check ended. Check, Want and Got may hold a secret
+// of the request or of the response until they are masked.
 type CheckResult struct {
-	Check  Check      `json:"check"`
-	State  CheckState `json:"state"`
-	Got    string     `json:"got,omitempty"`
-	Reason string     `json:"reason,omitempty"`
+	Check Check      `json:"check"`
+	State CheckState `json:"state"`
+	// Want is the value expected, as JSON, when the check failed because
+	// that is of another type than the one found.
+	Want string `json:"want,omitempty"`
+	// Got is what was found, on one line: a value as JSON, so a text is in
+	// quotes, a time or a size in its unit, a gRPC status as it is, and for
+	// the conditions length and type the length and the type.
+	Got string `json:"got,omitempty"`
+	// Reason is why the check failed when Got does not say it. It repeats
+	// no value of the response.
+	Reason string `json:"reason,omitempty"`
+	// Message is the number, from 1, of the message a check of every or
+	// any message failed on; for any, that is the last.
+	Message int `json:"message,omitempty"`
 }
 
 // Evaluate checks the response res of the request r, as Resolve returned
@@ -93,7 +102,7 @@ func (p *progress) message(doc *document, n int) {
 	case WhichEvery:
 		p.decided = !pass
 		if !pass {
-			p.result.Reason = fmt.Sprintf("message %d: %s", n, p.result.Reason)
+			p.result.Message = n
 		}
 	default:
 		p.decided = true
@@ -102,16 +111,13 @@ func (p *progress) message(doc *document, n int) {
 
 // check is the result of j for what was found.
 func (j *judge) check(f found) CheckResult {
-	pass, reason := j.verdict(f)
-	r := CheckResult{Check: j.Check, State: CheckFailed, Reason: reason}
-	if pass {
+	a := j.verdict(f)
+	r := CheckResult{Check: j.Check, State: CheckFailed, Want: a.want, Got: a.got, Reason: a.reason}
+	if a.pass {
 		r.State = CheckPassed
 	}
-	if f.ok && j.problem == "" {
-		r.Got = f.text
-		if r.Got == "" {
-			r.Got = compactJSON(f.value)
-		}
+	if f.ok && j.problem == "" && a.got == "" {
+		r.Got = f.show(a.pass)
 	}
 	return r
 }
@@ -150,7 +156,7 @@ func (e *Evaluator) finishMessage(p *progress) CheckResult {
 	case p.Which == WhichLast:
 		return p.check((&document{text: e.last, name: "message"}).at(p.path))
 	case p.Which == WhichAny && !p.decided:
-		p.result.Reason = "no message passes; in the last, " + p.result.Reason
+		p.result.Message = e.messages
 	}
 	return p.result
 }
@@ -194,7 +200,7 @@ func findREST(p *progress, r *RESTResult, body *document) []found {
 	case r.Truncated:
 		return []found{{problem: "body too large to check"}}
 	case p.Where == "":
-		return []found{{value: body.text, ok: body.text != "", text: body.text}}
+		return []found{{value: body.text, ok: body.text != ""}}
 	}
 	return []found{body.at(p.path)}
 }
@@ -214,7 +220,7 @@ func named(pairs []Pair, name string) []found {
 	var out []found
 	for _, p := range pairs {
 		if strings.EqualFold(p.Name, name) {
-			out = append(out, found{value: p.Value, ok: true, text: p.Value})
+			out = append(out, found{value: p.Value, ok: true})
 		}
 	}
 	if out == nil {

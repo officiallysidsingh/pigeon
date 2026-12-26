@@ -46,20 +46,20 @@ func TestConditions(t *testing.T) {
 		value  string
 		reason string // "" passes
 	}{
-		{"$.s", eq, "shipped", ""}, {"$.s", eq, "pending", `expected "pending", got "shipped"`},
+		{"$.s", eq, "shipped", ""}, {"$.s", eq, "pending", `got "shipped"`},
 		{"$.n", eq, "5.0", ""}, {"$.num", eq, "5", `expected 5 (number), got "5" (text)`}, {"$.n", eq, `"5"`, `expected "5" (text), got 5 (number)`},
-		{"$.z", eq, "null", ""}, {"$.o", eq, `{"a":"é","b":1.0}`, ""}, {"$.id", eq, "1234567890123456788", "expected 1234567890123456788, got 1234567890123456789"},
+		{"$.z", eq, "null", ""}, {"$.o", eq, `{"a":"é","b":1.0}`, ""}, {"$.id", eq, "1234567890123456788", "got 1234567890123456789"},
 		{"$.e", eq, `""`, ""},
 		{"$.s", ne, "pending", ""}, {"$.s", ne, "shipped", `got "shipped"`},
-		{"$.s", has, "hip", ""}, {"$.s", has, "x", `"shipped" does not contain it`}, {"$.l", has, "a", ""}, {"$.l", has, `{"k":1}`, ""},
-		{"$.l", has, `"1"`, `[1,"a",{"k":1}] does not contain it`}, {"$.n", has, "5", "contains works on text and lists, got 5 (number)"},
-		{"$.s", re, "^sh.*d$", ""}, {"$.s", re, "[0-9]", `"shipped" does not match`}, {"$.n", re, "5", "matches works on text, got 5 (number)"},
+		{"$.s", has, "hip", ""}, {"$.s", has, "x", `got "shipped"`}, {"$.l", has, "a", ""}, {"$.l", has, `{"k":1}`, ""},
+		{"$.l", has, `"1"`, `got [1,"a",{"k":1}]`}, {"$.n", has, "5", "contains works on text and lists, got 5"},
+		{"$.s", re, "^sh.*d$", ""}, {"$.s", re, "[0-9]", `got "shipped"`}, {"$.n", re, "5", "matches works on text, got 5"},
 		{"$.z", yes, "", ""}, {"$.none", yes, "", "nothing found"}, {"$.none", no, "", ""}, {"$.z", no, "", "got null"},
 		{"$.s", of, `["a","shipped"]`, ""}, {"$.s", of, `["a"]`, `got "shipped"`},
 		{"$.n", lt, "6", ""}, {"$.n", lt, "5", "got 5"}, {"$.n", gt, "4.9", ""}, {"$.n", gt, "5", "got 5"},
-		{"$.num", lt, "6", `less than works on numbers, got "5" (text)`}, {"$.t", gt, "6", "greater than works on numbers, got true (boolean)"},
-		{"$.l", length, "3", ""}, {"$.o.a", length, "1", ""}, {"$.o", length, "2", ""}, {"$.l", length, "4", "the length is 3"},
-		{"$.n", length, "1", "length works on text, lists and objects, got 5 (number)"},
+		{"$.num", lt, "6", `less than works on numbers, got "5"`}, {"$.t", gt, "6", "greater than works on numbers, got true"},
+		{"$.l", length, "3", ""}, {"$.o.a", length, "1", ""}, {"$.o", length, "2", ""}, {"$.l", length, "4", "got 3"},
+		{"$.n", length, "1", "length works on text, lists and objects, got 5"},
 		{"$.s", typ, "string", ""}, {"$.n", typ, "number", ""}, {"$.t", typ, "boolean", ""}, {"$.o", typ, "object", ""}, {"$.l", typ, "array", ""},
 		{"$.z", typ, "null", ""}, {"$.z", typ, "string", "got null"}, {"$.n", typ, "string", "got number"},
 		{"$.l[*]", length, "3", ""},
@@ -67,7 +67,7 @@ func TestConditions(t *testing.T) {
 	for _, c := range cases {
 		got := one(t, check(core.SubjectBody, c.path, c.cond, c.value), restResult(doc))
 		name := fmt.Sprintf("%s %s %s", c.path, c.cond, c.value)
-		require.Equal(t, c.reason, got.Reason, name)
+		require.Equal(t, c.reason, got.Explain(), name)
 		require.Equal(t, c.reason == "", got.State == core.CheckPassed, name)
 	}
 	for _, c := range []core.Condition{eq, ne, has, re, yes, of, lt, gt, length, typ} {
@@ -78,7 +78,40 @@ func TestConditions(t *testing.T) {
 		}
 		got := one(t, check(core.SubjectBody, "$.none", c, v), restResult(doc))
 		require.Equal(t, core.CheckFailed, got.State, c)
-		require.Equal(t, "nothing found", got.Reason, c)
+		require.Equal(t, "nothing found", got.Explain(), c)
+	}
+}
+
+func TestReasonHoldsNoValue(t *testing.T) {
+	for _, c := range []core.Condition{core.CondEquals, core.CondContains, core.CondMatches, core.CondNotExists, core.CondOneOf, core.CondLessThan, core.CondType, core.CondLength} {
+		value := map[core.Condition]string{core.CondOneOf: `["wanted"]`, core.CondLessThan: "1", core.CondLength: "1", core.CondType: "null"}[c]
+		if value == "" {
+			value = "wanted"
+		}
+		got := one(t, check(core.SubjectBody, "$.s", c, value), restResult(doc))
+		require.Equal(t, core.CheckFailed, got.State, c)
+		require.NotContains(t, got.Reason, "shipped", c)
+		require.NotContains(t, got.Reason, "wanted", c)
+	}
+}
+
+func TestExplainIsOneLine(t *testing.T) {
+	got := one(t, check(core.SubjectBody, "", core.CondEquals, "x"), restResult("a\nb\u009b\u202e"))
+	require.Equal(t, `got "a\nb\u009b\u202e"`, got.Explain())
+	require.Equal(t, `body $.a equals a\u000ab`, check(core.SubjectBody, "$.a", core.CondEquals, "a\nb").String())
+}
+
+func TestCheckString(t *testing.T) {
+	last := onMessage(core.WhichLast, core.CondNotExists, "ignored")
+	for want, c := range map[string]core.Check{
+		"status equals 201": check(core.SubjectStatus, "", core.CondEquals, "201"), "header X-A does not equal 1": check(core.SubjectHeader, "X-A", core.CondNotEquals, "1"),
+		"trailer t exists": check(core.SubjectTrailer, "t", core.CondExists, ""), "body contains x": check(core.SubjectBody, "", core.CondContains, "x"),
+		"time less than 500ms": check(core.SubjectDuration, "", core.CondLessThan, "500ms"), "size one of [1,2]": check(core.SubjectSize, "", core.CondOneOf, "[1,2]"),
+		"message count equals 3": check(core.SubjectMessages, "", core.CondEquals, "3"), "last message $.n does not exist": last,
+		"first message $.n equals 1": onMessage("", core.CondEquals, "1"), "every message $.n equals 1": onMessage("every", core.CondEquals, "1"),
+		"body $.a equals": check(core.SubjectBody, "$.a", core.CondEquals, ""),
+	} {
+		require.Equal(t, want, c.String())
 	}
 }
 
@@ -90,16 +123,16 @@ func TestSubjects(t *testing.T) {
 		reason string
 	}{
 		{rest, check(core.SubjectStatus, "", core.CondEquals, "201"), ""},
-		{rest, check(core.SubjectStatus, "", core.CondEquals, "200"), "expected 200, got 201"},
+		{rest, check(core.SubjectStatus, "", core.CondEquals, "200"), "got 201"},
 		{rest, check(core.SubjectStatus, "", core.CondOneOf, "[200,201]"), ""},
 		{grpc, check(core.SubjectStatus, "", core.CondEquals, "NOT_FOUND"), ""},
 		{rest, check(core.SubjectHeader, "content-type", core.CondContains, "html"), ""},
 		{rest, check(core.SubjectHeader, "X-N", core.CondEquals, "6"), ""},
-		{rest, check(core.SubjectHeader, "X-N", core.CondEquals, "7"), `expected "7", got "5"`},
+		{rest, check(core.SubjectHeader, "X-N", core.CondEquals, "7"), `got "5"`},
 		{rest, check(core.SubjectHeader, "X-N", core.CondNotExists, ""), `got "5"`},
 		{rest, check(core.SubjectHeader, "X-None", core.CondNotExists, ""), ""},
 		{rest, check(core.SubjectHeader, "X-N", core.CondOneOf, "[6]"), ""},
-		{rest, check(core.SubjectHeader, "X-N", core.CondLessThan, "9"), `less than works on numbers, got "5" (text)`},
+		{rest, check(core.SubjectHeader, "X-N", core.CondLessThan, "9"), `less than works on numbers, got "5"`},
 		{grpc, check(core.SubjectHeader, "H", core.CondEquals, "1"), ""},
 		{grpc, check(core.SubjectTrailer, "TR", core.CondEquals, "x"), ""},
 		{rest, check(core.SubjectBody, "", core.CondContains, `"s":"shipped"`), ""},
@@ -110,20 +143,20 @@ func TestSubjects(t *testing.T) {
 		{rest, check(core.SubjectDuration, "", core.CondLessThan, "500ms"), ""},
 		{rest, check(core.SubjectDuration, "", core.CondLessThan, "48ms"), "got 48.3ms"},
 		{rest, check(core.SubjectSize, "", core.CondGreaterThan, "2KiB"), ""},
-		{rest, check(core.SubjectSize, "", core.CondEquals, "2KiB"), "expected 2KiB, got 2049 B"},
+		{rest, check(core.SubjectSize, "", core.CondEquals, "2KiB"), "got 2049 B"},
 		{rest, check(core.SubjectSize, "", core.CondOneOf, "[1,2049]"), ""},
 		{grpc, check(core.SubjectMessage, "$.a", core.CondEquals, "1"), ""},
 		{grpc, check(core.SubjectMessages, "", core.CondEquals, "1"), ""},
 	}
 	for _, c := range cases {
 		got := one(t, c.check, c.res)
-		require.Equal(t, c.reason, got.Reason, c.check)
+		require.Equal(t, c.reason, got.Explain(), c.check)
 		require.Equal(t, c.reason == "", got.State == core.CheckPassed, c.check)
 	}
 	require.Equal(t, "48ms", one(t, check(core.SubjectDuration, "", core.CondLessThan, "1s"), rest).Got)
 	require.Equal(t, "2.0 KiB", one(t, check(core.SubjectSize, "", core.CondLessThan, "1MiB"), rest).Got)
 	require.Equal(t, `"shipped"`, one(t, check(core.SubjectBody, "$.s", core.CondExists, ""), rest).Got)
-	require.Equal(t, "text/html", one(t, check(core.SubjectHeader, "content-type", core.CondExists, ""), rest).Got)
+	require.Equal(t, `"text/html"`, one(t, check(core.SubjectHeader, "content-type", core.CondExists, ""), rest).Got)
 }
 
 func TestAVariableIsComparedAsText(t *testing.T) {
@@ -221,7 +254,7 @@ func TestStreamChecks(t *testing.T) {
 		{none, check(core.SubjectMessages, "", core.CondEquals, "0"), ""},
 		{single, onMessage("", core.CondEquals, "1"), ""}, {single, onMessage("last", core.CondEquals, "1"), ""},
 		{single, onMessage("any", core.CondEquals, "1"), ""}, {single, onMessage("every", core.CondEquals, "1"), ""},
-		{three, onMessage("first", core.CondEquals, "1"), ""}, {three, onMessage("first", core.CondEquals, "2"), "expected 2, got 1"},
+		{three, onMessage("first", core.CondEquals, "1"), ""}, {three, onMessage("first", core.CondEquals, "2"), "got 1"},
 		{three, onMessage("last", core.CondNotExists, ""), ""}, {three, onMessage("last", core.CondEquals, "1"), "nothing found"},
 		{three, onMessage("any", core.CondEquals, "2"), ""}, {three, onMessage("any", core.CondEquals, "9"), "no message passes; in the last, nothing found"},
 		{three, onMessage("every", core.CondLessThan, "2"), "message 2: got 2"}, {three, onMessage("every", core.CondExists, ""), "message 3: nothing found"},
@@ -230,7 +263,7 @@ func TestStreamChecks(t *testing.T) {
 	}
 	for _, c := range cases {
 		got := one(t, c.check, grpcResult(c.messages...))
-		require.Equal(t, c.reason, got.Reason, "%v %v", c.messages, c.check)
+		require.Equal(t, c.reason, got.Explain(), "%v %v", c.messages, c.check)
 		require.Equal(t, c.reason == "", got.State == core.CheckPassed)
 	}
 }

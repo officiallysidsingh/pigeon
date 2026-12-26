@@ -27,8 +27,8 @@ func FuzzEvaluate(f *testing.F) {
 			if got.State == core.CheckPassed && k.Problem(res.Kind) != "" {
 				t.Fatalf("%v passed with the problem %q", k, k.Problem(res.Kind))
 			}
-			if (got.State == core.CheckPassed) != (got.Reason == "") {
-				t.Fatalf("%v: %s with the reason %q", k, got.State, got.Reason)
+			if (got.State == core.CheckPassed) != (got.Explain() == "") {
+				t.Fatalf("%v: %s with the reason %q", k, got.State, got.Explain())
 			}
 		}
 	})
