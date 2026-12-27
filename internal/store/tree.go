@@ -2,6 +2,7 @@ package store
 
 import (
 	"os"
+	"slices"
 	"sort"
 	"strings"
 
@@ -94,7 +95,7 @@ func (s *Store) children(ref Ref, order []string) (nodes []Node, absent []string
 	}
 	sortNodes(folders)
 	sortNodes(requests)
-	nodes = append(folders, requests...)
+	nodes = slices.Concat(folders, requests)
 	return nodes, sortByOrder(nodes, order), nil
 }
 

@@ -183,6 +183,15 @@ func (s *Store) renamer(ref Ref, name string) (func(Ref) error, error) {
 	return func(to Ref) error { return s.SaveFolder(to, f) }, err
 }
 
+// pathOf is where the collection or folder, or else the request, at ref lives
+// on disk.
+func (s *Store) pathOf(ref Ref, isDir bool) string {
+	if isDir {
+		return s.dirPath(ref)
+	}
+	return s.filePath(ref)
+}
+
 // Move puts a request or folder under newParent, a collection or folder, and
 // returns its new reference. It keeps its file name, or gets it with -2, -3
 // and so on when another name has it there; a name that is taken there is
@@ -210,11 +219,7 @@ func (s *Store) Move(ref, newParent Ref) (Ref, error) {
 		return "", err
 	}
 	dest := newParent.join(s.freeBase(newParent, ref.base(), ""))
-	to := s.dirPath(dest)
-	if !isDir {
-		to = s.filePath(dest)
-	}
-	if err := os.Rename(from, to); err != nil {
+	if err := os.Rename(from, s.pathOf(dest, isDir)); err != nil {
 		return "", err
 	}
 	return dest, s.follow(ref.parent(), dest, removed(ref.base()))
