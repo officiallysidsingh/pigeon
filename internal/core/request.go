@@ -144,12 +144,17 @@ type Collection struct {
 	Name, Description string
 	Auth              Auth
 	Variables         []Variable
+	// Order lists the requests and folders directly inside by file name,
+	// without .yaml, in running order. Those it leaves out come after.
+	Order []string
 }
 
 // Folder is the metadata of a folder inside a collection.
 type Folder struct {
 	Name, Description string
 	Auth              Auth
+	// Order is as in Collection.
+	Order []string
 }
 
 // NewREST returns a GET request with a 30 second timeout, redirects followed,

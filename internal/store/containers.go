@@ -78,7 +78,7 @@ func (s *Store) LoadCollection(ref Ref) (core.Collection, error) {
 		return core.Collection{}, &FileError{Path: dir, Err: ErrNotFound}
 	}
 	var f collectionFile
-	err := readYAML(filepath.Join(dir, collectionMeta), &f)
+	err := readMeta(dir, collectionMeta, &f, &f.Order)
 	if errors.Is(err, ErrNotFound) {
 		return core.Collection{Name: ref.base(), Auth: inherit()}, nil
 	}
@@ -107,7 +107,7 @@ func (s *Store) LoadFolder(ref Ref) (core.Folder, error) {
 		return core.Folder{}, &FileError{Path: dir, Err: ErrNotFound}
 	}
 	var f folderFile
-	err := readYAML(filepath.Join(dir, folderMeta), &f)
+	err := readMeta(dir, folderMeta, &f, &f.Order)
 	if errors.Is(err, ErrNotFound) {
 		return core.Folder{Name: ref.base(), Auth: inherit()}, nil
 	}

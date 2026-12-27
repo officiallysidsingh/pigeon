@@ -553,6 +553,8 @@ func TestEveryMethodValidatesRefs(t *testing.T) {
 		_, err = s.LoadFolder(ref)
 		require.ErrorIs(t, err, store.ErrInvalidRef, name)
 		require.ErrorIs(t, s.SaveFolder(ref, core.Folder{}), store.ErrInvalidRef, name)
+		_, err = s.Shift(ref, 1)
+		require.ErrorIs(t, err, store.ErrInvalidRef, name)
 		_, err = s.AuthChain(ref)
 		require.ErrorIs(t, err, store.ErrInvalidRef, name)
 	}
