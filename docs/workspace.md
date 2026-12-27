@@ -28,10 +28,10 @@ when they are missing. `pigeon version` does not open the workspace.
     2026-11-29.jsonl           one day of sent requests
   collections/
     orders-api/
-      collection.yaml          name, description, auth, variables
+      collection.yaml          name, description, auth, variables, order
       create-order.yaml        a request
       admin/                   a folder; folders nest
-        folder.yaml            name, description, auth
+        folder.yaml            name, description, auth, order
         cancel-order.yaml
 ```
 
@@ -360,6 +360,7 @@ auth:
 variables:
   - {name: base_url, value: 'https://api.example.com'}
   - {name: token, value: abc123, secret: true}
+order: [create-order, admin]
 ```
 
 ```yaml
@@ -378,10 +379,35 @@ auth:
 | `description` | both | Markdown text, shown in the interface. | empty |
 | `auth` | both | See [auth](#auth). | `type: inherit` |
 | `variables` | collection only | A list of `{name, value, secret}`. `secret` is optional. | none |
+| `order` | both | See [the running order](#the-running-order). | none |
 
 A collection's variables are the lowest level of the
 [lookup order](#variables). A name that appears twice in a collection takes
 its first value.
+
+### The running order
+
+`order` lists the requests and folders directly inside, by their file names
+without `.yaml`, in the order they belong in. Requests and folders can be
+mixed, so that a request to log in comes before a folder that needs it:
+`order: [login, orders]`. The interface's sidebar and `pigeon list` follow it.
+
+- What the list leaves out comes after what it names: folders first, then
+  requests, each by name. Without a list everything is in that order.
+- A name that is not there is passed over, and `pigeon list` reports it. A name
+  given twice is an error in the file.
+- Collections have no order: they are listed by name.
+- Moving an item in the sidebar (`J` and `K`) writes the names of everything
+  beside it, and creates `folder.yaml` when the folder has none. The whole file
+  is written again, as when its settings are saved, so comments typed into it
+  are lost.
+- Where there is a list, pigeon keeps it right: a renamed item keeps its place,
+  a duplicate follows the original when that is listed, and an item moved
+  elsewhere or deleted is taken out. An item that is new in a place is not
+  added, so it comes after what is listed. Files changed by hand or by another
+  program are not followed.
+- pigeon v0.3.0 and older do not know the field. They show a collection or
+  folder that has it as broken and cannot send its requests.
 
 ## Environment files
 

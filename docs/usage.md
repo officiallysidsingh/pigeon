@@ -84,7 +84,7 @@ directory that does not exist is created.
   `env: <name> (ctrl+e)`, or `env: none (ctrl+e)` (see
   [environments and variables](#environments-and-variables)).
 - **Collections**, on the left, is the workspace tree: collections, then
-  their folders and requests (`H` shows the [history](#history) there
+  their folders and requests in their running order (`H` shows the [history](#history) there
   instead). `▾` marks an open collection or folder and `▸` a closed one;
   requests show their method, or `gRPC`. The selected row starts with `>`. A
   file that cannot be read is marked `!`, and selecting it shows the problem
@@ -186,6 +186,14 @@ stands on, and the selection is never on a cue. The history shows the same.
   or folder, `enter` moves, `esc` cancels. The one the item is in now comes
   first, marked `(current)`, and is the one chosen to start with: `enter`
   on it closes the dialog and changes nothing. Collections cannot be moved.
+- **Reorder** (`J` and `K`, or `shift+down` and `shift+up`): moves the selected
+  request or folder down or up among those beside it. The order is saved in the
+  file of the collection or folder that holds them; see
+  [the running order](workspace.md#the-running-order). At either end the bottom
+  line says `Already last here` or `Already first here`. It does not leave its
+  folder: that is `m`. While a filter hides rows it says
+  `Clear the filter first (esc)`, and on a collection
+  `Collections are in alphabetical order`.
 - **Delete** (`d`): the question says what the item is and names it, as
   `Delete request "Get order"? This cannot be undone.`, shortening a very
   long name with `…`; the last line reads `y delete   n cancel`. `y` deletes;
@@ -229,7 +237,9 @@ to be changed. Spaces before and after a name are not part of it. How a name bec
 After a change, the item created, renamed, moved or copied is selected: the
 folders above it are expanded, and a filter that would hide it is cleared.
 Renaming or moving a folder keeps the request inside it open, and collapsed
-folders stay collapsed.
+folders stay collapsed. When a change is made but the running order cannot be
+saved after it, the change stays and the bottom line says so:
+`Renamed, but the order could not be saved: ` and why.
 
 While a gRPC stream is open, opening or creating another request, renaming,
 moving or deleting the open request (or a folder or collection holding it)
@@ -1288,6 +1298,8 @@ Keys of the collections tree.
 | `r` | sidebar | rename |
 | `c` | sidebar | duplicate |
 | `m` | sidebar | move (pick a destination folder) |
+| `J` / `shift+down` | sidebar | move the item down in the running order |
+| `K` / `shift+up` | sidebar | move the item up in the running order |
 | `d` | sidebar | delete, after a confirmation naming the item |
 | `e` | sidebar | edit the settings of the collection or folder |
 | `H` | sidebar | show the history |
@@ -1947,11 +1959,14 @@ In all of these a secret value is `***`, and a captured secret has
 ### pigeon list
 
 Prints the reference of every request, one per line, collection by
-collection, folders before requests. A file that cannot be read is not
+collection, each in its [running order](workspace.md#the-running-order), or
+folders before requests when it has none. A file that cannot be read is not
 printed; it is reported on standard error by its path below the workspace,
 with the line when the problem has one, as in
 `pigeon: collections/api/bad.yaml, line 5: unknown field "metod"`, and the
-exit code is still 0.
+exit code is still 0. A name in a running order that is not there is reported
+in the same way:
+`pigeon: collections/api/collection.yaml: order names "logn", which is not there`.
 
 ```
 $ pigeon list
