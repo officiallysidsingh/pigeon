@@ -442,6 +442,29 @@ func TestList(t *testing.T) {
 	require.Empty(t, h.err.String())
 }
 
+func TestListFollowsTheOrder(t *testing.T) {
+	h := newHarness(t)
+	h.addRequest("alpha", "https://x/")
+	folder, err := h.st.CreateFolder("demo", "admin")
+	require.NoError(t, err)
+	_, err = h.st.CreateRequest(folder, core.NewREST("cancel"))
+	require.NoError(t, err)
+	c, err := h.st.LoadCollection("demo")
+	require.NoError(t, err)
+	c.Order = []string{"get", "admin", "logn"}
+	require.NoError(t, h.st.SaveCollection("demo", c))
+	f, err := h.st.LoadFolder(folder)
+	require.NoError(t, err)
+	f.Order = []string{"x\ty"}
+	require.NoError(t, h.st.SaveFolder(folder, f))
+
+	require.Equal(t, cli.ExitOK, h.run("list"))
+	require.Equal(t, "demo/get\ndemo/admin/cancel\ndemo/alpha\n", h.out.String())
+	require.Equal(t, `pigeon: collections/demo/collection.yaml: order names "logn", which is not there
+pigeon: collections/demo/admin/folder.yaml: order names "x\ty", which is not there
+`, h.err.String())
+}
+
 func TestListTreeError(t *testing.T) {
 	h := newHarness(t)
 	require.NoError(t, os.RemoveAll(filepath.Join(h.root, "collections")))

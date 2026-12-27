@@ -60,6 +60,8 @@ const (
 	actRename      = "rename"
 	actCopy        = "duplicate"
 	actMove        = "move (pick a destination folder)"
+	actShiftDown   = "move the item down in the running order"
+	actShiftUp     = "move the item up in the running order"
 	actDelete      = "delete, after a confirmation naming the item"
 	actRowUp       = "move to the row above; to the tab bar from the first row, and on to the first line"
 	actRowDown     = "move to the row below; to the tab bar from the first line"
@@ -158,6 +160,8 @@ var Keys = []KeyBinding{
 	{Keys: []string{"r"}, Pane: paneSidebar, Action: actRename, Hint: "rename", Rank: 70, When: onItem},
 	{Keys: []string{"c"}, Pane: paneSidebar, Action: actCopy, Hint: "duplicate", Rank: 71, When: onRequest},
 	{Keys: []string{"m"}, Pane: paneSidebar, Action: actMove, Hint: "move", Rank: 72, When: onMovable},
+	{Keys: []string{"J", "shift+down"}, Pane: paneSidebar, Action: actShiftDown, Hint: "reorder", HintKeys: "J/K", Rank: 74, When: canReorder},
+	{Keys: []string{"K", "shift+up"}, Pane: paneSidebar, Action: actShiftUp},
 	{Keys: []string{"d"}, Pane: paneSidebar, Action: actDelete, Hint: "delete", Rank: 73, When: onItem},
 	{Keys: []string{"e"}, Pane: paneSidebar, Action: actSettings, Hint: "settings", Rank: 25, When: onContainer},
 	{Keys: []string{"H"}, Pane: paneSidebar, Action: actHistory, Hint: "history", Rank: 24, When: treeShown},
@@ -241,6 +245,8 @@ var actions = map[string]handler{
 	actCopy:        Model.duplicate,
 	actMove:        Model.move,
 	actDelete:      Model.remove,
+	actShiftDown:   func(m Model) (Model, tea.Cmd) { return m.reorder(1) },
+	actShiftUp:     func(m Model) (Model, tea.Cmd) { return m.reorder(-1) },
 	actRowUp:       func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.move(-1) }) },
 	actRowDown:     func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.move(1) }) },
 	actTabPrev:     func(m Model) (Model, tea.Cmd) { return m.withEditor(func(e editor) editor { return e.turn(-1) }) },
@@ -339,7 +345,7 @@ func bindingsFor(p Pane) []KeyBinding {
 // changes are the actions that change the workspace, or open a dialog
 // that does. Only one change runs at a time.
 var changes = map[string]bool{actNew: true, actFolder: true, actRename: true, actCopy: true, actMove: true, actDelete: true,
-	actSend: true, actHistReopen: true, actEntryReopen: true, actRespReopen: true, actSaveValue: true}
+	actShiftDown: true, actShiftUp: true, actSend: true, actHistReopen: true, actEntryReopen: true, actRespReopen: true, actSaveValue: true}
 
 // lookup finds the action key k does while p has focus: the pane's own
 // row for it, or else the row that works anywhere.

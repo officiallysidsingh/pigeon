@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -310,6 +311,20 @@ func (f *fakeBackend) Duplicate(ref store.Ref) (store.Ref, error) {
 		r.Name = f.dupName(r.Name)
 	}
 	return f.createRequest(store.Ref(path.Dir(string(ref))), r)
+}
+
+func (f *fakeBackend) Shift(ref store.Ref, by int) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.called("Shift", string(ref), strconv.Itoa(by)); err != nil {
+		return false, err
+	}
+	s, i := find(&f.nodes, ref)
+	if j := i + by; j < 0 || j >= len(*s) {
+		return false, nil
+	}
+	(*s)[i], (*s)[i+by] = (*s)[i+by], (*s)[i]
+	return true, nil
 }
 
 func (f *fakeBackend) Delete(ref store.Ref) error {

@@ -15,6 +15,8 @@ type settingsValues struct {
 	desc string
 	auth core.Auth
 	vars []core.Variable
+	// order is the running order, which is kept as it was loaded.
+	order []string
 }
 
 // settingsLoadedMsg carries the settings dialog number gen loaded: the
@@ -107,12 +109,12 @@ func loadSettings(b Backend, st styles, d settingsDialog) tea.Cmd {
 		msg := settingsLoadedMsg{gen: d.gen}
 		if d.folder {
 			f, err := b.LoadFolder(d.ref)
-			msg.name, msg.values, msg.err = f.Name, settingsValues{desc: f.Description, auth: f.Auth}, err
+			msg.name, msg.values, msg.err = f.Name, settingsValues{desc: f.Description, auth: f.Auth, order: f.Order}, err
 			src, srcErr := b.AuthSource(d.ref)
 			msg.src = source{loaded: true, src: src, err: srcErr}
 		} else {
 			c, err := b.LoadCollection(d.ref)
-			msg.name, msg.values, msg.err = c.Name, settingsValues{desc: c.Description, auth: c.Auth, vars: c.Variables}, err
+			msg.name, msg.values, msg.err = c.Name, settingsValues{desc: c.Description, auth: c.Auth, vars: c.Variables, order: c.Order}, err
 		}
 		msg.lines = renderDescription(st, msg.values.desc, d.cw-1)
 		return msg
@@ -138,7 +140,7 @@ func (m Model) gotSettingsLoaded(msg settingsLoadedMsg) Model {
 
 // values are the settings as edited.
 func (d settingsDialog) values() settingsValues {
-	return settingsValues{desc: d.desc, auth: d.auth, vars: cloneList(d.table.vars)}
+	return settingsValues{desc: d.desc, auth: d.auth, vars: cloneList(d.table.vars), order: d.saved.order}
 }
 
 // modified reports whether the settings have changes not saved.
@@ -181,9 +183,9 @@ func (d settingsDialog) save(m Model) (Model, tea.Cmd) {
 	return m.keepDialog(d), func() tea.Msg {
 		var err error
 		if folder {
-			err = b.SaveFolder(ref, core.Folder{Name: name, Description: v.desc, Auth: v.auth})
+			err = b.SaveFolder(ref, core.Folder{Name: name, Description: v.desc, Auth: v.auth, Order: v.order})
 		} else {
-			err = b.SaveCollection(ref, core.Collection{Name: name, Description: v.desc, Auth: v.auth, Variables: v.vars})
+			err = b.SaveCollection(ref, core.Collection{Name: name, Description: v.desc, Auth: v.auth, Variables: v.vars, Order: v.order})
 		}
 		if err != nil {
 			return settingsSavedMsg{gen: gen, name: name, err: err}

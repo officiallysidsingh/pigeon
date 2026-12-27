@@ -17,7 +17,7 @@ writes see [the workspace](workspace.md).
 | `internal/tui` | The terminal interface, built on Bubble Tea v2, Bubbles v2, Lip Gloss v2 and Glamour v2. It reaches the workspace and the network only through its `Backend` interface. |
 | `internal/engine` | The one send path both front ends share: load a saved request, validate it, resolve variables and auth, send it, evaluate its checks and captures, record it in the history. It also opens streams and caches gRPC discovery. |
 | `internal/core` | The model and its rules, with no I/O: requests, collections, environments, results, validation, variable expansion, auth, checks of a response, redaction and history entries. |
-| `internal/store` | The workspace on disk: the YAML files, references, the tree, environments, `config.yaml` and the history files, which it appends to and removes entries from under one lock. |
+| `internal/store` | The workspace on disk: the YAML files, references, the tree and its running order, environments, `config.yaml` and the history files, which it appends to and removes entries from under one lock. |
 | `internal/rest` | Sends a resolved REST request over HTTP, and makes response bodies safe and readable to show. |
 | `internal/rpc` | Talks to gRPC servers with no generated code: discovery by reflection or from `.proto` files, unary calls and streams. |
 | `internal/rpc/rpctest` | A test gRPC server (`EchoService`) the gRPC tests run in memory, with its generated code in `testpb`. |

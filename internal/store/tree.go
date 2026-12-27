@@ -2,6 +2,7 @@ package store
 
 import (
 	"os"
+	"slices"
 	"sort"
 	"strings"
 
@@ -28,6 +29,9 @@ type Node struct {
 	Label    string    // requests only: the HTTP method, or "gRPC"
 	Err      error
 	Children []Node
+	// Absent lists the names in the running order of a collection or folder
+	// that nothing in it has.
+	Absent []string
 }
 
 // Tree returns every collection with its folders and requests. Broken files
@@ -51,30 +55,32 @@ func (s *Store) Tree() ([]Node, error) {
 // dirNode builds the node for a collection or folder and everything below it.
 func (s *Store) dirNode(ref Ref, typ NodeType) Node {
 	n := Node{Ref: ref, Type: typ}
+	var order []string
 	if typ == NodeCollection {
 		c, err := s.LoadCollection(ref)
-		n.Name, n.Err = c.Name, err
+		n.Name, n.Err, order = c.Name, err, c.Order
 	} else {
 		f, err := s.LoadFolder(ref)
-		n.Name, n.Err = f.Name, err
+		n.Name, n.Err, order = f.Name, err, f.Order
 	}
 	if n.Err != nil {
 		n.Name = ref.base()
 	}
 	var err error
-	if n.Children, err = s.children(ref); err != nil && n.Err == nil {
+	if n.Children, n.Absent, err = s.children(ref, order); err != nil && n.Err == nil {
 		n.Err = err
 	}
 	return n
 }
 
 // children lists the folders and requests directly inside a directory:
-// folders first, then requests, each sorted by name.
-func (s *Store) children(ref Ref) ([]Node, error) {
+// those in order first, as it has them, then folders, then requests, each
+// sorted by name. It also returns the names in order that are not there.
+func (s *Store) children(ref Ref, order []string) (nodes []Node, absent []string, err error) {
 	dir := s.dirPath(ref)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return nil, &FileError{Path: dir, Err: err}
+		return nil, nil, &FileError{Path: dir, Err: err}
 	}
 	var folders, requests []Node
 	for _, e := range entries {
@@ -89,7 +95,8 @@ func (s *Store) children(ref Ref) ([]Node, error) {
 	}
 	sortNodes(folders)
 	sortNodes(requests)
-	return append(folders, requests...), nil
+	nodes = slices.Concat(folders, requests)
+	return nodes, sortByOrder(nodes, order), nil
 }
 
 func isRequestFile(name string) bool {

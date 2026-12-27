@@ -18,13 +18,13 @@
 │         │   r                       rename                                            │          │
 │         │   c                       duplicate                                         │          │
 │         │   m                       move (pick a destination folder)                  │          │
+│         │   J / shift+down          move the item down in the running order           │          │
+│         │   K / shift+up            move the item up in the running order             │          │
 │         │   d                       delete, after a confirmation naming the item      │          │
 │         │   e                       edit the settings of the collection or folder     │          │
 │         │   H                       show the history                                  │          │
 │         │                                                                             │          │
 │         │ History                                                                     │          │
-│         │   up / k                  select the newer entry                            │          │
-│         │   down / j                select the older entry                            │          │
 │         │ ↓ more   ↑/↓ scroll · esc, q or ? close                                     │          │
 └─────────└─────────────────────────────────────────────────────────────────────────────┘──────────┘
  ↑/↓ scroll  esc, q or ? close                                                                      

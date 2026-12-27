@@ -124,6 +124,7 @@ type collectionFile struct {
 	Description string         `yaml:"description,omitempty"`
 	Auth        *fileAuth      `yaml:"auth,omitempty"`
 	Variables   []fileVariable `yaml:"variables,omitempty"`
+	Order       []string       `yaml:"order,omitempty,flow"`
 }
 
 type folderFile struct {
@@ -131,6 +132,7 @@ type folderFile struct {
 	Name        string    `yaml:"name"`
 	Description string    `yaml:"description,omitempty"`
 	Auth        *fileAuth `yaml:"auth,omitempty"`
+	Order       []string  `yaml:"order,omitempty,flow"`
 }
 
 type configFile struct {
@@ -323,20 +325,20 @@ func collectionToFile(c core.Collection) *collectionFile {
 	return &collectionFile{Version: fileVersion, Name: c.Name, Description: c.Description,
 		Auth: authToFile(c.Auth), Variables: mapSlice(c.Variables, func(v core.Variable) fileVariable {
 			return fileVariable(v)
-		})}
+		}), Order: c.Order}
 }
 
 func collectionFromFile(f *collectionFile) core.Collection {
-	return core.Collection{Name: f.Name, Description: f.Description, Auth: authFromFile(f.Auth),
+	return core.Collection{Name: f.Name, Description: f.Description, Auth: authFromFile(f.Auth), Order: f.Order,
 		Variables: mapSlice(f.Variables, func(v fileVariable) core.Variable { return core.Variable(v) })}
 }
 
 func folderToFile(f core.Folder) *folderFile {
-	return &folderFile{Version: fileVersion, Name: f.Name, Description: f.Description, Auth: authToFile(f.Auth)}
+	return &folderFile{Version: fileVersion, Name: f.Name, Description: f.Description, Auth: authToFile(f.Auth), Order: f.Order}
 }
 
 func folderFromFile(f *folderFile) core.Folder {
-	return core.Folder{Name: f.Name, Description: f.Description, Auth: authFromFile(f.Auth)}
+	return core.Folder{Name: f.Name, Description: f.Description, Auth: authFromFile(f.Auth), Order: f.Order}
 }
 
 type environmentFile struct {
