@@ -270,6 +270,9 @@ type changeSpec struct {
 	target store.Ref
 	// removes is what the change deletes.
 	removes store.Ref
+	// did says in one word what the change does, for when it was made but
+	// the running order could not follow it.
+	did string
 	// copies marks a copy of target, which leaves target and its stream
 	// alone.
 	copies bool
@@ -288,17 +291,24 @@ type changeSpec struct {
 }
 
 // change runs c, then reads the tree again, as tree number gen. A failure
-// changes nothing and is shown in the footer.
+// changes nothing and is shown in the footer, but for one of the running
+// order alone: the change was made, and the footer says what was not.
 func change(b Backend, c changeSpec, gen int) tea.Cmd {
 	return func() tea.Msg {
 		ref, err := c.run()
-		if err != nil {
+		var kept *store.OrderKeptError
+		if errors.As(err, &kept) {
+			ref = kept.Ref
+		} else if err != nil {
 			return errMsg{err: err, change: true, retry: c.retry}
 		}
 		t := reload(b, ref, c.open, gen)
 		t.change, t.from, t.fresh = true, c.from, c.fresh
 		if c.note != nil {
 			t.note = c.note()
+		}
+		if kept != nil {
+			t.note = c.did + ", but " + clean(kept.Error())
 		}
 		return t
 	}
@@ -527,7 +537,7 @@ func (d confirmDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		}
 		return `Collection "` + name + `" was deleted, but its history could not be: ` + friendly(kept.Err)
 	}
-	return m.startChange(changeSpec{run: run, note: note, removes: ref})
+	return m.startChange(changeSpec{run: run, note: note, removes: ref, did: "Deleted"})
 }
 
 // sentences are the question in parts: what is deleted, with name for its
@@ -684,7 +694,7 @@ func (d moveDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		}
 		b, ref, to := m.backend, d.ref, d.dests[d.cursor].ref
 		return m.startChange(changeSpec{run: func() (store.Ref, error) { return b.Move(ref, to) }, open: d.reopen, from: ref,
-			target: ref})
+			target: ref, did: "Moved"})
 	}
 	return m, nil
 }
@@ -769,7 +779,7 @@ func (m Model) rename() (Model, tea.Cmd) {
 	b, reopen := m.backend, m.isOpen(r.ref)
 	m, _ = m.openDialog(m.newPrompt("Rename", "", r.raw, func(name string) changeSpec {
 		return changeSpec{run: func() (store.Ref, error) { return b.Rename(r.ref, name) }, open: reopen, from: r.ref,
-			target: r.ref}
+			target: r.ref, did: "Renamed"}
 	}))
 	return m, nil
 }
@@ -807,7 +817,7 @@ func (m Model) duplicate() (Model, tea.Cmd) {
 		note = copiedStaleText
 	}
 	return m.startChange(changeSpec{run: func() (store.Ref, error) { return b.Duplicate(r.ref) }, target: r.ref,
-		copies: true, note: func() string { return note }})
+		copies: true, did: "Duplicated", note: func() string { return note }})
 }
 
 // move asks where to move the selected request or folder.

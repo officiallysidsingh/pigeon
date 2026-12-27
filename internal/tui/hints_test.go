@@ -56,9 +56,9 @@ func hintContexts() []hintContext {
 		{"sidebar, empty workspace", func(t *testing.T) Model { return plain(t, newFake()) },
 			"N new collection  ? help  q quit"},
 		{"sidebar, on a request", func(t *testing.T) Model { return selectRef(t, plain(t, sampleFake()), "orders-api/list-orders") },
-			sideHead + tail + "  r rename  c duplicate  m move  d delete"},
+			sideHead + tail + "  r rename  c duplicate  m move  d delete  J/K reorder"},
 		{"sidebar, on a folder", func(t *testing.T) Model { return selectRef(t, plain(t, sampleFake()), "orders-api/v1") },
-			boxHead + "e settings  " + tail + "  r rename  m move  d delete"},
+			boxHead + "e settings  " + tail + "  r rename  m move  d delete  J/K reorder"},
 		{"sidebar, on a collection", func(t *testing.T) Model { return selectRef(t, plain(t, sampleFake()), "orders-api") },
 			boxHead + "e settings  " + tail + "  r rename  d delete"},
 		{"request, nothing open", func(t *testing.T) Model { return press(t, plain(t, sampleFake()), "tab") },
@@ -92,7 +92,7 @@ func hintContexts() []hintContext {
 		{"request, a send in flight", func(t *testing.T) Model { return sending(t, rest(t)) },
 			"ctrl+x cancel  enter change  " + headTail},
 		{"sidebar, a send in flight", func(t *testing.T) Model { return press(t, sending(t, rest(t)), "shift+tab") },
-			"ctrl+x cancel  " + sideHead + tail + "  r rename  c duplicate  m move  d delete"},
+			"ctrl+x cancel  " + sideHead + tail + "  r rename  c duplicate  m move  d delete  J/K reorder"},
 		{"response, a send in flight", func(t *testing.T) Model { return press(t, sending(t, rest(t)), "tab") },
 			"ctrl+x cancel  " + tail},
 		{"request, a stream open", func(t *testing.T) Model { m, _, _ := chatStream(t, "{}"); return m },
@@ -288,7 +288,8 @@ func indexFrom(list []string, s string, from int) int {
 // key before its text.
 func hintKeys(t *testing.T, hint string) []string {
 	t.Helper()
-	combined := map[string][]string{"[ ]": {"[", "]"}, "↑/↓": {"up", "down"}, "g/G": {"g", "G"}, "←/→": {"left", "right"}}
+	combined := map[string][]string{"[ ]": {"[", "]"}, "↑/↓": {"up", "down"}, "g/G": {"g", "G"}, "←/→": {"left", "right"},
+		"J/K": {"J", "K"}}
 	keys, _ := SplitHint(hint)
 	require.NotEmpty(t, keys, hint)
 	if ks, ok := combined[keys]; ok {
@@ -349,6 +350,7 @@ func TestTheGuardRejectsAKeyThatOnlyRefuses(t *testing.T) {
 	}{
 		"duplicate a folder":      {selectRef(t, plain(t, sampleFake()), "orders-api/v1"), "c", true},
 		"move a collection":       {selectRef(t, plain(t, sampleFake()), "orders-api"), "m", true},
+		"reorder a collection":    {selectRef(t, plain(t, sampleFake()), "orders-api"), "J", true},
 		"settings of a request":   {selectRef(t, plain(t, sampleFake()), "orders-api/list-orders"), "e", true},
 		"new request, no tree":    {plain(t, newFake()), "n", true},
 		"copy a binary body":      {sendPlain(t, binary), "y", true},

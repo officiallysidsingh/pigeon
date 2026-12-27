@@ -22,6 +22,9 @@ type Backend interface {
 	Rename(ref store.Ref, name string) (store.Ref, error)
 	Move(ref, parent store.Ref) (store.Ref, error)
 	Duplicate(ref store.Ref) (store.Ref, error)
+	// Shift moves the request or folder at ref one place up (-1) or down
+	// (1) in the running order, and reports false when it is at that end.
+	Shift(ref store.Ref, by int) (bool, error)
 	Delete(ref store.Ref) error
 	Config() (store.Config, error)
 	SaveConfig(c store.Config) error
@@ -244,6 +247,12 @@ func (b storeBackend) Rename(ref store.Ref, name string) (store.Ref, error) {
 		b.engine.ForgetCollection(ref) // of a folder or a request there is nothing
 	}
 	return to, err
+}
+
+// Shift moves the request or folder at ref in the running order.
+func (b storeBackend) Shift(ref store.Ref, by int) (bool, error) {
+	moved, err := b.Store.Shift(ref, by)
+	return moved, b.plain(err)
 }
 
 // Resolver asks the engine for what resolving the request at ref takes.

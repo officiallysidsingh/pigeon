@@ -129,6 +129,10 @@ func onMovable(m Model) bool {
 	return ok && r.typ != store.NodeCollection
 }
 
+// canReorder reports whether the sidebar's selected row can be moved among
+// its neighbours, all of which are shown.
+func canReorder(m Model) bool { return onMovable(m) && m.filter == "" }
+
 // treeShown reports whether the sidebar has anything to show or a filter
 // that hides it: an empty workspace has neither.
 func treeShown(m Model) bool { return len(m.rows) > 0 || m.filter != "" }
