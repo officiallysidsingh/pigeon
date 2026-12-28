@@ -42,13 +42,17 @@ func (m Model) stopRun() (Model, tea.Cmd) {
 	return m, nil
 }
 
-// closeRun closes the results of a run that has ended, and asks before
-// stopping one that has not.
+// closeRun closes the results of a run that has ended, going back to the
+// sidebar, and asks before stopping one that has not.
 func (m Model) closeRun() (Model, tea.Cmd) {
 	if m.run.going() {
 		return m.ask(stopDialog{}), nil
 	}
 	m.run = runState{gen: m.run.gen}
+	if m.expanded {
+		m = m.toggleExpanded()
+	}
+	m.focus = PaneSidebar
 	return m, nil
 }
 

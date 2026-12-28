@@ -409,6 +409,17 @@ func TestOpenAResult(t *testing.T) {
 	assert.False(t, hist.run.on)
 }
 
+// TestClosingTheResultsGoesBackToTheSidebar, where the run was started,
+// though a result was opened with the response filling the window.
+func TestClosingTheResultsGoesBackToTheSidebar(t *testing.T) {
+	f := runFake()
+	f.history = withID("id0")
+	m := press(t, deliver(t, running(t, f), f, &runEnd{}, lineAt(0, engine.RunPassed)).m, "enter", "z", "H", "esc")
+	assert.Equal(t, PaneSidebar, m.focus)
+	assert.Contains(t, lines(m)[1], "▶ Collections")
+	formOf(t, press(t, m, "R"))
+}
+
 func TestOpenAResultWithoutAnEntry(t *testing.T) {
 	f := runFake()
 	m := deliver(t, running(t, f), f, nil, lineAt(0, engine.RunPassed), lineAt(1, engine.RunUnsent)).m
