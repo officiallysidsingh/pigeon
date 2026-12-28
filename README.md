@@ -33,6 +33,8 @@ environments and history are plain files in one directory.
   deletes a request, a collection or history, and before it quits.
 - `pigeon run <request>` prints the response and any check that failed, and
   sets an exit code a script can act on, in three output modes.
+- `pigeon run <folder>` sends a whole collection or folder in the order you set,
+  passes captured values on, and says what passed.
 - Linux and macOS.
 
 ```

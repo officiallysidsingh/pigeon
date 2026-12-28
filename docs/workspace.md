@@ -336,8 +336,9 @@ An entry of `capture` is:
 Text is kept without its quotes, and an object or a list as JSON. A capture
 that finds nothing, or `null`, fails, as does a secret object or list with
 more than 10,000 texts in it. Later requests use a captured value as a
-[variable](#variables). `pigeon run` sends one request and then ends, so there
-a value is only reported.
+[variable](#variables): in the interface, and in the same iteration of a
+[run](usage.md#running-a-collection). `pigeon run` of one request ends after it,
+so there a value is only reported.
 
 A captured value is a secret, shown as `***`, when `secret` is `true`, when
 its name is one a secret is usually sent under
@@ -390,11 +391,13 @@ its first value.
 `order` lists the requests and folders directly inside, by their file names
 without `.yaml`, in the order they belong in. Requests and folders can be
 mixed, so that a request to log in comes before a folder that needs it:
-`order: [login, orders]`. The interface's sidebar and `pigeon list` follow it.
+`order: [login, orders]`. The interface's sidebar, `pigeon list` and
+[`pigeon run`](usage.md#running-a-collection) of a collection or folder follow it.
 
 - What the list leaves out comes after what it names: folders first, then
   requests, each by name. Without a list everything is in that order.
-- A name that is not there is passed over, and `pigeon list` reports it. A name
+- A name that is not there is passed over, and `pigeon list` and `pigeon run`
+  report it. A name
   given twice is an error in the file.
 - Collections have no order: they are listed by name.
 - Moving an item in the sidebar (`J` and `K`) writes the names of everything
@@ -645,7 +648,9 @@ The interface checks the same before it saves a request, except for the
 URL, the target and the proto files: a request that lacks them is a draft,
 and is saved with `url: ""`, `target: ""` or `proto_files: []`, which load
 like any other value. `pigeon list`
-lists a draft, and `pigeon run` refuses it as above, with exit code 2.
+lists a draft, and `pigeon run` refuses it as above, with exit code 2. In a
+[run](usage.md#running-a-collection) of the collection it fails and the others are
+sent.
 
 The auth of a collection or folder is not checked this way: an unknown
 `auth.type` there is not reported, and because the first level that is not

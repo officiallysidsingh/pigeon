@@ -10,12 +10,14 @@ other.
   terminal interface for browsing, editing and sending requests. See
   [the interface](#the-interface).
 - **The command line.** `pigeon run <request>` sends one saved request and
-  prints the response, for scripts and CI. See
+  prints the response, and `pigeon run <folder>` sends all of a collection or
+  folder and prints how each request ended, for scripts and CI. See
   [the command line](#the-command-line).
 
 ```
 pigeon [--home <dir>] [--debug]
 pigeon run <request> [--env name] [--var name=value]... [--output body|full|json] [--no-history]
+pigeon run <request or folder> [--bail] [--iterations n] [--delay time]
 pigeon list
 pigeon version
 pigeon help [command]
@@ -1667,6 +1669,9 @@ not connect names the server the request names, never the whole URL (for
 example `could not connect to 127.0.0.1:1: connection refused`). The
 response itself is printed exactly as received.
 
+Given a collection or folder, such as `pigeon run orders-api`, it sends every
+request in it: see [running a collection](#running-a-collection).
+
 `pigeon run --help` shows examples and the [exit codes](#exit-codes).
 
 The reference is looked up as you typed it. When no request is there, it is
@@ -1678,8 +1683,11 @@ passes `é` as one character or as `e` and a combining accent.
 | --- | --- |
 | `--env <name>` | Take variables from this environment. A name that does not exist is an error, which lists the environments there are. |
 | `--var name=value` | Set a variable; repeat for more. A later flag for the same name wins. Without an `=` (`invalid --var: use name=value`) or with an empty name (`invalid --var: name is empty`) it is a usage error; the message never repeats the value. |
-| `-o, --output <mode>` | What to print: `body` (the default), `full` or `json`. Anything else is a usage error. |
-| `--no-history` | Do not record this request in the [history](#history-and-redaction). |
+| `-o, --output <mode>` | What to print: `body` (the default), `full` or `json`. Anything else is a usage error. A run cannot print `json`. |
+| `--no-history` | Do not record what is sent in the [history](#history-and-redaction). |
+| `--bail` | Stop the [run](#running-a-collection) at the first failure. |
+| `--iterations <n>` | Run everything `n` times, 1 or more. |
+| `--delay <time>` | Wait between one request of a run and the next, for example `500ms` or `2s`. |
 
 #### When nothing is sent
 
@@ -1688,11 +1696,11 @@ exit code 2. Nothing is sent or recorded in the history.
 
 | Message | Meaning |
 | --- | --- |
-| `give a request to run, for example: pigeon run demo/hello (see: pigeon list)` | `pigeon run` was given no request. |
+| `give a request or folder to run, for example: pigeon run demo/hello (see: pigeon list)` | `pigeon run` was given nothing to run. |
 | `no request "api/nope" (see: pigeon list)` | No request has that reference. |
 | `no request "collections/api/get-ok.yaml"; did you mean api/get-ok? (see: pigeon list)` | What was given is the path of a request, not its reference: without a leading `./` or `collections/`, and a trailing `/`, `.yaml` or `.yml`, it is one. |
-| `no request "api/get-okk"; did you mean api/get-ok? (see: pigeon list)` | Exactly one request in the same collection or folder has a name one typing mistake away, or two when the name typed is longer than six characters. |
-| `"api" is a collection, not a request (see: pigeon list)` | What was given is a collection, or `"api/sub" is a folder, not a request`. |
+| `no request "api/get-okk"; did you mean api/get-ok? (see: pigeon list)` | Exactly one thing in the same place, a request or a folder, has a name one typing mistake away, or two when the name typed is longer than six characters. |
+| `no request "collections/api"; did you mean the collection api? (see: pigeon list)` | What was given is the path of a collection, or of a folder (`the folder api/sub`), not its reference. |
 | `"Get ok" is not a reference; did you mean api/get-ok? (see: pigeon list)` | What was given is the display name of exactly one request, compared without regard to case. Its reference is offered. |
 | `"Get user" is a name, not a reference; did you mean one of: api/a, api/b? (see: pigeon list)` | Several requests have that display name. At most five are listed, then `…`. |
 | `"Get ok" is not a reference; references look like api/get-ok (see: pigeon list)` | What was given cannot be a reference (for example it has no `/`, or a part of it is `..`) and is none of the above. The example is the first reference of the workspace. |
@@ -1705,6 +1713,64 @@ exit code 2. Nothing is sent or recorded in the history.
 
 A name from the workspace is cut to 40 characters, then `…`, and put in
 quotes when it holds a space or a quote.
+
+#### Running a collection
+
+`pigeon run` with the reference of a collection or folder sends every request
+in it, one after another, in the
+[running order](workspace.md#the-running-order), and prints a line as each one
+ends:
+
+```
+$ pigeon run orders-api --env staging
+  PASS  login                201    48ms   2 checks
+  PASS  orders/create-order  201    62ms   3 checks
+  FAIL  orders/get-order     200    31ms
+        check failed: body $.status equals pending: got "shipped"
+  SKIP  events/upload        no messages to send
+  ERR   health-check         no value for {{health_url}}
+
+5 requests: 2 passed, 2 failed, 1 skipped   142ms
+```
+
+| Word | Meaning |
+| --- | --- |
+| `PASS` | It succeeded: every check and capture passed or, without checks, the status is not an error. |
+| `FAIL` | A check or capture failed or, without checks, the status is an error. |
+| `ERR` | The call did not complete, or the request could not be sent. Both count as failed. |
+| `SKIP` | A client-streaming or bidirectional gRPC method: a run has no messages to send to it, and never reads standard input. |
+| `STOPPED` | It was cancelled while it was running. |
+
+- Names leave out the reference of what is run. Response bodies are not
+  printed; `--output full` adds the checks and captures that passed.
+- A failure does not end the run, unless `--bail` is given. What was then not
+  reached is counted as `not run`.
+- A value [captured](#checks-and-captures) from one response is there for the
+  requests after it. Each iteration starts with none, so a capture that failed
+  cannot leave the value of the iteration before. The interface's captured
+  values are neither used nor changed.
+- `--iterations 3` runs everything three times, each under a line such as
+  `Iteration 2 of 3`. `--delay` also waits between two iterations, and `--bail`
+  ends all of them.
+- Every request is recorded in the history, unless `--no-history` is given.
+- A server-streaming method is read to its end. Without a `timeout` in the
+  request it gets 30 seconds in a run.
+- The time at the end is that of the whole run.
+- Everything is read before the first request is sent. When a file of the
+  collection or folder, or of one above it, cannot be read, each is named on
+  standard error, then `pigeon: nothing was sent`. A name in a running order
+  that is not there is only reported.
+- One request with `--bail`, `--iterations` or `--delay` is a run too, and prints
+  these lines instead of its response.
+- When a request and a folder have the same reference, which only happens to
+  files made by hand, it means the request. A `/` at the end asks for the
+  folder: `pigeon run api/orders/`.
+
+The [exit code](#exit-codes) of a run is 0 when nothing failed and at least one
+request was sent, 1 when something failed, and 3 when the only failures are
+calls that did not complete, or when the run was cancelled. It is 2 when the
+run did not start, when there are no requests in it, and when all of them were
+skipped.
 
 #### REST requests
 
@@ -2015,7 +2081,7 @@ $ source <(pigeon completion bash)
 Run `pigeon completion <shell> --help` for how to install it permanently.
 
 With the script loaded, `pigeon run <tab>` completes the references of the
-workspace's requests, `--env <tab>` the names of its environments and
+workspace's collections, folders and requests, `--env <tab>` the names of its environments and
 `-o <tab>` the output modes. The workspace is the one `--home` or
 `PIGEON_HOME` names, or the default one, and is only read: completing never
 creates it, and a workspace that cannot be read completes nothing.
@@ -2029,7 +2095,9 @@ creates it, and a workspace that cannot be read completes nothing.
 | 2 | Bad usage: no such request or environment, a variable with no value. |
 | 3 | The call could not be completed: connection refused, timed out, cancelled. |
 
-`pigeon run --help` prints the same table. In more detail:
+`pigeon run --help` prints the same table. The codes of a run are
+[a little different](#running-a-collection): there a request that cannot be sent
+is a failure, 1. For everything else, in more detail:
 
 - **0** is also the exit code of `list`, `version`, `help` and `completion`
   when they succeed.
@@ -2056,14 +2124,15 @@ creates it, and a workspace that cannot be read completes nothing.
 
 ### Standard input and output
 
-- The response goes to standard output, so `pigeon run` can be piped. With
+- The response, or the lines of a run, go to standard output, so `pigeon run`
+  can be piped. With
   `--output full` the duration and size go to standard error instead, so that
   standard output holds only the response.
 - Diagnostics are written to standard error as `pigeon: <message>`.
 - Standard input is read only for client-streaming and bidirectional gRPC
-  methods, one message per line. When it is a terminal, one line on standard
+  methods sent on their own, one message per line. When it is a terminal, one line on standard
   error says that pigeon is waiting for messages.
-- Ctrl-C cancels a call that is running.
+- Ctrl-C cancels a call that is running, and with it the run it is part of.
 - `pigeon` with no command opens the interface; the commands never do.
 
 ## History and redaction
