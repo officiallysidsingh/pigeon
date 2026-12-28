@@ -151,6 +151,18 @@ front end can use it:
 keeps what the reports say of each request, already masked and without its
 response, and writes the files; `junit.go` and `jsonreport.go` are the formats.
 
+In the interface a run reaches the screen through `Backend.StartRun`
+(`internal/tui/runbackend.go`):
+
+- The engine's callback only appends to a list. A command waits in
+  `Running.Next` for whatever has come since the last time and returns all of
+  it as one message, so thousands of quick requests are drawn in a few batches
+  and the engine never waits for the screen.
+- A line keeps what it shows and the ID of its history entry, not the response.
+  Opening a result reads that entry from the history.
+- Each run has a number. A message of a run that was closed or replaced is
+  dropped.
+
 ## gRPC without generated code
 
 `internal/rpc` has no compiled-in knowledge of any service.
