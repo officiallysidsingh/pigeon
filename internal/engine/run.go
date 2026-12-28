@@ -47,6 +47,8 @@ type RunResult struct {
 	Result    core.Result // zero when nothing was sent
 	Err       error       // why it could not be prepared
 	Skipped   string      // why it was skipped
+	EntryID   string      // its entry in the history; "" when it has none
+	Unsaved   error       // why the history could not take it
 }
 
 // RunTotals counts how the requests of a run ended.
@@ -127,16 +129,20 @@ func (e *Engine) runOne(ctx context.Context, o SendOptions) RunResult {
 		return RunResult{Prepared: p, Status: RunUnsent, Err: err}
 	}
 	r := RunResult{Prepared: p}
+	var messages []core.StreamMessage
 	if p.Resolved.Request.Kind != core.KindGRPC {
-		r.Result, r.Err = e.send(ctx, p, o.NoHistory)
+		r.Result, r.Err = e.send(ctx, p)
 	} else {
-		e.runGRPC(ctx, &r, o.NoHistory)
+		messages = e.runGRPC(ctx, &r)
 	}
 	if r.Skipped != "" {
 		r.Status = RunSkipped
-	} else {
-		r.Status = statusOf(ctx, r)
+		return r
 	}
+	if r.Err == nil && !o.NoHistory {
+		r.EntryID, r.Unsaved = e.record(r.Prepared, r.Result, messages)
+	}
+	r.Status = statusOf(ctx, r)
 	return r
 }
 
@@ -156,35 +162,29 @@ func statusOf(ctx context.Context, r RunResult) RunStatus {
 }
 
 // runGRPC calls the method of the gRPC request r has prepared: a unary one
-// as Send does, and a stream to its end. A method that takes a stream of
-// messages is skipped when the request has none.
-func (e *Engine) runGRPC(ctx context.Context, r *RunResult, noHistory bool) {
+// as Send does, and a stream to its end, whose messages it returns. A method
+// that takes a stream of messages is skipped when the request has none.
+func (e *Engine) runGRPC(ctx context.Context, r *RunResult) []core.StreamMessage {
 	started := e.now()
 	m, err := e.Method(ctx, r.Prepared)
 	switch {
 	case err != nil:
 		r.Result = e.undiscovered(r.Prepared, started, err)
 	case m.Kind == rpc.Unary:
-		r.Result, r.Err = e.send(ctx, r.Prepared, noHistory)
-		return
+		r.Result, r.Err = e.send(ctx, r.Prepared)
 	case m.Kind == rpc.ServerStream:
-		e.runStream(ctx, r, e.open, noHistory)
-		return
+		return e.runStream(ctx, r, e.open)
 	case len(r.Prepared.Resolved.Request.GRPC.Messages) > 0:
-		e.runStream(ctx, r, e.openMessages, noHistory)
-		return
+		return e.runStream(ctx, r, e.openMessages)
 	default:
 		r.Skipped = "no messages to send"
-		return
 	}
-	if !noHistory {
-		e.record(r.Prepared, r.Result, nil)
-	}
+	return nil
 }
 
 // runStream reads the stream of the request r has prepared, opened with
-// open, to its end.
-func (e *Engine) runStream(ctx context.Context, r *RunResult, open func(context.Context, Prepared) (Session, error), noHistory bool) {
+// open, to its end, and returns its messages.
+func (e *Engine) runStream(ctx context.Context, r *RunResult, open func(context.Context, Prepared) (Session, error)) []core.StreamMessage {
 	if g := *r.Prepared.Resolved.Request.GRPC; g.Timeout == 0 {
 		g.Timeout = RunStreamTimeout
 		r.Prepared.Resolved.Request.GRPC = &g
@@ -197,9 +197,7 @@ func (e *Engine) runStream(ctx context.Context, r *RunResult, open func(context.
 	} else {
 		r.Result = collect(s, &w)
 	}
-	if !noHistory {
-		e.record(r.Prepared, r.Result, w.Messages())
-	}
+	return w.Messages()
 }
 
 // collect reads s to its end, keeping its messages in w, and returns how it

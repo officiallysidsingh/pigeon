@@ -194,12 +194,16 @@ func (e *Engine) Send(ctx context.Context, o SendOptions) (Prepared, core.Result
 	if err != nil {
 		return p, core.Result{}, err
 	}
-	res, err := e.send(ctx, p, o.NoHistory)
+	res, err := e.send(ctx, p)
+	if err == nil && !o.NoHistory {
+		_, _ = e.record(p, res, nil)
+	}
 	return p, res, err
 }
 
-// send is Send for a request that is prepared.
-func (e *Engine) send(ctx context.Context, p Prepared, noHistory bool) (core.Result, error) {
+// send is Send for a request that is prepared, and leaves recording it to
+// the caller.
+func (e *Engine) send(ctx context.Context, p Prepared) (core.Result, error) {
 	res, err := e.dispatch(ctx, p)
 	if err != nil {
 		return core.Result{}, err
@@ -212,9 +216,6 @@ func (e *Engine) send(ctx context.Context, p Prepared, noHistory bool) (core.Res
 	p.values.keep(p.from, res)
 	e.logger().Info("sent", "ref", string(p.Ref), "env", p.Env,
 		"outcome", outcomeName(res.Outcome()), "duration", res.Duration)
-	if !noHistory {
-		e.record(p, res, nil)
-	}
 	return res, nil
 }
 
@@ -298,8 +299,14 @@ func outcomeName(o core.Outcome) string {
 // keeps the result's own. The result is not changed. A request that was
 // refused before it was sent (see core.Reason.NotSent) is not recorded.
 func (e *Engine) Record(p Prepared, result core.Result, messages []core.StreamMessage) error {
+	_, err := e.enter(p, result, messages)
+	return err
+}
+
+// enter is Record, and returns the ID of the entry: "" when there is none.
+func (e *Engine) enter(p Prepared, result core.Result, messages []core.StreamMessage) (string, error) {
 	if result.Reason.NotSent() {
-		return nil
+		return "", nil
 	}
 	if messages != nil {
 		result = withMessages(result, messages)
@@ -309,7 +316,10 @@ func (e *Engine) Record(p Prepared, result core.Result, messages []core.StreamMe
 		result.Started = at
 	}
 	entry := core.NewHistoryEntry(e.newID(), at, string(p.Ref), p.Env, p.Saved, p.Resolved, result)
-	return e.Store.AppendHistory(entry)
+	if err := e.Store.AppendHistory(entry); err != nil {
+		return "", err
+	}
+	return entry.ID, nil
 }
 
 // withMessages is r with a copy of its gRPC result holding messages.
@@ -323,11 +333,14 @@ func withMessages(r core.Result, messages []core.StreamMessage) core.Result {
 	return r
 }
 
-// record is Record for Send and Run: a failure is logged and goes no further.
-func (e *Engine) record(p Prepared, res core.Result, messages []core.StreamMessage) {
-	if err := e.Record(p, res, messages); err != nil {
+// record is enter for Send and Run, which a failure does not end: it is
+// logged.
+func (e *Engine) record(p Prepared, res core.Result, messages []core.StreamMessage) (string, error) {
+	id, err := e.enter(p, res, messages)
+	if err != nil {
 		e.logger().Warn("history", "ref", string(p.Ref), "err", err)
 	}
+	return id, err
 }
 
 func (e *Engine) newID() string {
