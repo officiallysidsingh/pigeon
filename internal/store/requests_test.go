@@ -84,6 +84,7 @@ func TestRoundTripAllFields(t *testing.T) {
 
 	g := core.NewGRPC("G")
 	g.GRPC.Target = "h:1"
+	g.GRPC.Messages = []string{`{"text": "{{a}}"}`, "", "{\n  \"text\": \"b\"\n}\n"}
 	g.GRPC.TLS = core.TLSInsecure
 	g.GRPC.Discovery = core.Discovery{Source: core.DiscoveryProto,
 		ProtoFiles: []string{"a.proto"}, ImportPaths: []string{"."}}

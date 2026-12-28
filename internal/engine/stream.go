@@ -46,6 +46,42 @@ func (e *Engine) OpenStream(ctx context.Context, o SendOptions) (Prepared, Sessi
 	return p, s, err
 }
 
+// OpenMessages is OpenStream for a method that takes a stream of messages:
+// it sends those of the request, in order, and closes the sending side. All
+// of them are checked before the stream is opened.
+func (e *Engine) OpenMessages(ctx context.Context, o SendOptions) (Prepared, Session, error) {
+	p, err := e.Prepare(o)
+	if err != nil {
+		return p, nil, err
+	}
+	if err := e.grpcReady(p); err != nil {
+		return p, nil, err
+	}
+	s, err := e.openMessages(ctx, p)
+	return p, s, err
+}
+
+// openMessages is OpenMessages for a gRPC request that is prepared.
+func (e *Engine) openMessages(ctx context.Context, p Prepared) (Session, error) {
+	g := *p.Resolved.Request.GRPC
+	if err := e.RPC.CheckMessages(ctx, g); err != nil {
+		return nil, redact(core.NewRedactor(p.Resolved.Secrets), err)
+	}
+	s, err := e.open(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	go func() { // sending waits for the reader of Events
+		for _, m := range g.Messages {
+			if s.Send(m) != nil {
+				return // the stream has ended
+			}
+		}
+		_ = s.CloseSend()
+	}()
+	return s, nil
+}
+
 // open is OpenStream for a gRPC request that is prepared.
 func (e *Engine) open(ctx context.Context, p Prepared) (Session, error) {
 	r := p.Resolved.Request

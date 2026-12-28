@@ -27,6 +27,7 @@ type RPCCaller interface {
 	Forget(spec core.GRPCSpec)
 	Unary(ctx context.Context, spec core.GRPCSpec) core.Result
 	Stream(ctx context.Context, spec core.GRPCSpec) (*rpc.Stream, error)
+	CheckMessages(ctx context.Context, spec core.GRPCSpec) error
 }
 
 // Engine sends saved requests.
@@ -53,6 +54,8 @@ type SendOptions struct {
 	// values holds the captured values to use and add to; nil means the
 	// engine's own.
 	values *captured
+	// row holds the values of a data file for this send.
+	row Row
 }
 
 // Prepared is a request ready to send.
@@ -78,10 +81,11 @@ func (e *Engine) Prepare(o SendOptions) (Prepared, error) {
 	if err := saved.Validate(); err != nil {
 		return p, err
 	}
-	if p.values = o.values; p.values == nil {
-		p.values = &e.captured
+	if o.values == nil {
+		o.values = &e.captured
 	}
-	res, err := e.resolver(o.Ref, o.Env, o.Vars, p.values)
+	p.values = o.values
+	res, err := e.resolver(o)
 	if err != nil {
 		return p, err
 	}
@@ -104,28 +108,28 @@ type Resolver struct {
 // env takes. Env "" means no environment; one that does not exist is an
 // error.
 func (e *Engine) Resolver(ref store.Ref, env string) (Resolver, error) {
-	return e.resolver(ref, env, nil, &e.captured)
+	return e.resolver(SendOptions{Ref: ref, Env: env, values: &e.captured})
 }
 
-// resolver is Resolver with the overrides vars and the captured values held.
-func (e *Engine) resolver(ref store.Ref, env string, vars map[string]string, held *captured) (Resolver, error) {
-	en, err := e.environment(env)
+// resolver is Resolver for a send with o, whose values are set.
+func (e *Engine) resolver(o SendOptions) (Resolver, error) {
+	en, err := e.environment(o.Env)
 	if err != nil {
 		return Resolver{}, err
 	}
-	col, err := e.Store.LoadCollection(collectionOf(ref))
+	col, err := e.Store.LoadCollection(collectionOf(o.Ref))
 	if err != nil {
 		return Resolver{}, err
 	}
-	chain, err := e.Store.AuthChain(ref)
+	chain, err := e.Store.AuthChain(o.Ref)
 	if err != nil {
 		return Resolver{}, err
 	}
-	from := capturedFor{collection: collectionOf(ref)}
+	from := capturedFor{collection: collectionOf(o.Ref)}
 	if en != nil {
-		from.env = en.Name // env may name its file
+		from.env = en.Name // o.Env may name its file
 	}
-	scope := core.NewScope(vars, en, col.Variables).WithCaptured(held.of(from)).WithBuiltins(e.builtins())
+	scope := core.NewScope(o.Vars, en, col.Variables).WithValues(o.values.of(from)).WithValues(o.row).WithBuiltins(e.builtins())
 	return Resolver{Scope: scope, Above: chain[1:], from: from}, nil
 }
 

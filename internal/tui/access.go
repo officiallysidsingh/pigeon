@@ -218,7 +218,7 @@ func cloneRequest(r core.Request) core.Request {
 	}
 	if r.GRPC != nil {
 		g := *r.GRPC
-		g.Metadata = cloneList(g.Metadata)
+		g.Metadata, g.Messages = cloneList(g.Metadata), cloneList(g.Messages)
 		g.Discovery.ProtoFiles, g.Discovery.ImportPaths = cloneList(g.Discovery.ProtoFiles), cloneList(g.Discovery.ImportPaths)
 		r.GRPC = &g
 	}

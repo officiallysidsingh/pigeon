@@ -88,14 +88,17 @@ type Discovery struct {
 
 // GRPCSpec holds what is specific to a gRPC request.
 type GRPCSpec struct {
-	Target    string        `json:"target"`
-	TLS       TLSMode       `json:"tls"`
-	Discovery Discovery     `json:"discovery"`
-	Service   string        `json:"service"`
-	Method    string        `json:"method"`
-	Metadata  []Pair        `json:"metadata"`
-	Message   string        `json:"message"`
-	Timeout   time.Duration `json:"timeout_ns"` // 0 = unset
+	Target    string    `json:"target"`
+	TLS       TLSMode   `json:"tls"`
+	Discovery Discovery `json:"discovery"`
+	Service   string    `json:"service"`
+	Method    string    `json:"method"`
+	Metadata  []Pair    `json:"metadata"`
+	Message   string    `json:"message"`
+	// Messages are sent, in order, to a method that takes a stream of
+	// them; Message is then not used.
+	Messages []string      `json:"messages,omitempty"`
+	Timeout  time.Duration `json:"timeout_ns"` // 0 = unset
 }
 
 // AuthType says how a request authenticates.

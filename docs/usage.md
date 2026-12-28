@@ -18,6 +18,7 @@ other.
 pigeon [--home <dir>] [--debug]
 pigeon run <request> [--env name] [--var name=value]... [--output body|full|json] [--no-history]
 pigeon run <request or folder> [--bail] [--iterations n] [--delay time]
+           [--data file] [--report junit|json=path]
 pigeon list
 pigeon version
 pigeon help [command]
@@ -889,7 +890,9 @@ when the request is next sent, when another is opened, or on quitting.
 For client streaming and bidirectional methods the Message tab composes the
 next message. `ctrl+s`, in the tab or while editing the message, sends it on
 the open stream without saving anything, and the text stays for the next one.
-It is sent as you typed it: variables are not replaced in it.
+It is sent as you typed it: variables are not replaced in it. A list of
+[`messages`](workspace.md#a-grpc-request) in the request's file is for
+`pigeon run`: it is not shown or sent here, and saving the request keeps it.
 A message that is not valid for the method shows `The message is not valid
 JSON for this method (line 2, column 24).` in the bottom line, with its position
 when the parser gives one and never the text found there, and the stream stays
@@ -1683,11 +1686,13 @@ passes `é` as one character or as `e` and a combining accent.
 | --- | --- |
 | `--env <name>` | Take variables from this environment. A name that does not exist is an error, which lists the environments there are. |
 | `--var name=value` | Set a variable; repeat for more. A later flag for the same name wins. Without an `=` (`invalid --var: use name=value`) or with an empty name (`invalid --var: name is empty`) it is a usage error; the message never repeats the value. |
-| `-o, --output <mode>` | What to print: `body` (the default), `full` or `json`. Anything else is a usage error. A run cannot print `json`. |
+| `-o, --output <mode>` | What to print: `body` (the default), `full` or `json`. Anything else is a usage error. For a [run](#running-a-collection) `json` is its [report](#reports-of-a-run). |
 | `--no-history` | Do not record what is sent in the [history](#history-and-redaction). |
 | `--bail` | Stop the [run](#running-a-collection) at the first failure. |
 | `--iterations <n>` | Run everything `n` times, 1 or more. |
 | `--delay <time>` | Wait between one request of a run and the next, for example `500ms` or `2s`. |
+| `--data <file>` | Run once for each row of a `.csv` or `.json` [data file](#data-files). |
+| `--report <format>=<path>` | Write a [report](#reports-of-a-run) of the run, `junit=<path>` or `json=<path>`; repeat for more. |
 
 #### When nothing is sent
 
@@ -1738,7 +1743,7 @@ $ pigeon run orders-api --env staging
 | `PASS` | It succeeded: every check and capture passed or, without checks, the status is not an error. |
 | `FAIL` | A check or capture failed or, without checks, the status is an error. |
 | `ERR` | The call did not complete, or the request could not be sent. Both count as failed. |
-| `SKIP` | A client-streaming or bidirectional gRPC method: a run has no messages to send to it, and never reads standard input. |
+| `SKIP` | A client-streaming or bidirectional gRPC method whose request has no [`messages`](workspace.md#a-grpc-request): a run never reads standard input. |
 | `STOPPED` | It was cancelled while it was running. |
 
 - Names leave out the reference of what is run. Response bodies are not
@@ -1753,15 +1758,15 @@ $ pigeon run orders-api --env staging
   `Iteration 2 of 3`. `--delay` also waits between two iterations, and `--bail`
   ends all of them.
 - Every request is recorded in the history, unless `--no-history` is given.
-- A server-streaming method is read to its end. Without a `timeout` in the
-  request it gets 30 seconds in a run.
+- A gRPC stream is read to its end. Without a `timeout` in the request it gets
+  30 seconds in a run.
 - The time at the end is that of the whole run.
 - Everything is read before the first request is sent. When a file of the
   collection or folder, or of one above it, cannot be read, each is named on
   standard error, then `pigeon: nothing was sent`. A name in a running order
   that is not there is only reported.
-- One request with `--bail`, `--iterations` or `--delay` is a run too, and prints
-  these lines instead of its response.
+- One request with `--bail`, `--iterations`, `--delay`, `--data` or `--report` is a
+  run too, and prints these lines instead of its response.
 - When a request and a folder have the same reference, which only happens to
   files made by hand, it means the request. A `/` at the end asks for the
   folder: `pigeon run api/orders/`.
@@ -1770,7 +1775,83 @@ The [exit code](#exit-codes) of a run is 0 when nothing failed and at least one
 request was sent, 1 when something failed, and 3 when the only failures are
 calls that did not complete, or when the run was cancelled. It is 2 when the
 run did not start, when there are no requests in it, and when all of them were
-skipped.
+skipped, and also when nothing failed but a report could not be written.
+
+#### Data files
+
+`--data users.csv` runs everything once for each row of the file, with the
+row's values as variables:
+
+```
+$ cat users.csv
+user,password
+ada,first-pw
+bob,second-pw
+$ pigeon run orders-api/login --data users.csv
+Row 1 of 2
+  PASS  orders-api/login  200    48ms
+
+Row 2 of 2
+  FAIL  orders-api/login  401    12ms
+
+2 requests: 1 passed, 1 failed   61ms
+```
+
+- **CSV** (`.csv`): the first line names the variables. A cell with a comma, a
+  quote or a line break in it is put in quotes, and a quote in it is doubled.
+  Every line has as many cells as the first; empty lines are passed over.
+- **JSON** (`.json`): a list of objects, such as `[{"user": "ada", "age": 36}]`.
+  Text is used without its quotes, a number exactly as it is written, and an
+  object or a list as JSON. `null` gives no value.
+- A row's value goes before a [captured](#checks-and-captures) one and those of
+  the environment and the collection; only `--var` goes before it. It is a secret
+  when the environment or the collection marks a variable of its name as one, or
+  when its name is one a secret is usually sent under
+  ([the list](#what-is-replaced)).
+- Each row starts without captured values. With `--iterations 2` all rows are
+  run, then all again.
+- The file is UTF-8, at most 10 MiB, and its names are ones a
+  [variable](workspace.md#variables) can have, each once. All of it is checked
+  before anything is sent. An error gives the line or the row and never what is
+  written there: `pigeon: users.csv: line 3 has 1 cell, not 2`.
+
+#### Reports of a run
+
+`--report junit=<path>` writes a report CI systems show, and `--report
+json=<path>` one for programs. `--output json` prints the JSON report on standard
+output, when the run has ended, in place of the lines.
+
+```sh
+pigeon run orders-api --env ci --report junit=results.xml
+```
+
+- A report is written when the run ends, also when something failed, or when it
+  was stopped or cancelled. It replaces the file that is there. That it can be
+  written is checked before anything is sent; it cannot replace the data file or
+  another report.
+- It has the results as pigeon shows them: secrets are `***` and long values are
+  cut, and there is no response body and no header. A secret pigeon does not know
+  to be one is not replaced; see
+  [what redaction cannot catch](#what-redaction-cannot-catch).
+- **JUnit** has a `testsuite` for each iteration and row, and a `testcase` for
+  each request. What the lines call `FAIL` is a `failure`; `ERR` and `STOPPED`
+  are an `error`; `SKIP`, and what was not run, are `skipped`. Iterations or rows
+  that never began share one entry.
+- **JSON** is one object on one line:
+
+```
+{"version":1,"run":"orders-api","environment":"ci","started":"2026-12-28T10:00:00Z","duration_ms":142,"cancelled":false,
+"totals":{"requests":1,"passed":1,"failed":0,"errors":0,"skipped":0,"stopped":0,"not_run":0},
+"iterations":[{"iteration":1,"requests":[
+{"ref":"orders-api/login","kind":"rest","method":"POST","address":"http://127.0.0.1:8000/login","status":201,"result":"passed","reason":"","started":"2026-12-28T10:00:00Z","duration_ms":48}]}]}
+```
+
+`result` is `passed`, `failed`, `error`, `skipped`, `stopped` or `not_run`, and
+`reason` says why it is not `passed`. A gRPC request has a `code`, such as
+`"OK"`, in place of `status`. With a data file each iteration has the number of
+its `row`. `checks` and `captures` are there when the request has some, as in
+[the JSON of one request](#checks-and-captures-in-pigeon-run), but a long captured
+value is cut. `address` is left out for a request that was not sent.
 
 #### REST requests
 
@@ -1914,7 +1995,9 @@ $ pigeon run demo/health --output json
   (empty means `{}`), and the messages the server streams back are printed
   as they arrive. Standard input is not read.
 - **Client streaming** and **bidirectional**: the request's `message` is
-  ignored. Each line of standard input is one message: it is trimmed, blank
+  ignored. When its file has a list of
+  [`messages`](workspace.md#a-grpc-request), those are sent, in order, and
+  standard input is not read. Otherwise each line of standard input is one message: it is trimmed, blank
   lines are skipped, and every other line is sent as soon as it is read. The
   end of input closes the sending side, which tells the server that no more
   messages are coming. Messages the server sends are printed as they arrive,
@@ -1923,6 +2006,10 @@ $ pigeon run demo/health --output json
   error, once, as soon as the server has been reached:
   `pigeon: reading messages from the terminal, one JSON object per line; ctrl+d to finish`.
   Input from a pipe or a file is read without that line.
+
+All of a list of `messages` is checked before any is sent. One that is not valid
+for the method is reported by its number and position, never its text
+(`pigeon: invalid message 2 at column 5`), with exit code 3.
 
 A line that cannot be sent is reported on standard error, and reading goes
 on. Nothing from the line itself is ever shown, since it may hold a secret: a
@@ -2125,13 +2212,13 @@ is a failure, 1. For everything else, in more detail:
 ### Standard input and output
 
 - The response, or the lines of a run, go to standard output, so `pigeon run`
-  can be piped. With
-  `--output full` the duration and size go to standard error instead, so that
+  can be piped. For one request with `--output full` the duration and size go to standard error instead, so that
   standard output holds only the response.
 - Diagnostics are written to standard error as `pigeon: <message>`.
 - Standard input is read only for client-streaming and bidirectional gRPC
-  methods sent on their own, one message per line. When it is a terminal, one line on standard
-  error says that pigeon is waiting for messages.
+  methods sent on their own whose request has no `messages`, one message per
+  line. When it is a terminal, one line on standard error says that pigeon is
+  waiting for messages.
 - Ctrl-C cancels a call that is running, and with it the run it is part of.
 - `pigeon` with no command opens the interface; the commands never do.
 
@@ -2319,7 +2406,9 @@ standard input. Run from a terminal with nothing piped in, pigeon says
 and waits for you: type one message per line, then press `ctrl+d`. The line
 is printed only once the server has been reached; when it cannot be, pigeon
 says `could not connect to …` and exits instead. To send
-none, press `ctrl+d` at once or run it with `< /dev/null`.
+none, press `ctrl+d` at once or run it with `< /dev/null`. To send the same
+messages every time, put them in the request's file as
+[`messages`](workspace.md#a-grpc-request).
 
 ### A URL without a scheme
 

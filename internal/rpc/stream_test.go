@@ -286,6 +286,34 @@ func TestStreamReleasesEverythingAfterCancel(t *testing.T) {
 	require.ErrorIs(t, s.Send(`{"text":"y"}`), rpc.ErrStreamClosed)
 }
 
+// TestCheckMessages: an error names the message by its number and position,
+// and repeats nothing of it.
+func TestCheckMessages(t *testing.T) {
+	c, target := unaryClient(t)
+	for _, tt := range []struct {
+		method   string
+		messages []string
+		want     string
+	}{
+		{"Collect", []string{`{"text":"a"}`, ""}, ""},
+		{"Collect", []string{`{}`, `{"hush":"a"}`}, "invalid message 2 at column 2"},
+		{"Chat", []string{"{\n  \"hush\": 1}"}, "invalid message 1 at line 2, column 3"},
+		{"Chat", []string{`{"text":`}, "invalid message 1"},
+		{"Count", []string{"hush"}, ""},
+		{"Nope", []string{"hush"}, "unknown method"},
+	} {
+		spec := callSpec(target, tt.method, "")
+		spec.Messages = tt.messages
+		err := c.CheckMessages(t.Context(), spec)
+		if tt.want == "" {
+			require.NoError(t, err, tt.method)
+			continue
+		}
+		require.ErrorContains(t, err, tt.want)
+		require.NotContains(t, err.Error(), "hush")
+	}
+}
+
 func TestStreamSendInvalidJSONKeepsStreamOpen(t *testing.T) {
 	c, target := unaryClient(t)
 	s := openStream(t, c, callSpec(target, "Collect", ""))

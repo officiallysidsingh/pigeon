@@ -25,6 +25,8 @@ func (f runFlags) checkRun() error {
 		return usageErr("invalid --iterations %d: use 1 or more", f.iterations)
 	case f.delay < 0:
 		return usageErr("invalid --delay %s: use 0 or more", f.delay)
+	case f.dataGiven && f.data == "":
+		return usageErr("give --data a .csv or .json file")
 	}
 	return nil
 }
@@ -41,12 +43,8 @@ func planOf(e *engine.Engine, arg string) (engine.Plan, error) {
 	return plan, err
 }
 
-// runPlan runs what planOf found: it prints a line for each request as it
-// ends, and then the totals.
+// runPlan runs what planOf found.
 func (a *app) runPlan(e *engine.Engine, plan engine.Plan, planErr error, f runFlags, vars map[string]string) error {
-	if f.output == "json" {
-		return usageErr("a run cannot print json: use --output body or full")
-	}
 	var broken *engine.BrokenFilesError
 	switch {
 	case errors.As(planErr, &broken):
@@ -59,17 +57,71 @@ func (a *app) runPlan(e *engine.Engine, plan engine.Plan, planErr error, f runFl
 	case len(plan.Requests) == 0:
 		return usageErr("%s has no requests", shown(string(plan.Ref)))
 	}
+	o := engine.RunOptions{Env: f.env, Vars: vars, NoHistory: f.noHistory, Bail: f.bail, Iterations: f.iterations, Delay: f.delay}
+	if f.data != "" {
+		var err error
+		if o.Rows, err = engine.ReadData(f.data); err != nil {
+			return usageErr("%s", err)
+		}
+	}
+	files, err := reportFiles(f.reports, f.data)
+	if err != nil {
+		return err
+	}
 	for _, m := range plan.Absent {
 		warnAbsent(a.d.Stderr, m)
 	}
-	l := newRunLines(a, e, plan, f)
-	totals, err := e.Run(a.ctx, plan, engine.RunOptions{Env: f.env, Vars: vars, NoHistory: f.noHistory, Bail: f.bail,
-		Iterations: f.iterations, Delay: f.delay}, l.result)
+	return a.runAll(e, plan, o, f.output, files)
+}
+
+// runAll sends the requests of plan. It prints a line for each as it ends
+// and then the totals or, in json mode, only the report at the end; and it
+// writes the reports.
+func (a *app) runAll(e *engine.Engine, plan engine.Plan, o engine.RunOptions, output string, files []reportFile) error {
+	l := newRunLines(a, plan, o, output == "full")
+	rep := newRunReport(plan, o)
+	keep := output == "json" || len(files) > 0
+	totals, err := e.Run(a.ctx, plan, o, func(r engine.RunResult) {
+		why := whyNot(e.Store, r)
+		if output != "json" {
+			l.result(r, why)
+		}
+		if keep {
+			rep.add(r, why)
+		}
+	})
 	if err != nil {
-		return usageErr("%s", attempt{st: e.Store, env: f.env}.notSent(err))
+		return usageErr("%s", attempt{st: e.Store, env: o.Env}.notSent(err))
 	}
-	l.totals(totals)
-	return exitError(exitForRun(totals))
+	if output == "json" {
+		_, _ = a.d.Stdout.Write(rep.json(totals))
+	} else {
+		l.totals(totals)
+	}
+	code := exitForRun(totals)
+	if !a.writeReports(files, rep, totals) && code == ExitOK {
+		code = ExitUsage
+	}
+	return exitError(code)
+}
+
+// whyNot says in a few words why the request of r did not complete, or was
+// not sent. It is "" for one that was answered.
+func whyNot(st *store.Store, r engine.RunResult) string {
+	var invalid *core.ValidationError
+	switch {
+	case r.Status == engine.RunSkipped:
+		return r.Skipped
+	case r.Status == engine.RunStopped:
+		return "cancelled"
+	case errors.As(r.Err, &invalid):
+		return clean(strings.Join(invalid.Plain(), "; "))
+	case r.Err != nil:
+		return clean(describe(st, r.Err))
+	case r.Status == engine.RunError || r.Status == engine.RunUnsent:
+		return clean(explained(normalize(r.Result), r.Prepared).Err)
+	}
+	return ""
 }
 
 // exitForRun is the exit code of a run that ended with t.
@@ -90,16 +142,16 @@ func exitForRun(t engine.RunTotals) int {
 // runLines prints a run.
 type runLines struct {
 	a          *app
-	st         *store.Store
 	below      string // what every name leaves out: the reference of what is run and a /
 	width      int    // of the column of names
 	full       bool
 	iterations int
-	iteration  int // the one printed last
+	rows       int    // of the data file
+	heading    string // the one printed last
 }
 
-func newRunLines(a *app, e *engine.Engine, plan engine.Plan, f runFlags) *runLines {
-	l := &runLines{a: a, st: e.Store, below: string(plan.Ref) + "/", full: f.output == "full", iterations: f.iterations}
+func newRunLines(a *app, plan engine.Plan, o engine.RunOptions, full bool) *runLines {
+	l := &runLines{a: a, below: string(plan.Ref) + "/", full: full, iterations: o.Iterations, rows: len(o.Rows)}
 	for _, ref := range plan.Requests {
 		if w := ansi.StringWidth(l.name(ref)); w <= maxNameColumn {
 			l.width = max(l.width, w)
@@ -110,6 +162,20 @@ func newRunLines(a *app, e *engine.Engine, plan engine.Plan, f runFlags) *runLin
 	return l
 }
 
+// roundName names one round of a run, in which each request is sent once: by
+// its iteration when there are several, and by its row when there is a data
+// file. It is "" for the only round of a run without one.
+func roundName(iteration, iterations, row, rows int) string {
+	var parts []string
+	if iterations > 1 {
+		parts = append(parts, fmt.Sprintf("iteration %d of %d", iteration, iterations))
+	}
+	if rows > 0 {
+		parts = append(parts, fmt.Sprintf("row %d of %d", row, rows))
+	}
+	return strings.Join(parts, ", ")
+}
+
 // name is ref as the lines show it.
 func (l *runLines) name(ref store.Ref) string { return clean(strings.TrimPrefix(string(ref), l.below)) }
 
@@ -117,19 +183,19 @@ func (l *runLines) name(ref store.Ref) string { return clean(strings.TrimPrefix(
 var labels = map[engine.RunStatus]string{engine.RunPassed: "PASS", engine.RunFailed: "FAIL", engine.RunError: "ERR ",
 	engine.RunUnsent: "ERR ", engine.RunSkipped: "SKIP", engine.RunStopped: "STOPPED"}
 
-// result prints how one request ended.
-func (l *runLines) result(r engine.RunResult) {
+// result prints how one request ended; why is what whyNot says of it.
+func (l *runLines) result(r engine.RunResult, why string) {
 	out := l.a.d.Stdout
-	if l.iterations > 1 && r.Iteration != l.iteration {
-		if l.iteration > 0 {
+	if h := roundName(r.Iteration, l.iterations, r.Row, l.rows); h != l.heading {
+		if l.heading != "" {
 			fmt.Fprintln(out)
 		}
-		fmt.Fprintf(out, "Iteration %d of %d\n", r.Iteration, l.iterations)
-		l.iteration = r.Iteration
+		fmt.Fprintln(out, strings.ToUpper(h[:1])+h[1:])
+		l.heading = h
 	}
 	name := l.name(r.Ref)
 	name += strings.Repeat(" ", max(0, l.width-ansi.StringWidth(name)))
-	fmt.Fprintln(out, strings.TrimRight("  "+labels[r.Status]+"  "+name+"  "+l.outcome(r), " "))
+	fmt.Fprintln(out, strings.TrimRight("  "+labels[r.Status]+"  "+name+"  "+outcome(r, why), " "))
 	if r.Status == engine.RunPassed && !l.full || r.Status == engine.RunStopped {
 		return
 	}
@@ -139,32 +205,18 @@ func (l *runLines) result(r engine.RunResult) {
 }
 
 // outcome is what the line of r says after its name.
-func (l *runLines) outcome(r engine.RunResult) string {
-	switch r.Status {
-	case engine.RunSkipped:
-		return r.Skipped
-	case engine.RunStopped:
+func outcome(r engine.RunResult, why string) string {
+	switch {
+	case r.Status == engine.RunStopped:
 		return ""
-	case engine.RunError, engine.RunUnsent:
-		if r.Err != nil {
-			return l.unsent(r.Err)
-		}
-		return clean(explained(normalize(r.Result), r.Prepared).Err)
+	case why != "":
+		return why
 	}
 	text := fmt.Sprintf("%-3s  %6s", clean(statusOf(r.Result)), core.FormatDuration(r.Result.Duration))
 	if n := len(r.Result.Checks); n > 0 && r.Status == engine.RunPassed {
 		text += "   " + counted(n, "check")
 	}
 	return text
-}
-
-// unsent says in a few words why a request could not be sent.
-func (l *runLines) unsent(err error) string {
-	var invalid *core.ValidationError
-	if !errors.As(err, &invalid) {
-		return clean(describe(l.st, err))
-	}
-	return clean(strings.Join(invalid.Plain(), "; "))
 }
 
 // statusOf is the status of a response as the lines show it.

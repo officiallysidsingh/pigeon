@@ -218,13 +218,22 @@ auth:
 | `grpc.method` | The method name. | none |
 | `grpc.metadata` | Request metadata, a list of pairs. The `user-agent` is always `pigeon/<version> grpc-go/<version>`. | none |
 | `grpc.message` | The request message as JSON (the protobuf JSON mapping of the method's input type). | `{}` when empty or blank |
+| `grpc.messages` | The messages `pigeon run` sends to a client-streaming or bidirectional method: a list of texts, each as `message`. | none |
 | `grpc.timeout` | How long a call may take. | unset |
 | `auth` | See [auth](#auth). | `type: inherit` |
 
 - `message` is the request of a unary or server-streaming method. For
-  client-streaming and bidirectional methods it is ignored, and the messages
-  come from standard input; see
-  [streaming gRPC requests](usage.md#streaming-grpc-requests).
+  client-streaming and bidirectional methods it is ignored: `pigeon run` sends
+  the list `messages`, or without one what standard input holds; see
+  [streaming gRPC requests](usage.md#streaming-grpc-requests). The other methods
+  ignore `messages`. The interface does not show the list, and keeps it.
+
+  ```yaml
+  messages:
+    - '{"text": "hello"}'
+    - '{"text": "{{name}}"}'
+  ```
+
 - An unset `timeout` means 30 seconds for a unary call. A stream has no
   deadline unless `timeout` is set; then the whole stream must end within it.
 - With `source: proto` the files are read when the method is looked up, not
@@ -472,11 +481,12 @@ variables:
   such as `{{$other}}` or an unclosed `{{`, is left as written.
 - A reference is replaced in every string of a request: the URL, parameter,
   header and form names and values, the body content, multipart part names,
-  values and file paths, the body file, the gRPC target, metadata, message
+  values and file paths, the body file, the gRPC target, metadata, messages
   and proto file and import paths, and every auth field. The request name,
   the method and the gRPC service and method are not expanded.
 - A value is substituted as it is; it is not expanded again.
-- Lookup order, first match wins: values given with `--var`, values
+- Lookup order, first match wins: values given with `--var`, those of the row of
+  a [data file](usage.md#data-files), values
   [captured](#checks-and-captures) from responses, the environment
   (`--env` on the command line, the active one in the interface), then the
   collection's variables. A value given with `--var` is secret when the

@@ -141,11 +141,15 @@ front end can use it:
 - `Engine.Run` (`run.go`) prepares and sends them one after another, by the same
   steps as `engine.Send`, and calls a function of the front end as each ends. It
   keeps no response, so a long run stays small.
-- Captured values live in a store of their own for each iteration. `Prepared`
+- `ReadData` (`data.go`) reads a data file. Each row is another time through the
+  requests, and a layer of the variable scope of its own.
+- Captured values live in a store of their own for each iteration and row. `Prepared`
   carries the store it reads and adds to; for a single send that is the
   engine's.
 
-`internal/cli/runner.go` prints the lines and sets the exit code.
+`internal/cli/runner.go` prints the lines and sets the exit code. `report.go`
+keeps what the reports say of each request, already masked and without its
+response, and writes the files; `junit.go` and `jsonreport.go` are the formats.
 
 ## gRPC without generated code
 

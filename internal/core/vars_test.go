@@ -136,7 +136,7 @@ func TestValidVariableName(t *testing.T) {
 func TestCapturedOrder(t *testing.T) {
 	env := &core.Environment{Variables: []core.Variable{{Name: "over", Value: "env"}, {Name: "kept", Value: "env"}, {Name: "hidden", Value: "env", Secret: true}, {Name: "env", Value: "env"}}}
 	plain := core.NewScope(map[string]string{"over": "override"}, env, []core.Variable{{Name: "col", Value: "collection"}})
-	s := plain.WithCaptured([]core.Variable{{Name: "over", Value: "captured"}, {Name: "kept", Value: "captured"},
+	s := plain.WithValues([]core.Variable{{Name: "over", Value: "captured"}, {Name: "kept", Value: "captured"},
 		{Name: "hidden", Value: "captured-secret"}, {Name: "col", Value: "captured"}, {Name: "own", Value: "captured-own", Secret: true}})
 	out, missing, secrets := s.Expand("{{over}} {{kept}} {{env}} {{col}} {{hidden}} {{own}}")
 	require.Equal(t, "override captured env captured captured-secret captured-own", out)

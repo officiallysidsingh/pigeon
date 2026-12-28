@@ -477,3 +477,7 @@ func TestNamedSecretIsMaskedOnlyInHistory(t *testing.T) {
 	require.Equal(t, "k-12345", saved.REST.Headers[0].Value, "the request's own file is as the user wrote it")
 	require.Equal(t, "http://127.0.0.1:1/x?token=q-98765", saved.REST.URL)
 }
+
+func (f *fakeCaller) CheckMessages(context.Context, core.GRPCSpec) error {
+	return errors.New("not used")
+}

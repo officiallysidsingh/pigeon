@@ -9,7 +9,7 @@ import (
 	"github.com/officiallysidsingh/pigeon/internal/store"
 )
 
-// RunStreamTimeout bounds a server stream in a run when its request sets no
+// RunStreamTimeout bounds a stream in a run when its request sets no
 // timeout: one that never ends would keep the run from ending.
 const RunStreamTimeout = 30 * time.Second
 
@@ -20,6 +20,7 @@ type RunOptions struct {
 	NoHistory  bool
 	Bail       bool          // stop at the first failure
 	Iterations int           // how often to run all of it, at least 1
+	Rows       []Row         // run it once for each, in every iteration; none runs it once
 	Delay      time.Duration // between one request and the next
 }
 
@@ -39,6 +40,7 @@ const (
 // RunResult is how one request of a run ended.
 type RunResult struct {
 	Iteration int // from 1
+	Row       int // from 1; 0 without a data file
 	Ref       store.Ref
 	Status    RunStatus
 	Prepared  Prepared
@@ -68,28 +70,33 @@ func (t *RunTotals) failures() int { return t.Failed + t.Errors + t.Unsent }
 
 // Run sends the requests of plan one after another, as they are saved when
 // their turn comes, and calls report as each ends, before the next is sent.
-// Each iteration starts without captured values; those the engine holds are
-// neither used nor changed. Cancelling ctx ends the run. An error means that
-// the environment cannot be read, and that nothing was sent.
+// Each iteration, and each row, starts without captured values; those the
+// engine holds are neither used nor changed. Cancelling ctx ends the run. An
+// error means that the environment cannot be read, and that nothing was sent.
 func (e *Engine) Run(ctx context.Context, plan Plan, o RunOptions, report func(RunResult)) (RunTotals, error) {
 	if _, err := e.environment(o.Env); err != nil {
 		return RunTotals{}, err
 	}
-	all := len(plan.Requests) * o.Iterations
+	rows, size := max(1, len(o.Rows)), len(plan.Requests)
+	all := size * rows * o.Iterations
 	totals, started := RunTotals{Requests: all, NotRun: all}, e.now()
 	var values *captured
 	for i := range all {
-		n := i % len(plan.Requests)
-		if n == 0 {
+		if i%size == 0 {
 			values = &captured{}
 		}
 		if !wait(ctx, i, o.Delay) {
 			totals.Cancelled = true
 			break
 		}
-		ref := plan.Requests[n]
-		r := e.runOne(ctx, SendOptions{Ref: ref, Env: o.Env, Vars: o.Vars, NoHistory: o.NoHistory, values: values})
-		r.Iteration, r.Ref = i/len(plan.Requests)+1, ref
+		s := SendOptions{Ref: plan.Requests[i%size], Env: o.Env, Vars: o.Vars, NoHistory: o.NoHistory, values: values}
+		row := 0
+		if len(o.Rows) > 0 {
+			row = i/size%rows + 1
+			s.row = o.Rows[row-1]
+		}
+		r := e.runOne(ctx, s)
+		r.Iteration, r.Row, r.Ref = i/(size*rows)+1, row, s.Ref
 		totals.add(r)
 		report(r)
 		if o.Bail && totals.failures() > 0 {
@@ -149,8 +156,8 @@ func statusOf(ctx context.Context, r RunResult) RunStatus {
 }
 
 // runGRPC calls the method of the gRPC request r has prepared: a unary one
-// as Send does, and a server stream to its end. A method that takes a stream
-// of messages is skipped.
+// as Send does, and a stream to its end. A method that takes a stream of
+// messages is skipped when the request has none.
 func (e *Engine) runGRPC(ctx context.Context, r *RunResult, noHistory bool) {
 	started := e.now()
 	m, err := e.Method(ctx, r.Prepared)
@@ -161,7 +168,10 @@ func (e *Engine) runGRPC(ctx context.Context, r *RunResult, noHistory bool) {
 		r.Result, r.Err = e.send(ctx, r.Prepared, noHistory)
 		return
 	case m.Kind == rpc.ServerStream:
-		e.runStream(ctx, r, noHistory)
+		e.runStream(ctx, r, e.open, noHistory)
+		return
+	case len(r.Prepared.Resolved.Request.GRPC.Messages) > 0:
+		e.runStream(ctx, r, e.openMessages, noHistory)
 		return
 	default:
 		r.Skipped = "no messages to send"
@@ -172,16 +182,16 @@ func (e *Engine) runGRPC(ctx context.Context, r *RunResult, noHistory bool) {
 	}
 }
 
-// runStream reads the server stream of the request r has prepared to its
-// end.
-func (e *Engine) runStream(ctx context.Context, r *RunResult, noHistory bool) {
+// runStream reads the stream of the request r has prepared, opened with
+// open, to its end.
+func (e *Engine) runStream(ctx context.Context, r *RunResult, open func(context.Context, Prepared) (Session, error), noHistory bool) {
 	if g := *r.Prepared.Resolved.Request.GRPC; g.Timeout == 0 {
 		g.Timeout = RunStreamTimeout
 		r.Prepared.Resolved.Request.GRPC = &g
 	}
 	started := e.now()
 	var w Window
-	s, err := e.open(ctx, r.Prepared)
+	s, err := open(ctx, r.Prepared)
 	if err != nil {
 		r.Result = e.undiscovered(r.Prepared, started, err)
 	} else {

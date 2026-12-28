@@ -3,6 +3,7 @@ package engine_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -152,6 +153,54 @@ func TestRunOptionsReachTheRequest(t *testing.T) {
 	require.ErrorAs(t, err, &unknown)
 }
 
+func TestRowsAreLookedUpInOrder(t *testing.T) {
+	e := runner(t, byPath, "one", "{{a}}/{{b}}/{{c}}/{{d}}/{{e}}")
+	c, err := e.Store.LoadCollection("api")
+	require.NoError(t, err)
+	c.Variables = []core.Variable{v("a", "col"), v("b", "col"), v("c", "col"), v("d", "col"), v("e", "col")}
+	require.NoError(t, e.Store.SaveCollection("api", c))
+	require.NoError(t, e.Store.SaveEnvironment(core.Environment{Name: "dev", Variables: []core.Variable{v("a", "env"), v("b", "env"), v("c", "env"), v("d", "env")}}))
+	var captures []core.Capture
+	for _, name := range []string{"a", "b", "c"} {
+		captures = append(captures, core.Capture{Name: name, From: core.SubjectHeader, Where: "X-Path", Enabled: true})
+	}
+	withChecks(t, e.Store, "api/r0", nil, captures)
+	got, _ := run(t, t.Context(), e, engine.RunOptions{Env: "dev", Vars: map[string]string{"a": "var"}, Rows: []engine.Row{{v("a", "row"), v("b", "row")}}})
+	require.Equal(t, "http://x/var/row/one/env/col", got[1].Prepared.Resolved.Request.REST.URL)
+}
+
+func TestRunRows(t *testing.T) {
+	e := runner(t, byPath, "{{p}}", "{{v}}")
+	withChecks(t, e.Store, "api/r0", nil, []core.Capture{{Name: "v", From: core.SubjectHeader, Where: "X-Path", Enabled: true}})
+	rows := []engine.Row{{v("p", "one")}, {v("p", "404")}, {}}
+	got, totals := run(t, t.Context(), e, engine.RunOptions{Rows: rows, Iterations: 2})
+	var where [][2]int
+	for _, r := range got {
+		where = append(where, [2]int{r.Iteration, r.Row})
+	}
+	require.Equal(t, [][2]int{{1, 1}, {1, 1}, {1, 2}, {1, 2}, {1, 3}, {1, 3}, {2, 1}, {2, 1}, {2, 2}, {2, 2}, {2, 3}, {2, 3}}, where)
+	require.Equal(t, 12, totals.Requests)
+	require.Equal(t, "http://x/one", got[1].Prepared.Resolved.Request.REST.URL)
+	require.Equal(t, []engine.RunStatus{engine.RunPassed, engine.RunPassed, engine.RunFailed, engine.RunUnsent, engine.RunUnsent, engine.RunUnsent},
+		statuses(got[:6]), "no row sees what the one before captured")
+
+	got, totals = run(t, t.Context(), e, engine.RunOptions{Rows: rows, Iterations: 2, Bail: true})
+	require.Len(t, got, 3)
+	require.Equal(t, 9, totals.NotRun)
+}
+
+func TestSecretsOfARow(t *testing.T) {
+	e := runner(t, func(_ context.Context, r core.Request) core.Result {
+		return core.Result{Kind: core.KindREST, Err: "cannot reach " + r.REST.URL}
+	}, "{{key}}/{{plain}}")
+	require.NoError(t, e.Store.SaveEnvironment(core.Environment{Name: "dev", Variables: []core.Variable{{Name: "key", Secret: true}}}))
+	got, _ := run(t, t.Context(), e, engine.RunOptions{Env: "dev", Rows: []engine.Row{{v("key", "hush"), v("plain", "loud")}}})
+	require.Equal(t, "cannot reach http://x/***/loud", got[0].Result.Err)
+	entries, err := e.Store.History(0)
+	require.NoError(t, err)
+	require.Equal(t, "http://x/***/loud", entries[0].Sent.REST.URL)
+}
+
 func TestRunCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -243,6 +292,93 @@ func TestRunServerStream(t *testing.T) {
 	entries, err = e.Store.History(0)
 	require.NoError(t, err)
 	require.Len(t, entries, 2)
+}
+
+// setMessages gives the request at ref a list of messages.
+func setMessages(t *testing.T, e *engine.Engine, ref store.Ref, messages ...string) {
+	t.Helper()
+	r, err := e.Store.LoadRequest(ref)
+	require.NoError(t, err)
+	r.GRPC.Messages = messages
+	require.NoError(t, e.Store.SaveRequest(ref, r))
+}
+
+func TestRunSendsMessages(t *testing.T) {
+	for _, tt := range []struct {
+		method, last string
+		all          int
+	}{{"Collect", `"a,` + secret + `"`, 3}, {"Chat", `"` + secret + `"`, 4}} {
+		e, ref := streamEngine(t, tt.method, "ignored")
+		setMessages(t, e, ref, `{"text":"a"}`, `{"text":"{{k}}"}`)
+		withChecks(t, e.Store, ref, []core.Check{{Subject: core.SubjectMessage, Where: "$.text", Which: core.WhichLast, Condition: core.CondEquals, Value: tt.last, Enabled: true}}, nil)
+		got, _ := run(t, t.Context(), e, engine.RunOptions{})
+		require.Equal(t, engine.RunPassed, got[0].Status, "%+v", got[0].Result)
+		entries, err := e.Store.History(0)
+		require.NoError(t, err)
+		require.Len(t, entries[0].Result.GRPC.Messages, tt.all)
+		require.Equal(t, []string{`{"text":"a"}`, `{"text":"{{k}}"}`}, entries[0].Saved.GRPC.Messages)
+		require.Equal(t, []string{`{"text":"a"}`, `{"text":"***"}`}, entries[0].Sent.GRPC.Messages)
+	}
+}
+
+// TestRunOfAChattyServer: answers are read while messages are sent, however
+// many there are of both.
+func TestRunOfAChattyServer(t *testing.T) {
+	e, ref := streamEngine(t, "Chat", "")
+	setMessages(t, e, ref, slices.Repeat([]string{`{"text":"` + strings.Repeat("x", 1000) + `"}`}, 2000)...)
+	withChecks(t, e.Store, ref, []core.Check{check(core.SubjectMessages, "", core.CondEquals, "2000")}, nil)
+	got, _ := run(t, t.Context(), e, engine.RunOptions{NoHistory: true})
+	require.Equal(t, engine.RunPassed, got[0].Status, "%+v", got[0].Result.Checks)
+}
+
+// TestRunOfAServerThatEndsFirst: what is left is not sent.
+func TestRunOfAServerThatEndsFirst(t *testing.T) {
+	e, ref := streamEngine(t, "Chat", "", rpctest.WithChatEndAfterFirst())
+	setMessages(t, e, ref, slices.Repeat([]string{`{}`}, 1000)...)
+	got, _ := run(t, t.Context(), e, engine.RunOptions{NoHistory: true})
+	require.Equal(t, engine.RunPassed, got[0].Status, got[0].Result.Err)
+}
+
+func TestRunMessageInvalid(t *testing.T) {
+	called := false
+	e, ref := streamEngine(t, "Chat", "", rpctest.WithCallHook(func(context.Context, string) error { called = true; return nil }))
+	setMessages(t, e, ref, `{"text":"a"}`, `{"{{k}}":"b"}`)
+	got, _ := run(t, t.Context(), e, engine.RunOptions{})
+	require.Equal(t, engine.RunError, got[0].Status)
+	require.Equal(t, "invalid message 2 at column 2", got[0].Result.Err)
+	require.False(t, called, "nothing was sent")
+}
+
+func TestRunClientStreamTimeLimit(t *testing.T) {
+	e, ref := streamEngine(t, "Chat", "")
+	setMessages(t, e, ref, `{}`)
+	limits := &timeLimits{Client: e.RPC.(*rpc.Client)}
+	e.RPC = limits
+	run(t, t.Context(), e, engine.RunOptions{})
+	r, err := e.Store.LoadRequest(ref)
+	require.NoError(t, err)
+	r.GRPC.Timeout = time.Minute
+	require.NoError(t, e.Store.SaveRequest(ref, r))
+	run(t, t.Context(), e, engine.RunOptions{})
+	require.Equal(t, []time.Duration{engine.RunStreamTimeout, time.Minute}, limits.got)
+}
+
+func TestOpenMessages(t *testing.T) {
+	e, ref := streamEngine(t, "Collect", "")
+	setMessages(t, e, ref, `{"text":"a"}`, `{"text":"b"}`)
+	_, sess, err := e.OpenMessages(t.Context(), engine.SendOptions{Ref: ref})
+	require.NoError(t, err)
+	msgs, res := drain(t, sess)
+	require.Len(t, msgs, 3)
+	require.True(t, res.Succeeded())
+	_, _, err = e.OpenMessages(t.Context(), engine.SendOptions{Ref: "api/none"})
+	require.ErrorIs(t, err, store.ErrNotFound)
+	e.RPC = failingStream{e.RPC.(*rpc.Client)}
+	_, _, err = e.OpenMessages(t.Context(), engine.SendOptions{Ref: ref})
+	require.EqualError(t, err, "no stream for ***")
+	e.RPC = nil
+	_, _, err = e.OpenMessages(t.Context(), engine.SendOptions{Ref: ref})
+	require.EqualError(t, err, "gRPC is not configured")
 }
 
 func TestRunServerStreamThatNeverEnds(t *testing.T) {

@@ -547,7 +547,7 @@ func (f *fakeBackend) Resolver(ref store.Ref, env string) (engine.Resolver, erro
 	if !ok {
 		c.Auth = core.Auth{Type: core.AuthInherit}
 	}
-	scope := core.NewScope(nil, e, c.Variables).WithCaptured(f.captured).WithBuiltins(core.Builtins(time.Time{}, [24]byte{}))
+	scope := core.NewScope(nil, e, c.Variables).WithValues(f.captured).WithBuiltins(core.Builtins(time.Time{}, [24]byte{}))
 	return engine.Resolver{Scope: scope, Above: append(above, c.Auth)}, nil
 }
 

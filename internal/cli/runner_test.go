@@ -133,6 +133,45 @@ func TestRunOfACollectionExitCodes(t *testing.T) {
 	}
 }
 
+// file writes a file outside the workspace and returns its path.
+func (h *harness) file(name, text string) string {
+	h.t.Helper()
+	path := filepath.Join(h.t.TempDir(), name)
+	require.NoError(h.t, os.WriteFile(path, []byte(text), 0o600))
+	return path
+}
+
+func TestRunData(t *testing.T) {
+	h := runHarness(t, "a=http://x/{{p}}")
+	users := h.file("users.csv", "p,password\nok,hush\n404,hush\n")
+	require.Equal(t, cli.ExitFailed, h.run("run", "api/a", "--data", users))
+	require.Equal(t, "Row 1 of 2\n  PASS  api/a  201    48ms\n\nRow 2 of 2\n  FAIL  api/a  404    48ms\n\n2 requests: 1 passed, 1 failed\n", h.lines())
+
+	h.out.Reset()
+	require.Equal(t, cli.ExitOK, h.run("run", "api", "--data", h.file("one.json", `[{"p": "ok"}]`), "--iterations", "2"))
+	require.Equal(t, `Iteration 1 of 2, row 1 of 1
+  PASS  a  201    48ms
+
+Iteration 2 of 2, row 1 of 1
+  PASS  a  201    48ms
+
+2 requests: 2 passed
+`, h.lines())
+	require.Empty(t, h.err.String())
+}
+
+func TestRunDataRefusals(t *testing.T) {
+	h := runHarness(t, "a=http://x/a")
+	h.rest = senderFunc(func(context.Context, core.Request) core.Result {
+		t.Error("sent")
+		return core.Result{}
+	})
+	h.fails(cli.ExitUsage, "nope.csv: no such file or directory", "run", "api", "--data", "nope.csv")
+	h.fails(cli.ExitUsage, "give --data a .csv or .json file", "run", "api", "--data", "")
+	bad := h.file("bad.csv", "a,b\nhush\n")
+	h.fails(cli.ExitUsage, bad+": line 2 has 1 cell, not 2", "run", "api", "--data", bad)
+}
+
 // TestRunOfARequestThatHasNoReference: a file whose name no reference can
 // have is listed, and sending it alone is refused as before, not run.
 func TestRunOfARequestThatHasNoReference(t *testing.T) {
@@ -207,8 +246,6 @@ func TestRunOfOne(t *testing.T) {
 func TestRunRefusals(t *testing.T) {
 	h := runHarness(t, "a=http://x/a")
 	for _, tt := range [][]string{
-		{`a run cannot print json: use --output body or full`, "run", "api", "-o", "json"},
-		{`a run cannot print json: use --output body or full`, "run", "api/a", "--bail", "-o", "json"},
 		{`invalid --iterations 0: use 1 or more`, "run", "api/a", "--iterations", "0"},
 		{`invalid --delay -1s: use 0 or more`, "run", "api/a", "--delay", "-1s"},
 		{`no environment "x"; this workspace has none`, "run", "api", "--env", "x"},
@@ -281,24 +318,52 @@ func (r neverRead) Read([]byte) (int, error) {
 	return 0, io.EOF
 }
 
+// addMethod saves the request api/<method> for method of the test server at
+// target.
+func (h *harness) addMethod(target, method, message string, messages ...string) {
+	h.t.Helper()
+	g := core.NewGRPC(strings.ToLower(method))
+	g.GRPC.Target, g.GRPC.Service, g.GRPC.Method, g.GRPC.Message = target, echoService, method, message
+	g.GRPC.Messages = messages
+	_, err := h.st.CreateRequest("api", g)
+	require.NoError(h.t, err)
+}
+
 func TestRunStreams(t *testing.T) {
 	target, dial := rpctest.Start(t, rpctest.WithReflection())
 	h := runHarness(t)
 	h.in, h.caller = neverRead{t}, &rpc.Client{Dial: dial}
-	add := func(method, message string) {
-		g := core.NewGRPC(strings.ToLower(method))
-		g.GRPC.Target, g.GRPC.Service, g.GRPC.Method, g.GRPC.Message = target, "pigeon.test.v1.EchoService", method, message
-		_, err := h.st.CreateRequest("api", g)
-		require.NoError(t, err)
-	}
-	add("Chat", "")
+	h.addMethod(target, "Chat", "")
 	require.Equal(t, cli.ExitUsage, h.run("run", "api"), "nothing was sent")
 	require.Equal(t, "  SKIP  chat  no messages to send\n\n1 request: 1 skipped\n", h.lines())
 	h.out.Reset()
-	add("Count", `{"n":2}`)
+	h.addMethod(target, "Count", `{"n":2}`)
 	require.Equal(t, cli.ExitOK, h.run("run", "api"))
 	require.Regexp(t, `(?m)^  PASS  count  OK +\d+ms$`, h.out.String())
 	require.Contains(t, h.out.String(), "2 requests: 1 passed, 1 skipped ")
+}
+
+// TestSingleSendWithMessages: the saved messages are sent, in place of
+// standard input, and printed as a stream of standard input is.
+func TestSingleSendWithMessages(t *testing.T) {
+	target, dial := rpctest.Start(t, rpctest.WithReflection())
+	h := runHarness(t)
+	h.in, h.caller, h.tty = neverRead{t}, &rpc.Client{Dial: dial}, func() bool { return true }
+	h.addMethod(target, "Collect", "", `{"text":"a"}`, `{"text":"{{x}}"}`)
+	h.addMethod(target, "Count", `{"n":1}`, "ignored")
+	h.addMethod(target, "Chat", "", `{"text":"a"}`, `{"hush":1}`)
+	require.Equal(t, cli.ExitOK, h.run("run", "api/collect", "--var", "x=b"))
+	require.Equal(t, `{"text":"a,b"}`+"\n", h.out.String())
+	require.Empty(t, h.err.String())
+	h.out.Reset()
+	require.Equal(t, cli.ExitOK, h.run("run", "api/count"))
+	require.Equal(t, `{"number":1}`+"\n", h.out.String())
+	h.fails(cli.ExitTransport, "invalid message 2 at column 2", "run", "api/chat")
+
+	h.out.Reset()
+	require.Equal(t, cli.ExitTransport, h.run("run", "api", "--var", "x=b"))
+	require.Contains(t, h.out.String(), "  ERR   chat     invalid message 2 at column 2\n")
+	require.Contains(t, h.out.String(), "  PASS  collect  OK")
 }
 
 // TestRunLongName: a name longer than the column is printed whole.
