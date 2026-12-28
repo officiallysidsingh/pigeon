@@ -209,7 +209,7 @@ func (e *Engine) send(ctx context.Context, p Prepared, noHistory bool) (core.Res
 	e.logger().Info("sent", "ref", string(p.Ref), "env", p.Env,
 		"outcome", outcomeName(res.Outcome()), "duration", res.Duration)
 	if !noHistory {
-		e.record(p, res)
+		e.record(p, res, nil)
 	}
 	return res, nil
 }
@@ -319,9 +319,9 @@ func withMessages(r core.Result, messages []core.StreamMessage) core.Result {
 	return r
 }
 
-// record is Record for Send: a failure is logged and goes no further.
-func (e *Engine) record(p Prepared, res core.Result) {
-	if err := e.Record(p, res, nil); err != nil {
+// record is Record for Send and Run: a failure is logged and goes no further.
+func (e *Engine) record(p Prepared, res core.Result, messages []core.StreamMessage) {
+	if err := e.Record(p, res, messages); err != nil {
 		e.logger().Warn("history", "ref", string(p.Ref), "err", err)
 	}
 }
