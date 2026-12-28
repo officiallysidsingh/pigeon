@@ -152,6 +152,54 @@ func TestRunOptionsReachTheRequest(t *testing.T) {
 	require.ErrorAs(t, err, &unknown)
 }
 
+func TestRowsAreLookedUpInOrder(t *testing.T) {
+	e := runner(t, byPath, "one", "{{a}}/{{b}}/{{c}}/{{d}}/{{e}}")
+	c, err := e.Store.LoadCollection("api")
+	require.NoError(t, err)
+	c.Variables = []core.Variable{v("a", "col"), v("b", "col"), v("c", "col"), v("d", "col"), v("e", "col")}
+	require.NoError(t, e.Store.SaveCollection("api", c))
+	require.NoError(t, e.Store.SaveEnvironment(core.Environment{Name: "dev", Variables: []core.Variable{v("a", "env"), v("b", "env"), v("c", "env"), v("d", "env")}}))
+	var captures []core.Capture
+	for _, name := range []string{"a", "b", "c"} {
+		captures = append(captures, core.Capture{Name: name, From: core.SubjectHeader, Where: "X-Path", Enabled: true})
+	}
+	withChecks(t, e.Store, "api/r0", nil, captures)
+	got, _ := run(t, t.Context(), e, engine.RunOptions{Env: "dev", Vars: map[string]string{"a": "var"}, Rows: []engine.Row{{v("a", "row"), v("b", "row")}}})
+	require.Equal(t, "http://x/var/row/one/env/col", got[1].Prepared.Resolved.Request.REST.URL)
+}
+
+func TestRunRows(t *testing.T) {
+	e := runner(t, byPath, "{{p}}", "{{v}}")
+	withChecks(t, e.Store, "api/r0", nil, []core.Capture{{Name: "v", From: core.SubjectHeader, Where: "X-Path", Enabled: true}})
+	rows := []engine.Row{{v("p", "one")}, {v("p", "404")}, {}}
+	got, totals := run(t, t.Context(), e, engine.RunOptions{Rows: rows, Iterations: 2})
+	var where [][2]int
+	for _, r := range got {
+		where = append(where, [2]int{r.Iteration, r.Row})
+	}
+	require.Equal(t, [][2]int{{1, 1}, {1, 1}, {1, 2}, {1, 2}, {1, 3}, {1, 3}, {2, 1}, {2, 1}, {2, 2}, {2, 2}, {2, 3}, {2, 3}}, where)
+	require.Equal(t, 12, totals.Requests)
+	require.Equal(t, "http://x/one", got[1].Prepared.Resolved.Request.REST.URL)
+	require.Equal(t, []engine.RunStatus{engine.RunPassed, engine.RunPassed, engine.RunFailed, engine.RunUnsent, engine.RunUnsent, engine.RunUnsent},
+		statuses(got[:6]), "no row sees what the one before captured")
+
+	got, totals = run(t, t.Context(), e, engine.RunOptions{Rows: rows, Iterations: 2, Bail: true})
+	require.Len(t, got, 3)
+	require.Equal(t, 9, totals.NotRun)
+}
+
+func TestSecretsOfARow(t *testing.T) {
+	e := runner(t, func(_ context.Context, r core.Request) core.Result {
+		return core.Result{Kind: core.KindREST, Err: "cannot reach " + r.REST.URL}
+	}, "{{key}}/{{plain}}")
+	require.NoError(t, e.Store.SaveEnvironment(core.Environment{Name: "dev", Variables: []core.Variable{{Name: "key", Secret: true}}}))
+	got, _ := run(t, t.Context(), e, engine.RunOptions{Env: "dev", Rows: []engine.Row{{v("key", "hush"), v("plain", "loud")}}})
+	require.Equal(t, "cannot reach http://x/***/loud", got[0].Result.Err)
+	entries, err := e.Store.History(0)
+	require.NoError(t, err)
+	require.Equal(t, "http://x/***/loud", entries[0].Sent.REST.URL)
+}
+
 func TestRunCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()

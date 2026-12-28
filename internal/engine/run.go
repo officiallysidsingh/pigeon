@@ -20,6 +20,7 @@ type RunOptions struct {
 	NoHistory  bool
 	Bail       bool          // stop at the first failure
 	Iterations int           // how often to run all of it, at least 1
+	Rows       []Row         // run it once for each, in every iteration; none runs it once
 	Delay      time.Duration // between one request and the next
 }
 
@@ -39,6 +40,7 @@ const (
 // RunResult is how one request of a run ended.
 type RunResult struct {
 	Iteration int // from 1
+	Row       int // from 1; 0 without a data file
 	Ref       store.Ref
 	Status    RunStatus
 	Prepared  Prepared
@@ -68,28 +70,33 @@ func (t *RunTotals) failures() int { return t.Failed + t.Errors + t.Unsent }
 
 // Run sends the requests of plan one after another, as they are saved when
 // their turn comes, and calls report as each ends, before the next is sent.
-// Each iteration starts without captured values; those the engine holds are
+// Each iteration, and each row, starts without captured values; those the engine holds are
 // neither used nor changed. Cancelling ctx ends the run. An error means that
 // the environment cannot be read, and that nothing was sent.
 func (e *Engine) Run(ctx context.Context, plan Plan, o RunOptions, report func(RunResult)) (RunTotals, error) {
 	if _, err := e.environment(o.Env); err != nil {
 		return RunTotals{}, err
 	}
-	all := len(plan.Requests) * o.Iterations
+	rows, size := max(1, len(o.Rows)), len(plan.Requests)
+	all := size * rows * o.Iterations
 	totals, started := RunTotals{Requests: all, NotRun: all}, e.now()
 	var values *captured
 	for i := range all {
-		n := i % len(plan.Requests)
-		if n == 0 {
+		if i%size == 0 {
 			values = &captured{}
 		}
 		if !wait(ctx, i, o.Delay) {
 			totals.Cancelled = true
 			break
 		}
-		ref := plan.Requests[n]
-		r := e.runOne(ctx, SendOptions{Ref: ref, Env: o.Env, Vars: o.Vars, NoHistory: o.NoHistory, values: values})
-		r.Iteration, r.Ref = i/len(plan.Requests)+1, ref
+		s := SendOptions{Ref: plan.Requests[i%size], Env: o.Env, Vars: o.Vars, NoHistory: o.NoHistory, values: values}
+		row := 0
+		if len(o.Rows) > 0 {
+			row = i/size%rows + 1
+			s.row = o.Rows[row-1]
+		}
+		r := e.runOne(ctx, s)
+		r.Iteration, r.Row, r.Ref = i/(size*rows)+1, row, s.Ref
 		totals.add(r)
 		report(r)
 		if o.Bail && totals.failures() > 0 {
