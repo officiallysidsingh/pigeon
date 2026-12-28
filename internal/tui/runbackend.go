@@ -35,11 +35,6 @@ type runLine struct {
 	unsaved   string        // why the history could not take it
 }
 
-// failed reports whether the request failed, in whatever way.
-func (l runLine) failed() bool {
-	return l.status == engine.RunFailed || l.status == engine.RunError || l.status == engine.RunUnsent
-}
-
 // runEnd is how a run ended. With err nothing was sent.
 type runEnd struct {
 	totals engine.RunTotals

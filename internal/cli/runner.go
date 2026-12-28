@@ -162,20 +162,6 @@ func newRunLines(a *app, plan engine.Plan, o engine.RunOptions, full bool) *runL
 	return l
 }
 
-// roundName names one round of a run, in which each request is sent once: by
-// its iteration when there are several, and by its row when there is a data
-// file. It is "" for the only round of a run without one.
-func roundName(iteration, iterations, row, rows int) string {
-	var parts []string
-	if iterations > 1 {
-		parts = append(parts, fmt.Sprintf("iteration %d of %d", iteration, iterations))
-	}
-	if rows > 0 {
-		parts = append(parts, fmt.Sprintf("row %d of %d", row, rows))
-	}
-	return strings.Join(parts, ", ")
-}
-
 // name is ref as the lines show it.
 func (l *runLines) name(ref store.Ref) string { return clean(strings.TrimPrefix(string(ref), l.below)) }
 
@@ -186,7 +172,7 @@ var labels = map[engine.RunStatus]string{engine.RunPassed: "PASS", engine.RunFai
 // result prints how one request ended; why is what whyNot says of it.
 func (l *runLines) result(r engine.RunResult, why string) {
 	out := l.a.d.Stdout
-	if h := roundName(r.Iteration, l.iterations, r.Row, l.rows); h != l.heading {
+	if h := engine.RoundName(r.Iteration, l.iterations, r.Row, l.rows); h != l.heading {
 		if l.heading != "" {
 			fmt.Fprintln(out)
 		}

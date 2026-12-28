@@ -2,6 +2,8 @@ package engine
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
@@ -212,4 +214,18 @@ func collect(s Session, w *Window) core.Result {
 		}
 	}
 	return done
+}
+
+// RoundName names one round of a run, in which each request is sent once: by
+// its iteration when there are several, and by its row when there is a data
+// file. It is "" for the only round of a run without one.
+func RoundName(iteration, iterations, row, rows int) string {
+	var parts []string
+	if iterations > 1 {
+		parts = append(parts, fmt.Sprintf("iteration %d of %d", iteration, iterations))
+	}
+	if rows > 0 {
+		parts = append(parts, fmt.Sprintf("row %d of %d", row, rows))
+	}
+	return strings.Join(parts, ", ")
 }
