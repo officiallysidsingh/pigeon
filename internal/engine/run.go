@@ -9,7 +9,7 @@ import (
 	"github.com/officiallysidsingh/pigeon/internal/store"
 )
 
-// RunStreamTimeout bounds a server stream in a run when its request sets no
+// RunStreamTimeout bounds a stream in a run when its request sets no
 // timeout: one that never ends would keep the run from ending.
 const RunStreamTimeout = 30 * time.Second
 
@@ -156,8 +156,8 @@ func statusOf(ctx context.Context, r RunResult) RunStatus {
 }
 
 // runGRPC calls the method of the gRPC request r has prepared: a unary one
-// as Send does, and a server stream to its end. A method that takes a stream
-// of messages is skipped.
+// as Send does, and a stream to its end. A method that takes a stream of
+// messages is skipped when the request has none.
 func (e *Engine) runGRPC(ctx context.Context, r *RunResult, noHistory bool) {
 	started := e.now()
 	m, err := e.Method(ctx, r.Prepared)
@@ -168,7 +168,10 @@ func (e *Engine) runGRPC(ctx context.Context, r *RunResult, noHistory bool) {
 		r.Result, r.Err = e.send(ctx, r.Prepared, noHistory)
 		return
 	case m.Kind == rpc.ServerStream:
-		e.runStream(ctx, r, noHistory)
+		e.runStream(ctx, r, e.open, noHistory)
+		return
+	case len(r.Prepared.Resolved.Request.GRPC.Messages) > 0:
+		e.runStream(ctx, r, e.openMessages, noHistory)
 		return
 	default:
 		r.Skipped = "no messages to send"
@@ -179,16 +182,16 @@ func (e *Engine) runGRPC(ctx context.Context, r *RunResult, noHistory bool) {
 	}
 }
 
-// runStream reads the server stream of the request r has prepared to its
-// end.
-func (e *Engine) runStream(ctx context.Context, r *RunResult, noHistory bool) {
+// runStream reads the stream of the request r has prepared, opened with
+// open, to its end.
+func (e *Engine) runStream(ctx context.Context, r *RunResult, open func(context.Context, Prepared) (Session, error), noHistory bool) {
 	if g := *r.Prepared.Resolved.Request.GRPC; g.Timeout == 0 {
 		g.Timeout = RunStreamTimeout
 		r.Prepared.Resolved.Request.GRPC = &g
 	}
 	started := e.now()
 	var w Window
-	s, err := e.open(ctx, r.Prepared)
+	s, err := open(ctx, r.Prepared)
 	if err != nil {
 		r.Result = e.undiscovered(r.Prepared, started, err)
 	} else {

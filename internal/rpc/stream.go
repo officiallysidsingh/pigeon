@@ -111,6 +111,35 @@ func (c *Client) Stream(ctx context.Context, spec core.GRPCSpec) (*Stream, error
 	return s, nil
 }
 
+// CheckMessages reports the first of spec.Messages that is not valid for the
+// method spec names, by its number and where in it the problem is, and
+// repeats nothing of it. For a method that takes a single message there is
+// nothing to check.
+func (c *Client) CheckMessages(ctx context.Context, spec core.GRPCSpec) error {
+	m, r, err := c.lookup(ctx, spec)
+	if err != nil || m.Kind == Unary || m.Kind == ServerStream {
+		return err
+	}
+	for i, text := range spec.Messages {
+		if _, _, err := encodeMessage(m.Input, text, r); err != nil {
+			return fmt.Errorf("invalid message %d%s", i+1, place(err))
+		}
+	}
+	return nil
+}
+
+// place is where in a message the problem err is, when that is known.
+func place(err error) string {
+	var me *MessageError
+	switch {
+	case !errors.As(err, &me) || me.Column == 0:
+		return ""
+	case me.Line == 1:
+		return fmt.Sprintf(" at column %d", me.Column)
+	}
+	return fmt.Sprintf(" at line %d, column %d", me.Line, me.Column)
+}
+
 // encodeMessage parses text as a md message and renders what will be sent.
 func encodeMessage(md protoreflect.MessageDescriptor, text string, r resolver) (proto.Message, string, error) {
 	msg, err := parseMessage(md, text, r)

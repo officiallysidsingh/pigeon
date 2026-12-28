@@ -104,6 +104,7 @@ type fileGRPC struct {
 	Method    string         `yaml:"method,omitempty"`
 	Metadata  []filePair     `yaml:"metadata,omitempty"`
 	Message   string         `yaml:"message,omitempty"`
+	Messages  []string       `yaml:"messages,omitempty"`
 	Timeout   *string        `yaml:"timeout,omitempty"`
 }
 
@@ -246,7 +247,7 @@ func grpcToFile(s *core.GRPCSpec) *fileGRPC {
 		Discovery: &fileDiscovery{Source: string(s.Discovery.Source),
 			ProtoFiles: nonNil(s.Discovery.ProtoFiles), ImportPaths: nonNil(s.Discovery.ImportPaths)},
 		Service: s.Service, Method: s.Method,
-		Metadata: mapSlice(s.Metadata, pairToFile), Message: s.Message,
+		Metadata: mapSlice(s.Metadata, pairToFile), Message: s.Message, Messages: s.Messages,
 	}
 	if s.Timeout != 0 {
 		t := s.Timeout.String()
@@ -274,7 +275,7 @@ func grpcFromFile(f *fileGRPC) (*core.GRPCSpec, error) {
 		Target: f.Target, TLS: core.TLSMode(cmp.Or(f.TLS, string(core.TLSPlaintext))),
 		Discovery: core.Discovery{Source: core.DiscoveryReflection},
 		Service:   f.Service, Method: f.Method,
-		Metadata: mapSlice(f.Metadata, pairFromFile), Message: f.Message, Timeout: timeout,
+		Metadata: mapSlice(f.Metadata, pairFromFile), Message: f.Message, Messages: f.Messages, Timeout: timeout,
 	}
 	if d := f.Discovery; d != nil {
 		s.Discovery = core.Discovery{

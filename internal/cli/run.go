@@ -209,7 +209,27 @@ func (a *app) runGRPC(e *engine.Engine, o engine.SendOptions, p engine.Prepared,
 	if m.Kind == rpc.Unary {
 		return false, nil
 	}
-	return true, a.runStream(e, o, m.Kind, output)
+	return true, a.runStream(e, o, inputOf(m.Kind, p), output)
+}
+
+// input is where the messages a stream sends come from.
+type input int
+
+const (
+	fromMessage  input = iota // the one message of a server stream
+	fromMessages              // the messages of the request
+	fromStdin
+)
+
+// inputOf is where the messages of p come from, whose method is of kind.
+func inputOf(kind rpc.MethodKind, p engine.Prepared) input {
+	switch {
+	case kind == rpc.ServerStream:
+		return fromMessage
+	case len(p.Resolved.Request.GRPC.Messages) > 0:
+		return fromMessages
+	}
+	return fromStdin
 }
 
 // record writes a result that Send did not produce to the history, unless o

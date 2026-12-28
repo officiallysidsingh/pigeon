@@ -193,3 +193,5 @@ func TestRunGRPCNotConfigured(t *testing.T) {
 	require.Equal(t, cli.ExitUsage, cli.Execute(context.Background(), d, []string{"run", "demo/rpc"}))
 	require.Equal(t, "pigeon: gRPC is not configured\n", h.err.String())
 }
+
+func (f *fakeRPC) CheckMessages(context.Context, core.GRPCSpec) error { return errors.New("not used") }

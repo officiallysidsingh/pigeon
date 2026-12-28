@@ -27,6 +27,7 @@ type RPCCaller interface {
 	Forget(spec core.GRPCSpec)
 	Unary(ctx context.Context, spec core.GRPCSpec) core.Result
 	Stream(ctx context.Context, spec core.GRPCSpec) (*rpc.Stream, error)
+	CheckMessages(ctx context.Context, spec core.GRPCSpec) error
 }
 
 // Engine sends saved requests.

@@ -87,6 +87,7 @@ func mapGRPC(in *GRPCSpec, f func(string) string) *GRPCSpec {
 	out := *in
 	out.Target = f(in.Target)
 	out.Message = f(in.Message)
+	out.Messages = mapStrings(in.Messages, f)
 	out.Metadata = mapPairs(in.Metadata, f)
 	out.Discovery.ProtoFiles = mapStrings(in.Discovery.ProtoFiles, f)
 	out.Discovery.ImportPaths = mapStrings(in.Discovery.ImportPaths, f)

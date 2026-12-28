@@ -320,10 +320,11 @@ func (r neverRead) Read([]byte) (int, error) {
 
 // addMethod saves the request api/<method> for method of the test server at
 // target.
-func (h *harness) addMethod(target, method, message string) {
+func (h *harness) addMethod(target, method, message string, messages ...string) {
 	h.t.Helper()
 	g := core.NewGRPC(strings.ToLower(method))
 	g.GRPC.Target, g.GRPC.Service, g.GRPC.Method, g.GRPC.Message = target, echoService, method, message
+	g.GRPC.Messages = messages
 	_, err := h.st.CreateRequest("api", g)
 	require.NoError(h.t, err)
 }
@@ -340,6 +341,29 @@ func TestRunStreams(t *testing.T) {
 	require.Equal(t, cli.ExitOK, h.run("run", "api"))
 	require.Regexp(t, `(?m)^  PASS  count  OK +\d+ms$`, h.out.String())
 	require.Contains(t, h.out.String(), "2 requests: 1 passed, 1 skipped ")
+}
+
+// TestSingleSendWithMessages: the saved messages are sent, in place of
+// standard input, and printed as a stream of standard input is.
+func TestSingleSendWithMessages(t *testing.T) {
+	target, dial := rpctest.Start(t, rpctest.WithReflection())
+	h := runHarness(t)
+	h.in, h.caller, h.tty = neverRead{t}, &rpc.Client{Dial: dial}, func() bool { return true }
+	h.addMethod(target, "Collect", "", `{"text":"a"}`, `{"text":"{{x}}"}`)
+	h.addMethod(target, "Count", `{"n":1}`, "ignored")
+	h.addMethod(target, "Chat", "", `{"text":"a"}`, `{"hush":1}`)
+	require.Equal(t, cli.ExitOK, h.run("run", "api/collect", "--var", "x=b"))
+	require.Equal(t, `{"text":"a,b"}`+"\n", h.out.String())
+	require.Empty(t, h.err.String())
+	h.out.Reset()
+	require.Equal(t, cli.ExitOK, h.run("run", "api/count"))
+	require.Equal(t, `{"number":1}`+"\n", h.out.String())
+	h.fails(cli.ExitTransport, "invalid message 2 at column 2", "run", "api/chat")
+
+	h.out.Reset()
+	require.Equal(t, cli.ExitTransport, h.run("run", "api", "--var", "x=b"))
+	require.Contains(t, h.out.String(), "  ERR   chat     invalid message 2 at column 2\n")
+	require.Contains(t, h.out.String(), "  PASS  collect  OK")
 }
 
 // TestRunLongName: a name longer than the column is printed whole.
