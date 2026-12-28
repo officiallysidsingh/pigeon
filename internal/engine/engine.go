@@ -50,6 +50,9 @@ type SendOptions struct {
 	Vars map[string]string
 	// NoHistory stops Send from recording the request in the history.
 	NoHistory bool
+	// values holds the captured values to use and add to; nil means the
+	// engine's own.
+	values *captured
 }
 
 // Prepared is a request ready to send.
@@ -59,6 +62,7 @@ type Prepared struct {
 	Resolved core.Resolved
 	Env      string
 	from     capturedFor // whose captured values it used, and adds to
+	values   *captured   // where those are held
 }
 
 // Prepare loads the saved request, validates it, and resolves its variables
@@ -74,7 +78,10 @@ func (e *Engine) Prepare(o SendOptions) (Prepared, error) {
 	if err := saved.Validate(); err != nil {
 		return p, err
 	}
-	res, err := e.resolver(o.Ref, o.Env, o.Vars)
+	if p.values = o.values; p.values == nil {
+		p.values = &e.captured
+	}
+	res, err := e.resolver(o.Ref, o.Env, o.Vars, p.values)
 	if err != nil {
 		return p, err
 	}
@@ -97,11 +104,11 @@ type Resolver struct {
 // env takes. Env "" means no environment; one that does not exist is an
 // error.
 func (e *Engine) Resolver(ref store.Ref, env string) (Resolver, error) {
-	return e.resolver(ref, env, nil)
+	return e.resolver(ref, env, nil, &e.captured)
 }
 
-// resolver is Resolver with the overrides vars.
-func (e *Engine) resolver(ref store.Ref, env string, vars map[string]string) (Resolver, error) {
+// resolver is Resolver with the overrides vars and the captured values held.
+func (e *Engine) resolver(ref store.Ref, env string, vars map[string]string, held *captured) (Resolver, error) {
 	en, err := e.environment(env)
 	if err != nil {
 		return Resolver{}, err
@@ -118,7 +125,7 @@ func (e *Engine) resolver(ref store.Ref, env string, vars map[string]string) (Re
 	if en != nil {
 		from.env = en.Name // env may name its file
 	}
-	scope := core.NewScope(vars, en, col.Variables).WithCaptured(e.captured.of(from)).WithBuiltins(e.builtins())
+	scope := core.NewScope(vars, en, col.Variables).WithCaptured(held.of(from)).WithBuiltins(e.builtins())
 	return Resolver{Scope: scope, Above: chain[1:], from: from}, nil
 }
 
@@ -183,22 +190,28 @@ func (e *Engine) Send(ctx context.Context, o SendOptions) (Prepared, core.Result
 	if err != nil {
 		return p, core.Result{}, err
 	}
+	res, err := e.send(ctx, p, o.NoHistory)
+	return p, res, err
+}
+
+// send is Send for a request that is prepared.
+func (e *Engine) send(ctx context.Context, p Prepared, noHistory bool) (core.Result, error) {
 	res, err := e.dispatch(ctx, p)
 	if err != nil {
-		return p, core.Result{}, err
+		return core.Result{}, err
 	}
 	if res.Started.IsZero() {
 		res.Started = e.now()
 	}
 	res.Err = core.NewRedactor(p.Resolved.Secrets).String(res.Err)
 	res = core.MaskResults(p.Resolved, core.Evaluate(p.Resolved.Request, res))
-	e.captured.keep(p.from, res)
-	e.logger().Info("sent", "ref", string(o.Ref), "env", o.Env,
+	p.values.keep(p.from, res)
+	e.logger().Info("sent", "ref", string(p.Ref), "env", p.Env,
 		"outcome", outcomeName(res.Outcome()), "duration", res.Duration)
-	if !o.NoHistory {
+	if !noHistory {
 		e.record(p, res)
 	}
-	return p, res, nil
+	return res, nil
 }
 
 // finish is res with the answers of ev, which has seen its messages, and
@@ -228,14 +241,20 @@ func (e *Engine) dispatch(ctx context.Context, p Prepared) (core.Result, error) 
 	started := e.now()
 	streaming, err := e.IsStreaming(ctx, p)
 	if err != nil {
-		res := p.NotCompleted(err)
-		res.Started, res.Duration = started, e.now().Sub(started)
-		return res, nil
+		return e.undiscovered(p, started, err), nil
 	}
 	if streaming {
 		return core.Result{}, fmt.Errorf("%s/%s is a streaming method; open a stream", r.GRPC.Service, r.GRPC.Method)
 	}
 	return e.RPC.Unary(ctx, *r.GRPC), nil
+}
+
+// undiscovered is the result of p when err ended its discovery, which began
+// at started.
+func (e *Engine) undiscovered(p Prepared, started time.Time, err error) core.Result {
+	res := p.NotCompleted(err)
+	res.Started, res.Duration = started, e.now().Sub(started)
+	return res
 }
 
 // builtins makes the built-in variables of one send.

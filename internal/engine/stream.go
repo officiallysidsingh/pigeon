@@ -39,22 +39,25 @@ func (e *Engine) OpenStream(ctx context.Context, o SendOptions) (Prepared, Sessi
 	if err != nil {
 		return p, nil, err
 	}
+	if err := e.grpcReady(p); err != nil {
+		return p, nil, err
+	}
+	s, err := e.open(ctx, p)
+	return p, s, err
+}
+
+// open is OpenStream for a gRPC request that is prepared.
+func (e *Engine) open(ctx context.Context, p Prepared) (Session, error) {
 	r := p.Resolved.Request
-	if r.Kind != core.KindGRPC {
-		return p, nil, errNotGRPC
-	}
-	if e.RPC == nil {
-		return p, nil, errNotConfigured
-	}
 	red := core.NewRedactor(p.Resolved.Secrets)
 	st, err := e.RPC.Stream(ctx, *r.GRPC)
 	if err != nil {
-		return p, nil, redact(red, err)
+		return nil, redact(red, err)
 	}
 	s := &session{stream: st, red: red, e: e, p: p, eval: core.NewEvaluator(r),
 		events: make(chan rpc.Event), exited: make(chan struct{})}
 	go s.forward()
-	return p, s, nil
+	return s, nil
 }
 
 // IsStreaming reports whether p calls a streaming gRPC method: false for a
@@ -182,7 +185,7 @@ func (s *session) forward() {
 			res := *ev.Done
 			res.Err = s.red.String(res.Err)
 			res = s.p.finish(s.eval, res)
-			s.e.captured.keep(s.p.from, res)
+			s.p.values.keep(s.p.from, res)
 			ev.Done = &res
 			s.e.logger().Info("stream", "ref", string(s.p.Ref), "env", s.p.Env,
 				"outcome", outcomeName(res.Outcome()), "duration", res.Duration,
