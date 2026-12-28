@@ -223,14 +223,5 @@ func counted(n int, what string) string {
 
 // totals prints the last line.
 func (l *runLines) totals(t engine.RunTotals) {
-	var parts []string
-	for _, c := range []struct {
-		n    int
-		what string
-	}{{t.Passed, "passed"}, {t.Failed + t.Errors + t.Unsent, "failed"}, {t.Skipped, "skipped"}, {t.Stopped, "stopped"}, {t.NotRun, "not run"}} {
-		if c.n > 0 {
-			parts = append(parts, fmt.Sprintf("%d %s", c.n, c.what))
-		}
-	}
-	fmt.Fprintf(l.a.d.Stdout, "\n%s: %s   %s\n", counted(t.Requests, "request"), strings.Join(parts, ", "), core.FormatDuration(t.Duration))
+	fmt.Fprintf(l.a.d.Stdout, "\n%s: %s   %s\n", counted(t.Requests, "request"), t, core.FormatDuration(t.Duration))
 }

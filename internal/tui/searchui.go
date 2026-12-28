@@ -151,6 +151,9 @@ func (m Model) typeSearch(msg tea.Msg) (Model, tea.Cmd) {
 // onPaste puts pasted text in the search prompt when it is open, and else
 // where paste says.
 func (m Model) onPaste(msg tea.PasteMsg) (Model, tea.Cmd) {
+	if m.run.on && m.dlg == nil {
+		return m, nil
+	}
 	if !m.resp.search.prompt {
 		return m.paste(msg), nil
 	}

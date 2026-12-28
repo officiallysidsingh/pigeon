@@ -1,0 +1,24 @@
+ pigeon                                              env: none (ctrl+e)  ? help 
+┌─ Run · orders-api ─────────────────────────────────────────────────── 4 of 6 ┐
+│ Iteration 1 of 2                                                             │
+│   PASS  v1/get-order  200     48ms  2 checks                                 │
+│   FAIL  list-orders   200     48ms  1 check failed                           │
+│   ERR   create-order                Not sent: No value for {{path}}.         │
+│                                                                              │
+│ Iteration 2 of 2                                                             │
+│ > PASS  v1/get-order  200     48ms  2 checks                                 │
+│   ...   list-orders                                                          │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│ 2 passed, 2 failed                                                     144ms │
+└──────────────────────────────────────────────────────────────────────────────┘
+ ctrl+x stop  enter open  f failures  esc close  ? help                         

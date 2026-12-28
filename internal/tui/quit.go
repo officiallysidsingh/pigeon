@@ -29,7 +29,7 @@ func (m Model) quitAsks() bool {
 	if d, ok := m.dlg.(guarded); ok && (d.busySaving() || d.unsaved()) {
 		return false
 	}
-	if m.streamBusy() {
+	if m.streamBusy() || m.run.going() {
 		return false
 	}
 	if !m.modified() {
@@ -42,7 +42,8 @@ func (m Model) quitAsks() bool {
 // quitNow saves the open request and quits: what quitting does once it
 // has been asked for and confirmed. A dialog with changes not saved
 // is asked about first, and one that is saving is waited for; any other
-// dialog is closed. With a stream open it asks whether to cancel it, and
+// dialog is closed. A run going on is asked about and stopped, and what it
+// was sending recorded. With a stream open it asks whether to cancel it, and
 // goes on once it has closed. A request with no URL or target yet is saved
 // like any other. When the request cannot be saved, or a change is still
 // running, it asks whether to drop the edits.
@@ -58,9 +59,19 @@ func (m Model) quitNow() (Model, tea.Cmd) {
 		}
 	}
 	m = m.closeDialog()
-	if m.streamBusy() {
+	switch {
+	case m.run.going() && m.run.quit: // asked already: it is stopping
+		return m, nil
+	case m.run.going():
+		return m.ask(stopDialog{quit: true}), nil
+	case m.streamBusy():
 		return m.leave(pendingAction{run: Model.quitNow, quit: true})
 	}
+	return m.quitSaved()
+}
+
+// quitSaved saves the open request, when it has edits, and quits.
+func (m Model) quitSaved() (Model, tea.Cmd) {
 	if !m.modified() {
 		return m, tea.Quit
 	}

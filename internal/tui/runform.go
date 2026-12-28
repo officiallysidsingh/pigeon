@@ -59,7 +59,6 @@ var (
 	errNothingToSend = errors.New("there is no request to send here")
 )
 
-
 // runForm asks how to run a collection or folder. It has a number, so that
 // answers for one that was closed are dropped.
 type runForm struct {

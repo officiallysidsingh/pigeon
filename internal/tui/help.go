@@ -38,7 +38,7 @@ const (
 func (m Model) helpPanes() []Pane {
 	focused := m.keyPane()
 	panes := []Pane{focused}
-	for _, p := range []Pane{PaneSidebar, PaneHistory, PaneRequest, PaneResponse} {
+	for _, p := range []Pane{PaneSidebar, PaneHistory, PaneRequest, PaneResponse, PaneRunner} {
 		if p != focused {
 			panes = append(panes, p)
 		}

@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
+	"github.com/officiallysidsingh/pigeon/internal/engine"
 )
 
 // hintContext is one place the footer is shown in: how to get there, in a
@@ -222,6 +223,16 @@ func hintContexts() []hintContext {
 			m, _, _ := chatStream(t, "{}")
 			return press(t, halfClosed(t, m), "tab")
 		}, "ctrl+x cancel  z expand  " + tail},
+		{"results of a run, nothing yet", func(t *testing.T) Model { return running(t, runFake()) },
+			"ctrl+x stop  f failures  esc close  ? help"},
+		{"results of a run going on", func(t *testing.T) Model {
+			f := runFake()
+			return deliver(t, running(t, f), f, nil, passes(0, 2)...).m
+		}, "ctrl+x stop  enter open  f failures  esc close  ? help"},
+		{"results of a run that ended, the failures", func(t *testing.T) Model {
+			f := runFake()
+			return press(t, deliver(t, running(t, f), f, &runEnd{}, lineAt(0, engine.RunFailed)).m, "f")
+		}, "enter open  f all  r again  esc close  ? help"},
 		{"response, a stream ended", func(t *testing.T) Model {
 			s := newFakeStream()
 			m, read := openStream(t, streamFake("Count", s))
@@ -263,7 +274,11 @@ func TestFooterAt80KeepsThePrimaryActionAndHelp(t *testing.T) {
 			require.LessOrEqual(t, displayWidth(trimRight(footer(m))), w, "%s at %d", c.name, w)
 			assert.Equal(t, all[0], shown[0], "%s at %d: the first hint", c.name, w)
 			assert.Contains(t, shown, "? help", "%s at %d", c.name, w)
-			assert.Contains(t, shown, "q quit", "%s at %d", c.name, w)
+			wayOut := "q quit"
+			if m.run.on {
+				wayOut = "esc close"
+			}
+			assert.Contains(t, shown, wayOut, "%s at %d", c.name, w)
 			at := 0
 			for _, h := range shown {
 				i := indexFrom(all, h, at)
@@ -314,6 +329,9 @@ func TestEveryHintedKeyActsInItsContext(t *testing.T) {
 		m := send(t, c.build(t), windowSize(200, 30)).m
 		require.Empty(t, m.message, c.name)
 		cancelled := false
+		if stop := m.run.cancel; m.run.on {
+			m.run.cancel = func() { cancelled = true; stop() }
+		}
 		if cancel := m.resp.cancel; m.resp.sending {
 			m.resp.cancel = func() { cancelled = true; cancel() }
 		}

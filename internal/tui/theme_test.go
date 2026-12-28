@@ -25,6 +25,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
+	"github.com/officiallysidsingh/pigeon/internal/engine"
 	"github.com/officiallysidsingh/pigeon/internal/store"
 )
 
@@ -396,6 +397,10 @@ func TestEveryCellHasABackground(t *testing.T) {
 			{"env editor revealed", envs, append(slices.Clone(editKeys), "down", "down", "right", "v")},
 			{"env editor problem", envs, append(slices.Clone(editKeys), "a", "esc", "ctrl+s")},
 			{"env discard", envs, append(slices.Clone(editKeys), "down", "x", "esc")},
+			{"run choices", envs, []string{"R", "right"}},
+			{"run choices typing", envs, []string{"R", "down", "enter", "ctrl+u", "enter"}},
+			{"run results", populated, []string{"R", "ctrl+s"}},
+			{"run question", populated, []string{"R", "ctrl+s", "esc"}},
 			{"grpc timeout", populated, []string{"down", "enter", "tab", "[", "[", "down", "down", "down", "down", "enter"}},
 		} {
 			m := start(t, Options{Backend: tt.b()}, size[0], size[1])
@@ -782,6 +787,23 @@ func TestMarkdownColoursMeetContrast(t *testing.T) {
 // TestSignalsDoNotRestOnColourAlone checks the marks that go with a colour
 // signal in colour mode too: bold and an underline on the active tab, ▶ on
 // the focused pane and an underline under a variable with no value.
+// TestResultsHaveABackground is TestEveryCellHasABackground for the results
+// of a run, with one of each kind, a heading and the cues of a long list.
+func TestResultsHaveABackground(t *testing.T) {
+	for _, size := range [][2]int{{80, 24}, {100, 30}} {
+		f := runFake()
+		m := press(t, start(t, Options{Backend: f}, size[0], size[1]), "R", "down", "enter", "0", "enter", "ctrl+s")
+		var all []runLine
+		for i, s := range []engine.RunStatus{engine.RunPassed, engine.RunFailed, engine.RunError, engine.RunUnsent, engine.RunSkipped, engine.RunStopped} {
+			all = append(all, runLine{iteration: i + 1, ref: "go-notify/notify", status: s, code: "OK", note: strings.Repeat("long ", 30)})
+		}
+		m = deliver(t, m, f, nil, all...).m
+		for _, keys := range [][]string{nil, {"up"}, {"g"}, {"f"}, {"ctrl+c"}} {
+			assertPainted(t, fmt.Sprintf("results %v %v", size, keys), press(t, m, keys...), size[0], size[1])
+		}
+	}
+}
+
 func TestSignalsDoNotRestOnColourAlone(t *testing.T) {
 	f := varsFake()
 	f.result = created()

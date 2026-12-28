@@ -124,6 +124,15 @@ func TestRunBackendSkipsAndMissesTheHistory(t *testing.T) {
 	assert.Equal(t, engine.RunSkipped, got[0].status)
 	assert.Equal(t, "no messages to send", got[0].note)
 
+	b, st = realBackend(t, "Echo", `{"text":"hi"}`)
+	col, err = st.Tree()
+	require.NoError(t, err)
+	plan, err = b.Plan(col[0].Ref)
+	require.NoError(t, err)
+	got, _ = drainRun(b.StartRun(t.Context(), plan, engine.RunOptions{Iterations: 1}))
+	assert.Equal(t, engine.RunPassed, got[0].status, got[0].note)
+	assert.Equal(t, "OK", got[0].code)
+
 	b, _, root := runBackend(t, answering, "http://x/ok")
 	require.NoError(t, os.RemoveAll(filepath.Join(root, "history")))
 	got, _ = runAll(t, b, engine.RunOptions{})

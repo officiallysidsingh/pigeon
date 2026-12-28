@@ -273,6 +273,10 @@ func (m Model) runMsg(msg tea.Msg) (Model, tea.Cmd) {
 		m = m.gotRunRows(msg)
 	case runReadyMsg:
 		return m.gotRunReady(msg)
+	case runMoreMsg:
+		return m.gotRunMore(msg)
+	case runEntryMsg:
+		return m.gotRunEntry(msg)
 	}
 	return m, nil
 }
@@ -339,6 +343,8 @@ func (m Model) key(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		return m.dlg.key(m, msg)
 	case m.help:
 		return m.helpKey(k)
+	case m.run.on:
+		return m.bound(k)
 	case m.filtering:
 		return m.filterKey(msg)
 	case m.hist.filtering:
@@ -425,6 +431,9 @@ func (m Model) tooSmall() string {
 
 // typing reports whether keys are going into a text field.
 func (m Model) typing() bool {
+	if m.run.on {
+		return m.dlg != nil && m.dlg.typing()
+	}
 	return m.filtering || m.hist.filtering || m.resp.search.prompt || (m.dlg != nil && m.dlg.typing()) || m.editing()
 }
 
@@ -461,6 +470,7 @@ func (m Model) terminalCursor() *tea.Cursor {
 		box := m.dialogBox()
 		x, y = origin(m.width, m.height, displayWidth(box[0]), len(box))
 		x, y = x+1, y+1 // the border
+	case m.run.on:
 	case m.filtering:
 		c = m.filterField.Cursor()
 		x, y = m.filterRow()
@@ -499,22 +509,14 @@ func (m Model) render() string {
 	return frame
 }
 
-// frame is the header, the three panes, or the response alone when it is
-// expanded, and the footer.
+// frame is the header, the panes and the footer.
 func (m Model) frame() string {
-	l := m.layout
-	resp := m.pane(l.Response, PaneResponse, m.responseBody(l.Response.W-2))
-	body := resp
-	if !m.expanded {
-		side := m.pane(l.Sidebar, PaneSidebar, m.sidebarBody(l.Sidebar.W-2))
-		right := slices.Concat(m.pane(l.Request, PaneRequest, m.requestBody(l.Request.W-2, l.Request.H-2)), resp)
-		for i := range side {
-			side[i] += right[i]
-		}
-		body = side
+	run := ""
+	if m.run.going() && !m.run.on {
+		run = "run " + m.run.progress()
 	}
-	rows := []string{headerLine(m.st, m.width, m.env)}
-	for _, r := range body {
+	rows := []string{headerLine(m.st, m.width, m.env, run)}
+	for _, r := range m.panes() {
 		rows = append(rows, m.st.paint(m.st.window, r))
 	}
 	message, failed := m.message, m.failed
@@ -527,6 +529,25 @@ func (m Model) frame() string {
 	}
 	rows = append(rows, footerLine(m.st, m.width, message, failed, m.footerHints()))
 	return strings.Join(rows, "\n")
+}
+
+// panes are the three panes, the response alone when it is expanded, or the
+// results of a run while they are shown.
+func (m Model) panes() []string {
+	if m.run.on {
+		return m.runPane()
+	}
+	l := m.layout
+	resp := m.pane(l.Response, PaneResponse, m.responseBody(l.Response.W-2))
+	if m.expanded {
+		return resp
+	}
+	side := m.pane(l.Sidebar, PaneSidebar, m.sidebarBody(l.Sidebar.W-2))
+	right := slices.Concat(m.pane(l.Request, PaneRequest, m.requestBody(l.Request.W-2, l.Request.H-2)), resp)
+	for i := range side {
+		side[i] += right[i]
+	}
+	return side
 }
 
 // note is what the footer says when it has no message: what the last key
@@ -543,6 +564,10 @@ func (m Model) note() string {
 		return lookingUpText
 	case m.finishing():
 		return finishingText
+	case m.run.starting:
+		return readingRun
+	case m.run.going() && m.run.stopping:
+		return "stopping the run…"
 	}
 	return ""
 }
@@ -555,6 +580,7 @@ func (m Model) footerHints() []string {
 		return dialogHints(m.dlg.context())
 	case m.help:
 		return dialogHints("help")
+	case m.run.on:
 	case m.filtering, m.hist.filtering:
 		return dialogHints("filter")
 	case m.resp.search.prompt:
@@ -593,6 +619,7 @@ type opened struct {
 	err  error
 	ed   editor
 	hist *core.HistoryEntry // the history entry shown, read-only, instead of a request
+	run  int                // the run whose result it is, if it was opened from there
 }
 
 // title is the title of pane p: its name, and for the request pane the

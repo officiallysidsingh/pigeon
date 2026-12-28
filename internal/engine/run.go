@@ -61,16 +61,29 @@ type RunTotals struct {
 	Cancelled                                                bool          // the run was cancelled before its end
 }
 
-// add counts r.
-func (t *RunTotals) add(r RunResult) {
+// Count adds a request that ended as s.
+func (t *RunTotals) Count(s RunStatus) {
 	counts := map[RunStatus]*int{RunPassed: &t.Passed, RunFailed: &t.Failed, RunError: &t.Errors,
 		RunUnsent: &t.Unsent, RunSkipped: &t.Skipped, RunStopped: &t.Stopped}
-	*counts[r.Status]++
-	t.NotRun--
+	*counts[s]++
+}
+
+// String is how the requests ended, as "2 passed, 1 failed".
+func (t RunTotals) String() string {
+	var parts []string
+	for _, c := range []struct {
+		n    int
+		what string
+	}{{t.Passed, "passed"}, {t.failures(), "failed"}, {t.Skipped, "skipped"}, {t.Stopped, "stopped"}, {t.NotRun, "not run"}} {
+		if c.n > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", c.n, c.what))
+		}
+	}
+	return strings.Join(parts, ", ")
 }
 
 // failures is how many requests failed, in whatever way.
-func (t *RunTotals) failures() int { return t.Failed + t.Errors + t.Unsent }
+func (t RunTotals) failures() int { return t.Failed + t.Errors + t.Unsent }
 
 // Run sends the requests of plan one after another, as they are saved when
 // their turn comes, and calls report as each ends, before the next is sent.
@@ -101,7 +114,8 @@ func (e *Engine) Run(ctx context.Context, plan Plan, o RunOptions, report func(R
 		}
 		r := e.runOne(ctx, s)
 		r.Iteration, r.Row, r.Ref = i/(size*rows)+1, row, s.Ref
-		totals.add(r)
+		totals.Count(r.Status)
+		totals.NotRun--
 		report(r)
 		if o.Bail && totals.failures() > 0 {
 			break

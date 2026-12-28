@@ -480,3 +480,22 @@ func TestRunNamesItsEntriesOfGRPC(t *testing.T) {
 	require.Equal(t, engine.RunSkipped, got[0].Status)
 	require.Empty(t, got[0].EntryID)
 }
+
+func TestRunTotalsInWords(t *testing.T) {
+	totals := engine.RunTotals{Requests: 15, NotRun: 5}
+	for s, n := range map[engine.RunStatus]int{engine.RunPassed: 1, engine.RunFailed: 1, engine.RunError: 1, engine.RunUnsent: 1,
+		engine.RunSkipped: 2, engine.RunStopped: 4} {
+		for range n {
+			totals.Count(s)
+		}
+	}
+	require.Equal(t, "1 passed, 3 failed, 2 skipped, 4 stopped, 5 not run", totals.String())
+	require.Empty(t, engine.RunTotals{}.String())
+}
+
+func TestRoundName(t *testing.T) {
+	require.Empty(t, engine.RoundName(1, 1, 0, 0))
+	require.Equal(t, "iteration 2 of 3", engine.RoundName(2, 3, 0, 0))
+	require.Equal(t, "row 1 of 4", engine.RoundName(1, 1, 1, 4))
+	require.Equal(t, "iteration 2 of 3, row 1 of 4", engine.RoundName(2, 3, 1, 4))
+}

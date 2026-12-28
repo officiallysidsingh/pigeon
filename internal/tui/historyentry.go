@@ -142,9 +142,13 @@ func (m Model) reopenShown() (Model, tea.Cmd) {
 
 // backToHistory gives the focus back to the history from the entry shown
 // in the request and response panes, showing the list again when it was
-// put away. With a request shown there instead it does nothing.
+// put away; or to the results of the run it is one of. With a request shown there instead it does nothing.
 func (m Model) backToHistory() (Model, tea.Cmd) {
 	if !m.viewingHistory() {
+		return m, nil
+	}
+	if m.fromRun() {
+		m.run.on = true
 		return m, nil
 	}
 	if m.expanded {

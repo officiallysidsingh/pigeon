@@ -40,6 +40,7 @@ const (
 	paneRequest  = "request"
 	paneResponse = "response"
 	paneHistory  = "history"
+	paneRunner   = "runner"
 )
 
 // The actions, as help shows them.
@@ -127,6 +128,17 @@ const (
 	actEntryBack   = "go back to the history from the entry shown"
 	actRespReopen  = "reopen the history entry whose response is shown, as o does in the history"
 	actRespBack    = "go back to the history from the response of an entry"
+	actRunUp       = "select the result above"
+	actRunDown     = "select the result below"
+	actRunPageUp   = "select the result a page up"
+	actRunPageDown = "select the result a page down"
+	actRunFirst    = "select the first result"
+	actRunLast     = "select the newest result, and follow the run again"
+	actRunOpen     = "open the result: the request sent and what came back; H comes back here"
+	actRunFailures = "show only what failed, or everything"
+	actRunStop     = "stop the run; its results stay"
+	actRunAgain    = "run again with the same choices, once the run has ended"
+	actRunClose    = "close the results; while the run goes on, stop it, after a confirmation"
 )
 
 // Keys is every key the interface responds to outside a prompt. The footer
@@ -223,6 +235,17 @@ var Keys = []KeyBinding{
 		When: Model.viewingHistory, InHelp: Model.viewingHistory},
 	{Keys: []string{"H"}, Pane: paneResponse, Action: actRespBack, Hint: "back", Rank: 24,
 		When: Model.viewingHistory, InHelp: Model.viewingHistory},
+	{Keys: []string{"up", "k"}, Pane: paneRunner, Action: actRunUp},
+	{Keys: []string{"down", "j"}, Pane: paneRunner, Action: actRunDown},
+	{Keys: []string{"pgup"}, Pane: paneRunner, Action: actRunPageUp},
+	{Keys: []string{"pgdown"}, Pane: paneRunner, Action: actRunPageDown},
+	{Keys: []string{"g", "home"}, Pane: paneRunner, Action: actRunFirst},
+	{Keys: []string{"G", "end"}, Pane: paneRunner, Action: actRunLast},
+	{Keys: []string{"enter"}, Pane: paneRunner, Action: actRunOpen, Hint: "open", Rank: 20, When: runShows},
+	{Keys: []string{"f"}, Pane: paneRunner, Action: actRunFailures, Hint: "failures", Rank: 30, HintIn: failuresHint},
+	{Keys: []string{"ctrl+x"}, Pane: paneRunner, Action: actRunStop, Hint: "stop", Rank: 10, When: canStop},
+	{Keys: []string{"r"}, Pane: paneRunner, Action: actRunAgain, Hint: "again", Rank: 31, When: canRunAgain},
+	{Keys: []string{"esc", "q"}, Pane: paneRunner, Action: actRunClose, Hint: "close", Rank: 40, Keep: true},
 }
 
 // handler carries out an action.
@@ -313,6 +336,17 @@ var actions = map[string]handler{
 	actEntryBack:   Model.backToHistory,
 	actRespReopen:  Model.reopenShown,
 	actRespBack:    Model.backToHistory,
+	actRunUp:       runMove(func(Model) int { return -1 }),
+	actRunDown:     runMove(func(Model) int { return 1 }),
+	actRunPageUp:   runMove(func(m Model) int { return -m.runHeight() }),
+	actRunPageDown: runMove(Model.runHeight),
+	actRunFirst:    runMove(func(m Model) int { return -len(m.run.shown) }),
+	actRunLast:     Model.followRun,
+	actRunOpen:     Model.openResult,
+	actRunFailures: Model.toggleRunFailures,
+	actRunStop:     Model.stopRun,
+	actRunAgain:    Model.runAgain,
+	actRunClose:    Model.closeRun,
 }
 
 // scrolling is the handler that scrolls the response as how says.
@@ -322,12 +356,14 @@ func scrolling(how string) handler {
 
 // paneName is the name Keys uses for p.
 func paneName(p Pane) string {
-	return [...]string{paneSidebar, paneRequest, paneResponse, paneHistory}[p]
+	return [...]string{paneSidebar, paneRequest, paneResponse, paneHistory, paneRunner}[p]
 }
 
-// applies reports whether b works while p has focus.
+// applies reports whether b works while p has focus. The results of a run
+// fill the window: of the keys that work anywhere only help's does there,
+// since the others work on the panes below.
 func applies(b KeyBinding, p Pane) bool {
-	return b.Pane == paneAnywhere || b.Pane == paneName(p)
+	return b.Pane == paneName(p) || (b.Pane == paneAnywhere && (p != PaneRunner || b.Action == actHelp))
 }
 
 // bindingsFor lists the rows of Keys that work in p: the pane's own first,
@@ -338,7 +374,7 @@ func bindingsFor(p Pane) []KeyBinding {
 		switch {
 		case b.Pane == paneName(p):
 			own = append(own, b)
-		case b.Pane == paneAnywhere:
+		case applies(b, p):
 			common = append(common, b)
 		}
 	}
@@ -348,7 +384,8 @@ func bindingsFor(p Pane) []KeyBinding {
 // changes are the actions that change the workspace, or open a dialog
 // that does. Only one change runs at a time.
 var changes = map[string]bool{actNew: true, actFolder: true, actRename: true, actCopy: true, actMove: true, actDelete: true,
-	actShiftDown: true, actShiftUp: true, actSend: true, actHistReopen: true, actEntryReopen: true, actRespReopen: true, actSaveValue: true}
+	actShiftDown: true, actShiftUp: true, actSend: true, actHistReopen: true, actEntryReopen: true, actRespReopen: true, actSaveValue: true,
+	actRunAgain: true}
 
 // lookup finds the action key k does while p has focus: the pane's own
 // row for it, or else the row that works anywhere.
@@ -403,6 +440,7 @@ var DialogHints = []HintSet{
 	{Context: "browser-failed", Hints: []string{"← parent", "esc close"}},
 	{Context: "browser-empty", Hints: []string{"H hidden", "← parent", "esc close"}},
 	{Context: "template", Hints: []string{"y replace", "n keep"}},
+	{Context: "stop-run", Hints: []string{"y stop", "n go on"}},
 	{Context: "leave", Hints: []string{"y cancel", "n stay"}},
 	{Context: "env-picker", Hints: []string{"type to filter", "↑/↓ choose", "enter select", "ctrl+n new", "ctrl+t edit",
 		"ctrl+d delete", "esc close"}},
