@@ -26,9 +26,9 @@ Variables are filled in from --var, then from the environment named by --env,
 then from the collection.
 
 A collection or folder is a run: its requests are sent in their running order,
-and the values one captures are there for the next. With --bail, --iterations
-or --delay a single request is a run too. A run fails, with exit code 1, when a
-request in it fails or cannot be sent.
+and the values one captures are there for the next. With --bail, --iterations,
+--delay, --data or --report a single request is a run too. A run fails, with
+exit code 1, when a request in it fails or cannot be sent.
 
 A client-streaming or bidirectional gRPC method reads its messages from
 standard input, one JSON object per line. A run skips it.`
@@ -50,6 +50,9 @@ type runFlags struct {
 	bail        bool
 	iterations  int
 	delay       time.Duration
+	data        string
+	dataGiven   bool // --data, with whatever value
+	reports     []string
 	asRun       bool // one of the flags of a run was given
 }
 
@@ -63,7 +66,8 @@ func (a *app) runCommand() *cobra.Command {
 		Args:              oneRequest,
 		ValidArgsFunction: a.completeFrom(runnable, true),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			for _, name := range []string{"bail", "iterations", "delay"} {
+			f.dataGiven = cmd.Flags().Changed("data")
+			for _, name := range []string{"bail", "iterations", "delay", "data", "report"} {
 				f.asRun = f.asRun || cmd.Flags().Changed(name)
 			}
 			return a.run(args[0], f)
@@ -83,8 +87,11 @@ func (a *app) addRunFlags(cmd *cobra.Command, f *runFlags) {
 	fs.BoolVar(&f.bail, "bail", false, "stop the run at the first failure")
 	fs.IntVar(&f.iterations, "iterations", 1, "run everything `n` times")
 	fs.DurationVar(&f.delay, "delay", 0, "wait this `time` between requests, for example 500ms")
+	fs.StringVar(&f.data, "data", "", "run once for each row of a .csv or .json `file`")
 	fs.StringVarP(&f.output, "output", "o", "body", "output `mode`: body, full or json")
+	fs.StringArrayVar(&f.reports, "report", nil, "write a report, `format=path`: junit or json")
 	// the flags are defined just above, so registering cannot fail
+	_ = cmd.MarkFlagFilename("data", "csv", "json")
 	_ = cmd.RegisterFlagCompletionFunc("env", a.completeFrom(environmentNames, false))
 	_ = cmd.RegisterFlagCompletionFunc("output", func(_ *cobra.Command, _ []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 		return offer(outputModes, toComplete)
