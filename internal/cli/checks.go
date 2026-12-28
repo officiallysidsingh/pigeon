@@ -13,14 +13,23 @@ func (a *app) report(mode string, res core.Result) {
 	if mode == "json" {
 		return
 	}
+	for _, line := range resultLines(res, mode == "full") {
+		fmt.Fprintf(a.d.Stderr, "pigeon: %s\n", line)
+	}
+}
+
+// resultLines says, one line each, which checks and captures of res failed,
+// and with full set how the others ended too.
+func resultLines(res core.Result, full bool) []string {
+	var out []string
 	line := func(state core.CheckState, words map[core.CheckState]string, what, detail string) {
-		if state != core.CheckFailed && mode != "full" {
+		if state != core.CheckFailed && !full {
 			return
 		}
 		if detail != "" {
 			detail = ": " + detail
 		}
-		fmt.Fprintf(a.d.Stderr, "pigeon: %s: %s%s\n", words[state], what, detail)
+		out = append(out, words[state]+": "+what+detail)
 	}
 	for _, c := range res.Checks {
 		line(c.State, checkWords, c.Check.String(), c.Explain())
@@ -28,6 +37,7 @@ func (a *app) report(mode string, res core.Result) {
 	for _, c := range res.Captures {
 		line(c.State, captureWords, c.Capture.String(), c.Explain())
 	}
+	return out
 }
 
 var checkWords = map[core.CheckState]string{core.CheckPassed: "check passed", core.CheckFailed: "check failed", core.CheckNotChecked: "not checked"}

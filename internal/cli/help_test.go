@@ -35,7 +35,7 @@ func TestRootHelpSaysHowToOpenTheInterface(t *testing.T) {
 
 func TestRunHelpHasExamplesAndExitCodes(t *testing.T) {
 	out := help(t, "run", "--help")
-	require.Contains(t, out, "Usage:\n  pigeon run <request> [flags]\n")
+	require.Contains(t, out, "Usage:\n  pigeon run <request or folder> [flags]\n")
 	require.Contains(t, out, "<request> is the request's path below collections/, without .yaml, as printed\nby pigeon list.")
 	require.Contains(t, out, "Examples:\n"+
 		"  pigeon run demo/hello\n"+
@@ -103,7 +103,7 @@ func TestCompleteRequestRefs(t *testing.T) {
 	h.putFile("collections/demo/broken.yaml", "not: [valid")
 	h.putFile("collections/demo/a\tb.yaml", "version: 1\nname: tab\nkind: rest\nrest: {method: GET, url: x}\n")
 
-	const all = "demo/admin/cancel\ndemo/get\ndemo/get-ok\n:4\n"
+	const all = "demo\ndemo/admin\ndemo/admin/cancel\ndemo/get\ndemo/get-ok\n:4\n"
 	require.Equal(t, all, h.complete("--home", h.root, "run", ""))
 	require.Equal(t, "demo/get\ndemo/get-ok\n:4\n", h.complete("--home", h.root, "run", "demo/g"))
 	require.Equal(t, ":4\n", h.complete("--home", h.root, "run", "nope"))

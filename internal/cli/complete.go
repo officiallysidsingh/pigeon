@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -46,10 +47,24 @@ func offer(names []string, toComplete string) ([]string, cobra.ShellCompDirectiv
 	return out, cobra.ShellCompDirectiveNoFileComp
 }
 
-// requestRefs is the reference of every request of the workspace that
-// loads, as pigeon list prints them.
-func requestRefs(st *store.Store) []string {
-	return survey(st).refs(func(saved) bool { return true })
+// runnable is the reference of every collection, folder and request of the
+// workspace that loads, in the order pigeon list prints them.
+func runnable(st *store.Store) []string {
+	tree, _ := st.Tree() // nothing to read: nothing to offer
+	return slices.Compact(refsOf(tree))
+}
+
+// refsOf is the reference of nodes and of everything below them, but for the
+// requests that do not load.
+func refsOf(nodes []store.Node) []string {
+	var out []string
+	for _, n := range nodes {
+		if n.Type != store.NodeRequest || n.Err == nil {
+			out = append(out, string(n.Ref))
+		}
+		out = append(out, refsOf(n.Children)...)
+	}
+	return out
 }
 
 // environmentNames is the name of every environment of the workspace.

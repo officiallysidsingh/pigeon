@@ -140,7 +140,7 @@ func statusOf(ctx context.Context, r RunResult) RunStatus {
 		return RunUnsent
 	case r.Result.Err != "" && ctx.Err() != nil:
 		return RunStopped
-	case r.Result.Err != "":
+	case r.Result.Err != "" || r.Result.REST == nil && r.Result.GRPC == nil:
 		return RunError
 	case r.Result.Succeeded():
 		return RunPassed

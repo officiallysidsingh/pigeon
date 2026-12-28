@@ -48,9 +48,10 @@ type harness struct {
 	engines  int
 	gotRoot  string
 	gotDebug bool
-	in       io.Reader        // standard input; nil by default
-	tty      func() bool      // whether standard input is a terminal; nil by default
-	caller   engine.RPCCaller // replaces rpc when set
+	in       io.Reader         // standard input; nil by default
+	tty      func() bool       // whether standard input is a terminal; nil by default
+	caller   engine.RPCCaller  // replaces rpc when set
+	rest     engine.RESTSender // replaces sender when set
 }
 
 func newHarness(t *testing.T) *harness {
@@ -80,6 +81,10 @@ func (h *harness) deps() cli.Deps {
 	if h.caller != nil {
 		caller = h.caller
 	}
+	var sender engine.RESTSender = h.sender
+	if h.rest != nil {
+		sender = h.rest
+	}
 	return cli.Deps{
 		Stdin:           h.in,
 		StdinIsTerminal: h.tty,
@@ -93,7 +98,7 @@ func (h *harness) deps() cli.Deps {
 			if h.newErr != nil {
 				return nil, h.newErr
 			}
-			return &engine.Engine{Store: h.st, REST: h.sender, RPC: caller,
+			return &engine.Engine{Store: h.st, REST: sender, RPC: caller,
 				Log: slog.New(slog.NewTextHandler(&h.logs, nil))}, nil
 		},
 	}

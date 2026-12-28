@@ -46,8 +46,8 @@ func (h *harness) putFile(rel, content string) {
 
 func TestRunWithoutARequestSaysWhatToGive(t *testing.T) {
 	h := newHarness(t)
-	h.fails(cli.ExitUsage, "give a request to run, for example: pigeon run demo/hello (see: pigeon list)", "run")
-	h.fails(cli.ExitUsage, "give one request to run, not 2 (see: pigeon run --help)", "run", "demo/get", "demo/other")
+	h.fails(cli.ExitUsage, "give a request or folder to run, for example: pigeon run demo/hello (see: pigeon list)", "run")
+	h.fails(cli.ExitUsage, "give one request or folder to run, not 2 (see: pigeon run --help)", "run", "demo/get", "demo/other")
 	require.Zero(t, h.engines, "the workspace is not opened")
 }
 
@@ -108,19 +108,18 @@ func TestRunPathOfARequestInsteadOfItsReference(t *testing.T) {
 	require.Zero(t, h.sender.calls)
 }
 
-func TestRunCollectionOrFolderInsteadOfARequest(t *testing.T) {
+func TestRunPathOfACollectionOrFolder(t *testing.T) {
 	h := newHarness(t)
 	_, err := h.st.CreateFolder("demo", "admin")
 	require.NoError(t, err)
-	for _, typed := range []string{"demo", "demo/", "collections/demo", "./demo"} {
-		h.fails(cli.ExitUsage, fmt.Sprintf("%q is a collection, not a request (see: pigeon list)", typed), "run", typed)
+	for _, typed := range []string{"collections/demo", "./demo", "./demo/"} {
+		h.fails(cli.ExitUsage, fmt.Sprintf("no request %q; did you mean the collection demo? (see: pigeon list)", typed), "run", typed)
 	}
-	for _, typed := range []string{"demo/admin", "demo/admin/", "collections/demo/admin"} {
-		h.fails(cli.ExitUsage, fmt.Sprintf("%q is a folder, not a request (see: pigeon list)", typed), "run", typed)
-	}
-	// one whose own file is broken is there all the same
-	h.putFile("collections/demo/admin/folder.yaml", "not: [valid")
-	h.fails(cli.ExitUsage, `"demo/admin" is a folder, not a request (see: pigeon list)`, "run", "demo/admin")
+	h.fails(cli.ExitUsage, `no request "collections/demo/admin"; did you mean the folder demo/admin? (see: pigeon list)`,
+		"run", "collections/demo/admin")
+	h.fails(cli.ExitUsage, `no request "demo/admi"; did you mean the folder demo/admin? (see: pigeon list)`, "run", "demo/admi")
+	h.fails(cli.ExitUsage, `no request "demoo"; did you mean the collection demo? (see: pigeon list)`, "run", "--bail", "demoo")
+	h.fails(cli.ExitUsage, `no request "demo/get/"; did you mean demo/get? (see: pigeon list)`, "run", "demo/get/")
 }
 
 func TestRunDisplayNameInsteadOfAReference(t *testing.T) {

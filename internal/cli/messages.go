@@ -230,7 +230,7 @@ func noRequest(c contents, arg string, shaped bool) string {
 	case len(c.refs(func(r saved) bool { return string(r.ref) == typed })) == 1:
 		return fmt.Sprintf("no request %q; did you mean %s?", arg, shown(typed)) + seeList
 	case c.containers[typed] != "":
-		return fmt.Sprintf("%q is a %s, not a request", arg, c.containers[typed]) + seeList
+		return fmt.Sprintf("no request %q; did you mean the %s %s?", arg, c.containers[typed], shown(typed)) + seeList
 	case len(named) == 1:
 		return fmt.Sprintf("%q is not a reference; did you mean %s?", arg, shown(named[0])) + seeList
 	case len(named) > 1:
@@ -240,14 +240,22 @@ func noRequest(c contents, arg string, shaped bool) string {
 }
 
 // unknown says that arg, which stands for the reference typed, names
-// nothing in the workspace c: with the one request a typing mistake away,
+// nothing in the workspace c: with the one thing a typing mistake away,
 // when there is exactly one, or what a reference looks like when arg is
 // not one.
 func unknown(c contents, arg, typed string, shaped bool) string {
-	near := c.refs(func(r saved) bool { return mistyped(typed, string(r.ref)) })
+	var near []string
+	for _, ref := range c.refs(func(r saved) bool { return mistyped(typed, string(r.ref)) }) {
+		near = append(near, shown(ref))
+	}
+	for ref, kind := range c.containers {
+		if mistyped(typed, ref) {
+			near = append(near, "the "+kind+" "+shown(ref))
+		}
+	}
 	switch {
 	case len(near) == 1:
-		return fmt.Sprintf("no request %q; did you mean %s?", arg, shown(near[0])) + seeList
+		return fmt.Sprintf("no request %q; did you mean %s?", arg, near[0]) + seeList
 	case shaped:
 		return fmt.Sprintf("no request %q", arg) + seeList
 	}

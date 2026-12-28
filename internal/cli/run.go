@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 	"golang.org/x/text/unicode/norm"
@@ -16,50 +17,78 @@ import (
 )
 
 // runLong is the long help of run.
-const runLong = `Send a saved request and print the response.
+const runLong = `Send a saved request and print the response, or every request of a collection
+or folder and print how each one ended.
 
 <request> is the request's path below collections/, without .yaml, as printed
-by pigeon list. Variables are filled in from --var, then from the environment
-named by --env, then from the collection.
+by pigeon list. <folder> is the path of a collection or folder in the same way.
+Variables are filled in from --var, then from the environment named by --env,
+then from the collection.
+
+A collection or folder is a run: its requests are sent in their running order,
+and the values one captures are there for the next. With --bail, --iterations
+or --delay a single request is a run too. A run fails, with exit code 1, when a
+request in it fails or cannot be sent.
 
 A client-streaming or bidirectional gRPC method reads its messages from
-standard input, one JSON object per line.`
+standard input, one JSON object per line. A run skips it.`
 
 // runExamples is the examples block of the help of run.
 const runExamples = `  pigeon run demo/hello
   pigeon run demo/hello --env staging --var id=42
-  pigeon run demo/hello -o json | jq .status`
+  pigeon run demo/hello -o json | jq .status
+  pigeon run demo --env staging --bail`
 
 // outputModes are the values of --output.
 var outputModes = []string{"body", "full", "json"}
 
+// runFlags are the flags of run.
+type runFlags struct {
+	env, output string
+	vars        []string
+	noHistory   bool
+	bail        bool
+	iterations  int
+	delay       time.Duration
+	asRun       bool // one of the flags of a run was given
+}
+
 func (a *app) runCommand() *cobra.Command {
-	var env, output string
-	var noHistory bool
-	var vars []string
+	var f runFlags
 	cmd := &cobra.Command{
-		Use:               "run <request>",
-		Short:             "Send a saved request and print the response",
+		Use:               "run <request or folder>",
+		Short:             "Send a saved request, or all of a collection or folder",
 		Long:              runLong,
 		Example:           runExamples,
 		Args:              oneRequest,
-		ValidArgsFunction: a.completeFrom(requestRefs, true),
+		ValidArgsFunction: a.completeFrom(runnable, true),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.run(args[0], env, vars, output, noHistory)
+			for _, name := range []string{"bail", "iterations", "delay"} {
+				f.asRun = f.asRun || cmd.Flags().Changed(name)
+			}
+			return a.run(args[0], f)
 		},
 	}
 	cmd.SetUsageTemplate(cmd.UsageTemplate() + exitCodesHelp())
-	f := cmd.Flags()
-	f.StringVar(&env, "env", "", "take variables from the environment called `name`")
-	f.StringArrayVar(&vars, "var", nil, "set a variable, `name=value` (repeatable)")
-	f.BoolVar(&noHistory, "no-history", false, "do not record this request in the history")
-	f.StringVarP(&output, "output", "o", "body", "output `mode`: body, full or json")
+	a.addRunFlags(cmd, &f)
+	return cmd
+}
+
+// addRunFlags defines the flags of run, which set f.
+func (a *app) addRunFlags(cmd *cobra.Command, f *runFlags) {
+	fs := cmd.Flags()
+	fs.StringVar(&f.env, "env", "", "take variables from the environment called `name`")
+	fs.StringArrayVar(&f.vars, "var", nil, "set a variable, `name=value` (repeatable)")
+	fs.BoolVar(&f.noHistory, "no-history", false, "do not record what is sent in the history")
+	fs.BoolVar(&f.bail, "bail", false, "stop the run at the first failure")
+	fs.IntVar(&f.iterations, "iterations", 1, "run everything `n` times")
+	fs.DurationVar(&f.delay, "delay", 0, "wait this `time` between requests, for example 500ms")
+	fs.StringVarP(&f.output, "output", "o", "body", "output `mode`: body, full or json")
 	// the flags are defined just above, so registering cannot fail
 	_ = cmd.RegisterFlagCompletionFunc("env", a.completeFrom(environmentNames, false))
 	_ = cmd.RegisterFlagCompletionFunc("output", func(_ *cobra.Command, _ []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 		return offer(outputModes, toComplete)
 	})
-	return cmd
 }
 
 // oneRequest accepts exactly one argument, the request to run, and says
@@ -69,16 +98,19 @@ func oneRequest(_ *cobra.Command, args []string) error {
 	case 1:
 		return nil
 	case 0:
-		return usageErr("give a request to run, for example: pigeon run demo/hello" + seeList)
+		return usageErr("give a request or folder to run, for example: pigeon run demo/hello" + seeList)
 	}
-	return usageErr("give one request to run, not %d (see: pigeon run --help)", len(args))
+	return usageErr("give one request or folder to run, not %d (see: pigeon run --help)", len(args))
 }
 
-func (a *app) run(arg, env string, vars []string, output string, noHistory bool) error {
-	if !slices.Contains(outputModes, output) {
-		return usageErr("invalid --output %q: use body, full or json", output)
+func (a *app) run(arg string, f runFlags) error {
+	if !slices.Contains(outputModes, f.output) {
+		return usageErr("invalid --output %q: use body, full or json", f.output)
 	}
-	overrides, err := parseVars(vars)
+	if err := f.checkRun(); err != nil {
+		return err
+	}
+	vars, err := parseVars(f.vars)
 	if err != nil {
 		return err
 	}
@@ -86,24 +118,53 @@ func (a *app) run(arg, env string, vars []string, output string, noHistory bool)
 	if err != nil {
 		return err
 	}
-	o := engine.SendOptions{Ref: store.Ref(arg), Env: env, Vars: overrides, NoHistory: noHistory}
+	if f.asRun || strings.HasSuffix(arg, "/") {
+		plan, err := planOf(e, arg)
+		if errors.Is(err, store.ErrNotFound) {
+			return usageErr("%s", attempt{st: e.Store, arg: arg}.notSent(err))
+		}
+		return a.runPlan(e, plan, err, f, vars)
+	}
+	return a.runOne(e, arg, f, vars)
+}
+
+// runOne sends the request typed as arg. When there is no such request but
+// a collection or folder, it runs that.
+func (a *app) runOne(e *engine.Engine, arg string, f runFlags, vars map[string]string) error {
+	o := engine.SendOptions{Ref: store.Ref(arg), Env: f.env, Vars: vars, NoHistory: f.noHistory}
 	var p engine.Prepared
+	var err error
 	o.Ref, p, err = prepare(o.Ref, func(ref store.Ref) (engine.Prepared, error) {
 		o.Ref = ref
 		return e.Prepare(o)
 	})
-	t := attempt{st: e.Store, arg: arg, ref: o.Ref, env: env, saved: p.Saved}
+	t := attempt{st: e.Store, arg: arg, ref: o.Ref, env: f.env, saved: p.Saved}
 	if err != nil {
+		if plan, planErr := planOf(e, arg); noSuchRequest(err) && found(planErr) {
+			return a.runPlan(e, plan, planErr, f, vars)
+		}
 		return usageErr("%s", t.notSent(err))
 	}
-	if done, err := a.runGRPC(e, o, p, output); done {
+	if done, err := a.runGRPC(e, o, p, f.output); done {
 		return err
 	}
 	_, res, err := e.Send(a.ctx, o)
 	if err != nil {
 		return usageErr("%s", t.notSent(err))
 	}
-	return a.render(output, explained(normalize(res), p))
+	return a.render(f.output, explained(normalize(res), p))
+}
+
+// found reports whether planOf, which returned err, found something to run.
+func found(err error) bool {
+	var broken *engine.BrokenFilesError
+	return err == nil || errors.As(err, &broken)
+}
+
+// noSuchRequest reports whether err means that there is no request at the
+// reference given, or that there could be none.
+func noSuchRequest(err error) bool {
+	return errors.Is(err, store.ErrNotFound) || errors.Is(err, store.ErrInvalidRef) || errors.Is(err, store.ErrReservedName)
 }
 
 // prepare prepares the request at ref with try. The reference is looked
