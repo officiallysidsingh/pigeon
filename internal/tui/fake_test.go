@@ -66,6 +66,9 @@ type fakeBackend struct {
 	deleteErr error
 	// skipped, when set, is the error History returns with its entries.
 	skipped error
+	// rows are what ReadData returns, and runs every run that was started.
+	rows []engine.Row
+	runs []*fakeRun
 	// total, when more than history holds, is what HistoryCount says.
 	total int
 }
@@ -649,4 +652,77 @@ func (f *fakeBackend) SaveFolder(ref store.Ref, fo core.Folder) error {
 	}
 	f.folders[ref] = fo
 	return nil
+}
+
+func (f *fakeBackend) HistoryEntry(id string) (core.HistoryEntry, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.called("HistoryEntry", id); err != nil {
+		return core.HistoryEntry{}, err
+	}
+	i := slices.IndexFunc(f.history, func(e core.HistoryEntry) bool { return e.ID == id })
+	if i < 0 {
+		return core.HistoryEntry{}, store.ErrNotFound
+	}
+	return f.history[i], nil
+}
+
+// Plan is every request below ref, in the order of the tree.
+func (f *fakeBackend) Plan(ref store.Ref) (engine.Plan, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.called("Plan", string(ref)); err != nil {
+		return engine.Plan{}, err
+	}
+	n := f.node(ref)
+	if n == nil {
+		return engine.Plan{}, store.ErrNotFound
+	}
+	p := engine.Plan{Ref: ref}
+	var add func(nodes []store.Node)
+	add = func(nodes []store.Node) {
+		for _, c := range nodes {
+			if c.Type == store.NodeRequest {
+				p.Requests = append(p.Requests, c.Ref)
+			}
+			add(c.Children)
+		}
+	}
+	add(n.Children)
+	return p, nil
+}
+
+// ReadData returns the rows of the fake.
+func (f *fakeBackend) ReadData(path string) ([]engine.Row, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.called("ReadData", path); err != nil {
+		return nil, err
+	}
+	return f.rows, nil
+}
+
+// StartRun starts a run whose results the test adds: see fakeRun.
+func (f *fakeBackend) StartRun(ctx context.Context, plan engine.Plan, o engine.RunOptions) Running {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	_ = f.called("StartRun", string(plan.Ref))
+	f.runs = append(f.runs, &fakeRun{ctx: ctx, plan: plan, options: o})
+	return f.runs[len(f.runs)-1]
+}
+
+// fakeRun is a run of the fake. Its Next never waits: a test hands it
+// results, and delivers them itself.
+type fakeRun struct {
+	ctx     context.Context
+	plan    engine.Plan
+	options engine.RunOptions
+	lines   []runLine
+	end     *runEnd
+}
+
+func (r *fakeRun) Next() ([]runLine, *runEnd) {
+	lines := r.lines
+	r.lines = nil
+	return lines, r.end
 }
