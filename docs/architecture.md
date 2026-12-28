@@ -131,6 +131,22 @@ sequenceDiagram
   built; `explain` in `internal/tui` is the one place that turns a failure
   into the words the response pane shows.
 
+## A run of a collection
+
+`pigeon run` of a collection or folder is in `internal/engine`, so that every
+front end can use it:
+
+- `Engine.Plan` (`plan.go`) reads the tree once and lists the requests in their
+  running order, or every file that cannot be read.
+- `Engine.Run` (`run.go`) prepares and sends them one after another, by the same
+  steps as `engine.Send`, and calls a function of the front end as each ends. It
+  keeps no response, so a long run stays small.
+- Captured values live in a store of their own for each iteration. `Prepared`
+  carries the store it reads and adds to; for a single send that is the
+  engine's.
+
+`internal/cli/runner.go` prints the lines and sets the exit code.
+
 ## gRPC without generated code
 
 `internal/rpc` has no compiled-in knowledge of any service.

@@ -6,6 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/officiallysidsingh/pigeon/internal/engine"
 	"github.com/officiallysidsingh/pigeon/internal/store"
 )
 
@@ -41,7 +42,9 @@ func listNodes(out, errw io.Writer, st *store.Store, nodes []store.Node) {
 		if n.Err != nil {
 			fmt.Fprintf(errw, "pigeon: %s\n", describe(st, n.Err))
 		}
-		warnAbsent(errw, n)
+		for _, name := range n.Absent {
+			warnAbsent(errw, engine.Absent{Ref: n.Ref, Type: n.Type, Name: name})
+		}
 		switch {
 		case n.Type != store.NodeRequest:
 			listNodes(out, errw, st, n.Children)
@@ -51,15 +54,12 @@ func listNodes(out, errw io.Writer, st *store.Store, nodes []store.Node) {
 	}
 }
 
-// warnAbsent says on errw which names in the running order of the collection
-// or folder n are not there: most likely a typing mistake, or a file removed
-// by hand.
-func warnAbsent(errw io.Writer, n store.Node) {
+// warnAbsent says on errw that the name m in a running order is not there:
+// most likely a typing mistake, or a file removed by hand.
+func warnAbsent(errw io.Writer, m engine.Absent) {
 	file := "collection.yaml"
-	if n.Type == store.NodeFolder {
+	if m.Type == store.NodeFolder {
 		file = "folder.yaml"
 	}
-	for _, name := range n.Absent {
-		fmt.Fprintf(errw, "pigeon: collections/%s/%s: order names %q, which is not there\n", n.Ref, file, name)
-	}
+	fmt.Fprintf(errw, "pigeon: collections/%s/%s: order names %q, which is not there\n", m.Ref, file, m.Name)
 }

@@ -1,0 +1,207 @@
+package engine
+
+import (
+	"context"
+	"time"
+
+	"github.com/officiallysidsingh/pigeon/internal/core"
+	"github.com/officiallysidsingh/pigeon/internal/rpc"
+	"github.com/officiallysidsingh/pigeon/internal/store"
+)
+
+// RunStreamTimeout bounds a server stream in a run when its request sets no
+// timeout: one that never ends would keep the run from ending.
+const RunStreamTimeout = 30 * time.Second
+
+// RunOptions says how to run a plan.
+type RunOptions struct {
+	Env        string
+	Vars       map[string]string
+	NoHistory  bool
+	Bail       bool          // stop at the first failure
+	Iterations int           // how often to run all of it, at least 1
+	Delay      time.Duration // between one request and the next
+}
+
+// RunStatus is how a request of a run ended.
+type RunStatus string
+
+// The ways a request of a run ends.
+const (
+	RunPassed  RunStatus = "passed"  // see core.Result.Succeeded
+	RunFailed  RunStatus = "failed"  // an error status, or a failed check or capture
+	RunError   RunStatus = "error"   // sent, and did not complete
+	RunUnsent  RunStatus = "unsent"  // could not be sent
+	RunSkipped RunStatus = "skipped" // nothing to send
+	RunStopped RunStatus = "stopped" // cancelled while it was running
+)
+
+// RunResult is how one request of a run ended.
+type RunResult struct {
+	Iteration int // from 1
+	Ref       store.Ref
+	Status    RunStatus
+	Prepared  Prepared
+	Result    core.Result // zero when nothing was sent
+	Err       error       // why it could not be prepared
+	Skipped   string      // why it was skipped
+}
+
+// RunTotals counts how the requests of a run ended.
+type RunTotals struct {
+	Requests                                                 int // all there were to send
+	Passed, Failed, Errors, Unsent, Skipped, Stopped, NotRun int
+	Duration                                                 time.Duration // delays included
+	Cancelled                                                bool          // the run was cancelled before its end
+}
+
+// add counts r.
+func (t *RunTotals) add(r RunResult) {
+	counts := map[RunStatus]*int{RunPassed: &t.Passed, RunFailed: &t.Failed, RunError: &t.Errors,
+		RunUnsent: &t.Unsent, RunSkipped: &t.Skipped, RunStopped: &t.Stopped}
+	*counts[r.Status]++
+	t.NotRun--
+}
+
+// failures is how many requests failed, in whatever way.
+func (t *RunTotals) failures() int { return t.Failed + t.Errors + t.Unsent }
+
+// Run sends the requests of plan one after another, as they are saved when
+// their turn comes, and calls report as each ends, before the next is sent.
+// Each iteration starts without captured values; those the engine holds are
+// neither used nor changed. Cancelling ctx ends the run. An error means that
+// the environment cannot be read, and that nothing was sent.
+func (e *Engine) Run(ctx context.Context, plan Plan, o RunOptions, report func(RunResult)) (RunTotals, error) {
+	if _, err := e.environment(o.Env); err != nil {
+		return RunTotals{}, err
+	}
+	all := len(plan.Requests) * o.Iterations
+	totals, started := RunTotals{Requests: all, NotRun: all}, e.now()
+	var values *captured
+	for i := range all {
+		n := i % len(plan.Requests)
+		if n == 0 {
+			values = &captured{}
+		}
+		if !wait(ctx, i, o.Delay) {
+			totals.Cancelled = true
+			break
+		}
+		ref := plan.Requests[n]
+		r := e.runOne(ctx, SendOptions{Ref: ref, Env: o.Env, Vars: o.Vars, NoHistory: o.NoHistory, values: values})
+		r.Iteration, r.Ref = i/len(plan.Requests)+1, ref
+		totals.add(r)
+		report(r)
+		if o.Bail && totals.failures() > 0 {
+			break
+		}
+	}
+	totals.Cancelled = totals.Cancelled || totals.Stopped > 0
+	totals.Duration = e.now().Sub(started)
+	return totals, nil
+}
+
+// wait waits for d before request number i, but not before the first. It is
+// false when ctx has ended.
+func wait(ctx context.Context, i int, d time.Duration) bool {
+	if i > 0 && d > 0 {
+		select {
+		case <-ctx.Done():
+		case <-time.After(d):
+		}
+	}
+	return ctx.Err() == nil
+}
+
+// runOne sends one request of a run and says how it ended.
+func (e *Engine) runOne(ctx context.Context, o SendOptions) RunResult {
+	p, err := e.Prepare(o)
+	if err != nil {
+		return RunResult{Prepared: p, Status: RunUnsent, Err: err}
+	}
+	r := RunResult{Prepared: p}
+	if p.Resolved.Request.Kind != core.KindGRPC {
+		r.Result, r.Err = e.send(ctx, p, o.NoHistory)
+	} else {
+		e.runGRPC(ctx, &r, o.NoHistory)
+	}
+	if r.Skipped != "" {
+		r.Status = RunSkipped
+	} else {
+		r.Status = statusOf(ctx, r)
+	}
+	return r
+}
+
+// statusOf is how the request of r, which was not skipped, ended.
+func statusOf(ctx context.Context, r RunResult) RunStatus {
+	switch {
+	case r.Err != nil || r.Result.Reason.NotSent():
+		return RunUnsent
+	case r.Result.Err != "" && ctx.Err() != nil:
+		return RunStopped
+	case r.Result.Err != "" || r.Result.REST == nil && r.Result.GRPC == nil:
+		return RunError
+	case r.Result.Succeeded():
+		return RunPassed
+	}
+	return RunFailed
+}
+
+// runGRPC calls the method of the gRPC request r has prepared: a unary one
+// as Send does, and a server stream to its end. A method that takes a stream
+// of messages is skipped.
+func (e *Engine) runGRPC(ctx context.Context, r *RunResult, noHistory bool) {
+	started := e.now()
+	m, err := e.Method(ctx, r.Prepared)
+	switch {
+	case err != nil:
+		r.Result = e.undiscovered(r.Prepared, started, err)
+	case m.Kind == rpc.Unary:
+		r.Result, r.Err = e.send(ctx, r.Prepared, noHistory)
+		return
+	case m.Kind == rpc.ServerStream:
+		e.runStream(ctx, r, noHistory)
+		return
+	default:
+		r.Skipped = "no messages to send"
+		return
+	}
+	if !noHistory {
+		e.record(r.Prepared, r.Result, nil)
+	}
+}
+
+// runStream reads the server stream of the request r has prepared to its
+// end.
+func (e *Engine) runStream(ctx context.Context, r *RunResult, noHistory bool) {
+	if g := *r.Prepared.Resolved.Request.GRPC; g.Timeout == 0 {
+		g.Timeout = RunStreamTimeout
+		r.Prepared.Resolved.Request.GRPC = &g
+	}
+	started := e.now()
+	var w Window
+	s, err := e.open(ctx, r.Prepared)
+	if err != nil {
+		r.Result = e.undiscovered(r.Prepared, started, err)
+	} else {
+		r.Result = collect(s, &w)
+	}
+	if !noHistory {
+		e.record(r.Prepared, r.Result, w.Messages())
+	}
+}
+
+// collect reads s to its end, keeping its messages in w, and returns how it
+// ended.
+func collect(s Session, w *Window) core.Result {
+	var done core.Result
+	for ev := range s.Events() {
+		if ev.Done != nil {
+			done = *ev.Done
+		} else {
+			w.Add(*ev.Message)
+		}
+	}
+	return done
+}
