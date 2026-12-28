@@ -140,8 +140,10 @@ func (a *app) runOne(e *engine.Engine, arg string, f runFlags, vars map[string]s
 	})
 	t := attempt{st: e.Store, arg: arg, ref: o.Ref, env: f.env, saved: p.Saved}
 	if err != nil {
-		if plan, planErr := planOf(e, arg); noSuchRequest(err) && found(planErr) {
-			return a.runPlan(e, plan, planErr, f, vars)
+		if noSuchRequest(err) {
+			if plan, planErr := planOf(e, arg+"/"); found(planErr) {
+				return a.runPlan(e, plan, planErr, f, vars)
+			}
 		}
 		return usageErr("%s", t.notSent(err))
 	}

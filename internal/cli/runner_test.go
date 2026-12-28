@@ -133,6 +133,15 @@ func TestRunOfACollectionExitCodes(t *testing.T) {
 	}
 }
 
+// TestRunOfARequestThatHasNoReference: a file whose name no reference can
+// have is listed, and sending it alone is refused as before, not run.
+func TestRunOfARequestThatHasNoReference(t *testing.T) {
+	h := runHarness(t)
+	h.putFile("collections/api/a\\b.yaml", "version: 1\nname: x\nkind: rest\nrest: {method: GET, url: 'http://x/a'}\n")
+	require.Equal(t, cli.ExitUsage, h.run("run", "api/a\\b"))
+	require.Empty(t, h.out.String())
+}
+
 // TestRunWithoutAResponse: a result with nothing in it is no success.
 func TestRunWithoutAResponse(t *testing.T) {
 	h := runHarness(t, "a=http://x/a")
