@@ -45,6 +45,9 @@ func (d leaveDialog) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	m = m.closeDialog()
 	switch {
 	case msg.String() != "y":
+		if d.then.back != nil {
+			m, _ = m.openDialog(d.then.back)
+		}
 		return m, nil
 	case m.resp.stream.phase != streamOpen:
 		return m.leave(d.then)

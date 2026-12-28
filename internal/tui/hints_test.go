@@ -58,9 +58,9 @@ func hintContexts() []hintContext {
 		{"sidebar, on a request", func(t *testing.T) Model { return selectRef(t, plain(t, sampleFake()), "orders-api/list-orders") },
 			sideHead + tail + "  r rename  c duplicate  m move  d delete  J/K reorder"},
 		{"sidebar, on a folder", func(t *testing.T) Model { return selectRef(t, plain(t, sampleFake()), "orders-api/v1") },
-			boxHead + "e settings  " + tail + "  r rename  m move  d delete  J/K reorder"},
+			boxHead + "e settings  R run  " + tail + "  r rename  m move  d delete  J/K reorder"},
 		{"sidebar, on a collection", func(t *testing.T) Model { return selectRef(t, plain(t, sampleFake()), "orders-api") },
-			boxHead + "e settings  " + tail + "  r rename  d delete"},
+			boxHead + "e settings  R run  " + tail + "  r rename  d delete"},
 		{"request, nothing open", func(t *testing.T) Model { return press(t, plain(t, sampleFake()), "tab") },
 			"tab pane  ctrl+e env  ? help  q quit"},
 		{"request, REST, first line, the method", rest, "ctrl+s send  enter change  " + headTail},
@@ -135,7 +135,7 @@ func hintContexts() []hintContext {
 			"esc clear filter  " + sideHead + tail + "  r rename  c duplicate  m move  d delete"},
 		{"sidebar, a filter kept, on a folder", func(t *testing.T) Model {
 			return press(t, plain(t, sampleFake()), "/", "v", "1", "enter")
-		}, "esc clear filter  n new  N new folder  / filter  H history  e settings  " + tail + "  r rename  m move  d delete"},
+		}, "esc clear filter  n new  N new folder  / filter  H history  e settings  R run  " + tail + "  r rename  m move  d delete"},
 		{"sidebar, a filter kept with no matches", func(t *testing.T) Model {
 			return press(t, plain(t, sampleFake()), "/", "z", "z", "enter")
 		}, "esc clear filter  N new collection  / filter  H history  " + tail},
@@ -152,7 +152,7 @@ func hintContexts() []hintContext {
 			f := sampleFake()
 			must(f.CreateFolder("orders-api/v1", "deep"))
 			return press(t, plain(t, f), "/", "v", "1", "enter", "down")
-		}, "esc clear filter  " + boxHead + "e settings  " + tail + "  r rename  m move  d delete"},
+		}, "esc clear filter  " + boxHead + "e settings  R run  " + tail + "  r rename  m move  d delete"},
 		{"response, the call failed", func(t *testing.T) Model {
 			f := sampleFake()
 			f.result = core.Result{Kind: core.KindREST, Err: "connection refused"}

@@ -64,6 +64,8 @@ type Model struct {
 	known       knownVars    // the variables the open request can see
 	settingsGen int          // the number of the last settings dialog
 	hist        historyState // the history, when the sidebar shows it
+	runForms    int          // the number of the last choices of a run
+	run         runState     // the run whose results are kept
 	counting    store.Ref    // the collection whose history is counted, to ask before deleting it
 	busy        bool         // a change is in flight
 	quitting    bool         // a quit waits for a dialog's save
@@ -256,6 +258,21 @@ func (m Model) settingsMsg(msg tea.Msg) (Model, tea.Cmd) {
 		m = m.gotEntryShown(msg)
 	case searchedMsg:
 		m = m.gotSearched(msg)
+	default:
+		return m.runMsg(msg)
+	}
+	return m, nil
+}
+
+// runMsg handles the messages of runs.
+func (m Model) runMsg(msg tea.Msg) (Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case runFormMsg:
+		m = m.gotRunForm(msg)
+	case runRowsMsg:
+		m = m.gotRunRows(msg)
+	case runReadyMsg:
+		return m.gotRunReady(msg)
 	}
 	return m, nil
 }

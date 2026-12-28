@@ -22,9 +22,9 @@
 │         │   K / shift+up            move the item up in the running order             │          │
 │         │   d                       delete, after a confirmation naming the item      │          │
 │         │   e                       edit the settings of the collection or folder     │          │
+│         │   R                       run the collection or folder, or go back to the   │          │
+│         │                           run going on                                      │          │
 │         │   H                       show the history                                  │          │
-│         │                                                                             │          │
-│         │ History                                                                     │          │
 │         │ ↓ more   ↑/↓ scroll · esc, q or ? close                                     │          │
 └─────────└─────────────────────────────────────────────────────────────────────────────┘──────────┘
  ↑/↓ scroll  esc, q or ? close                                                                      

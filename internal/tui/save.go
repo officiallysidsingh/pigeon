@@ -115,7 +115,7 @@ func (m Model) gotSaved(msg savedMsg) (Model, tea.Cmd) {
 		return m, nil
 	case msg.err != nil:
 		m.fail(msg.err)
-		return m, nil
+		return m.runNotSaved(), nil
 	}
 	m, cmd := m.gotTree(msg.tree)
 	if e, ok := m.ed(); ok && m.open.ref == msg.ref {

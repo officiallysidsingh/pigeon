@@ -61,12 +61,14 @@ type dirMsg struct {
 	err     error
 }
 
-// fileBrowser picks a file for the path at stop at, cell col: it lists a
+// fileBrowser picks a file for the path at stop at, cell col, or for the
+// choices of a run when back is set, which it then goes back to: it lists a
 // directory, directories first.
 type fileBrowser struct {
 	gen     int
 	at      stop
 	col     int
+	back    *runForm
 	dir     string
 	entries []fileEntry
 	cursor  int
@@ -142,11 +144,18 @@ func btoi(b bool) int {
 func (m Model) browse() (Model, tea.Cmd) {
 	e, _ := m.ed()
 	s := e.at()
-	cell := e.value(s, e.col)
-	m.browseGen++
-	d := fileBrowser{gen: m.browseGen, at: s, col: e.col, rows: m.browserRows(), loading: true, want: filepath.Base(cell)}
+	d := fileBrowser{at: s, col: e.col}
 	m, _ = m.openDialog(d) // a key of the request pane: no dialog is open
-	gen := d.gen
+	return m.browseFrom(d, e.value(s, e.col))
+}
+
+// browseFrom shows d in the open dialog's place, starting from the path
+// cell.
+func (m Model) browseFrom(d fileBrowser, cell string) (Model, tea.Cmd) {
+	m.browseGen++
+	gen := m.browseGen
+	d.gen, d.rows, d.loading, d.want = gen, m.browserRows(), true, filepath.Base(cell)
+	m = m.keepDialog(d)
 	return m, func() tea.Msg {
 		home, _ := os.UserHomeDir()
 		wd, _ := os.Getwd()
@@ -188,7 +197,7 @@ func (d fileBrowser) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	k := msg.String()
 	switch {
 	case k == "esc":
-		return m.closeDialog(), nil
+		return d.leave(m), nil
 	case d.loading:
 		return m, nil
 	case k == "left" || k == "backspace":
@@ -205,6 +214,14 @@ func (d fileBrowser) key(m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	}
 	d.cursor = d.moved(k)
 	return m.keepDialog(d), nil
+}
+
+// leave closes the browser, or goes back to the choices it is for.
+func (d fileBrowser) leave(m Model) Model {
+	if d.back != nil {
+		return m.keepDialog(*d.back)
+	}
+	return m.closeDialog()
 }
 
 // marked is the entry with the mark, if there is any.
@@ -247,12 +264,21 @@ func (d fileBrowser) open(m Model) (Model, tea.Cmd) {
 	case e.dir:
 		return d.read(m, path, "")
 	}
+	if d.back != nil {
+		return d.back.chose(m, path)
+	}
 	m = m.closeDialog()
 	at, col := d.at, d.col
 	return m.withEditor(func(e editor) editor {
 		e, _ = e.put(at, col, path) // a path is never refused
 		return e
 	})
+}
+
+// leadsTo are the choices the browser goes back to.
+func (d fileBrowser) leadsTo(next dialog) bool {
+	_, ok := next.(runForm)
+	return ok
 }
 
 // resized fits the list to the window.

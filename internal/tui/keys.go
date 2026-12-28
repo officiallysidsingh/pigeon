@@ -104,6 +104,7 @@ const (
 	actEnvPicker   = "pick the environment"
 	actReveal      = "reveal or hide the focused secret"
 	actSettings    = "edit the settings of the collection or folder"
+	actRun         = "run the collection or folder, or go back to the run going on"
 	actHistory     = "show the history"
 	actHistUp      = "select the newer entry"
 	actHistDown    = "select the older entry"
@@ -164,6 +165,7 @@ var Keys = []KeyBinding{
 	{Keys: []string{"K", "shift+up"}, Pane: paneSidebar, Action: actShiftUp},
 	{Keys: []string{"d"}, Pane: paneSidebar, Action: actDelete, Hint: "delete", Rank: 73, When: onItem},
 	{Keys: []string{"e"}, Pane: paneSidebar, Action: actSettings, Hint: "settings", Rank: 25, When: onContainer},
+	{Keys: []string{"R"}, Pane: paneSidebar, Action: actRun, Hint: "run", Rank: 26, When: onContainer},
 	{Keys: []string{"H"}, Pane: paneSidebar, Action: actHistory, Hint: "history", Rank: 24, When: treeShown},
 	{Keys: []string{"up", "k"}, Pane: paneHistory, Action: actHistUp},
 	{Keys: []string{"down", "j"}, Pane: paneHistory, Action: actHistDown},
@@ -288,6 +290,7 @@ var actions = map[string]handler{
 	actEnvPicker:   Model.pickEnv,
 	actReveal:      Model.revealSecret,
 	actSettings:    Model.openSettings,
+	actRun:         Model.openRun,
 	actHistory:     Model.showHistory,
 	actHistUp:      func(m Model) (Model, tea.Cmd) { return m.histMove(-1) },
 	actHistDown:    func(m Model) (Model, tea.Cmd) { return m.histMove(1) },
@@ -418,6 +421,12 @@ var DialogHints = []HintSet{
 	{Context: "settings-edit", Hints: []string{"enter done", "esc cancel", "ctrl+s save"}},
 	{Context: "settings-cell", Hints: []string{"enter done", "tab next", "esc cancel", "ctrl+s save"}},
 	{Context: "settings-text", Hints: []string{"esc done", "ctrl+o editor", "ctrl+s save"}},
+	{Context: "run", Hints: []string{"↑/↓ move", "←/→ change", "ctrl+s run", "esc cancel"}},
+	{Context: "run-field", Hints: []string{"↑/↓ move", "enter edit", "ctrl+s run", "esc cancel"}},
+	{Context: "run-file", Hints: []string{"↑/↓ move", "enter browse", "x clear", "ctrl+s run", "esc cancel"}},
+	{Context: "run-no-file", Hints: []string{"↑/↓ move", "enter browse", "ctrl+s run", "esc cancel"}},
+	{Context: "run-edit", Hints: []string{"enter done", "esc undo", "ctrl+s run"}},
+	{Context: "run-busy", Hints: []string{"esc cancel"}},
 	{Context: "settings-busy", Hints: []string{"esc close"}},
 }
 

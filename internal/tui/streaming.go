@@ -65,6 +65,7 @@ type pendingAction struct {
 	run       afterSave
 	quit      bool
 	needsOpen bool
+	back      dialog // opened again when the stream is not left
 }
 
 // finishingText is what the footer says while a stream finishes.
