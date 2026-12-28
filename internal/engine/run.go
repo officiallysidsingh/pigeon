@@ -70,9 +70,9 @@ func (t *RunTotals) failures() int { return t.Failed + t.Errors + t.Unsent }
 
 // Run sends the requests of plan one after another, as they are saved when
 // their turn comes, and calls report as each ends, before the next is sent.
-// Each iteration, and each row, starts without captured values; those the engine holds are
-// neither used nor changed. Cancelling ctx ends the run. An error means that
-// the environment cannot be read, and that nothing was sent.
+// Each iteration, and each row, starts without captured values; those the
+// engine holds are neither used nor changed. Cancelling ctx ends the run. An
+// error means that the environment cannot be read, and that nothing was sent.
 func (e *Engine) Run(ctx context.Context, plan Plan, o RunOptions, report func(RunResult)) (RunTotals, error) {
 	if _, err := e.environment(o.Env); err != nil {
 		return RunTotals{}, err

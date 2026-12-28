@@ -24,8 +24,8 @@ var errLineTooLong = errors.New("line too long")
 type tally map[core.Direction]int
 
 // runStream opens a stream of the request's method, sends it the messages
-// from in, and prints what comes back. Events are read here; standard input is read on
-// another goroutine, which Execute never waits for.
+// from in, and prints what comes back. Events are read here; standard input
+// is read on another goroutine, which Execute never waits for.
 func (a *app) runStream(e *engine.Engine, o engine.SendOptions, in input, output string) error {
 	rep := &lineReporter{w: a.d.Stderr}
 	open := e.OpenStream
