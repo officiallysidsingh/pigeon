@@ -47,9 +47,15 @@ type historyState struct {
 	removing bool
 }
 
-// keyPane is the pane whose keys work now: the history's, while the
+// keyPane is the pane whose keys work now: the results of a run while they
+// are shown, the history's, while the
 // sidebar has the focus and shows it, or the focused pane's.
-func (m Model) keyPane() Pane { return m.keyPaneOf(m.focus) }
+func (m Model) keyPane() Pane {
+	if m.run.on {
+		return PaneRunner
+	}
+	return m.keyPaneOf(m.focus)
+}
 
 // keyPaneOf is p, or the history when p is the sidebar showing it.
 func (m Model) keyPaneOf(p Pane) Pane {

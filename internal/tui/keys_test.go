@@ -20,9 +20,10 @@ func isBackgroundRequest(c tea.Cmd) bool {
 // sidebar it clears a kept filter and otherwise does what esc does
 // anywhere, and in the history it also goes back to the collections.
 func TestKeysTableMatchesHandlers(t *testing.T) {
-	shadows := map[string]bool{paneSidebar + " esc": true, paneHistory + " esc": true, paneResponse + " esc": true}
+	shadows := map[string]bool{paneSidebar + " esc": true, paneHistory + " esc": true, paneResponse + " esc": true,
+		paneRunner + " esc": true, paneRunner + " q": true, paneRunner + " ctrl+x": true}
 	panes := []string{paneAnywhere, paneName(PaneSidebar), paneName(PaneRequest), paneName(PaneResponse),
-		paneName(PaneHistory)}
+		paneName(PaneHistory), paneName(PaneRunner)}
 	used := map[string]bool{}
 	seen := map[string]string{}
 	for _, b := range Keys {
@@ -59,7 +60,7 @@ func candidateKeys() []string {
 
 func boundIn(p Pane, k string) bool {
 	for _, b := range Keys {
-		if (b.Pane == paneAnywhere || b.Pane == paneName(p)) && slices.Contains(b.Keys, k) {
+		if applies(b, p) && slices.Contains(b.Keys, k) {
 			return true
 		}
 	}
@@ -100,7 +101,7 @@ func TestReservedKeysAreFree(t *testing.T) {
 		"ctrl+s": paneAnywhere, "ctrl+x": paneAnywhere, "ctrl+e": paneAnywhere} {
 		found := false
 		for _, b := range Keys {
-			if slices.Contains(b.Keys, k) {
+			if slices.Contains(b.Keys, k) && b.Pane != paneRunner {
 				found = true
 				assert.Equal(t, pane, b.Pane, k)
 			}

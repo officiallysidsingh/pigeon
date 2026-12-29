@@ -1,0 +1,24 @@
+ pigeon                                              env: none (ctrl+e)  ? help 
+┌─ ▶ Collections ──────┐┌─ Request ────────────────────────────────────────────┐
+│  ▾ go-notify         ││ Press enter on a request to open it.                 │
+│    gRPC Notify       ││                                                      │
+│> ▾ orders-api        ││                                                      │
+│    ▾ v1              ││                                                      │
+│      ┌─ Run "orders-api" ─────────────────────────────────────────────┐      │
+│    GE│                                                                │      │
+│    PO│   Requests        3                                            │      │
+│      │ > Environment     none                                         │      │
+│      │   Iterations      1                                            │      │
+│      │   Data file       none                                         │──────┘
+│      │   Delay           none                                         │──────┐
+│      │   On a failure    [go on]  stop                                │      │
+│      │                                                                │      │
+│      │ ↑/↓ move · ←/→ change · ctrl+s run · esc cancel                │      │
+│      └────────────────────────────────────────────────────────────────┘      │
+│                      ││                                                      │
+│                      ││                                                      │
+│                      ││                                                      │
+│                      ││                                                      │
+│                      ││                                                      │
+└──────────────────────┘└──────────────────────────────────────────────────────┘
+ ↑/↓ move  ←/→ change  ctrl+s run  esc cancel                                   

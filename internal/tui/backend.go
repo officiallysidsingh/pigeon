@@ -82,6 +82,9 @@ type Backend interface {
 	// store.HistorySkipped error the entries are those of the days that
 	// could be read.
 	History(limit int) ([]core.HistoryEntry, error)
+	// HistoryEntry reads the entry with id; one that is not there is
+	// store.ErrNotFound.
+	HistoryEntry(id string) (core.HistoryEntry, error)
 	// HistoryCount is how many entries the history holds.
 	HistoryCount() (int, error)
 	// CollectionHistoryCount is how many of them were sent from the
@@ -96,6 +99,14 @@ type Backend interface {
 	SaveCollection(ref store.Ref, c core.Collection) error
 	LoadFolder(ref store.Ref) (core.Folder, error)
 	SaveFolder(ref store.Ref, f core.Folder) error
+	// Plan lists what a run of the collection or folder at ref sends. The
+	// error names the first file that cannot be read.
+	Plan(ref store.Ref) (engine.Plan, error)
+	// ReadData reads the data file at path.
+	ReadData(path string) ([]engine.Row, error)
+	// StartRun runs plan until its end, or until ctx is cancelled, whether
+	// or not anyone asks for the results.
+	StartRun(ctx context.Context, plan engine.Plan, o engine.RunOptions) Running
 }
 
 // storeBackend is a Backend over the engine and its store.
@@ -325,6 +336,12 @@ func (b storeBackend) Delete(ref store.Ref) error {
 func (b storeBackend) History(limit int) ([]core.HistoryEntry, error) {
 	entries, err := b.Store.History(limit)
 	return entries, b.plain(err)
+}
+
+// HistoryEntry reads the entry with id.
+func (b storeBackend) HistoryEntry(id string) (core.HistoryEntry, error) {
+	e, err := b.Store.HistoryEntry(id)
+	return e, b.plain(err)
 }
 
 // HistoryCount counts the history.

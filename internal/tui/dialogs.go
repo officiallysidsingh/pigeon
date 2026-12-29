@@ -109,7 +109,7 @@ func overlay(st styles, frame string, width int, box []string) string {
 
 // paneTitle is the title shown on p.
 func paneTitle(p Pane) string {
-	return [...]string{"Collections", "Request", "Response", "History"}[p]
+	return [...]string{"Collections", "Request", "Response", "History", "Runner"}[p]
 }
 
 // dialog is a prompt drawn over the frame that takes every key until it

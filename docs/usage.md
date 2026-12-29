@@ -926,6 +926,80 @@ that was open is closed, and the quit or the other request it was asked for
 goes on. When a question cannot be shown because another is open, the bottom
 line says `answer the open question first`.
 
+### The Runner
+
+`R` on a collection or folder in the sidebar runs everything in it, in the
+[running order](workspace.md#the-running-order), as
+[`pigeon run`](#running-a-collection) does. On a request it runs the folder
+or collection that holds it. First it asks how:
+
+```
+┌─ Run "orders-api" ─────────────────────────────────────────────┐
+│                                                                │
+│   Requests        3                                            │
+│ > Environment     staging                                      │
+│   Iterations      1                                            │
+│   Data file       users.csv (2 rows)                           │
+│   Delay           none                                         │
+│   On a failure    [go on]  stop                                │
+│                                                                │
+│ ↑/↓ move · ←/→ change · ctrl+s run · esc cancel                │
+└────────────────────────────────────────────────────────────────┘
+```
+
+- **Environment** starts as the active one. Changing it here is for this run
+  only.
+- **Iterations** and **Delay** are typed: `enter`, the value, `enter`. A delay
+  is written as `500ms` or `2s`. They do what `--iterations` and `--delay` do.
+- **Data file** is a CSV or JSON file, chosen with `enter` in the
+  [file browser](#choosing-a-file); `x` takes it out. Everything runs once for
+  each of its rows, as described in [data files](#data-files).
+- **On a failure** goes on with the next request, or stops the run there, as
+  `--bail` does.
+
+`ctrl+s` saves the open request, reads every file, and only then sends the first
+request. When something cannot be read, nothing is sent, and the reason is shown
+under the line it belongs to.
+
+The results then fill the window, each as it arrives:
+
+```
+┌─ Run · orders-api · staging ──────────────────────────────────────── 4 of 6 ┐
+│ Row 1 of 2                                                                  │
+│   PASS  v1/get-order  200     48ms  2 checks                                │
+│   FAIL  list-orders   200     48ms  1 check failed                          │
+│   ERR   create-order                Not sent: No value for {{path}}.        │
+│                                                                             │
+│ Row 2 of 2                                                                  │
+│ > PASS  v1/get-order  200     48ms  2 checks                                │
+│   ...   list-orders                                                         │
+│                                                                             │
+│ 2 passed, 2 failed                                                    144ms │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+- `PASS`, `FAIL`, `ERR` and `SKIP` mean what they do in
+  [`pigeon run`](#running-a-collection). `STOP` is a request that was
+  cancelled, and `...` the one being sent.
+- The newest result stays selected until you move; `G` follows the run again.
+  When a line has no room for the whole reason, it is shown above the totals
+  while that result is selected.
+- `f` shows only what failed, and everything again.
+- `enter` opens a result: its entry in the [history](#history), with the request
+  as it was sent, the response and the checks. `H` goes back to the results. The
+  run goes on meanwhile, and the top line shows how far it is, `run 4 of 6`. A
+  request that was not sent has no entry, and neither has one whose entry was
+  deleted since; the bottom line says so.
+- `ctrl+x` stops the run: the request being sent is cancelled, and the results
+  stay. `esc` or `q` asks `Stop the run? y/n` first, and quitting asks too.
+- Once the run has ended, `r` runs again with the same choices, reading the files
+  afresh, and `esc` closes the results. They are not kept after that, but the
+  history has every request that was sent.
+
+A value [captured](#checks-and-captures) in a run is used by the requests after it
+in that run only: the values the interface holds are neither used nor changed.
+Reports for CI are written by [`pigeon run`](#reports-of-a-run) only.
+
 ### Environments and variables
 
 An environment is a named set of variables. `ctrl+e` opens the environment
@@ -1261,8 +1335,8 @@ nearest ones, and dimmed text comes out slightly lower there, about 4.4 to 1.
 
 Every key the interface responds to is in the tables below, and only here.
 Each row has the keys, where they work, and what they do. A row with several
-keys lists alternatives. In the first five tables, where is a pane (`history`
-is the sidebar while it shows the history); in the others it names a text
+keys lists alternatives. In the first six tables, where is a pane (`history`
+is the sidebar while it shows the history, `runner` the results of a run); in the others it names a text
 field or a dialog.
 
 #### Anywhere
@@ -1308,6 +1382,7 @@ Keys of the collections tree.
 | `d` | sidebar | delete, after a confirmation naming the item |
 | `e` | sidebar | edit the settings of the collection or folder |
 | `H` | sidebar | show the history |
+| `R` | sidebar | run the collection or folder, or go back to the run going on |
 
 #### History
 
@@ -1381,6 +1456,25 @@ Keys of the response pane.
 | `s` | response | save a captured value to the environment it was sent with (Tests tab) |
 | `o` | response | reopen the history entry whose response is shown, as o does in the history |
 | `H` | response | go back to the history from the response of an entry |
+
+#### Runner
+
+Keys of the results of a [run](#the-runner). While they fill the
+window, only these, `?` and `ctrl+c` work.
+
+| Keys | Where | Action |
+| --- | --- | --- |
+| `up` / `k` | runner | select the result above |
+| `down` / `j` | runner | select the result below |
+| `pgup` | runner | select the result a page up |
+| `pgdown` | runner | select the result a page down |
+| `g` / `home` | runner | select the first result |
+| `G` / `end` | runner | select the newest result, and follow the run again |
+| `enter` | runner | open the result: the request sent and what came back; H comes back here |
+| `f` | runner | show only what failed, or everything |
+| `ctrl+x` | runner | stop the run; its results stay |
+| `r` | runner | run again with the same choices, once the run has ended |
+| `esc` / `q` | runner | close the results; while the run goes on, stop it, after a confirmation |
 
 #### Text fields
 
@@ -1503,6 +1597,8 @@ not listed for a dialog is not used by it.
 | `ctrl+o` | the body or message (call running) | edit the text in your editor |
 | `y` | Quit | quit (`enter` and `ctrl+c` do too) |
 | `n` | Quit | stay (`esc` does too) |
+| `y` | Run (stop) | stop the run; when quitting, quit too |
+| `n` | Run (stop) | let it go on (any other key does too) |
 | `y` | Unsaved changes (request) | discard the changes and go on |
 | `n` | Unsaved changes (request) | keep the changes (any other key does too) |
 | `s` | Unsaved changes (environment, settings) | save the changes, then close |
@@ -1585,6 +1681,27 @@ not listed for a dialog is not used by it.
 | `ctrl+o` | Settings (description) | edit the description in your editor |
 | `ctrl+s` | Settings (description) | save the settings |
 | `esc` | Settings (loading) | close the settings while they load, or after an error |
+| `up` / `down` | Run | move between the choices |
+| `left` / `right` | Run | choose the environment, or what to do on a failure |
+| `ctrl+s` | Run | start the run |
+| `esc` | Run | close the choices; nothing is sent |
+| `up` / `down` | Run (iterations or delay) | move between the choices |
+| `enter` | Run (iterations or delay) | type the value |
+| `ctrl+s` | Run (iterations or delay) | start the run |
+| `esc` | Run (iterations or delay) | close the choices; nothing is sent |
+| `up` / `down` | Run (data file) | move between the choices |
+| `enter` | Run (data file) | choose another file |
+| `x` | Run (data file) | run without a data file |
+| `ctrl+s` | Run (data file) | start the run |
+| `esc` | Run (data file) | close the choices; nothing is sent |
+| `up` / `down` | Run (no data file) | move between the choices |
+| `enter` | Run (no data file) | choose the file |
+| `ctrl+s` | Run (no data file) | start the run |
+| `esc` | Run (no data file) | close the choices; nothing is sent |
+| `enter` | Run (typing) | keep what was typed |
+| `esc` | Run (typing) | keep the value there was |
+| `ctrl+s` | Run (typing) | keep what was typed and start the run |
+| `esc` | Run (reading) | close the choices; nothing is sent |
 
 - **Filter**: The filter (`/`).
 - **Rename / New environment**: The name prompt of a rename (`r`) and of a new environment.
@@ -1643,6 +1760,11 @@ not listed for a dialog is not used by it.
 - **Settings (cell)**: The settings, while a cell of the variables is edited.
 - **Settings (description)**: The settings, while the description is edited.
 - **Settings (loading)**: The settings, while they load or after an error.
+- **Run**, **(iterations or delay)**, **(data file)**, **(no data file)**: How to run a
+  collection or folder (`R`), by what the focus is on.
+- **Run (typing)**: The same, while the iterations or the delay are typed.
+- **Run (reading)**: The same, while the files are read before the run starts.
+- **Run (stop)**: The question asked before a run that goes on is stopped.
 
 ## The command line
 

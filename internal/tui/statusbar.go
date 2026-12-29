@@ -9,8 +9,9 @@ import (
 var envKey = keyFor(actEnvPicker)
 
 // headerLine is the top row: the program's name, the environment, or none,
-// with the key that changes it, and the help key.
-func headerLine(st styles, width int, env string) string {
+// with the key that changes it, and the help key. Before them comes run, how
+// far a run is, when there is one and the window has room for it.
+func headerLine(st styles, width int, env, run string) string {
 	shown := clean(env)
 	if env == "" {
 		shown = noEnvironment
@@ -23,6 +24,9 @@ func headerLine(st styles, width int, env string) string {
 	}
 	right = st.dim.Render("env: ") + st.env.Render(shown) + st.dim.Render(" (") + st.key.Render(envKey) + st.dim.Render(")") +
 		"  " + st.hint("? help") + " "
+	if before := gap - displayWidth(run) - 2; run != "" && before > 0 {
+		return st.paint(st.bar, st.app.Render(left)+strings.Repeat(" ", before)+st.busy.Render(run)+"  "+right)
+	}
 	return st.paint(st.bar, st.app.Render(left)+strings.Repeat(" ", gap)+right)
 }
 

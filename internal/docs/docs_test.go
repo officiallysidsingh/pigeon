@@ -216,6 +216,13 @@ var dialogTitles = map[string]string{
 	"settings-cell":         "Settings (cell)",
 	"settings-text":         "Settings (description)",
 	"settings-busy":         "Settings (loading)",
+	"stop-run":              "Run (stop)",
+	"run":                   "Run",
+	"run-field":             "Run (iterations or delay)",
+	"run-file":              "Run (data file)",
+	"run-no-file":           "Run (no data file)",
+	"run-edit":              "Run (typing)",
+	"run-busy":              "Run (reading)",
 }
 
 // TestEveryDialogHasATitle requires a title, different from every other,

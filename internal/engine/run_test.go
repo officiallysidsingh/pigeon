@@ -3,6 +3,8 @@ package engine_test
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -436,4 +438,64 @@ func TestRunStreamThatCannotBeOpened(t *testing.T) {
 	require.Equal(t, engine.RunError, got[0].Status)
 	require.Equal(t, "no stream for ***", got[0].Result.Err)
 	require.False(t, got[0].Result.Started.IsZero())
+}
+
+// TestRunNamesItsEntries: each result that was recorded says which entry of
+// the history it is, and one that could not be says why.
+func TestRunNamesItsEntries(t *testing.T) {
+	e := runner(t, byPath, "ok", "down", "{{none}}", "bad")
+	got, _ := run(t, t.Context(), e, engine.RunOptions{})
+	for i, sent := range []bool{true, true, false, false} {
+		require.NoError(t, got[i].Unsaved)
+		if !sent {
+			require.Empty(t, got[i].EntryID)
+			continue
+		}
+		entry, err := e.Store.HistoryEntry(got[i].EntryID)
+		require.NoError(t, err)
+		require.Equal(t, string(got[i].Ref), entry.Ref)
+	}
+	got, _ = run(t, t.Context(), e, engine.RunOptions{NoHistory: true})
+	require.Empty(t, got[0].EntryID)
+
+	require.NoError(t, os.RemoveAll(filepath.Join(root, "history")))
+	got, _ = run(t, t.Context(), e, engine.RunOptions{})
+	require.Error(t, got[0].Unsaved)
+	require.Empty(t, got[0].EntryID)
+	require.Equal(t, engine.RunPassed, got[0].Status, "the request itself went well")
+	require.NoError(t, got[2].Unsaved, "it had nothing to record")
+}
+
+func TestRunNamesItsEntriesOfGRPC(t *testing.T) {
+	for _, method := range []string{"Echo", "Count", "Collect", "Chat", "Nope"} {
+		e, ref := streamEngine(t, method, `{}`)
+		setMessages(t, e, ref, `{}`)
+		got, _ := run(t, t.Context(), e, engine.RunOptions{})
+		entry, err := e.Store.HistoryEntry(got[0].EntryID)
+		require.NoError(t, err, method)
+		require.Equal(t, string(ref), entry.Ref)
+	}
+	e, _ := streamEngine(t, "Chat", "")
+	got, _ := run(t, t.Context(), e, engine.RunOptions{})
+	require.Equal(t, engine.RunSkipped, got[0].Status)
+	require.Empty(t, got[0].EntryID)
+}
+
+func TestRunTotalsInWords(t *testing.T) {
+	totals := engine.RunTotals{Requests: 15, NotRun: 5}
+	for s, n := range map[engine.RunStatus]int{engine.RunPassed: 1, engine.RunFailed: 1, engine.RunError: 1, engine.RunUnsent: 1,
+		engine.RunSkipped: 2, engine.RunStopped: 4} {
+		for range n {
+			totals.Count(s)
+		}
+	}
+	require.Equal(t, "1 passed, 3 failed, 2 skipped, 4 stopped, 5 not run", totals.String())
+	require.Empty(t, engine.RunTotals{}.String())
+}
+
+func TestRoundName(t *testing.T) {
+	require.Empty(t, engine.RoundName(1, 1, 0, 0))
+	require.Equal(t, "iteration 2 of 3", engine.RoundName(2, 3, 0, 0))
+	require.Equal(t, "row 1 of 4", engine.RoundName(1, 1, 1, 4))
+	require.Equal(t, "iteration 2 of 3, row 1 of 4", engine.RoundName(2, 3, 1, 4))
 }

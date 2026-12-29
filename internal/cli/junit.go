@@ -76,7 +76,7 @@ func (rep *runReport) junit(t engine.RunTotals) []byte {
 	out := junitSuites{Name: name}
 	for _, r := range rep.rounds {
 		s := junitSuite{Name: name, Timestamp: rep.startOf(r).UTC().Format("2006-01-02T15:04:05")}
-		if h := roundName(r.iteration, rep.iterations, r.row, rep.rows); h != "" {
+		if h := engine.RoundName(r.iteration, rep.iterations, r.row, rep.rows); h != "" {
 			s.Name += ", " + h
 		}
 		if rep.env != "" {

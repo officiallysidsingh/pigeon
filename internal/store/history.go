@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"time"
 	"unicode/utf8"
@@ -221,6 +222,36 @@ func (s *Store) History(limit int) ([]core.HistoryEntry, error) {
 		return nil, err
 	}
 	return out, skippedErr(skipped)
+}
+
+// HistoryEntry reads the entry with id, looking at the newest day first. One
+// that is not there is ErrNotFound, unless a day could not be read, which
+// may hold it: that is a HistorySkipped.
+func (s *Store) HistoryEntry(id string) (core.HistoryEntry, error) {
+	var out core.HistoryEntry
+	found := false
+	skipped, err := s.eachDay(func(_ string, lines [][]byte) bool {
+		for _, l := range slices.Backward(lines) {
+			// a line that does not hold the ID need not be parsed, bodies and all
+			if !bytes.Contains(l, []byte(id)) {
+				continue
+			}
+			if e, ok := parseHistoryLine(l); ok && e.ID == id {
+				out, found = e, true
+				break
+			}
+		}
+		return !found
+	})
+	switch {
+	case err != nil:
+		return core.HistoryEntry{}, err
+	case found:
+		return out, nil
+	case len(skipped) > 0:
+		return core.HistoryEntry{}, skippedErr(skipped)
+	}
+	return core.HistoryEntry{}, ErrNotFound
 }
 
 // parseHistoryLine decodes one line; ok is false for one that is not a

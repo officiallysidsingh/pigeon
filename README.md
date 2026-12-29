@@ -35,7 +35,8 @@ environments and history are plain files in one directory.
   sets an exit code a script can act on, in three output modes.
 - `pigeon run <folder>` sends a whole collection or folder in the order you set,
   passes captured values on, and says what passed. It can repeat for each row of
-  a CSV or JSON file, and write a JUnit or JSON report for CI.
+  a CSV or JSON file, and write a JUnit or JSON report for CI. In the interface
+  `R` does the same, showing each result as it arrives, to be opened from there.
 - Linux and macOS.
 
 ```

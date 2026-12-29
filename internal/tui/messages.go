@@ -62,6 +62,8 @@ func friendly(err error) string {
 		return problems(invalid)
 	case errors.As(err, &missing):
 		return sentence(noValueFor(missing.Names))
+	case errors.Is(err, errIterations), errors.Is(err, errNothingToSend):
+		return sentence(err.Error())
 	case errors.Is(err, errTimeout):
 		return notADuration
 	case errors.As(err, &taken):

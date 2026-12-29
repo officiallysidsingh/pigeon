@@ -2,6 +2,8 @@ package engine
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/officiallysidsingh/pigeon/internal/core"
@@ -47,6 +49,8 @@ type RunResult struct {
 	Result    core.Result // zero when nothing was sent
 	Err       error       // why it could not be prepared
 	Skipped   string      // why it was skipped
+	EntryID   string      // its entry in the history; "" when it has none
+	Unsaved   error       // why the history could not take it
 }
 
 // RunTotals counts how the requests of a run ended.
@@ -57,16 +61,29 @@ type RunTotals struct {
 	Cancelled                                                bool          // the run was cancelled before its end
 }
 
-// add counts r.
-func (t *RunTotals) add(r RunResult) {
+// Count adds a request that ended as s.
+func (t *RunTotals) Count(s RunStatus) {
 	counts := map[RunStatus]*int{RunPassed: &t.Passed, RunFailed: &t.Failed, RunError: &t.Errors,
 		RunUnsent: &t.Unsent, RunSkipped: &t.Skipped, RunStopped: &t.Stopped}
-	*counts[r.Status]++
-	t.NotRun--
+	*counts[s]++
+}
+
+// String is how the requests ended, as "2 passed, 1 failed".
+func (t RunTotals) String() string {
+	var parts []string
+	for _, c := range []struct {
+		n    int
+		what string
+	}{{t.Passed, "passed"}, {t.failures(), "failed"}, {t.Skipped, "skipped"}, {t.Stopped, "stopped"}, {t.NotRun, "not run"}} {
+		if c.n > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", c.n, c.what))
+		}
+	}
+	return strings.Join(parts, ", ")
 }
 
 // failures is how many requests failed, in whatever way.
-func (t *RunTotals) failures() int { return t.Failed + t.Errors + t.Unsent }
+func (t RunTotals) failures() int { return t.Failed + t.Errors + t.Unsent }
 
 // Run sends the requests of plan one after another, as they are saved when
 // their turn comes, and calls report as each ends, before the next is sent.
@@ -97,7 +114,8 @@ func (e *Engine) Run(ctx context.Context, plan Plan, o RunOptions, report func(R
 		}
 		r := e.runOne(ctx, s)
 		r.Iteration, r.Row, r.Ref = i/(size*rows)+1, row, s.Ref
-		totals.add(r)
+		totals.Count(r.Status)
+		totals.NotRun--
 		report(r)
 		if o.Bail && totals.failures() > 0 {
 			break
@@ -127,16 +145,20 @@ func (e *Engine) runOne(ctx context.Context, o SendOptions) RunResult {
 		return RunResult{Prepared: p, Status: RunUnsent, Err: err}
 	}
 	r := RunResult{Prepared: p}
+	var messages []core.StreamMessage
 	if p.Resolved.Request.Kind != core.KindGRPC {
-		r.Result, r.Err = e.send(ctx, p, o.NoHistory)
+		r.Result, r.Err = e.send(ctx, p)
 	} else {
-		e.runGRPC(ctx, &r, o.NoHistory)
+		messages = e.runGRPC(ctx, &r)
 	}
 	if r.Skipped != "" {
 		r.Status = RunSkipped
-	} else {
-		r.Status = statusOf(ctx, r)
+		return r
 	}
+	if r.Err == nil && !o.NoHistory {
+		r.EntryID, r.Unsaved = e.record(r.Prepared, r.Result, messages)
+	}
+	r.Status = statusOf(ctx, r)
 	return r
 }
 
@@ -156,35 +178,29 @@ func statusOf(ctx context.Context, r RunResult) RunStatus {
 }
 
 // runGRPC calls the method of the gRPC request r has prepared: a unary one
-// as Send does, and a stream to its end. A method that takes a stream of
-// messages is skipped when the request has none.
-func (e *Engine) runGRPC(ctx context.Context, r *RunResult, noHistory bool) {
+// as Send does, and a stream to its end, whose messages it returns. A method
+// that takes a stream of messages is skipped when the request has none.
+func (e *Engine) runGRPC(ctx context.Context, r *RunResult) []core.StreamMessage {
 	started := e.now()
 	m, err := e.Method(ctx, r.Prepared)
 	switch {
 	case err != nil:
 		r.Result = e.undiscovered(r.Prepared, started, err)
 	case m.Kind == rpc.Unary:
-		r.Result, r.Err = e.send(ctx, r.Prepared, noHistory)
-		return
+		r.Result, r.Err = e.send(ctx, r.Prepared)
 	case m.Kind == rpc.ServerStream:
-		e.runStream(ctx, r, e.open, noHistory)
-		return
+		return e.runStream(ctx, r, e.open)
 	case len(r.Prepared.Resolved.Request.GRPC.Messages) > 0:
-		e.runStream(ctx, r, e.openMessages, noHistory)
-		return
+		return e.runStream(ctx, r, e.openMessages)
 	default:
 		r.Skipped = "no messages to send"
-		return
 	}
-	if !noHistory {
-		e.record(r.Prepared, r.Result, nil)
-	}
+	return nil
 }
 
 // runStream reads the stream of the request r has prepared, opened with
-// open, to its end.
-func (e *Engine) runStream(ctx context.Context, r *RunResult, open func(context.Context, Prepared) (Session, error), noHistory bool) {
+// open, to its end, and returns its messages.
+func (e *Engine) runStream(ctx context.Context, r *RunResult, open func(context.Context, Prepared) (Session, error)) []core.StreamMessage {
 	if g := *r.Prepared.Resolved.Request.GRPC; g.Timeout == 0 {
 		g.Timeout = RunStreamTimeout
 		r.Prepared.Resolved.Request.GRPC = &g
@@ -197,9 +213,7 @@ func (e *Engine) runStream(ctx context.Context, r *RunResult, open func(context.
 	} else {
 		r.Result = collect(s, &w)
 	}
-	if !noHistory {
-		e.record(r.Prepared, r.Result, w.Messages())
-	}
+	return w.Messages()
 }
 
 // collect reads s to its end, keeping its messages in w, and returns how it
@@ -214,4 +228,18 @@ func collect(s Session, w *Window) core.Result {
 		}
 	}
 	return done
+}
+
+// RoundName names one round of a run, in which each request is sent once: by
+// its iteration when there are several, and by its row when there is a data
+// file. It is "" for the only round of a run without one.
+func RoundName(iteration, iterations, row, rows int) string {
+	var parts []string
+	if iterations > 1 {
+		parts = append(parts, fmt.Sprintf("iteration %d of %d", iteration, iterations))
+	}
+	if rows > 0 {
+		parts = append(parts, fmt.Sprintf("row %d of %d", row, rows))
+	}
+	return strings.Join(parts, ", ")
 }

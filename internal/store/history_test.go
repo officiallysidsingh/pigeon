@@ -475,3 +475,37 @@ func TestHistoryKeepsResults(t *testing.T) {
 	require.Equal(t, e.Result.Captures, got[1].Result.Captures)
 	require.Nil(t, got[0].Result.Checks)
 }
+
+func TestHistoryEntry(t *testing.T) {
+	s, root := openAt(t)
+	appendAll(t, s, restEntry("1", before), restEntry("2", yesterday), restEntry("3", noon))
+	addRaw(t, root, noon, "not json \"1\"\n")
+	for _, id := range []string{"3", "1"} {
+		got, err := s.HistoryEntry(id)
+		require.NoError(t, err)
+		require.Equal(t, id, got.ID)
+		require.NotNil(t, got.Result.REST)
+	}
+	_, err := s.HistoryEntry("4")
+	require.ErrorIs(t, err, store.ErrNotFound)
+	require.NoError(t, s.DeleteHistoryEntry("2"))
+	_, err = s.HistoryEntry("2")
+	require.ErrorIs(t, err, store.ErrNotFound)
+
+	noRead(t, root, before)
+	_, err = s.HistoryEntry("3")
+	require.NoError(t, err, "the day it is on can be read")
+	_, err = s.HistoryEntry("1")
+	var skipped *store.HistorySkipped
+	require.ErrorAs(t, err, &skipped, "it may be on the day that cannot be read")
+}
+
+func TestHistoryEntryDirectoryIsAFile(t *testing.T) {
+	s, root := openAt(t)
+	dir := filepath.Join(root, "history")
+	require.NoError(t, os.RemoveAll(dir))
+	require.NoError(t, os.WriteFile(dir, nil, 0o600))
+	_, err := s.HistoryEntry("1")
+	require.Error(t, err)
+	require.NotErrorIs(t, err, store.ErrNotFound)
+}

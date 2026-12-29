@@ -55,7 +55,7 @@ func helpPart(t *testing.T, text []string, heading string, headings []string) []
 // p has the keys.
 func helpHeadings(p Pane) []string {
 	out := []string{paneTitle(p)}
-	for _, o := range []Pane{PaneSidebar, PaneHistory, PaneRequest, PaneResponse} {
+	for _, o := range []Pane{PaneSidebar, PaneHistory, PaneRequest, PaneResponse, PaneRunner} {
 		if o != p {
 			out = append(out, paneTitle(o))
 		}
@@ -68,7 +68,7 @@ func helpContexts(t *testing.T) map[Pane]Model {
 	t.Helper()
 	m := plain(t, sampleFake())
 	return map[Pane]Model{PaneSidebar: m, PaneRequest: press(t, m, "tab"), PaneResponse: press(t, m, "tab", "tab"),
-		PaneHistory: press(t, plain(t, historyFake()), "H")}
+		PaneHistory: press(t, plain(t, historyFake()), "H"), PaneRunner: running(t, runFake())}
 }
 
 // TestHelpListsEveryPane: whichever pane has the keys, help lists the keys
@@ -81,7 +81,7 @@ func TestHelpListsEveryPane(t *testing.T) {
 		headings := helpHeadings(p)
 		for _, b := range Keys {
 			heading := "Anywhere"
-			for _, o := range []Pane{PaneSidebar, PaneHistory, PaneRequest, PaneResponse} {
+			for _, o := range []Pane{PaneSidebar, PaneHistory, PaneRequest, PaneResponse, PaneRunner} {
 				if b.Pane == paneName(o) {
 					heading = paneTitle(o)
 				}

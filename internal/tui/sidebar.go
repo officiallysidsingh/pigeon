@@ -219,6 +219,7 @@ func (m *Model) sync() {
 	m.syncEditor()
 	m.syncResponse()
 	m.syncHistory()
+	m.syncRun()
 	m.fitHelp()
 }
 
