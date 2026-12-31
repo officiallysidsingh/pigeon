@@ -30,8 +30,10 @@ and the values one captures are there for the next. With --bail, --iterations,
 --delay, --data or --report a single request is a run too. A run fails, with
 exit code 1, when a request in it fails or cannot be sent.
 
-A client-streaming or bidirectional gRPC method reads its messages from
-standard input, one JSON object per line. A run skips it.`
+A client-streaming or bidirectional gRPC method is sent the messages listed in
+the request's file or, without a list, those read from standard input, one JSON
+object per line. A run never reads standard input: it skips such a request when
+it has no list.`
 
 // runExamples is the examples block of the help of run.
 const runExamples = `  pigeon run demo/hello
