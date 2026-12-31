@@ -1349,8 +1349,8 @@ field or a dialog.
 
 #### Anywhere
 
-Keys that work in every pane. Of these, only `?` and `ctrl+c` work while the
-results of a [run](#the-runner) fill the window.
+Keys that work in every pane. While the results of a [run](#the-runner) fill the
+window, the keys under [Runner](#runner) take their place; `?` and `ctrl+c` still work.
 
 | Keys | Where | Action |
 | --- | --- | --- |
