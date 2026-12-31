@@ -7,8 +7,8 @@ pigeon is used in two ways. Both read and write the same
 other.
 
 - **The interface.** `pigeon` with no arguments opens a full-screen
-  terminal interface for browsing, editing and sending requests. See
-  [the interface](#the-interface).
+  terminal interface for browsing, editing and sending requests, one at a time
+  or a whole collection or folder. See [the interface](#the-interface).
 - **The command line.** `pigeon run <request>` sends one saved request and
   prints the response, and `pigeon run <folder>` sends all of a collection or
   folder and prints how each request ended, for scripts and CI. See
@@ -217,11 +217,13 @@ stands on, and the selection is never on a cue. The history shows the same.
   deleted and its history cannot be, the bottom line says so. Deleting a
   request or a folder leaves the history alone: it is the only way back to a
   request deleted by mistake.
+- **Run** (`R`): sends everything in the selected collection or folder, one
+  request after another; see [the Runner](#the-runner).
 - **Settings** (`e`): opens the settings of the selected collection or folder;
   see [collection and folder settings](#collection-and-folder-settings).
 
 A key that has nothing to act on says so on the bottom line. With no row
-selected, `n`, `enter`, `r`, `c`, `m` and `d` say `Nothing is selected.`, and
+selected, `n`, `enter`, `r`, `c`, `m`, `d` and `R` say `Nothing is selected.`, and
 `Nothing is selected. Press N to create a collection.` when there are no
 collections yet. `enter` on a prompt whose name is empty or only spaces says
 `Type a name first` and leaves the prompt open.
@@ -429,7 +431,8 @@ be known before trying. The environment editor and the
 settings dialogs can still save theirs, and ask about that instead; see
 [environments and variables](#environments-and-variables) and
 [collection and folder settings](#collection-and-folder-settings); an open
-stream asks whether to cancel it. A quit that waits for one of those dialogs
+stream asks whether to cancel it, and a [run](#the-runner) that goes on whether
+to stop it. A quit that waits for one of those dialogs
 to finish saving asks `Quit pigeon?` once it has.
 
 `ctrl+o` on any other row says `Only text can be opened in the editor`.
@@ -488,6 +491,9 @@ that path is absolute and its directory exists, otherwise in your home
 directory, or the directory pigeon was started in when there is none. A
 directory that cannot be read shows why (the title has its path); `left`
 still goes back.
+
+The data file of [a run](#the-runner) is chosen in the same browser, which then
+goes back to the run's choices.
 
 `i` types the path instead, as in any other field. That is the way to enter
 a path with a `{{variable}}` in it, or one relative to the directory pigeon
@@ -892,7 +898,8 @@ next message. `ctrl+s`, in the tab or while editing the message, sends it on
 the open stream without saving anything, and the text stays for the next one.
 It is sent as you typed it: variables are not replaced in it. A list of
 [`messages`](workspace.md#a-grpc-request) in the request's file is for
-`pigeon run`: it is not shown or sent here, and saving the request keeps it.
+`pigeon run` and [the Runner](#the-runner): it is not shown or sent here, and
+saving the request keeps it.
 A message that is not valid for the method shows `The message is not valid
 JSON for this method (line 2, column 24).` in the bottom line, with its position
 when the parser gives one and never the text found there, and the stream stays
@@ -1252,7 +1259,8 @@ sends, and asking for either says
 `A history entry cannot be edited; o reopens it`. With the focus in the
 request or the response pane the bottom line starts `o reopen  H back`: `o`
 reopens the entry shown, as it does in the list, and `H` goes back to the
-list, showing it again if the sidebar had gone back to the collections.
+list, showing it again if the sidebar had gone back to the collections. From an
+entry opened in the results of [a run](#the-runner), `H` goes back to those.
 Showing an entry follows the same rules as opening a request: edits to the
 open request are saved first, and an open stream asks first.
 
@@ -1341,7 +1349,8 @@ field or a dialog.
 
 #### Anywhere
 
-Keys that work in every pane.
+Keys that work in every pane. While the results of a [run](#the-runner) fill the
+window, the keys under [Runner](#runner) take their place; `?` and `ctrl+c` still work.
 
 | Keys | Where | Action |
 | --- | --- | --- |

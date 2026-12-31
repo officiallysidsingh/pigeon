@@ -64,6 +64,13 @@ func TestExitCodesTableHasEveryCodeOnceInOrder(t *testing.T) {
 	require.Equal(t, []int{cli.ExitOK, cli.ExitFailed, cli.ExitUsage, cli.ExitTransport}, codes)
 }
 
+func TestRunHelpSaysWhereMessagesComeFrom(t *testing.T) {
+	require.Contains(t, help(t, "run", "--help"), "A client-streaming or bidirectional gRPC method is sent the messages listed in\n"+
+		"the request's file or, without a list, those read from standard input, one JSON\n"+
+		"object per line. A run never reads standard input: it skips such a request when\n"+
+		"it has no list.\n")
+}
+
 func TestListHelpSaysWhatAReferenceIs(t *testing.T) {
 	out := help(t, "list", "--help")
 	require.Contains(t, out, "pigeon run")
