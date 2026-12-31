@@ -218,7 +218,7 @@ auth:
 | `grpc.method` | The method name. | none |
 | `grpc.metadata` | Request metadata, a list of pairs. The `user-agent` is always `pigeon/<version> grpc-go/<version>`. | none |
 | `grpc.message` | The request message as JSON (the protobuf JSON mapping of the method's input type). | `{}` when empty or blank |
-| `grpc.messages` | The messages `pigeon run` sends to a client-streaming or bidirectional method: a list of texts, each as `message`. | none |
+| `grpc.messages` | The messages `pigeon run` and [the Runner](usage.md#the-runner) send to a client-streaming or bidirectional method: a list of texts, each as `message`. | none |
 | `grpc.timeout` | How long a call may take. | unset |
 | `auth` | See [auth](#auth). | `type: inherit` |
 
@@ -227,6 +227,7 @@ auth:
   the list `messages`, or without one what standard input holds; see
   [streaming gRPC requests](usage.md#streaming-grpc-requests). The other methods
   ignore `messages`. The interface does not show the list, and keeps it.
+  pigeon v0.3.0 and older refuse a file that has it.
 
   ```yaml
   messages:
@@ -401,7 +402,8 @@ its first value.
 without `.yaml`, in the order they belong in. Requests and folders can be
 mixed, so that a request to log in comes before a folder that needs it:
 `order: [login, orders]`. The interface's sidebar, `pigeon list` and
-[`pigeon run`](usage.md#running-a-collection) of a collection or folder follow it.
+a run of a collection or folder, by [`pigeon run`](usage.md#running-a-collection)
+or in [the Runner](usage.md#the-runner), follow it.
 
 - What the list leaves out comes after what it names: folders first, then
   requests, each by name. Without a list everything is in that order.

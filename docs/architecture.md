@@ -3,7 +3,7 @@
 pigeon is one binary with two front ends, a command line and a terminal
 interface, over one engine. This guide describes the packages, the rule
 that keeps them apart, how a request travels from a key press to a history
-entry, how gRPC works without generated code, how a stream reaches the
+entry, how a collection is run, how gRPC works without generated code, how a stream reaches the
 screen, and the rules the interface follows with the tests that hold it to
 them. For using pigeon see [usage](usage.md); for the files it reads and
 writes see [the workspace](workspace.md).
@@ -13,9 +13,9 @@ writes see [the workspace](workspace.md).
 | Package | What it owns |
 | --- | --- |
 | `cmd/pigeon` | The `main` function: builds the dependencies from the process (standard streams, environment, build information) and calls `cli.Execute`. |
-| `internal/cli` | The command line, built on cobra: `run`, `list`, `version`, the global flags, the output modes, the exit codes, and the wiring that starts the interface. Everything it needs from the process comes in through `Deps`. |
+| `internal/cli` | The command line, built on cobra: `run`, `list`, `version`, the global flags, the output modes, the reports of a run, the exit codes, and the wiring that starts the interface. Everything it needs from the process comes in through `Deps`. |
 | `internal/tui` | The terminal interface, built on Bubble Tea v2, Bubbles v2, Lip Gloss v2 and Glamour v2. It reaches the workspace and the network only through its `Backend` interface. |
-| `internal/engine` | The one send path both front ends share: load a saved request, validate it, resolve variables and auth, send it, evaluate its checks and captures, record it in the history. It also opens streams and caches gRPC discovery. |
+| `internal/engine` | The one send path both front ends share: load a saved request, validate it, resolve variables and auth, send it, evaluate its checks and captures, record it in the history. It also plans and runs collections and folders, opens streams, and caches gRPC discovery. |
 | `internal/core` | The model and its rules, with no I/O: requests, collections, environments, results, validation, variable expansion, auth, checks of a response, redaction and history entries. |
 | `internal/store` | The workspace on disk: the YAML files, references, the tree and its running order, environments, `config.yaml` and the history files, which it appends to and removes entries from under one lock. |
 | `internal/rest` | Sends a resolved REST request over HTTP, and makes response bodies safe and readable to show. |
