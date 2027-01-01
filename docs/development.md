@@ -50,6 +50,7 @@ Before opening a pull request run `make lint`, `make test`, `make coverage`,
 - `api/proto/pigeon/test/v1/test.proto`: the definition of the test gRPC
   service.
 - `scripts/check-coverage.sh`: the coverage gate used by `make coverage`.
+- `scripts/check-tap-token.sh`: the check of the Homebrew token, run by a release.
 - `docs/`: this documentation; `docs/demo.gif` is the recording shown in the
   README.
 
@@ -188,12 +189,13 @@ configured in `.goreleaser.yaml`.
    git push origin v0.1.0
    ```
 
-3. `.github/workflows/release.yaml` runs on tags matching `v*.*.*`. It calls
-   `ci.yaml`, so the release passes the same gates as a pull request, then
-   fails early if the tagged commit is not on the history of `main` or the
-   `HOMEBREW_TAP_TOKEN` secret is empty. Then GoReleaser builds `pigeon` for
-   linux and darwin on amd64 and arm64 (`CGO_ENABLED=0`, `-trimpath`, stamped
-   with the version, short commit and commit date), and:
+3. `.github/workflows/release.yaml` runs on tags matching `v*.*.*`. It fails
+   early if the tagged commit is not on the history of `main`, or if GitHub
+   does not let the `HOMEBREW_TAP_TOKEN` secret push to the tap. Then it calls
+   `ci.yaml`, so the release passes the same gates as a pull request. After
+   that GoReleaser builds `pigeon` for linux and darwin on amd64 and arm64
+   (`CGO_ENABLED=0`, `-trimpath`, stamped with the version, short commit and
+   commit date), and:
    - packs one `pigeon_<version>_<os>_<arch>.tar.gz` per target, holding the
      binary, `LICENSE`, `README.md` and the bash, zsh and fish completions
      (generated from the built source by a `before` hook into the
@@ -231,8 +233,11 @@ officiallysidsingh/tap/pigeon` to work:
   private, the cask's downloads of the release archives fail.
 - The `HOMEBREW_TAP_TOKEN` Actions secret of this repository must be a valid
   fine-grained token with Contents read and write access to the tap. Tokens
-  expire; when one does, the release workflow fails at publishing the cask,
-  so create a new token and update the secret before tagging.
+  expire; when one has, the release stops before anything is published. Create
+  a new token, update the secret and re-run the failed run; the tag stays.
+  To find out before tagging, run the `Homebrew token` workflow from the
+  Actions page. It asks GitHub whether the token may push to the tap, as
+  `git push` does, and pushes nothing (`scripts/check-tap-token.sh`).
 
 If a release fails part-way, for example when the push to the tap is
 rejected, fix the cause and re-run the failed workflow from the Actions page.
@@ -256,9 +261,8 @@ The tap needs, besides being public:
 Pushing a pre-release tag such as `v0.1.0-rc.1` first exercises the pipeline
 up to and including the GitHub release, which is marked as a pre-release. It
 does not exercise the tap: the cask is not committed for a pre-release, so
-the push to the tap, and with it the token's write access, is first tried by
-a full release. The workflow still requires the `HOMEBREW_TAP_TOKEN` secret
-to be set for a pre-release tag.
+the push to the tap itself is first tried by a full release. The token is
+checked for a pre-release tag too.
 
 The workflow file at the tagged commit is what runs, so restrict who can
 create `v*` tags with a tag ruleset in the repository settings.

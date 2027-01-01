@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Cheap checks first, so a bad tag or a missing token fails before the gates.
+  # Cheap checks first, so a bad tag or a bad token fails before the gates.
   preflight:
     name: Preflight
     runs-on: ubuntu-24.04
@@ -34,26 +34,28 @@ jobs:
             echo "::error::Tag $GITHUB_REF_NAME ($GITHUB_SHA) is not on the history of main. Tag a commit that is merged into main."
             exit 1
           fi
-      - name: Require the Homebrew tap token
-        env:
-          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-        run: |
-          if [ "${#HOMEBREW_TAP_TOKEN}" -eq 0 ]; then
-            echo "::error::The HOMEBREW_TAP_TOKEN secret is empty or missing. Create or renew it (see docs/development.md, Releasing) and push the tag again."
-            exit 1
-          fi
+
+  # The tap is updated last, after the GitHub release is public, so a token
+  # that no longer works has to be found here.
+  tap-token:
+    name: Homebrew token
+    uses: ./.github/workflows/tap-token.yaml
+    permissions:
+      contents: read
+    secrets:
+      HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
 
   # The same gates every change passes, run again on the tagged commit.
   ci:
     name: CI
-    needs: [preflight]
+    needs: [preflight, tap-token]
     uses: ./.github/workflows/ci.yaml
     permissions:
       contents: read
 
   release:
     name: Release
-    needs: [preflight, ci]
+    needs: [preflight, tap-token, ci]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
