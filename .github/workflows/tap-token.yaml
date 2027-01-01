@@ -1,0 +1,26 @@
+name: Homebrew token
+
+# Checks that HOMEBREW_TAP_TOKEN may push to the Homebrew tap, and changes
+# nothing there. A release runs it before anything else; it can also be
+# started by hand from the Actions page, for example before tagging.
+on:
+  workflow_dispatch:
+  workflow_call:
+    secrets:
+      HOMEBREW_TAP_TOKEN:
+        required: false # a missing one is reported by the script
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check the token
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - name: Ask GitHub whether the token may push to the tap
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: ./scripts/check-tap-token.sh https://github.com/officiallysidsingh/homebrew-tap.git
